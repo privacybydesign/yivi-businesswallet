@@ -72,6 +72,8 @@ func newScanFixture(t *testing.T) (fixture, *fakeScanner) {
 	t.Helper()
 	f := newFixture()
 	f.ips.flows = append(f.ips.flows, photoFlow)
+	// Its version carries its steps, which decide the apps it runs in.
+	f.ips.flowVersions = []proofingprovider.Flow{photoFlow}
 	f.settings.selection = FlowSelection{FlowIDs: []string{photoFlow.ID}, DefaultFlowID: photoFlow.ID}
 	scanner := &fakeScanner{result: scannedResult}
 	f.svc.SetDocumentScanner(scanner)

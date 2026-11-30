@@ -651,6 +651,10 @@ func (f *fakeIPS) CreateFlow(_ context.Context, _ proofingprovider.Tenant, in pr
 	return proofingprovider.Flow{FlowSpec: in, ID: "new", Version: 1, Active: true}, nil
 }
 
+func (*fakeIPS) CheckFlow(_ context.Context, _ proofingprovider.Tenant, in proofingprovider.FlowSpec) (proofingprovider.Flow, error) {
+	return proofingprovider.Flow{FlowSpec: in, BrowserOnly: proofingprovider.BrowserOnly(in)}, nil
+}
+
 func (f *fakeIPS) CreateFlowVersion(_ context.Context, _ proofingprovider.Tenant, id string, in proofingprovider.FlowSpec) (proofingprovider.Flow, error) {
 	if !slices.ContainsFunc(f.flows, func(fl proofingprovider.Flow) bool { return fl.ID == id }) {
 		return proofingprovider.Flow{}, proofingprovider.ErrNotFound

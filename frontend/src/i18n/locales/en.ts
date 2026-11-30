@@ -2406,8 +2406,6 @@ export const en = {
             hint: "The person scans their document with the Idem app.",
           },
           both: "Both ticked: the person picks. At least one stays ticked.",
-          optional:
-            "None ticked: the person does the whole flow in the browser.",
           notPossible: "Not possible here: {{reason}}",
           yiviBlocks: {
             level:

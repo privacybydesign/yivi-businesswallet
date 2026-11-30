@@ -108,6 +108,8 @@ func (h *Handler) Register(mux *http.ServeMux) {
 	}
 	mux.Handle("GET /orgs/{slug}/identity-proofing/flows", member(respond.HandlerFunc(h.listFlows)))
 	mux.Handle("POST /orgs/{slug}/identity-proofing/flows", admin(respond.HandlerFunc(h.createFlow)))
+	mux.Handle("POST /orgs/{slug}/identity-proofing/flows/check", admin(respond.HandlerFunc(h.checkFlow)))
+	mux.Handle("POST /orgs/{slug}/identity-proofing/flows/{flowID}/check", admin(respond.HandlerFunc(h.checkFlow)))
 	mux.Handle("GET /orgs/{slug}/identity-proofing/flows/{flowID}/versions", admin(respond.HandlerFunc(h.listFlowVersions)))
 	mux.Handle("GET /orgs/{slug}/identity-proofing/flows/{flowID}/hosted", admin(respond.HandlerFunc(h.getFlowHosted)))
 	mux.Handle("PUT /orgs/{slug}/identity-proofing/flows/{flowID}/hosted", admin(respond.HandlerFunc(h.saveFlowHosted)))
@@ -309,6 +311,32 @@ func (h *Handler) createFlow(w http.ResponseWriter, r *http.Request) error {
 		return mapError(err)
 	}
 	respond.JSON(w, r, http.StatusCreated, newFlowResponse(OrgFlow{Flow: flow}))
+	return nil
+}
+
+// flowCheckResponse is what saving the body would make of it: the apps that
+// can run it, or neither when the browser runs it alone.
+type flowCheckResponse struct {
+	BrowserOnly bool `json:"browserOnly"`
+	YiviApp     bool `json:"yiviApp"`
+	IdemApp     bool `json:"idemApp"`
+}
+
+// checkFlow answers what saving the body as a new flow, or as the next
+// version of the flow named, would do, and saves nothing. A body saving
+// refuses is refused here with the same error.
+func (h *Handler) checkFlow(w http.ResponseWriter, r *http.Request) error {
+	var spec proofingprovider.FlowSpec
+	if err := decode(r, &spec); err != nil {
+		return err
+	}
+	check, err := h.service.CheckFlow(r.Context(), orgFromRequest(r), r.PathValue("flowID"), spec)
+	if err != nil {
+		return mapError(err)
+	}
+	respond.JSON(w, r, http.StatusOK, flowCheckResponse{
+		BrowserOnly: check.Flow.BrowserOnly, YiviApp: check.YiviApp, IdemApp: check.IdemApp,
+	})
 	return nil
 }
 

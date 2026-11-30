@@ -929,6 +929,32 @@ export function createProofingFlowVersion(
   });
 }
 
+// What saving a flow would do, as the service answers it: the apps that can
+// run it, or neither when the browser runs it alone.
+const proofingFlowCheckSchema = z.object({
+  browserOnly: z.boolean(),
+  yiviApp: z.boolean(),
+  idemApp: z.boolean(),
+});
+export type ProofingFlowCheck = z.infer<typeof proofingFlowCheckSchema>;
+
+// Runs every check saving spec would, as a new flow or (with flowId) the next
+// version of one, and saves nothing; a spec saving refuses is refused alike.
+export function checkProofingFlow(
+  slug: string,
+  flowId: string,
+  spec: ProofingFlowSpec,
+  signal?: AbortSignal,
+): Promise<ProofingFlowCheck> {
+  const path = flowId ? flowBase(slug, flowId) : `${base(slug)}/flows`;
+  return request(`${path}/check`, {
+    schema: proofingFlowCheckSchema,
+    method: "POST",
+    body: spec,
+    signal,
+  });
+}
+
 export function activateProofingFlowVersion(
   slug: string,
   flowId: string,

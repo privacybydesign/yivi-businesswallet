@@ -2,6 +2,7 @@ import type {
   AddressMode,
   DiplomaMode,
   EmploymentMode,
+  ProofingFlowCheck,
 } from "../api/identity-proofing";
 import {
   AGE_OVER_CHOICES,
@@ -342,13 +343,17 @@ function selfieWhere(
 }
 
 // The apps the flow runs in: the chosen ones that can, and one that can when
-// a step needs an app and none was chosen.
+// a step needs an app and none was chosen. Without such a step only the
+// personal data needs the Yivi app; a chosen app adds nothing. The service's
+// check (withCheck) has the last word.
 function pickApps(
   choices: WizardChoices,
   nativeStep: boolean,
+  personalData: boolean,
   yiviBlock: YiviBlock | null,
   idemBlock: IdemBlock | null,
 ): { yivi: boolean; idem: boolean } {
+  if (!nativeStep) return { yivi: personalData, idem: false };
   const yivi = yiviBlock === null && choices.yivi;
   const idem = idemBlock === null && choices.idem;
   if (!nativeStep || yivi || idem) return { yivi, idem };
@@ -408,7 +413,13 @@ export function resolveFlow(state: WizardState): ResolvedFlow {
     [!nativeStep, "noStep"],
     [personalData && !physical, "personalData"],
   ]);
-  const { yivi, idem } = pickApps(choices, nativeStep, yiviBlock, idemBlock);
+  const { yivi, idem } = pickApps(
+    choices,
+    nativeStep,
+    personalData,
+    yiviBlock,
+    idemBlock,
+  );
   let chipReason: ChipReason = "chosen";
   if (levelSet) chipReason = "level";
   else if (chipItems) chipReason = "items";
@@ -434,9 +445,25 @@ export function resolveFlow(state: WizardState): ResolvedFlow {
     yivi,
     idem,
     nativeStep,
-    browserOnly: !nativeStep && !yivi,
+    browserOnly: !nativeStep && !personalData,
     noApp: nativeStep && !yivi && !idem,
     personalData,
+  };
+}
+
+// resolved with the service's answer on its apps (useProofingFlowCheckQuery):
+// what saving would do wins over the wizard's own reading.
+export function withCheck(
+  resolved: ResolvedFlow,
+  check: ProofingFlowCheck | undefined,
+): ResolvedFlow {
+  if (check === undefined) return resolved;
+  return {
+    ...resolved,
+    browserOnly: check.browserOnly,
+    yivi: check.yiviApp,
+    idem: check.idemApp,
+    noApp: !check.browserOnly && !check.yiviApp && !check.idemApp,
   };
 }
 

@@ -29,6 +29,7 @@ import {
   decideReviewLinkItem,
   getReviewLink,
   createProofingFlow,
+  checkProofingFlow,
   createProofingFlowVersion,
   createProofingRequest,
   getProofingSettings,
@@ -94,6 +95,7 @@ import {
   type ProofingSettingsUpdate,
   type ProofingFlow,
   type ProofingFlowSelection,
+  type ProofingFlowCheck,
   type ProofingFlowSpec,
   type ProofingRequest,
   type ProofingRequestInput,
@@ -245,6 +247,21 @@ function proofingFlowHostedQueryKey(
   flowId: string,
 ): readonly string[] {
   return [...proofingFlowsQueryKey(slug), flowId, "hosted"];
+}
+
+// The service's answer on what saving spec would do. The last answer stays
+// while the next one loads, so the wizard does not flicker.
+export function useProofingFlowCheckQuery(
+  slug: string,
+  flowId: string,
+  spec: ProofingFlowSpec,
+): UseQueryResult<ProofingFlowCheck, Error> {
+  return useQuery({
+    queryKey: [...proofingSettingsQueryKey(slug), "flowCheck", flowId, spec],
+    queryFn: ({ signal }) => checkProofingFlow(slug, flowId, spec, signal),
+    enabled: slug !== "",
+    placeholderData: keepPreviousData,
+  });
 }
 
 export function useProofingFlowHostedQuery(

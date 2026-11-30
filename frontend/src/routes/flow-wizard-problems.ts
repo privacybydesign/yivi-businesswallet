@@ -37,14 +37,19 @@ const ERROR_FIELDS: Partial<Record<FlowDraftError, string>> = {
   issuingCountries: "flow-country-add",
 };
 
-// A setting that does not work, as the problem that names it.
+// A setting that does not work, as the problem that names it: the service's
+// refusal first, as saving would refuse the same.
 function conflictOf(
   resolved: ResolvedFlow,
   invalid: FlowDraftError | null,
+  refusal: string | null,
   editing: boolean,
   t: TFunction,
   fix: Fix,
 ): Problem[] {
+  if (refusal !== null && (invalid === null || invalid === "reasons")) {
+    return [{ text: refusal, fix: () => fix({ step: "review" }) }];
+  }
   if (resolved.noApp) {
     return [
       {
@@ -68,6 +73,7 @@ export function flowProblems({
   resolved,
   draft,
   invalid,
+  refusal,
   locales,
   editing,
   t,
@@ -76,12 +82,14 @@ export function flowProblems({
   resolved: ResolvedFlow;
   draft: ProofingFlowDraft;
   invalid: FlowDraftError | null;
+  // Why the service refuses the flow as it stands, or null.
+  refusal: string | null;
   locales: readonly string[];
   editing: boolean;
   t: TFunction;
   fix: Fix;
 }): { conflicts: Problem[]; problems: Problem[] } {
-  const conflicts = conflictOf(resolved, invalid, editing, t, fix);
+  const conflicts = conflictOf(resolved, invalid, refusal, editing, t, fix);
   const unexplained = needsMissingReason(draft, resolved, locales).map(
     (need): Problem => {
       const title = t(`identityProofingFlows.wizard.needs.items.${need}.title`);

@@ -38,23 +38,40 @@ var bothAppsChip = flow.FlowDefinition{
 }
 
 func TestPersonalDataFlowValidation(t *testing.T) {
-	for name, fd := range map[string]flow.FlowDefinition{"the Yivi app alone": personalDataFlow, "both apps": bothAppsChip} {
-		if err := flow.Validate(fd); err != nil {
-			t.Fatalf("%s: Validate = %v, want valid", name, err)
-		}
-	}
-	if personalDataFlow.BrowserOnly() {
-		t.Error("BrowserOnly() = true, want the Yivi app after the browser's steps")
-	}
+	// Only the steps decide whether an app runs: a ticked app with nothing to
+	// do leaves the flow to the browser.
 	idemOnly := personalDataFlow
 	idemOnly.Apps, idemOnly.AcceptedDocumentTypes = []flow.App{flow.AppIdem}, nil
+	yiviOnlyPhoto := idemOnly
+	yiviOnlyPhoto.Apps = []flow.App{flow.AppYivi}
+	bothAppsPersonalData := personalDataFlow
+	bothAppsPersonalData.Apps = []flow.App{flow.AppYivi, flow.AppIdem}
+	bothAppsPersonalData.AcceptedDocumentTypes = []string{flow.DocumentKindIdentityCard, flow.DocumentKindPersonalData}
+	for name, tc := range map[string]struct {
+		fd          flow.FlowDefinition
+		browserOnly bool
+	}{
+		"the Yivi app alone":                           {personalDataFlow, false},
+		"both apps":                                    {bothAppsChip, false},
+		"the Idem app with no app step":                {idemOnly, true},
+		"the Yivi app with only the document photo":    {yiviOnlyPhoto, true},
+		"personal data with both apps and no app step": {bothAppsPersonalData, false},
+	} {
+		if err := flow.Validate(tc.fd); err != nil {
+			t.Fatalf("%s: Validate = %v, want valid", name, err)
+		}
+		if got := tc.fd.BrowserOnly(); got != tc.browserOnly {
+			t.Errorf("%s: BrowserOnly() = %v, want %v", name, got, tc.browserOnly)
+		}
+	}
+	// The Idem app has no step there: only the Yivi app shares the personal data.
+	if err := methodAllowed(&bothAppsPersonalData, session.MethodNFCPassport); err == nil {
+		t.Error("an Idem session of a flow with no app step was allowed")
+	}
 	noDocumentForIdem := personalDataFlow
 	noDocumentForIdem.Apps = nil
 	personalDataWithoutYivi := personalDataFlow
 	personalDataWithoutYivi.Apps = []flow.App{flow.AppIdem}
-	bothAppsBrowserOnly := personalDataFlow
-	bothAppsBrowserOnly.Apps = []flow.App{flow.AppYivi, flow.AppIdem}
-	bothAppsBrowserOnly.AcceptedDocumentTypes = []string{flow.DocumentKindIdentityCard, flow.DocumentKindPersonalData}
 	chipPersonalDataOnly := bothAppsChip
 	chipPersonalDataOnly.AcceptedDocumentTypes = []string{flow.DocumentKindPersonalData}
 	repeated := personalDataFlow
@@ -62,10 +79,9 @@ func TestPersonalDataFlowValidation(t *testing.T) {
 	unknown := personalDataFlow
 	unknown.Apps = []flow.App{"irma"}
 	for name, fd := range map[string]flow.FlowDefinition{
-		"the Idem app with no app step": idemOnly, "a repeated app": repeated, "an unknown app": unknown,
+		"a repeated app": repeated, "an unknown app": unknown,
 		"personal data alone with the Idem app": noDocumentForIdem, "personal data without the Yivi app": personalDataWithoutYivi,
-		"personal data with both apps and no app step": bothAppsBrowserOnly,
-		"personal data alone with both apps":           chipPersonalDataOnly,
+		"personal data alone with both apps": chipPersonalDataOnly,
 	} {
 		if err := flow.Validate(fd); err == nil {
 			t.Errorf("%s: Validate passed", name)

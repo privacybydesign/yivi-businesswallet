@@ -16,6 +16,7 @@ import {
   wizardError,
   wizardModes,
   wizardStateFromDraft,
+  withCheck,
 } from "./flow-wizard";
 import type { Need, WizardState } from "./flow-wizard";
 import {
@@ -239,6 +240,36 @@ describe("a stored photo flow matched against the sender's photo", () => {
 });
 
 describe("apps", () => {
+  it("uses no app when no step needs one, whatever is chosen", () => {
+    const fresh = newWizardState("empty");
+    const photo: WizardState = {
+      ...fresh,
+      choices: { ...fresh.choices, docFork: "photo", yivi: true, idem: true },
+    };
+    const resolved = resolveFlow(photo);
+    expect([resolved.browserOnly, resolved.yivi, resolved.idem]).toEqual([
+      true,
+      false,
+      false,
+    ]);
+    expect(flowJourney(resolved).map((step) => step.kind)).toEqual(["photo"]);
+  });
+
+  it("takes the service's answer on the apps over its own", () => {
+    const resolved = resolveFlow(newWizardState("kyc"));
+    const checked = withCheck(resolved, {
+      browserOnly: false,
+      yiviApp: false,
+      idemApp: false,
+    });
+    expect([checked.yivi, checked.idem, checked.noApp]).toEqual([
+      false,
+      false,
+      true,
+    ]);
+    expect(withCheck(resolved, undefined)).toBe(resolved);
+  });
+
   it("keeps the Yivi app off where it would skip the selfie or the chip", () => {
     const kyc = newWizardState("kyc");
     const low: WizardState = {
