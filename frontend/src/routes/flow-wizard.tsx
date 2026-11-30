@@ -17,7 +17,6 @@ import {
   selectedLocales,
 } from "../lib/identity-proofing";
 import { useDebouncedValue } from "../lib/use-debounced-value";
-import { ApiError } from "../api/http";
 import type { EditableFlow, ProofingFlowDraft } from "../lib/identity-proofing";
 import {
   newWizardState,
@@ -57,6 +56,7 @@ import { FlowSummary, Review } from "./flow-wizard-overview";
 import { InfoTip, Notices } from "./flow-wizard-parts";
 import {
   flowProblems,
+  isRefusal,
   noticeViews,
   useStepLabel,
 } from "./flow-wizard-problems";
@@ -74,15 +74,6 @@ export type EditorMode = { kind: "new" } | { kind: "edit"; flow: EditableFlow };
 
 // How long the wizard waits after a change before asking the service.
 const CHECK_DELAY_MS = 300;
-
-// The statuses the service refuses a flow with, as saving would.
-const REFUSAL_STATUSES: ReadonlySet<number> = new Set([400, 422]);
-
-// Whether the check failed because the service refuses the flow; a network
-// or server failure is no refusal, and leaves saving to find out.
-function isRefusal(error: Error | null): error is ApiError {
-  return error instanceof ApiError && REFUSAL_STATUSES.has(error.status);
-}
 
 // Scrolls to an element once React has drawn it, and focuses a field.
 function revealLater(id: string, focus: boolean): void {

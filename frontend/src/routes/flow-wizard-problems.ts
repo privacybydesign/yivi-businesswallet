@@ -1,5 +1,7 @@
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
+import { ApiError } from "../api/http";
+import { errorCode } from "../lib/api-error";
 import { missingReasonLocales } from "../lib/identity-proofing";
 import type {
   FlowDraftError,
@@ -20,6 +22,21 @@ import type {
   WizardStep,
 } from "../lib/flow-wizard";
 import type { NoticeView } from "./flow-wizard-parts";
+
+// The statuses the service refuses a flow with, as saving would.
+const REFUSAL_STATUSES: ReadonlySet<number> = new Set([400, 422]);
+
+// Whether the check failed because the service refuses the flow; a network
+// or server failure is no refusal, and leaves saving to find out.
+// flow_no_identity is judged on the stored modes, which saving changes first;
+// flowDraftError covers it from the wizard's own modes.
+export function isRefusal(error: Error | null): error is ApiError {
+  return (
+    error instanceof ApiError &&
+    REFUSAL_STATUSES.has(error.status) &&
+    errorCode(error) !== "flow_no_identity"
+  );
+}
 
 // Something that blocks a save, and what opens the place it is fixed.
 export interface Problem {
