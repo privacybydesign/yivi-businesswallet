@@ -17,6 +17,7 @@ import {
   selectedLocales,
 } from "../lib/identity-proofing";
 import { useDebouncedValue } from "../lib/use-debounced-value";
+import { ApiError } from "../api/http";
 import type { EditableFlow, ProofingFlowDraft } from "../lib/identity-proofing";
 import {
   newWizardState,
@@ -73,6 +74,15 @@ export type EditorMode = { kind: "new" } | { kind: "edit"; flow: EditableFlow };
 
 // How long the wizard waits after a change before asking the service.
 const CHECK_DELAY_MS = 300;
+
+// The statuses the service refuses a flow with, as saving would.
+const REFUSAL_STATUSES: readonly number[] = [400, 422];
+
+// Whether the check failed because the service refuses the flow; a network
+// or server failure is no refusal, and leaves saving to find out.
+function isRefusal(error: Error | null): error is ApiError {
+  return error instanceof ApiError && REFUSAL_STATUSES.includes(error.status);
+}
 
 // Scrolls to an element once React has drawn it, and focuses a field.
 function revealLater(id: string, focus: boolean): void {
@@ -151,7 +161,9 @@ export function FlowWizard({
   );
   const check = useProofingFlowCheckQuery(slug, saving.flowId, spec);
   const resolved = withCheck(local, check.data);
-  const refusal = check.isError ? proofingErrorMessage(check.error, t) : null;
+  const refusal = isRefusal(check.error)
+    ? proofingErrorMessage(check.error, t)
+    : null;
   const requiresIdentity = identityRequired(modes.diplomas, modes.employment);
   const invalid = flowDraftError(draft, requiresIdentity, locales);
   const keep = keepFor(draft, settings.data, t);

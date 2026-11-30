@@ -38,7 +38,8 @@ const ERROR_FIELDS: Partial<Record<FlowDraftError, string>> = {
 };
 
 // A setting that does not work, as the problem that names it: the service's
-// refusal first, as saving would refuse the same.
+// refusal first, as saving would refuse the same. Reasons still missing are
+// listed as such (flowProblems), never as the service's raw refusal.
 function conflictOf(
   resolved: ResolvedFlow,
   invalid: FlowDraftError | null,
@@ -47,7 +48,7 @@ function conflictOf(
   t: TFunction,
   fix: Fix,
 ): Problem[] {
-  if (refusal !== null && (invalid === null || invalid === "reasons")) {
+  if (refusal !== null && invalid === null) {
     return [{ text: refusal, fix: () => fix({ step: "review" }) }];
   }
   if (resolved.noApp) {
