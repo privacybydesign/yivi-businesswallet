@@ -373,12 +373,9 @@ function HostedPreview({
   }
   // The flow's brand over the org's branding, as its sessions show.
   const brand = brands.data.find((b) => b.id === flowBrand.data.brandId);
+  const brandLogo = brand?.logoUri ? absoluteApiUrl(brand.logoUri) : "";
   const branding = brand
-    ? brandBranding(
-        settings.data.branding,
-        brandFields(brand),
-        brand.logoUri ? absoluteApiUrl(brand.logoUri) : "",
-      )
+    ? brandBranding(settings.data.branding, brandFields(brand), brandLogo)
     : settings.data.branding;
   const methods = methodChoices(yiviAppAvailable(flow), idemAppAvailable(flow));
   const onlyApp =

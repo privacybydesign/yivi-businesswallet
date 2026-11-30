@@ -67,13 +67,7 @@ func TestStandardFlowSpecGivesEveryReason(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: withReasons: %v", kind, err)
 		}
-		for _, attribute := range spec.RequestedAttributes {
-			for _, locale := range email.Locales() {
-				if spec.AttributeReasons[attribute][string(locale)] == "" {
-					t.Errorf("%s gives %s no reason in %s", kind, attribute, locale)
-				}
-			}
-		}
+		wantEveryReason(t, kind, spec)
 		spec.AttributeReasons[attributeDocument][string(email.LocaleNL)] = "changed"
 		if standardFlowSpec(kind).AttributeReasons[attributeDocument][string(email.LocaleNL)] == "changed" {
 			t.Errorf("%s: a change to one spec's reasons reached the next", kind)
@@ -86,6 +80,19 @@ func TestStandardFlowSpecGivesEveryReason(t *testing.T) {
 		unexplained.AttributeReasons = nil
 		if meetsStandard(proofingprovider.Flow{FlowSpec: unexplained}) {
 			t.Errorf("%s without reasons meets the standard; want not", kind)
+		}
+	}
+}
+
+// wantEveryReason checks that spec gives each item it asks for a reason in
+// every language.
+func wantEveryReason(t *testing.T, kind FlowKind, spec proofingprovider.FlowSpec) {
+	t.Helper()
+	for _, attribute := range spec.RequestedAttributes {
+		for _, locale := range email.Locales() {
+			if spec.AttributeReasons[attribute][string(locale)] == "" {
+				t.Errorf("%s gives %s no reason in %s", kind, attribute, locale)
+			}
 		}
 	}
 }

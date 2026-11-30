@@ -987,10 +987,8 @@ func (s *Service) CreateRequest(ctx context.Context, org Org, by Requester, in N
 	if takesDocumentPhoto(plan.flow) && s.documentScanner == nil {
 		return Sent{}, ErrNoDocumentScanner
 	}
-	if in.BrandID == nil && in.external() {
-		if in.BrandID, err = s.flowDefaultBrand(ctx, org.ID, plan.flow.ID); err != nil {
-			return Sent{}, err
-		}
+	if in.BrandID, err = s.requestBrandID(ctx, org.ID, in, plan.flow.ID); err != nil {
+		return Sent{}, err
 	}
 	if in.Channel == ChannelHosted {
 		return s.createHosted(ctx, org, by, in, subject, *settings, plan)

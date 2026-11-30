@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/google/uuid"
+
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/organization"
 )
 
@@ -91,11 +93,7 @@ func TestBrandsHTTPFlow(t *testing.T) {
 	if brand.DisplayName != "Klant BV" || !strings.HasPrefix(brand.LogoURI, wallet+"/"+brand.ID+"/logo?v=") {
 		t.Fatalf("created = %+v, want named Klant BV with its logo on the wallet's path", brand)
 	}
-	served := env.do(http.MethodGet, brand.LogoURI, nil)
-	if body, _ := io.ReadAll(served.Body); served.StatusCode != http.StatusOK || !bytes.Equal(body, logo) {
-		t.Errorf("brand logo = %d, want 200 with the uploaded PNG", served.StatusCode)
-	}
-	_ = served.Body.Close()
+	wantLogo(t, "brand logo", env.do(http.MethodGet, brand.LogoURI, nil), logo)
 
 	resp = env.sendBrandForm(http.MethodPut, wallet+"/"+brand.ID, "", map[string]string{
 		"displayName": "Klant BV", "primaryColor": "#0055AA", "headerColor": "#112233",
@@ -132,23 +130,14 @@ func TestBrandsHTTPFlow(t *testing.T) {
 	_, token, _ := strings.Cut(created.HostedURL, "/p/")
 	hostedPath := "/api/v1/proof/" + token
 
-	page := decodeJSON[flowHostedPage](t, env.apiCall(http.MethodGet, hostedPath, "", nil))
-	if page.Organization.Name != "Klant BV" || page.Organization.Branding.PrimaryColor != "#0055AA" ||
-		page.Theme == nil || page.Theme.PrimaryColor != "#0055AA" || page.Theme.HeaderColor != "#112233" ||
-		!strings.HasPrefix(page.Organization.Branding.LogoURI, hostedPath+"/logo") {
-		t.Errorf("hosted page = %+v, theme %+v; want the brand's name, colours and logo", page.Organization, page.Theme)
-	}
-	served = env.apiCall(http.MethodGet, hostedPath+"/logo", "", nil)
-	if body, _ := io.ReadAll(served.Body); served.StatusCode != http.StatusOK || !bytes.Equal(body, logo) {
-		t.Errorf("hosted logo = %d, want the brand's", served.StatusCode)
-	}
-	_ = served.Body.Close()
+	wantBrandedPage(t, decodeJSON[flowHostedPage](t, env.apiCall(http.MethodGet, hostedPath, "", nil)), hostedPath)
+	wantLogo(t, "hosted logo", env.apiCall(http.MethodGet, hostedPath+"/logo", "", nil), logo)
 
 	// Removed, the session falls back to the org's branding.
 	if resp := env.apiCall(http.MethodDelete, api+"/"+brand.ID, key.Secret, nil); resp.StatusCode != http.StatusNoContent {
 		t.Fatalf("remove brand = %d, want 204", resp.StatusCode)
 	}
-	page = decodeJSON[flowHostedPage](t, env.apiCall(http.MethodGet, hostedPath, "", nil))
+	page := decodeJSON[flowHostedPage](t, env.apiCall(http.MethodGet, hostedPath, "", nil))
 	if page.Organization.Name != "Acme" || page.Organization.Branding.LogoURI != "" {
 		t.Errorf("hosted page after removal = %+v, want the org's name and no logo", page.Organization)
 	}
@@ -161,11 +150,40 @@ func TestBrandsHTTPFlow(t *testing.T) {
 	wantProofingError(t, "a removed brand", env.do(http.MethodGet, wallet+"/"+brand.ID, nil),
 		http.StatusUnprocessableEntity, "brand_not_found")
 
-	for action, want := range map[string]int{
-		"identity_proofing.brand_created": 1, "identity_proofing.brand_updated": 1, "identity_proofing.brand_removed": 1,
-	} {
-		if got := env.auditCount(orgID, action); got != want {
-			t.Errorf("audit %s = %d, want %d", action, got, want)
+	wantAudits(t, env, orgID, "identity_proofing.brand_created", "identity_proofing.brand_updated",
+		"identity_proofing.brand_removed")
+}
+
+// wantLogo checks that resp serves logo.
+func wantLogo(t *testing.T, what string, resp *http.Response, logo []byte) {
+	t.Helper()
+	body, _ := io.ReadAll(resp.Body)
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusOK || !bytes.Equal(body, logo) {
+		t.Errorf("%s = %d, want 200 with the uploaded PNG", what, resp.StatusCode)
+	}
+}
+
+// wantBrandedPage checks that the hosted page at hostedPath wears the brand
+// of TestBrandsHTTPFlow: its name, colours and logo.
+func wantBrandedPage(t *testing.T, page flowHostedPage, hostedPath string) {
+	t.Helper()
+	org, theme := page.Organization, page.Theme
+	if org.Name != "Klant BV" || org.Branding.PrimaryColor != "#0055AA" ||
+		!strings.HasPrefix(org.Branding.LogoURI, hostedPath+"/logo") {
+		t.Errorf("hosted page = %+v; want the brand's name, colour and logo", org)
+	}
+	if theme == nil || theme.PrimaryColor != "#0055AA" || theme.HeaderColor != "#112233" {
+		t.Errorf("hosted theme = %+v; want the brand's colours", theme)
+	}
+}
+
+// wantAudits checks that each action was audited once in the org.
+func wantAudits(t *testing.T, env *testEnv, orgID uuid.UUID, actions ...string) {
+	t.Helper()
+	for _, action := range actions {
+		if got := env.auditCount(orgID, action); got != 1 {
+			t.Errorf("audit %s = %d, want 1", action, got)
 		}
 	}
 }

@@ -145,6 +145,15 @@ func (s *Service) allFlowBrands(ctx context.Context, orgID uuid.UUID) (map[strin
 	return s.flowBrands.All(ctx, orgID)
 }
 
+// requestBrandID is the brand a new request wears: the one it names, else for
+// an external person its flow's default; a member's none.
+func (s *Service) requestBrandID(ctx context.Context, orgID uuid.UUID, in NewRequest, flowID string) (*uuid.UUID, error) {
+	if in.BrandID != nil || !in.external() {
+		return in.BrandID, nil
+	}
+	return s.flowDefaultBrand(ctx, orgID, flowID)
+}
+
 // flowDefaultBrand is the brand a flow's requests wear unless they name
 // another; nil for none or without a store.
 func (s *Service) flowDefaultBrand(ctx context.Context, orgID uuid.UUID, flowID string) (*uuid.UUID, error) {
