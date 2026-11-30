@@ -14,8 +14,8 @@ import (
 )
 
 // flowBrandingToBrandsVersion is
-// 20261127150000_move_identity_proofing_flow_branding_to_brands.sql.
-const flowBrandingToBrandsVersion int64 = 20261127150000
+// 20261127140000_create_identity_proofing_brands.sql.
+const flowBrandingToBrandsVersion int64 = 20261127140000
 
 // TestUpMovesFlowBrandingToBrands gives a flow its own branding (no name of
 // its own, a logo) and an external and a member request on it, then checks the

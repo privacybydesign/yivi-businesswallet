@@ -1203,7 +1203,7 @@ post-review outcome stay the system's.
     privacy link and only the theme fields a person visibly sees: main, header,
     text, background and link colour and the font. Accent, border and the
     status colours stay the org theme's (they barely show, or only on the
-    result screens; migration `20261130090000` dropped them), as does the
+    result screens), as does the
     wallet's own look. A request wears
     one through `brandId` (wallet send and `POST /proofing/sessions`, external
     persons only; another org's or an unknown one is 422 `brand_not_found`),
@@ -1215,7 +1215,7 @@ post-review outcome stay the system's.
       `identity_proofing.flow_brand_configured`. An external request that names
       no brand takes it at send (`CreateRequest`); a member's takes none.
     - This replaced a flow's own branding (`identity_proofing_flow_branding`,
-      the old Branding tab): migration `20261127150000` made each one a brand
+      the old Branding tab): migration `20261127140000` made each one a brand
       (named as it signed: its name, else the org's display name, else the
       org's), the flow's default, and worn by the external requests on it.
       `identity_proofing.flow_branding_configured` stays for older events.
