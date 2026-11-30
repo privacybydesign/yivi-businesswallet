@@ -206,6 +206,8 @@ tags:
         for a flow that keeps them, each `{mimeType, data}` with `data` in base64. With
         "Black out the BSN" on, the BSN is covered in the photos, and only `bsn` carries it;
       - `photo`: the document's portrait from the chip, for a flow that keeps it;
+      - `selfie`: the live face matched against the document, for a flow that keeps the face
+        photos and requests `selfie`;
       - `evidence`: what the identity rests on (`emrtd` the chip, `yivi_disclosure` the Yivi
         app, `document_photo` the photographed document) and the checks that ran on it.
 
@@ -13472,7 +13474,8 @@ paths:
         photographed document). For an approved session
         also the document's images the engine still holds, each `{mimeType, data}` with `data`
         base64: `photo` (the portrait), `documentImage` and `documentImageBack` (the photos of
-        its front and back). Never the document number or the selfie. Every read is audited
+        its front and back), and `selfie` (the live face) for a flow that keeps the face photos
+        and requests `selfie`. Never the document number. Every read is audited
         `identity_proofing.result_read`.
       security:
         - apiKey: []
@@ -17482,7 +17485,7 @@ components:
       required: [sessions, nextCursor]
     ProofingApiResult:
       type: object
-      description: A settled session's verified identity, the evidence it rests on and, for an approval, the document's images. Never the document number or a selfie.
+      description: A settled session's verified identity, the evidence it rests on and, for an approval, the document's images and the selfie. Never the document number.
       properties:
         id:
           type: string
