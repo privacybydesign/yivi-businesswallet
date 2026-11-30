@@ -549,6 +549,10 @@ export const nl: Translation<typeof en> = {
       documentMismatch:
         "het gefotografeerde document is niet het gelezen document",
       assuranceNotMet: "onder het vereiste betrouwbaarheidsniveau van de flow",
+      assuranceNotMetReached:
+        "onder het vereiste niveau van de flow: die vraagt eIDAS {{required}}, deze controle haalde eIDAS {{reached}}",
+      assuranceNotMetNone:
+        "onder het vereiste niveau van de flow: die vraagt eIDAS {{required}}, deze controle haalde geen eIDAS-niveau",
       manualReviewRejected: "geweigerd door een beoordelaar",
       reviewNotHolder:
         "een beoordelaar vond dat wat is aangeleverd van iemand anders is",
@@ -2099,116 +2103,802 @@ export const nl: Translation<typeof en> = {
     },
     new: {
       title: "Nieuwe flow",
-      editTitle: "{{name}} bewerken",
-      name: "Naam",
-      namePlaceholder: "NL-paspoort + selfie",
+    },
+    wizard: {
+      title: {
+        new: "Nieuwe flow",
+        edit: "Flow bewerken",
+      },
+      editing: {
+        title: "Je bewerkt de flow “{{name}}”, versie {{version}}",
+        hint: "Opslaan maakt versie {{next}}, die elk nieuw verzoek gebruikt. Verzoeken die al verstuurd zijn houden versie {{version}}.",
+      },
+      stepsLabel: "Stappen",
+      stepNames: {
+        start: "Start",
+        level: "Sterkte",
+        needs: "Wat je nodig hebt",
+        explain: "Uitleg aan de persoon",
+        create: "Controleren en aanmaken",
+        save: "Controleren en opslaan",
+      },
+      continue: "Verder",
+      back: "Terug",
       create: "Flow aanmaken",
-      saveVersion: "Opslaan als versie {{version}}",
+      save: "Opslaan als versie {{version}}",
+      name: "Naam van de flow",
+      nameHint:
+        "De naam van deze flow, zodat jij en je collega's hem terugvinden. Het voorbeeld stelt er een voor. De persoon ziet hem nooit.",
+      info: "Meer over {{item}}",
+      start: {
+        title: "Waarvoor is deze flow?",
+        hint: "Kies het voorbeeld dat het meest lijkt op wat je klant vroeg. Het vult alleen de volgende stappen in: daar kun je elke keuze nog aanpassen.",
+        templates: {
+          age: {
+            title: "Leeftijdscheck",
+            hint: "Tickets, alcohol, kansspelen. Je leert alleen dat de persoon oud genoeg is. Zonder selfie kan iemand het document van een ander gebruiken.",
+            name: "Leeftijdscheck 18+",
+            tag: "Idem- of Yivi-app",
+          },
+          kyc: {
+            title: "Ken je klant",
+            hint: "Een rekening of contract openen. Naam, documentgegevens en een controle dat de persoon de houder is.",
+            name: "Klant aanmelden",
+            tag: "Idem-app",
+          },
+          employee: {
+            title: "Nieuwe medewerker",
+            hint: "Identiteit plus een diploma en een werkgeversverklaring, elk gecontroleerd bij de uitgever.",
+            name: "Medewerker aanmelden",
+            tag: "Idem-app · browser",
+          },
+          address: {
+            title: "Identiteit en adres",
+            hint: "Naam en een adres, een Nederlands adres gecontroleerd in de BAG. Het document wordt als echt gecontroleerd.",
+            name: "Lid worden",
+            tag: "Idem- of Yivi-app · browser",
+          },
+          browser: {
+            title: "Geen app nodig",
+            hint: "Foto van het document en selfie in de browser. Geen eis aan de sterkte.",
+            name: "Snelle identiteitscheck",
+            tag: "Browser",
+          },
+          empty: {
+            title: "Vanaf nul beginnen",
+            hint: "Alleen de uitkomst. Voeg toe wat je nodig hebt.",
+            name: "Nieuwe flow",
+            tag: "",
+          },
+        },
+      },
+      notices: {
+        substantialYivi:
+          "De Yivi-app staat uit: eIDAS Substantieel vraagt de Idem-app.",
+        substantialYiviAction: "Kies eIDAS Laag",
+        ageYivi:
+          "De Yivi-app staat uit: die beantwoordt alleen 12, 16, 18, 21 en 65.",
+        ageYiviAction: "Gebruik 18",
+        appStepYivi:
+          "De Yivi-app staat uit: die doet zijn eigen chip- en gezichtscontroles maar deelt ze niet, dus je zou van die controles geen bewijs zien.",
+        appStepYiviAction: "Selfie in de browser maken",
+        ageNoSelfie:
+          "Iedereen met een echt document van iemand die oud genoeg is komt erdoor, ook met dat van een ander.",
+        ageNoSelfieAction: "Selfie toevoegen",
+        noMailPhoto:
+          "Deze flow kan niet per e-mail: de foto van het document gebeurt op de pagina die de persoon opent.",
+        noMailStep:
+          "Deze flow kan niet per e-mail: de adres- of uploadstap gebeurt op de pagina die de persoon opent.",
+      },
+      needs: {
+        title: "Wat moet je weten over de persoon?",
+        hint: "Vink alleen aan wat je nodig hebt. In de volgende stap leg je elk onderdeel uit aan de persoon.",
+        outcome: {
+          title: "De uitkomst",
+          hint: "Geslaagd of niet, en welke controles slaagden. Altijd inbegrepen.",
+        },
+        groups: {
+          person: "Over de persoon",
+          records: "Bewijs voor je administratie",
+        },
+        tags: {
+          browser: "Browser · geen e-mail",
+          chip: "Vraagt de chip",
+          selfie: "Voegt een selfie toe",
+        },
+        items: {
+          age: {
+            title: "Dat ze oud genoeg zijn",
+            hint: "Alleen ja of nee, berekend uit de geboortedatum. Nooit de datum zelf.",
+            example: "Om te controleren dat je 18 of ouder bent.",
+          },
+          details: {
+            title: "Hun naam en documentgegevens",
+            hint: "Naam, geboortedatum, nationaliteit, en het soort document, het nummer en de vervaldatum.",
+            example: "Om je naam op het contract te zetten.",
+          },
+          holder: {
+            title: "Dat ze de houder van het document zijn",
+            hint: "Een selfie, gecontroleerd op een levend persoon en vergeleken met de foto in het document. Je krijgt de uitkomst, niet de selfie.",
+            example: "",
+          },
+          bsn: {
+            title: "Geboorteplaats en BSN",
+            hint: "Alleen als de chip ze bevat; veel chips doen dat niet.",
+            example: "Om je aan te melden bij de Belastingdienst.",
+          },
+          address: {
+            title: "Hun adres",
+            hint: "Ingevuld door de persoon na de identiteitscontrole. Een Nederlands adres wordt gecontroleerd in de BAG.",
+            example: "Om je bestelling naar het juiste adres te sturen.",
+          },
+          diploma: {
+            title: "Hun diploma",
+            hint: "Na de identiteitscontrole geüpload als pdf, gecontroleerd op het zegel en op de naam en geboortedatum van de persoon.",
+            example: "Om het diploma te controleren dat de functie vraagt.",
+          },
+          employment: {
+            title: "Een werkgeversverklaring",
+            hint: "Na de identiteitscontrole geüpload als pdf, gecontroleerd op het zegel en op de naam en geboortedatum van de persoon.",
+            example: "Om je inkomen voor het contract te controleren.",
+          },
+          chipChecks: {
+            title: "Uitkomsten van de chipcontrole",
+            hint: "Of de chip echt bleek en niet gekopieerd.",
+            example: "Om te laten zien dat het document is gecontroleerd.",
+          },
+          faceScores: {
+            title: "Scores van de gezichtscontrole",
+            hint: "Hoe goed het gezicht overeenkwam, en of het een levend persoon was.",
+            example: "Om te laten zien dat jij het echt was.",
+          },
+          chipPhoto: {
+            title: "Pasfoto uit de chip",
+            hint: "De foto die in de chip staat.",
+            example: "Om je aan de balie te herkennen.",
+          },
+          selfie: {
+            title: "De selfie",
+            hint: "De foto die tijdens de gezichtscontrole is gemaakt.",
+            example: "Om hem aan de balie te vergelijken.",
+          },
+          docImages: {
+            title: "Foto's van het document",
+            hint: "Voor- en achterkant, zoals gefotografeerd. Het BSN is zwart gemaakt tenzij je het bewaart.",
+            example: "Om een kopie te bewaren voor de wet.",
+          },
+        },
+        notes: {
+          detailsAdded:
+            "Voor je toegevoegd: een diploma of verklaring wordt vergeleken met de naam en geboortedatum.",
+          ageOff:
+            "Uit: een leeftijdscheck houdt de geboortedatum achter waarmee een diploma of verklaring wordt vergeleken.",
+          holderSubstantial: "Nodig voor de sterkte die je koos.",
+          ageWithDetails:
+            "Met beide aangevinkt komen de naam en documentgegevens zonder geboortedatum.",
+          browserStep:
+            "Gebeurt in de browser na de identiteitscontrole: de flow kan op het scherm of als link, niet per e-mail.",
+        },
+        changeStrength: "Sterkte wijzigen",
+        records: {
+          title: "Bewaar ook bewijs voor je administratie",
+          none: "Uitkomsten van de chipcontrole, gezichtsscores, de chipfoto, de selfie, foto's van het document. Uit tenzij je ze nodig hebt.",
+        },
+        decides: {
+          legend: "Wie beslist of de controle slaagt?",
+          auto: {
+            title: "De controles beslissen",
+            hint: "Een geslaagde controle telt meteen. Een mislukte controle wordt afgewezen.",
+          },
+          colleague: {
+            title: "Een collega keurt elke identiteitscontrole goed",
+            hint: "Ook een geslaagde controle wacht in Beoordelingen tot een collega hem goedkeurt. De persoon wacht ook. Een mislukte controle wordt nog steeds afgewezen.",
+          },
+          alsoApprove: "Keur ook elk van deze met de hand goed",
+        },
+        age: "Minstens",
+        ageOption: "{{age}} jaar",
+        ageKept:
+          "Een leeftijd die deze flow al had. Een nieuwe leeftijd kan alleen 12, 16, 18, 21 of 65 zijn, en de Yivi-app beantwoordt alleen die.",
+        bsn: "Hoeveel van het BSN je bewaart",
+      },
+      level: {
+        title: "Sterkte: hoe zeker moet je zijn dat het echt deze persoon is?",
+        hint: "Elke optie is een eIDAS-niveau. Je voorbeeld koos al het gebruikelijke. Klik op ⓘ voor wat eIDAS vraagt en wat wij controleren.",
+        asks: "eIDAS vraagt:",
+        does: "Wij controleren:",
+        whyNot: "Waarom nog niet:",
+        notYet: "Nog niet beschikbaar",
+        recommended: "Aanbevolen voor {{example}}",
+        items: {
+          none: {
+            title: "Geen eis",
+            ref: "Geen eIDAS-niveau",
+            plain:
+              "Alleen de stappen die je kiest lopen. Over het document wordt niets bewezen.",
+            apps: "Elke app, of de browser",
+            asks: "",
+            does: "alleen de stappen die je koos.",
+          },
+          low: {
+            title: "Het document is echt",
+            ref: "eIDAS Laag",
+            plain:
+              "Het document is echt en ongewijzigd. Het bewijst niet dat wie het vasthoudt de eigenaar is.",
+            apps: "Idem-app of Yivi-app",
+            asks: "een echt document.",
+            does: "chip gelezen, handtekening van de uitgever gecontroleerd.",
+          },
+          substantial: {
+            title: "Het document is echt, en de persoon is de houder",
+            ref: "eIDAS Substantieel",
+            plain:
+              "Het document is echt, en een live selfie bewijst dat de persoon de eigenaar is.",
+            apps: "Alleen de Idem-app",
+            asks: "Laag, plus bewijs dat de persoon het document in handen heeft, en maatregelen tegen iemand die een document gebruikt dat niet van hem is.",
+            does: "chip gelezen, kopiecontrole, live selfie vergeleken met de chipfoto ({{min}} of hoger), verlopen documenten geweigerd.",
+          },
+          high: {
+            title: "De uitgever bevestigt dat het document nog geldig is",
+            ref: "eIDAS Hoog",
+            plain:
+              "De uitgever bevestigt ook dat het document nog geldig is. Nog niet beschikbaar.",
+            apps: "",
+            asks: "Substantieel, plus het document als geldig bevestigd door het register van de uitgever, en het gezicht vergeleken met een officiële bron.",
+            does: "het gezicht wordt al vergeleken met de chipfoto die de uitgever ondertekende, maar controleren dat het document nog geldig is vraagt het register van de uitgever, waar we geen toegang toe hebben.",
+          },
+        },
+        names: {
+          none: "Geen eIDAS-niveau",
+          low: "eIDAS Laag · Het document is echt",
+          substantial:
+            "eIDAS Substantieel · Het document is echt, en de persoon is de houder",
+        },
+      },
+      explain: {
+        title: "Uitleg aan de persoon",
+        hint: "Voordat ze beginnen ziet de persoon elk onderdeel dat je vraagt en waarom. Schrijf het voor hen, in elke taal die je pagina aanbiedt.",
+        preview: "Voorbeeld",
+        reads: "Wat de persoon ziet voordat die begint",
+        mockTitle: "{{org}} wil controleren wie je bent",
+        mockHint: "Je deelt de onderdelen hieronder. Bij elk staat waarom.",
+        noReason: "Nog geen reden",
+        nothing:
+          "Je ontvangt alleen de uitkomst, dus er valt niets uit te leggen.",
+        reason: "Waarom je het nodig hebt · {{language}}",
+        reasonOptional: "Waarom je het nodig hebt · {{language}} (optioneel)",
+        reasonMissing: "Vul de reden ook in voor {{language}}.",
+      },
+      edit: {
+        overview: "Overzicht",
+        changing: "Je wijzigt:",
+        done: "Klaar",
+        changes: {
+          title: "Wat er verandert in versie {{version}}",
+          none: "Nog geen wijzigingen",
+          noneHint:
+            "Nog niets gewijzigd. Klik op Wijzigen bij een onderdeel om alleen dat onderdeel te bewerken.",
+          keep: "Verzoeken die al verstuurd zijn houden versie {{version}}.",
+          other: "Andere instellingen gewijzigd.",
+          name: "Naam: {{from}} → {{to}}",
+          receiveAdded: "Je ontvangt ook: {{item}}",
+          receiveRemoved: "Je ontvangt niet meer: {{item}}",
+          level: "Sterkte: {{from}} → {{to}}",
+          stepAdded: "De persoon doet ook: {{step}}",
+          stepRemoved: "De persoon doet niet meer: {{step}}",
+          apps: "Mensen gebruiken: {{from}} → {{to}}",
+          addonOn: "Aangezet: {{addon}}",
+          addonOff: "Uitgezet: {{addon}}",
+          docAdded: "Ook geaccepteerd: {{document}}",
+          docRemoved: "Niet meer geaccepteerd: {{document}}",
+          countries: "Uitgegeven door: {{from}} → {{to}}",
+          reasons: "De redenen die je geeft zijn gewijzigd.",
+          now: "Nu: {{text}}",
+        },
+      },
+      how: {
+        docFork: {
+          legend: "Hoe laat de persoon zijn document zien?",
+          chip: {
+            title: "De chip lezen met de telefoon",
+            hint: "Scan het document en houd het tegen de telefoon. Het sterkste bewijs; vraagt een app.",
+          },
+          photo: {
+            title: "Fotograferen in de browser",
+            hint: "Voor- en achterkant, geen app nodig. Ook voor documenten zonder chip.",
+          },
+          both: {
+            title: "Allebei",
+            hint: "Chip lezen in de app, plus foto's van het document in de browser.",
+          },
+          none: {
+            title: "Niet: een selfie vergelijken met een foto die jij stuurt",
+            hint: "Voor mensen van wie je al een foto hebt. Je stuurt hem mee met elk verzoek via de API; alleen de Idem-app; geen documentgegevens.",
+          },
+          notPossible: "Hier niet mogelijk: {{reason}}",
+          reasons: {
+            level: "Nodig voor de sterkte die je koos.",
+            items: "Nodig voor wat je uit de chip aanvinkte.",
+            chosen: "Je koos ervoor de chip te lezen.",
+            photos: "Je vroeg om foto's van het document.",
+            data: "Je vroeg om gegevens uit het document.",
+          },
+        },
+        faceFork: {
+          legend: "Waar wordt de selfie gemaakt?",
+          app: {
+            title: "In de app",
+            hint: "Vergeleken met de foto in de chip.",
+          },
+          browser: {
+            title: "In de browser",
+            hint: "Vergeleken met het gefotografeerde document.",
+          },
+          appReference: {
+            title: "In de Idem-app, met een foto die jij stuurt",
+            hint: "Vergeleken met de foto die je bij elk verzoek via de API meestuurt, niet met het gefotografeerde document.",
+          },
+        },
+        apps: {
+          legend: "Welke apps mag de persoon gebruiken?",
+          yivi: {
+            title: "Yivi-app",
+            hint: "De persoon deelt zijn gegevens vanuit de Yivi-app.",
+          },
+          idem: {
+            title: "Idem-app",
+            hint: "De persoon scant zijn document met de Idem-app.",
+          },
+          both: "Beide aangevinkt: de persoon kiest. Er blijft er minstens één aangevinkt.",
+          optional:
+            "Geen aangevinkt: de persoon doet de hele flow in de browser.",
+          notPossible: "Hier niet mogelijk: {{reason}}",
+          yiviBlocks: {
+            level:
+              "Deelt zijn eigen chip- en gezichtscontroles niet met de flow, dus deze controles kunnen niet lopen.",
+            reference:
+              "Kan een selfie niet vergelijken met een foto die jij stuurt.",
+            age: "Beantwoordt alleen de leeftijden 12, 16, 18, 21 en 65.",
+            appStep:
+              "Doet zijn eigen chip- en gezichtscontroles maar deelt ze niet, dus je zou van die controles geen bewijs zien.",
+          },
+          idemBlocks: {
+            noStep:
+              "Doet geen stap van deze flow: daarvoor is het lezen van de chip of een selfie in de app nodig.",
+            personalData:
+              "Kan geen BRP-gegevens delen, het enige wat je accepteert.",
+          },
+        },
+        worksIn: {
+          both: "Mensen kiezen de Yivi-app of de Idem-app.",
+          browser: "In de browser. Geen app nodig.",
+          idemLevel:
+            "Mensen hebben de Idem-app nodig. Kies eIDAS Laag om de Yivi-app ook toe te staan.",
+          idemReference:
+            "Mensen hebben de Idem-app nodig: alleen die vergelijkt een selfie met jouw foto.",
+          idemAge:
+            "Mensen hebben de Idem-app nodig. Kies 12, 16, 18, 21 of 65 als leeftijd om de Yivi-app ook toe te staan.",
+          idemAppStep:
+            "Mensen hebben de Idem-app nodig: de Yivi-app deelt zijn eigen chip- en gezichtscontroles niet.",
+          idemOff: "Mensen hebben de Idem-app nodig. Je zette de Yivi-app uit.",
+          yiviOff: "Mensen hebben de Yivi-app nodig. Je zette de Idem-app uit.",
+          yiviOnly:
+            "Mensen hebben de Yivi-app nodig: geen stap van deze flow gebruikt de Idem-app.",
+        },
+        addons: {
+          costLabel: "Dan:",
+          photoToo: {
+            title: "Het document ook fotograferen",
+            hint: "Voor- en achterkant in de browser, naast het lezen van de chip.",
+            cost: "de flow kan niet meer per e-mail.",
+          },
+          chipAuth: {
+            title: "Controleren dat de chip geen kopie is",
+            hint: "Active Authentication: weigert een gekopieerde chip. Optioneel in de chipstandaard, dus niet elk document heeft het.",
+            cost: "een chip zonder deze functie slaagt nog steeds; de controle wordt alleen overgeslagen.",
+          },
+          face: {
+            title: "Een selfiecontrole toevoegen",
+            hintChip:
+              "Een live selfie in de app, vergeleken met de foto in de chip.",
+            hintBrowser:
+              "Een live selfie in de browser, vergeleken met het gefotografeerde document.",
+            cost: "de persoon is iets langer bezig.",
+          },
+          review: {
+            title: "Een collega keurt elke identiteitscontrole goed",
+            hint: "Ook een controle die slaagt wacht in Beoordelingen. Een mislukte controle wordt nog steeds afgewezen.",
+            cost: "de persoon wacht op een collega voordat de controle telt.",
+          },
+          reviewAddress: {
+            title: "Een collega keurt elk adres goed",
+            hint: "Ook als de BAG het bevestigt.",
+          },
+          reviewDiploma: {
+            title: "Een collega keurt elk diploma goed",
+            hint: "Ook als het zegel en de naam kloppen.",
+          },
+          reviewEmployment: {
+            title: "Een collega keurt elke werkgeversverklaring goed",
+            hint: "Ook als het zegel en de naam kloppen.",
+          },
+        },
+        keepFace: {
+          title: "Gezichtsfoto's bewaren na de vergelijking",
+          hint: "Uit: de chipfoto en de selfie worden verwijderd zodra de vergelijking klaar is; de uitkomsten blijven.",
+        },
+        blurBsn:
+          "Het BSN en de handtekening zwart maken op foto's van het document",
+        blurBsnHint:
+          "Op Nederlandse documenten. Foto's uit andere landen blijven zoals ze zijn gemaakt.",
+        retention: "Hoe lang bewaar je deze gegevens?",
+        retentionHint: "Daarna wist de business wallet ze.",
+        retentionDefault: "Standaard van de organisatie ({{days}} dagen)",
+        lifetime: "Hoe lang de QR-code en link geldig blijven",
+        lifetimeHint: "Daarna verloopt het verzoek en stuur je een nieuw.",
+        lifetimeDefault: "Standaard van de organisatie ({{minutes}} minuten)",
+      },
+      documents: {
+        hints: {
+          passport: "Elk land.",
+          identity_card: "Elk land.",
+          residence_permit: "Met een chip.",
+          drivers_license: "Heeft een chip, maar geen nationaliteit.",
+        },
+        personalData: "Persoonsgegevens uit de BRP, met DigiD",
+        personalDataInfo:
+          "BRP: de Basisregistratie Personen. DigiD: de inlog van de Nederlandse overheid.",
+        personalDataHint:
+          "Voor mensen zonder een van de documenten hierboven. Alleen gedeeld door de Yivi-app.",
+        personalDataBlocked:
+          "Niet mogelijk: deze flow loopt niet in de Yivi-app. De Yivi-app {{reason}}",
+        personalDataWithDocuments:
+          "In de Yivi-app mag de persoon dit in plaats daarvan gebruiken. In de Idem-app gebruiken ze een van de documenten hierboven.",
+        personalDataAlone:
+          "Met alleen BRP-gegevens staat de Idem-app uit voor deze flow.",
+        issuedBy: "Uitgegeven door",
+        addPlaceholder: "Een land toevoegen…",
+        addHint:
+          "Het land dat het document uitgaf. Namen in de taal van de lezer.",
+      },
+      journey: {
+        hint: "Elke kolom is één stap, van boven naar beneden: wat de persoon doet, welke externe dienst het ziet, en wat de business wallet bewaart.",
+        rows: {
+          person: "De persoon",
+          service: "Externe dienst",
+          server: "Business wallet",
+        },
+        gets: "Krijgt:",
+        returns: "Geeft terug:",
+        keeps: "Bewaart:",
+        noService: "Geen: direct naar de business wallet",
+        serverName: "Yivi business wallet",
+        you: "Jij",
+        youNote:
+          "Alleen wat je onder Wat je nodig hebt aanvinkte komt bij jou. De business wallet wist alles na {{keep}}.",
+        outputs: {
+          reviews: {
+            title: "Beoordelingen",
+            text: "In de wallet: de uitkomst en wat je vroeg.",
+            textReview:
+              "In de wallet: de uitkomst en wat je vroeg; elke controle wacht op een collega.",
+          },
+          api: {
+            title: "API",
+            text: "De uitkomst en wat je vroeg, op te halen wanneer je wilt.",
+          },
+          webhook: {
+            title: "Webhook",
+            info: "Een bericht aan je eigen systeem.",
+            text: "Elke statuswijziging. Bij goedkeuring ook de uitkomst.",
+          },
+        },
+        actors: {
+          idemOrYivi: "Telefoon: Idem- of Yivi-app",
+          idem: "Telefoon: Idem-app",
+          yivi: "Telefoon: Yivi-app",
+          browser: "Browser",
+        },
+        sealed: "Versleuteld bewaard voor {{keep}}, daarna gewist.",
+        document: {
+          readOrShare:
+            "De Idem-app leest de chip, of de Yivi-app deelt de documentgegevens",
+          readOrShareBrp:
+            "De Idem-app leest de chip, of de Yivi-app deelt de documentgegevens, of BRP-gegevens geladen met DigiD",
+          read: "Scant het document en leest de chip",
+          share: "Deelt de documentgegevens vanuit de Yivi-app",
+          shareBrp:
+            "Deelt de documentgegevens, of BRP-gegevens geladen met DigiD, vanuit de Yivi-app",
+          shortRead: "Chip lezen",
+          shortShare: "Delen vanuit de Yivi-app",
+          yiviInstead:
+            "De Yivi-app neemt de plaats in van het lezen van de chip.",
+          service: "Yivi-verifier",
+          serviceInfo: "Controleert wat de Yivi-app deelt.",
+          gets: "Alleen wat deze flow vraagt.",
+          returns: "De gedeelde gegevens, ondertekend door de uitgever.",
+          checksChip: "Controleert de handtekening van de chip.",
+          checksChipCopy:
+            "Controleert de handtekening van de chip en dat die geen kopie is.",
+          dropsBirthDate:
+            "Berekent de leeftijd en laat de geboortedatum daarna weg.",
+        },
+        photo: {
+          action: "Fotografeert de voor- en achterkant van het document",
+          short: "Document fotograferen",
+          chosen: "Je koos ervoor het document te fotograferen.",
+          asked: "Je vroeg om foto's van het document.",
+          service: "CM.com ID Scan",
+          serviceInfo:
+            "Controleert foto's van een document op tekenen van vervalsing.",
+          gets: "De foto's van het document.",
+          returns: "De gelezen velden en een score voor echtheid.",
+          returnsBlurred:
+            "De gelezen velden en een score voor echtheid; foto's met het BSN zwart gemaakt.",
+          checks: "Controleert de uitkomst.",
+          keepsPhotos: "Bewaart de foto's voor jou.",
+        },
+        face: {
+          action: "Maakt een live selfie",
+          short: "Selfie maken",
+          reasons: {
+            level: "Nodig om te laten zien dat de persoon de houder is.",
+            reference: "Je koos ervoor te vergelijken met je eigen foto.",
+            holder: "Je wilt weten dat ze de houder zijn.",
+            results: "Je vroeg om uitkomsten van de gezichtscontrole.",
+            added: "Je voegde het toe.",
+          },
+          serviceApp: "Regula",
+          serviceAppInfo: "Vergelijkt de selfie met de chipfoto.",
+          serviceBrowser: "CM.com ID Scan",
+          serviceBrowserInfo:
+            "Controleert foto's van een document, en vergelijkt de selfie ermee.",
+          getsChip: "De selfie, en van de business wallet de chipfoto.",
+          getsReference:
+            "De selfie, en van de business wallet de foto die jij stuurde.",
+          getsBrowser: "De selfie, in dezelfde scan als het document.",
+          returns: "Een score voor de overeenkomst, en of de persoon leeft.",
+          keepsApp: "Verwijderd 15 minuten nadat de controle eindigt.",
+          keepsScores: "Bewaart de scores.",
+          keepsPhotos: "Bewaart de gezichtsfoto's, zoals je koos.",
+          dropsPhotos:
+            "Verwijdert de gezichtsfoto's zodra de vergelijking klaar is.",
+        },
+        address: {
+          action: "Vult zijn adres in",
+          short: "Adres invullen",
+          why: "Je vroeg om hun adres.",
+          service: "BAG",
+          serviceInfo: "Het Nederlandse adressenregister.",
+          gets: "Postcode en huisnummer, alleen Nederlandse adressen.",
+          returns: "De adressen op dat nummer.",
+          server: "Bewaart het adres voor {{keep}}, wist het daarna.",
+        },
+        upload: {
+          diploma: {
+            action: "Uploadt zijn diploma als pdf",
+            short: "Diploma uploaden",
+            why: "Je vroeg om hun diploma.",
+          },
+          employment: {
+            action: "Uploadt zijn werkgeversverklaring als pdf",
+            short: "Verklaring uploaden",
+            why: "Je vroeg om een werkgeversverklaring.",
+          },
+          service: "Certificaatdienst van de uitgever",
+          gets: "Alleen het serienummer van het ondertekeningscertificaat.",
+          returns: "Of het certificaat nog geldig is.",
+          server:
+            "Controleert het zegel en de naam. Bewaart het voor {{keep}}, wist het daarna.",
+        },
+      },
+      review: {
+        headingNew: "Je maakt een flow die {{checks}} controleert",
+        headingEdit: "Je bewerkt een flow die {{checks}} controleert",
+        checks: {
+          identity: "de identiteit",
+          age: "de leeftijd",
+          selfie: "een live selfie",
+          address: "het adres",
+          diploma: "het diploma",
+          employment: "het dienstverband",
+          nothing: "nog niets",
+        },
+        story: {
+          label: "Wat deze flow doet",
+          person: "De persoon {{steps}}.",
+          nothing: "De persoon doet niets.",
+          stepJoin: ", daarna ",
+          and: " en ",
+          apps: {
+            both: "Ze gebruiken de Yivi-app of de Idem-app.",
+            browser: "Geen app nodig.",
+            idem: "Ze hebben de Idem-app nodig.",
+            yivi: "Ze hebben de Yivi-app nodig.",
+          },
+          receive: "Je ontvangt de uitkomst, {{items}}.",
+          receiveOnly: "Je ontvangt alleen de uitkomst.",
+          decidesAuto: "De controles beslissen.",
+          decidesColleague: "Een collega keurt elke controle goed.",
+          erased: "Alles wordt gewist na {{keep}}.",
+        },
+        problems: "Los dit eerst op",
+        problemReason: "Geef de persoon een reden voor: {{item}}.",
+        problemCount_one:
+          "1 punt om op te lossen voordat je deze flow kunt aanmaken.",
+        problemCount_other:
+          "{{count}} punten om op te lossen voordat je deze flow kunt aanmaken.",
+        problemCountEdit_one: "1 punt om op te lossen voordat je kunt opslaan.",
+        problemCountEdit_other:
+          "{{count}} punten om op te lossen voordat je kunt opslaan.",
+        change: "Wijzigen",
+        done: "Klaar",
+        changeLabel: "{{part}} wijzigen",
+        receive: {
+          title: "Wat je ontvangt",
+          hint: "De uitkomst van elke controle, in Beoordelingen en via de API.",
+          outcome: "De uitkomst",
+          outcomeDetail:
+            "Goedgekeurd, afgewezen met de reden, of wachtend op een collega. Met elke controle en of die slaagde.",
+          outcomeReview:
+            "Goedgekeurd, afgewezen met de reden, of wachtend op een collega (je vroeg elke controle goed te keuren). Met elke controle en of die slaagde.",
+          levelMust:
+            "Elke controle voor “{{level}}” moet slagen, anders wordt de controle afgewezen.",
+          details: {
+            age: "Ja of nee: of de persoon minstens de leeftijd is die je koos.",
+            details:
+              "Naam, geboortedatum, nationaliteit, en het soort document, het nummer en de vervaldatum.",
+            detailsNoBirthDate:
+              "Naam, nationaliteit, en het soort document, het nummer en de vervaldatum. Zonder geboortedatum, omdat je ook de leeftijdscheck vraagt.",
+            holder:
+              "Of de selfie overeenkwam met het document en een levend persoon was: geslaagd of niet.",
+            bsn: "Geboorteplaats en BSN, als de chip ze heeft. Het BSN zoals je BSN-instelling toestaat.",
+            address:
+              "Het adres dat de persoon invulde, en of de BAG het bevestigde (Nederlandse adressen).",
+            diploma:
+              "Het diploma, en of het zegel en de naam en geboortedatum kloppen.",
+            employment:
+              "De werkgeversverklaring, en of het zegel en de naam en geboortedatum kloppen.",
+            chipChecks: "Elke chipcontrole en de uitkomst: echte gegevens.",
+            chipChecksCopy:
+              "Elke chipcontrole en de uitkomst: echte gegevens, geen kopie.",
+            faceScores:
+              "De score van de gezichtsvergelijking en de uitkomst van de levendheidscontrole.",
+            chipPhoto: "De foto uit de chip.",
+            selfie: "De selfie die tijdens de gezichtscontrole is gemaakt.",
+            docImages:
+              "Voor- en achterkant van het document, het BSN zwart gemaakt tenzij je het bewaart.",
+          },
+          notReceived: "Je ontvangt niet",
+          nothing: "Persoonsgegevens: alleen de uitkomst.",
+          onlyAge: "De naam of de geboortedatum: alleen of ze oud genoeg zijn.",
+          selfie:
+            "De selfie zelf (zet aan onder Bewijs voor je administratie).",
+          photos:
+            "De foto's van het document (zet aan onder Bewijs voor je administratie).",
+          chipPhoto:
+            "De foto uit de chip (zet aan onder Bewijs voor je administratie).",
+        },
+        strength: {
+          title: "Sterkte",
+          required: "Vereist door de sterkte",
+          passiveAuth: "De gegevens van de chip zijn echt en ongewijzigd",
+          expired: "Verlopen documenten worden geweigerd",
+          chipAuth: "De chip is geen kopie",
+          faceMatch:
+            "Het gezicht komt overeen met de foto in het document ({{threshold}})",
+          liveness: "Een levend persoon, geen foto of video",
+        },
+        threshold: {
+          looser: "ruimer · {{value}}",
+          standard: "standaard · {{value}}",
+          stricter: "strenger · {{value}}",
+        },
+        person: {
+          title: "Wat de persoon doet, en waar de gegevens heen gaan",
+        },
+        extra: {
+          title: "Extra controles",
+          hint: "Niet elke organisatie heeft deze nodig. Alleen wat bij je keuzes past wordt getoond.",
+        },
+        decides: {
+          title: "Wie beslist of de controle slaagt",
+          auto: "De controles beslissen",
+          colleague: "Een collega keurt elke identiteitscontrole goed",
+          alsoApproved: "Ook met de hand goedgekeurd: {{items}}",
+          items: {
+            reviewAddress: "het adres",
+            reviewDiploma: "het diploma",
+            reviewEmployment: "de werkgeversverklaring",
+          },
+        },
+        documents: {
+          title: "Documenten die de persoon mag gebruiken",
+          none: "Nog geen",
+          issuedBy: "Uitgegeven door: {{countries}}",
+        },
+        privacy: {
+          title: "Privacy",
+          retention: "Persoonsgegevens bewaard voor {{keep}}, daarna gewist.",
+          bsn: {
+            omit: "BSN weggelaten.",
+            mask: "Alleen de laatste 3 cijfers van het BSN bewaard.",
+            retrieve: "Het volledige BSN bewaard.",
+          },
+          blurOn:
+            "BSN en handtekening zwart gemaakt op foto's van Nederlandse documenten.",
+          blurOff:
+            "Foto's van het document bewaard zoals gemaakt, BSN zichtbaar.",
+          keepFace: "Gezichtsfoto's bewaard na de vergelijking.",
+          dropFace: "Gezichtsfoto's verwijderd na de vergelijking.",
+        },
+        sending: {
+          title: "Versturen",
+          api: "Alleen via de API, naar een externe persoon: het verzoek moet de foto bevatten om mee te vergelijken.",
+          pagePhoto:
+            "Op het scherm of als link. Niet per e-mail: de foto van het document gebeurt op de pagina die de persoon opent.",
+          pageStep:
+            "Op het scherm of als link. Niet per e-mail: de adres- of uploadstap gebeurt op de pagina die de persoon opent.",
+          any: "Op het scherm, als link, of per e-mail.",
+          qr: "De QR-code en link blijven {{time}} geldig.",
+          qrDefault:
+            "De QR-code en link blijven geldig volgens de standaard van de organisatie ({{time}}).",
+        },
+        explain: {
+          title: "Uitleg aan de persoon",
+          none: "Niets uit te leggen: je ontvangt alleen de uitkomst.",
+        },
+      },
+      summary: {
+        title: "Je flow tot nu toe",
+        hint: "Werkt bij terwijl je kiest.",
+        journey: "De flow, en waar gegevens heen gaan",
+        server: "Business wallet",
+        you: "Jij",
+        youNote: "Beoordelingen, API en webhook. Gewist na {{keep}}.",
+        receive: "Je ontvangt",
+        outcome: "De uitkomst, en welke controles slaagden",
+        worksIn: "Werkt in",
+        strength: "Sterkte",
+      },
+      apps: {
+        browser: "de browser",
+        yivi: "de Yivi-app",
+        idem: "de Idem-app",
+        or: " of ",
+      },
+      orgDefaultTime: "de standaard van de organisatie",
       errors: {
         name: "Geef de flow een naam.",
-        steps: "Kies minstens één stap.",
-        assuranceLevel:
-          "Deze flow kan het vereiste niveau niet halen: zet aan wat het niveau vereist, of verlaag het.",
-        documentTypes: "Vink minstens één documenttype aan.",
-        issuingCountries: "Voeg een land toe, of kies Elk land.",
-        faceMatchThreshold:
-          "Kies een drempel voor de gezichtsvergelijking die het niveau toestaat.",
-        retentionSeconds: "Vul een heel aantal seconden in.",
-        ageOver: "Vul een heel aantal jaren van 1 tot en met 120 in.",
-        apps: "De Idem-app heeft niets te doen in deze flow: zet het scannen en lezen van het document of de gezichtscontrole in de app aan, of vink de Idem-app uit.",
-        appsNeeded:
-          "Het scannen en lezen van het document en de gezichtscontrole in de app hebben een app nodig: vink de Yivi-app, de Idem-app of beide aan.",
-        personalDataYivi:
-          "Persoonsgegevens komen alleen uit de Yivi-app: vink onder Apps de Yivi-app aan, of vink persoonsgegevens uit.",
-        personalDataDocument:
-          "De Idem-app deelt geen persoonsgegevens maar leest een document: vink ook een documenttype aan, of vink onder Apps de Idem-app uit.",
-        personalDataAge:
-          "Met persoonsgegevens wordt de foto van het document aan de persoon gekoppeld via de geboortedatum, die een leeftijdscheck niet bewaart: zet de leeftijdscheck uit.",
+        steps:
+          "De flow heeft geen stap: vink iets aan onder Wat je nodig hebt, of kies hoe de persoon zijn document laat zien.",
         identity:
-          "Een diplomaflow heeft de naam en geboortedatum nodig: zet het scannen van het document aan en vink Naam en documentgegevens aan.",
+          "Een diploma of werkgeversverklaring vraagt de naam en geboortedatum: vink Hun naam en documentgegevens aan.",
+        assuranceLevel:
+          "Deze flow haalt de sterkte die je koos niet: kies een andere onder Sterkte.",
+        documentTypes: "Accepteer minstens één document.",
+        issuingCountries: "Voeg minstens één land toe, of accepteer elk land.",
+        faceMatchThreshold:
+          "Kies een drempel voor de gezichtsvergelijking die de sterkte toestaat.",
+        ageOver: "Vul een heel aantal jaren in van 1 tot 120.",
+        apps: "De Idem-app heeft niets te doen in deze flow: vink hem uit onder Wat de persoon doet.",
+        appsNeeded:
+          "De chip lezen en een selfie in de app vragen een app: vink de Yivi-app, de Idem-app of allebei aan.",
+        personalDataYivi:
+          "BRP-gegevens deelt alleen de Yivi-app: laat de flow erin lopen, of vink BRP-gegevens uit.",
+        personalDataDocument:
+          "De Idem-app deelt geen BRP-gegevens: accepteer ook een document, of vink de Idem-app uit.",
+        personalDataAge:
+          "Met BRP-gegevens en een foto van het document werkt de leeftijdscheck niet: de foto wordt aan de persoon gekoppeld via de geboortedatum, die een leeftijdscheck niet bewaart.",
+        noApp:
+          "Geen app kan deze flow doen: de chip- en gezichtscontroles vragen de Idem-app, en de Idem-app deelt geen BRP-gegevens. Accepteer ook een document.",
+        reasons:
+          "Geef voor elk onderdeel dat je nodig hebt een reden, in elke taal.",
       },
     },
     editor: {
       orgDefault: "Standaard van de organisatie",
-      nameHint:
-        "Alleen jij en je collega's zien deze naam. De persoon die wordt gecontroleerd ziet hem nooit.",
-      level: "Niveau van identiteitsverificatie",
-      levelHint:
-        "Het deel identiteitsverificatie van een eIDAS-betrouwbaarheidsniveau (uitvoeringsverordening 2015/1502).",
-      levels: {
-        none: {
-          title: "Geen",
-          hint: "Er is geen niveau vereist. De persoon doet de stappen onder Geavanceerde instellingen; het resultaat zegt welk niveau is gehaald.",
-        },
-        low: {
-          title: "Laag",
-          hint: "De persoon scant met de telefoon de chip in het paspoort of de ID-kaart. Geen selfie.",
-          caveat:
-            "Laat zien dat het document echt is, niet dat de persoon die scant de eigenaar is of dat de chip het origineel is.",
-        },
-        substantial: {
-          title: "Substantieel",
-          hint: "De persoon scant het paspoort of de ID-kaart, houdt het tegen de telefoon zodat de chip wordt gelezen, en maakt een selfie. Een controle die tekortschiet wordt afgewezen.",
-        },
-      },
-      advanced: {
-        title: "Geavanceerde instellingen",
-        hint: "Stappen, documenten, wat je ontvangt, privacy.",
-      },
-      locks: {
-        required: "Vereist voor {{level}}",
-        mandatory: "Dit is verplicht voor {{level}}",
-        passiveAuth: "Altijd aan als de chip wordt gelezen",
-        faceMatch: "Altijd aan bij de gezichtscontrole",
-        everyFlow: "Altijd aan, voor elke flow",
-      },
       steps: {
-        title: "Wat de persoon doet",
-        hint: "Stappen in de volgorde waarin ze gebeuren.",
-        scanAndRead: "Het document scannen en lezen",
-        scanAndReadHint:
-          "De persoon scant de coderegels van het paspoort, de ID-kaart of het Nederlandse rijbewijs en houdt het document daarna tegen de telefoon zodat de chip wordt gelezen.",
-        addressHint:
-          "Na de identiteitscontrole, in de browser en niet in de Idem-app: de persoon vult zijn postadres in. Een Nederlands adres wordt gecontroleerd in de Nederlandse adresregistratie (BAG); elk ander adres wordt bewaard zoals hij het opgeeft. Zo'n flow wordt op het scherm getoond of als gehoste link verstuurd, nooit gemaild.",
-        photoHint:
-          "De voor- en achterkant van een ID-kaart of rijbewijs, en van een paspoort de voorkant, plus de pagina met het BSN als de flow het BSN bewaart. Gemaakt in de browser met de ID-scan. Getoond op het scherm of verstuurd als gehoste link, nooit per mail.",
-        faceHint:
-          "Een selfie, gecontroleerd op een levend persoon en vergeleken met de foto op de chip.",
-        faceInScan: "Het gezicht controleren in de ID-scan",
-        faceInScanHint:
-          "Direct na de foto van het document, in de browser: de ID-scan controleert of de persoon levend is en vergelijkt het gezicht met de foto op het document. Niet met de chipfoto, dus dit haalt geen betrouwbaarheidsniveau.",
-        documents: "Documenten uploaden",
-        documentsHint:
-          "Na de identiteitscontrole, in de browser: de persoon uploadt elk document dat hieronder is aangevinkt als pdf. Elk bestand wordt gecontroleerd op het zegel van de uitgever en op naam en geboortedatum. Alleen op het scherm of via een link, nooit per e-mail.",
-        diploma: "Diploma-uittreksel (DUO)",
-        diplomaHint: "Uit Mijn DUO, tot 10 per sessie.",
-        employment: "Verzekeringsbericht (UWV)",
-        employmentHint: "Uit Mijn UWV, één per sessie.",
-        faceWithoutChip:
-          "Zonder het lezen van de chip is er geen chipfoto: het gezicht wordt vergeleken met je eigen foto van deze persoon, die jouw systeem bij elke sessie via de API meestuurt. Deze flow kan niet naar leden worden gestuurd, loopt alleen in de Idem-app en haalt geen betrouwbaarheidsniveau.",
-        lifetime: "Geldigheid QR-code",
-        lifetimeHint:
-          "Daarna verloopt de sessie en is een nieuw verzoek nodig.",
-        apps: "Apps",
-        appsHint: "De apps waarin de persoon deze flow kan doen.",
-        yiviApp: "Yivi-app",
-        yiviAppHint:
-          "De persoon deelt zijn gegevens uit de Yivi-app, op dit scherm of via een link.",
-        idemApp: "Idem-app",
-        idemAppHint:
-          "De persoon scant zijn paspoort of ID-kaart met de Idem-app en leest de chip uit.",
-        needsApp:
-          "Heeft een app nodig: vink onder Apps de Yivi-app of de Idem-app aan.",
-        idemAppLock:
-          "Niet zolang persoonsgegevens het enige documenttype is: de Idem-app deelt die niet. Vink ook een documenttype aan.",
-        appsBoth:
-          "De persoon kiest een van de twee apps. Wat je ontvangt hangt af van de gekozen app.",
-        appsNone: "Geen app: de ID-scan in de browser is de hele controle.",
-        appsOnly: {
-          yivi: "Deze flow werkt alleen met de Yivi-app: de persoon krijgt dat te zien en geen keuze.",
-          idem: "Deze flow werkt alleen met de Idem-app: de persoon krijgt dat te zien en geen keuze.",
-        },
-        lifetimeDefault: "Standaard van de organisatie ({{minutes}} minuten)",
         minutes_one: "{{count}} minuut",
         minutes_other: "{{count}} minuten",
       },
@@ -2233,27 +2923,7 @@ export const nl: Translation<typeof en> = {
         remove: "{{country}} verwijderen",
         removeLabel: "Verwijderen",
       },
-      receive: {
-        title: "Wat je ontvangt",
-        hint: "Zonder vinkjes krijg je alleen de uitkomst. Elk onderdeel dat je aanvinkt heeft een reden nodig in elke taal van de gehoste pagina; de persoon leest die voor ze beginnen.",
-        identityLocked:
-          "Naam en documentgegevens blijft aan: een gegevensverzoek vindt de sessies van de persoon op naam en geboortedatum, en een diploma of Verzekeringsbericht wordt daarmee vergeleken.",
-        ageOver: "Minimumleeftijd",
-        stepHint:
-          "Gevraagd onder Wat de persoon doet. Een reden is hier optioneel.",
-        ageOverOption: "{{age}} jaar of ouder",
-        ageOverHint:
-          "Alleen leeftijdscontrole beantwoordt of de persoon op de dag van de controle deze leeftijd of ouder is.",
-        ageOverLocked:
-          "Uit bij verplichte diploma's: die worden met de geboortedatum vergeleken.",
-        reason: "Waarom je het nodig hebt · {{language}}",
-        reasonOptional: "Waarom je het nodig hebt · {{language}} (optioneel)",
-        reasonMissing: "Vul ook de reden in voor {{language}}.",
-      },
       checks: {
-        title: "Controles",
-        hint: "Een mislukte controle wijst de sessie af.",
-        expired: "Verlopen documenten weigeren",
         threshold: {
           label: "Drempel voor de gezichtsvergelijking",
           hint: "Hoe goed de selfie moet overeenkomen met de foto op de chip. Een hogere drempel wijst meer look-alikes af, en ook meer echte houders.",
@@ -2264,43 +2934,10 @@ export const nl: Translation<typeof en> = {
             "Onder {{min}} wordt afgeraden: meer mensen die niet de houder van het document zijn komen erdoor.",
         },
       },
-      review: {
-        title: "Beoordeling",
-        hint: "Welke delen van een sessie op een beoordelaar wachten, ook als ze alle controles doorstaan.",
-        always: "Het identiteitsbewijs altijd laten beoordelen",
-        alwaysHint:
-          "Een identiteitsbewijs dat alle controles doorstaat, wacht op een beoordelaar die het goedkeurt. Een mislukte controle wijst het nog steeds af.",
-        address: "Het adres altijd laten beoordelen",
-        addressHint:
-          "Elk adres wacht op een beoordelaar, ook een adres dat het woonadres uit de BRP bevestigt.",
-        employment: "Het Verzekeringsbericht altijd laten beoordelen",
-        employmentHint:
-          "Elk bewaard Verzekeringsbericht wacht op een beoordelaar, ook een bericht met alleen een huidige baan.",
-        diplomas: "De diploma's altijd laten beoordelen",
-        diplomasHint:
-          "De bewaarde diploma-uittreksels wachten op een beoordelaar, ook als het zegel van DUO klopt.",
-      },
       privacy: {
-        title: "Privacy",
-        hint: "Hoe lang gegevens worden bewaard en wat wordt afgeschermd.",
-        retention: "Persoonsgegevens bewaren gedurende",
-        retentionHint:
-          "Nooit korter dan een wettelijke termijn die is ingesteld onder Instellingen › Gegevens en privacy.",
-        retentionDefault: "Standaard van de organisatie ({{days}} dagen)",
         retentionSeconds_one: "{{count}} seconde",
         retentionSeconds_other: "{{count}} seconden",
-        bsn: "BSN",
-        bsnHint:
-          "Bewaar het volledige BSN alleen als de wet je toestaat het te verwerken.",
-        blackOutBsn: "Het BSN en de handtekening op documentfoto's zwart maken",
-        keepFacePhotos: "Gezichtsfoto's bewaren na de vergelijking",
-        keepFacePhotosHint:
-          "Uit: het portret, de selfie en de foto van de afzender verdwijnen zodra de gezichtsvergelijking klaar is; de uitkomst blijft. Zet dit alleen aan voor een organisatie die ze moet bewaren.",
-        selfieNotReceived:
-          "De selfie zelf ontvang je pas als je ook Selfie aanvinkt onder Wat je ontvangt.",
       },
-      footer:
-        "Opslaan maakt versie {{version}}. Verzoeken die al zijn verstuurd houden hun versie.",
       countries: {
         EUE: "Europese Unie (laissez-passer)",
         GBD: "Burger van een Brits overzees gebiedsdeel",

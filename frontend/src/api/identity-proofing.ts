@@ -336,6 +336,8 @@ const proofingRequestSchema = z.object({
   status: z.string(),
   assuranceLevel: z.string().optional(),
   eidasLevel: z.string().optional(),
+  // The level the flow demanded at send; absent when it demanded none.
+  requiredAssuranceLevel: z.string().optional(),
   errorCode: z.string().optional(),
   linkExpiresAt: z.string(),
   createdAt: z.string(),

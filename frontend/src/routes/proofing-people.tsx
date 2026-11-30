@@ -49,7 +49,7 @@ import {
   flowPurgeDays,
   proofingErrorMessage,
   proofingMethodLabel,
-  proofingRejectionReason,
+  requestRejectionReason,
   requestSubject,
   latestStepDecision,
   sessionEventDetail,
@@ -512,7 +512,7 @@ function SessionRow({
                       <dt className="text-muted">
                         {t("identityProofing.sessions.reason")}
                       </dt>
-                      <dd>{proofingRejectionReason(request.errorCode, t)}</dd>
+                      <dd>{requestRejectionReason(request, t)}</dd>
                     </>
                   )}
                   {request.completedAt && (

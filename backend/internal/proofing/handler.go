@@ -373,14 +373,17 @@ type requestResponse struct {
 	FlowVersion int    `json:"flowVersion,omitempty"`
 	// Method is the app the session was created for, then the one the engine reports
 	// the subject used; absent on a request from before the choice existed.
-	Method         string     `json:"method,omitempty"`
-	Status         Status     `json:"status"`
-	AssuranceLevel string     `json:"assuranceLevel,omitempty"`
-	EIDASLevel     string     `json:"eidasLevel,omitempty"`
-	ErrorCode      string     `json:"errorCode,omitempty"`
-	LinkExpiresAt  time.Time  `json:"linkExpiresAt"`
-	CreatedAt      time.Time  `json:"createdAt"`
-	CompletedAt    *time.Time `json:"completedAt,omitempty"`
+	Method         string `json:"method,omitempty"`
+	Status         Status `json:"status"`
+	AssuranceLevel string `json:"assuranceLevel,omitempty"`
+	EIDASLevel     string `json:"eidasLevel,omitempty"`
+	// RequiredAssuranceLevel is the level the flow demanded at send, which a
+	// rejection for falling short names.
+	RequiredAssuranceLevel string     `json:"requiredAssuranceLevel,omitempty"`
+	ErrorCode              string     `json:"errorCode,omitempty"`
+	LinkExpiresAt          time.Time  `json:"linkExpiresAt"`
+	CreatedAt              time.Time  `json:"createdAt"`
+	CompletedAt            *time.Time `json:"completedAt,omitempty"`
 	// PurgeAt is when the session's personal data is due to be purged;
 	// PurgedAt when it was.
 	PurgeAt  *time.Time `json:"purgeAt,omitempty"`
@@ -478,7 +481,8 @@ func newRequestResponse(req Request, now time.Time) requestResponse {
 		SubjectName: req.SubjectName, SubjectEmail: req.SubjectEmail, ProofedName: req.ProofedName,
 		FlowID: req.FlowID, FlowName: req.FlowName, FlowVersion: req.FlowVersion, Method: string(req.Method), Status: req.EffectiveStatus(now),
 		AssuranceLevel: req.AssuranceLevel, EIDASLevel: req.EIDASLevel, ErrorCode: req.ErrorCode,
-		LinkExpiresAt: req.LinkExpiresAt, CreatedAt: req.CreatedAt, CompletedAt: req.CompletedAt,
+		RequiredAssuranceLevel: req.RequiredAssuranceLevel,
+		LinkExpiresAt:          req.LinkExpiresAt, CreatedAt: req.CreatedAt, CompletedAt: req.CompletedAt,
 		PurgeAt: req.PurgeAt, PurgedAt: req.PurgedAt, ExpectedSubject: req.ExpectsSubject, Test: req.Test, DocumentScan: documentScanState(req),
 		AppDone:      req.appDone,
 		ReviewReason: req.ReviewReason, EmploymentReview: req.EmploymentReview, EmploymentReviewedAt: req.EmploymentReviewedAt,

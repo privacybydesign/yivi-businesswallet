@@ -12,7 +12,7 @@ import { safeImageUrl } from "../lib/safe-image-url";
 import { useWhenFormatter } from "../lib/format-when";
 import {
   isHexColor,
-  proofingRejectionReason,
+  requestRejectionReason,
   proofingStatusLabel,
   proofingStatusTone,
   readableTextOn,
@@ -117,14 +117,17 @@ export function ResultText({
   request,
   compact = false,
 }: Readonly<{
-  request: Pick<ProofingRequest, "status" | "errorCode">;
+  request: Pick<
+    ProofingRequest,
+    "status" | "errorCode" | "eidasLevel" | "requiredAssuranceLevel"
+  >;
   compact?: boolean;
 }>): React.JSX.Element {
   const { t } = useTranslation();
   const label = proofingStatusLabel(request.status, t);
   const reason =
     request.status === "rejected" && request.errorCode
-      ? proofingRejectionReason(request.errorCode, t)
+      ? requestRejectionReason(request, t)
       : undefined;
   // A session still under way is plain text: it is neither good nor bad yet.
   const status = proofingStatusTone(request.status);
