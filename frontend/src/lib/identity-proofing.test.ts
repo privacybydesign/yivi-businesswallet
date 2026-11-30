@@ -23,6 +23,7 @@ import {
 } from "../api/identity-proofing";
 import {
   ATTRIBUTE_AGE_OVER,
+  requestRejectionReason,
   askedStepReasons,
   DOCUMENT_KINDS,
   REQUESTED_ATTRIBUTES,
@@ -3555,5 +3556,36 @@ describe("step reasons", () => {
         employment: "always_review",
       }),
     ).toEqual(["diplomas", "employment"]);
+  });
+});
+
+describe("requestRejectionReason", () => {
+  it("names the level needed and the one reached", () => {
+    expect(
+      requestRejectionReason(
+        {
+          errorCode: "ASSURANCE_NOT_MET",
+          requiredAssuranceLevel: "substantial",
+          eidasLevel: "low",
+        },
+        t,
+      ),
+    ).toBe(
+      "below the flow's required level: it needs eIDAS Substantial, this check reached eIDAS Low",
+    );
+    expect(
+      requestRejectionReason(
+        { errorCode: "ASSURANCE_NOT_MET", requiredAssuranceLevel: "substantial" },
+        t,
+      ),
+    ).toBe(
+      "below the flow's required level: it needs eIDAS Substantial, this check reached no eIDAS level",
+    );
+  });
+
+  it("keeps the plain reason for other rejections", () => {
+    expect(requestRejectionReason({ errorCode: "DOC_EXPIRED" }, t)).toBe(
+      proofingRejectionReason("DOC_EXPIRED", t),
+    );
   });
 });

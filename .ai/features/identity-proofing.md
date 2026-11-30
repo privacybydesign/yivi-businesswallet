@@ -87,8 +87,8 @@ settings; `settings_store.go` is the flow selection),
 `webhook*.go` (endpoint, outbox, deliverer), `internal/safehttp` (the SSRF
 guard every externally supplied URL goes through),
 `frontend/src/routes/identity-proofing-flows.tsx` (admin: the flows table),
-`flow-editor.tsx` + `flow-editor-advanced.tsx` + `flow-editor-parts.tsx` (the
-flow editor), `frontend/src/lib/issuing-countries.ts` (its country list),
+`flow-wizard*.tsx` + `frontend/src/lib/flow-wizard.ts` (the flow wizard: what
+the org needs and the strength set the steps, apps and checks), `frontend/src/lib/issuing-countries.ts` (its country list),
 `identity-proofing-flow.tsx` (a flow's page: People and Versions), `frontend/src/routes/proofing-people.tsx` (the people table and its
 details; a row in review links to its review page), `proofing-reviews.tsx` (the
 Reviews page), `proofing-review.tsx` + `identity-check-review.tsx` +
@@ -97,7 +97,7 @@ Reviews page), `proofing-review.tsx` + `identity-check-review.tsx` +
 tags), `proofing-pause.tsx` (the paused notice), `hosted*.go` +
 `routes/proof.tsx` (the hosted link, §7), `pause*.go` (§8), `flow_hosted*.go` +
 `routes/flow-hosted-settings.tsx` (per-flow hosted settings), `diploma*.go` +
-`internal/diploma` + `routes/flow-editor.tsx` (the flow's diploma
+`internal/diploma` + `routes/flow-wizard.tsx` (the flow's diploma
 step) + `routes/proofing-verify-steps.tsx` (the upload) (DUO diplomas, §12),
 `matchSubject` in `service.go` (one known person, §13), `address*.go` +
 `routes/proofing-verify-steps.tsx` (`AddressStep`) (the postal address, §16),
@@ -2958,8 +2958,8 @@ The DUO diploma (§12) and the UWV Verzekeringsbericht (§17) are one step for
 the admin and the subject. Underneath they stay two: each keeps its own flow
 setting, check, window, request step, webhook and review item.
 
-- **Flow editor**: "Upload documents", with the accepted documents to tick
-  (`DocumentsOption` in `routes/flow-editor-advanced.tsx`).
+- **Flow wizard**: "Their diploma" and "An employment statement" under What
+  you need (`NeedsStep` in `routes/flow-wizard-steps.tsx`).
   - Each ticked document is required: its `diplomaMode` or `employmentMode`
     is `required`. The step is on while any is ticked, a DUO diploma when it
     is turned on.

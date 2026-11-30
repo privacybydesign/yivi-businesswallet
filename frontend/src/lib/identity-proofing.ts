@@ -1317,6 +1317,34 @@ export function addressVerificationNote(
   }
 }
 
+// The rejection code for a check that fell short of its flow's level.
+const ASSURANCE_NOT_MET: ProofingRejectionCode = "ASSURANCE_NOT_MET";
+
+// Why a request was rejected. Falling short of the flow's level names the
+// level it needed and the one the check reached.
+export function requestRejectionReason(
+  request: {
+    errorCode?: string;
+    eidasLevel?: string;
+    requiredAssuranceLevel?: string;
+  },
+  t: TFunction,
+): string {
+  const code = request.errorCode ?? "";
+  const required = request.requiredAssuranceLevel ?? "";
+  if (code !== ASSURANCE_NOT_MET || required === "") {
+    return proofingRejectionReason(code, t);
+  }
+  const key = "identityProofing.rejectionReasons" as const;
+  const needs = assuranceLevelLabel(required, t);
+  return request.eidasLevel
+    ? t(`${key}.assuranceNotMetReached`, {
+        required: needs,
+        reached: assuranceLevelLabel(request.eidasLevel, t),
+      })
+    : t(`${key}.assuranceNotMetNone`, { required: needs });
+}
+
 // Why the proofing service did not approve a session, from its errorCode. An
 // unknown code is shown as is, so a new one still says something.
 export function proofingRejectionReason(code: string, t: TFunction): string {
@@ -1680,7 +1708,7 @@ const MAX_AGE_OVER = 120;
 // The ages the editor offers: the usual legal limits, as ISO mDL and the EUDI
 // PID name them (age_over_NN), and the ones the Yivi passport and id-card
 // answer (overNN, openid4vpverifier.AgeClaim).
-const AGE_OVER_CHOICES = [12, 16, 18, 21, 65];
+export const AGE_OVER_CHOICES = [12, 16, 18, 21, 65];
 
 // The ages to choose from for a draft: AGE_OVER_CHOICES, plus the draft's own
 // age when a flow was saved with another, so editing it keeps it.

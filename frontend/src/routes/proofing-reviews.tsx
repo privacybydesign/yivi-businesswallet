@@ -15,7 +15,7 @@ import {
   assuranceLevelLabel,
   listedCount,
   proofingErrorMessage,
-  proofingRejectionReason,
+  requestRejectionReason,
   requestSubject,
   requestedBy,
 } from "../lib/identity-proofing";
@@ -562,7 +562,7 @@ function DataRequestOutcome({
       </StatusText>
       {request.errorCode && (
         <div className={SUB_LINE}>
-          {proofingRejectionReason(request.errorCode, t)}
+          {requestRejectionReason(request, t)}
         </div>
       )}
     </>

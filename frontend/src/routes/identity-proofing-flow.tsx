@@ -25,7 +25,7 @@ import {
 import { Button, Card, StatusText, TopBar } from "../ui";
 import { FlowBrandSettings } from "./flow-brand";
 import { FlowHostedSettings } from "./flow-hosted-settings";
-import { FlowEditor } from "./flow-editor";
+import { FlowWizard } from "./flow-wizard";
 import { FlowTabPanel, FlowTabs } from "./flow-tabs";
 import { PeopleList } from "./proofing-people";
 import { VerifyPerson } from "./proofing-send";
@@ -201,7 +201,7 @@ function FlowView({
               className="p-4 sm:p-8"
             >
               {tab === "check" && (
-                <FlowEditor
+                <FlowWizard
                   // A fresh editor per version, seeded from it.
                   key={`${flow.id}@${flow.version}`}
                   slug={slug}
