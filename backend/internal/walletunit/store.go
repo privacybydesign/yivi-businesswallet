@@ -151,6 +151,26 @@ func (s *Store) RevokeIn(ctx context.Context, q database.Querier, orgID uuid.UUI
 		audit.Updated(map[string]any{"status": UnitActive}, map[string]any{"status": out.Status, "reason": reason}))
 }
 
+// CeaseDelistedIn turns the org's latest unit, revoked while we were off the
+// trusted list, into a cessation revocation, so it promises no new unit. It
+// reports false when that unit was not revoked for that reason.
+func (s *Store) CeaseDelistedIn(ctx context.Context, q database.Querier, orgID uuid.UUID) (bool, error) {
+	const update = `UPDATE wallet_units SET revoked_reason = $2
+		WHERE id = (SELECT id FROM wallet_units WHERE organization_id = $1 ORDER BY created_at DESC LIMIT 1)
+		  AND status = 'revoked' AND revoked_reason = $3
+		RETURNING ` + unitColumns
+	out, err := scanUnit(q.QueryRow(ctx, update, orgID, ReasonCessation, ReasonProviderDelisted))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("walletunit: cease delisted unit org %s: %w", orgID, err)
+	}
+	return true, s.audit.Record(ctx, q, audit.WalletUnitRevoked,
+		audit.Target{Type: audit.TargetWalletUnit, ID: out.ID.String(), OrgID: &orgID},
+		audit.Updated(map[string]any{"reason": ReasonProviderDelisted}, map[string]any{"reason": ReasonCessation}))
+}
+
 // Activate creates a new active unit for an org whose unit was revoked, and
 // audits, in one tx.
 func (s *Store) Activate(ctx context.Context, orgID uuid.UUID) (Unit, error) {

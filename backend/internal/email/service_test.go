@@ -642,3 +642,23 @@ func TestProviderNoticeFallsBackToOrgSMTPInShippedWording(t *testing.T) {
 		t.Fatalf("body %q names the revocation policy, but there is none yet", sender.sent[0].TextBody)
 	}
 }
+
+// A notice that reached some admins says which ones it missed, so the caller does
+// not resend it to the others. One that reached nobody is a plain failure.
+func TestProviderNoticeReportsAPartialDelivery(t *testing.T) {
+	sender := &recordingSender{reject: map[string]error{"gone@acme.example": errors.New("mailbox unavailable")}}
+	svc := newTestService(sender, nil, LocaleEN)
+	svc.UsePlatformSMTP(mailer.Config{Host: "smtp.yivi.example", FromAddress: "noreply@yivi.example"})
+	notice := ProviderNotice{OrgName: "Acme BV", WalletURL: "https://wallet.example.org/acme"}
+
+	err := svc.SendProviderDelisted(context.Background(), uuid.New(), []string{"a@acme.example", "gone@acme.example"}, notice)
+	var partial *PartialDeliveryError
+	if !errors.As(err, &partial) || !slices.Equal(partial.Failed, []string{"gone@acme.example"}) {
+		t.Fatalf("err = %v, want a partial delivery missing gone@acme.example", err)
+	}
+
+	err = svc.SendProviderDelisted(context.Background(), uuid.New(), []string{"gone@acme.example"}, notice)
+	if err == nil || errors.As(err, &partial) {
+		t.Fatalf("err = %v, want a plain failure", err)
+	}
+}

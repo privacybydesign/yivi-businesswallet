@@ -47,7 +47,14 @@ func (a *PlatformAlerter) Alert(ctx context.Context, text string) error {
 	}
 	if len(a.recipients) > 0 {
 		err := a.mail.SendPlatformText(a.recipients, alertSubject, text)
-		if !errors.Is(err, email.ErrNotConfigured) {
+		var partial *email.PartialDeliveryError
+		switch {
+		case errors.Is(err, email.ErrNotConfigured):
+		case errors.As(err, &partial):
+			// Some of us have it, so the alert counts as taken.
+			channels++
+			slog.ErrorContext(ctx, "providerlisting: alert mail missed some recipients", slog.Any("error", err))
+		default:
 			channels++
 			if err != nil {
 				failed = append(failed, fmt.Errorf("mail: %w", err))

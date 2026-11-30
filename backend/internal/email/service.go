@@ -471,14 +471,31 @@ func (s *Service) SendPlatformText(recipients []string, subject, text string) er
 
 func (s *Service) deliverEach(cfg mailer.Config, msg mailer.Message, recipients []string) error {
 	var failures []error
+	var failed []string
 	for _, to := range recipients {
 		msg.To = to
 		if err := s.sender.Send(cfg, msg); err != nil {
 			failures = append(failures, fmt.Errorf("%s: %w", to, err))
+			failed = append(failed, to)
 		}
 	}
-	return errors.Join(failures...)
+	err := errors.Join(failures...)
+	if err != nil && len(failed) < len(recipients) {
+		return &PartialDeliveryError{Failed: failed, Err: err}
+	}
+	return err
 }
+
+// PartialDeliveryError is a send that reached some recipients but not Failed, so
+// a caller that retries knows the others already have it.
+type PartialDeliveryError struct {
+	Failed []string
+	Err    error
+}
+
+func (e *PartialDeliveryError) Error() string { return e.Err.Error() }
+
+func (e *PartialDeliveryError) Unwrap() error { return e.Err }
 
 // SendWalletCeased tells an org's admins its wallet was revoked because its
 // activity ended. Like SendProviderDelisted.

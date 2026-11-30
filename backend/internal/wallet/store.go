@@ -58,6 +58,7 @@ type Store struct {
 type unitProvisioner interface {
 	Provision(ctx context.Context, q database.Querier, orgID uuid.UUID) (walletunit.Unit, error)
 	RevokeIn(ctx context.Context, q database.Querier, orgID uuid.UUID, reason string) (walletunit.Unit, error)
+	CeaseDelistedIn(ctx context.Context, q database.Querier, orgID uuid.UUID) (bool, error)
 }
 
 func NewStore(db database.DB, recorder audit.Recorder, units unitProvisioner) *Store {
@@ -256,7 +257,12 @@ func (s *Store) Cease(ctx context.Context, orgID uuid.UUID) error {
 		}
 		_, err = s.units.RevokeIn(ctx, q, orgID, walletunit.ReasonCessation)
 		unitRevoked := err == nil
-		if err != nil && !errors.Is(err, walletunit.ErrNoActiveUnit) {
+		if errors.Is(err, walletunit.ErrNoActiveUnit) {
+			// Already revoked while we were off the trusted list: that unit must not
+			// promise a new one any more.
+			unitRevoked, err = s.units.CeaseDelistedIn(ctx, q, orgID)
+		}
+		if err != nil {
 			return err
 		}
 		if !walletRevoked && !unitRevoked {

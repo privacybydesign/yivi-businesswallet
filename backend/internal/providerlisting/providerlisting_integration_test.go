@@ -41,6 +41,8 @@ type captureMailer struct {
 	sent []sentMail
 	// failing is the org whose mail fails.
 	failing uuid.UUID
+	// partly reaches some of the org's admins but not all.
+	partly uuid.UUID
 }
 
 func (m *captureMailer) record(kind string, orgID uuid.UUID, recipients []string, n email.ProviderNotice) error {
@@ -50,6 +52,9 @@ func (m *captureMailer) record(kind string, orgID uuid.UUID, recipients []string
 		return errors.New("mailbox unavailable")
 	}
 	m.sent = append(m.sent, sentMail{kind: kind, orgID: orgID, recipients: recipients, notice: n})
+	if orgID == m.partly {
+		return &email.PartialDeliveryError{Failed: []string{"gone@example.org"}, Err: errors.New("gone@example.org: mailbox unavailable")}
+	}
 	return nil
 }
 
@@ -104,6 +109,12 @@ func (a *captureAlerter) count() int {
 	return len(a.alerts)
 }
 
+func (a *captureAlerter) mentions(s string) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return slices.ContainsFunc(a.alerts, func(text string) bool { return strings.Contains(text, s) })
+}
+
 type unreadableList struct{}
 
 func (unreadableList) Ping(context.Context) error { return nil }
@@ -139,7 +150,7 @@ func newFixture(t *testing.T) fixture {
 }
 
 func (f fixture) watcher(list List, grace time.Duration) *Watcher {
-	return NewWatcher(f.pool, list, f.wallets, NewMailNotifier(f.mail, f.orgs, testAppBaseURL, testPolicyURL), f.alert, grace)
+	return NewWatcher(f.pool, list, f.wallets, NewMailNotifier(f.mail, f.orgs, f.alert, testAppBaseURL, testPolicyURL), f.alert, grace)
 }
 
 // seedOrg creates an org with an active wallet unit and one admin.
@@ -244,7 +255,9 @@ func TestOffTheListRevokesUnitsUntilBackOnIt(t *testing.T) {
 	wantCheck(t, w, 1, "back on the list")
 	f.wantActive(t, acme, 2)
 	f.wantDelisted(t, initech, organization.StatusSuspended)
-	f.wantDelisted(t, globex, organization.StatusRevoked)
+	if w, unit, reason, _ := f.status(t, globex); w != organization.StatusRevoked || unit != walletunit.UnitRevoked || reason != walletunit.ReasonCessation {
+		t.Fatalf("ceased globex = wallet %q, unit %q for %q; want revoked, unit revoked for cessation", w, unit, reason)
+	}
 	if got := f.mail.mailed("relisted"); !slices.Equal(got, []uuid.UUID{acme}) {
 		t.Fatalf("relisted mails to %v, want acme", got)
 	}
@@ -437,7 +450,7 @@ func TestCeasedOrgIsToldOnce(t *testing.T) {
 	ctx := context.Background()
 	acme, globex := f.seedOrg(t, "acme"), f.seedOrg(t, "globex")
 	f.mail.failing = globex
-	notify := NewMailNotifier(f.mail, f.orgs, testAppBaseURL, testPolicyURL)
+	notify := NewMailNotifier(f.mail, f.orgs, f.alert, testAppBaseURL, testPolicyURL)
 	send := func(at time.Duration) (int64, error) {
 		return f.store.SendCeasedNotices(ctx, notify, f.alert, time.Now().Add(at))
 	}
@@ -475,5 +488,26 @@ func TestCeasedOrgIsToldOnce(t *testing.T) {
 	}
 	if got := f.mail.mailed("ceased"); !slices.Equal(got, sortedOrgs(acme, globex)) {
 		t.Fatalf("ceased mails to %v, want acme and globex once each", got)
+	}
+}
+
+// A notice that reached some admins is sent: retrying it would mail those again
+// on every check. We are told about the mailbox it missed instead.
+func TestPartlyMailedNoticeIsNotResent(t *testing.T) {
+	f := newFixture(t)
+	acme := f.seedOrg(t, "acme")
+	f.mail.partly = acme
+	w := f.watcher(f.list, 0)
+
+	f.setListed(t, false)
+	wantCheck(t, w, 1, "off the list")
+	f.wantAlerts(t, 3, "off the list, revoked, and the missed mailbox")
+	if !f.alert.mentions("gone@example.org") {
+		t.Fatalf("alerts %v, want one naming the missed mailbox", f.alert.alerts)
+	}
+
+	wantCheck(t, w, 0, "again off the list")
+	if got := f.mail.mailed("delisted"); !slices.Equal(got, []uuid.UUID{acme}) {
+		t.Fatalf("delisted mails to %v, want acme once", got)
 	}
 }

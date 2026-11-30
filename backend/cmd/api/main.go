@@ -1181,7 +1181,7 @@ func (w *wiring) buildAttestations(ctx context.Context) error {
 		slog.WarnContext(ctx, "no platform SMTP server, so an org without SMTP settings of its own is not mailed when its wallet is revoked")
 	}
 	alert := providerlisting.NewPlatformAlerter(webhook, w.emailService, cfg.PlatformAdminEmails, cfg.AppBaseURL)
-	walletNotices := providerlisting.NewMailNotifier(w.emailService, w.orgStore, cfg.AppBaseURL, cfg.RevocationPolicyURL)
+	walletNotices := providerlisting.NewMailNotifier(w.emailService, w.orgStore, alert, cfg.AppBaseURL, cfg.RevocationPolicyURL)
 	walletService.SetCeasedNotices(walletNotices, alert)
 	startPruner(ctx, "wallet_ceased_notices", ceasedNoticeEvery, walletService.SendCeasedNotices)
 	if err := startProviderListing(ctx, cfg, w.pool, walletService, walletNotices, alert); err != nil {
