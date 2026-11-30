@@ -1494,6 +1494,12 @@ func (w *wiring) buildProofing(ctx context.Context) error {
 	if cfg.IDScanKeyID != "" {
 		scanner := idscan.New(cfg.IDScanKeyID, cfg.IDScanSecret, cfg.IDScanAPIURL, &http.Client{Timeout: idScanHTTPTimeout})
 		proofingService.SetDocumentScanner(scanner)
+		// Scans still run on the account's current checks if CM can't be reached.
+		if cfg.SetIDScanQualityChecks {
+			if err := scanner.SetQualityChecks(ctx, cfg.IDScanQualityChecks); err != nil {
+				slog.ErrorContext(ctx, "ID Scan quality checks not set", slog.String("error", err.Error()))
+			}
+		}
 	}
 	// An external person's session keeps its personal data for the org's data retention.
 	startPruner(proofingJobs, "identity_proofing_purge", cfg.SessionPruneEvery, proofingService.PurgeDue)

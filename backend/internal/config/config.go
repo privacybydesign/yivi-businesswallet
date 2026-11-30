@@ -173,6 +173,12 @@ const (
 	envIDScanKeyID  = "ID_SCAN_KEY_ID"
 	envIDScanSecret = "ID_SCAN_SECRET"
 	envIDScanAPIURL = "ID_SCAN_API_URL"
+	// envIDScanQualityChecks is a comma-separated list of the ID Scan image
+	// quality checks to turn on for the CM account, every other one off, set
+	// when the API starts; "none" turns all off. Empty leaves the account's
+	// checks as they are (Compose passes an unset one as empty).
+	envIDScanQualityChecks = "ID_SCAN_QUALITY_CHECKS"
+	idScanNoQualityChecks  = "none"
 	// envIdentityProofingEDLCSCAPaths is a comma-separated list of the RDW's
 	// eDL CSCA certificate files (PEM or DER), mounted from the ops repo.
 	// Unset trusts no driving licence chip.
@@ -601,6 +607,10 @@ type Config struct {
 	IDScanKeyID  string
 	IDScanSecret string
 	IDScanAPIURL string
+	// IDScanQualityChecks are the image quality checks to turn on, set only
+	// when SetIDScanQualityChecks.
+	IDScanQualityChecks    []string
+	SetIDScanQualityChecks bool
 	// IdentityProofingEDLCSCAPaths are the driving-licence CSCA files the
 	// engine trusts; empty trusts no licence.
 	IdentityProofingEDLCSCAPaths []string
@@ -1017,8 +1027,8 @@ func loadIdentityProofing(c *Config) error {
 	return nil
 }
 
-// loadIDScan reads the ID Scan API key and API URL: the key id and secret
-// together or neither.
+// loadIDScan reads the ID Scan API key, API URL and the quality checks to
+// set: the key id and secret together or neither.
 func loadIDScan(c *Config) error {
 	c.IDScanKeyID = os.Getenv(envIDScanKeyID)
 	c.IDScanSecret = os.Getenv(envIDScanSecret)
@@ -1026,7 +1036,25 @@ func loadIDScan(c *Config) error {
 		return fmt.Errorf("config: %s and %s must be set together", envIDScanKeyID, envIDScanSecret)
 	}
 	c.IDScanAPIURL = envOrDefault(envIDScanAPIURL, idscan.DefaultBaseURL)
-	return requireAbsoluteHTTPURL(envIDScanAPIURL, c.IDScanAPIURL)
+	if err := requireAbsoluteHTTPURL(envIDScanAPIURL, c.IDScanAPIURL); err != nil {
+		return err
+	}
+	raw := strings.TrimSpace(os.Getenv(envIDScanQualityChecks))
+	if raw == "" {
+		return nil
+	}
+	c.SetIDScanQualityChecks = true
+	if raw == idScanNoQualityChecks {
+		return nil
+	}
+	c.IDScanQualityChecks = parseList(raw)
+	for _, check := range c.IDScanQualityChecks {
+		if !slices.Contains(idscan.QualityChecks, check) {
+			return fmt.Errorf("config: %s: unknown check %q, want one of %s", envIDScanQualityChecks, check,
+				strings.Join(idscan.QualityChecks, ", "))
+		}
+	}
+	return nil
 }
 
 // parseFaceMatchThreshold reads the Regula face match threshold, 0 when unset.
