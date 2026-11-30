@@ -76,8 +76,9 @@ handler), `internal/email` (kind `identity_proofing_requested`, the `qr` block),
 `frontend/src/routes/developers.tsx` + `developers-api-keys.tsx` +
 `developers-webhook.tsx` (the Developers page), `proofing-branding.tsx`
 (Settings › Branding) + `proofing-branding-fields.tsx` (its fields and mail
-preview, shared with a flow's), `flow_branding*.go` +
-`routes/flow-branding.tsx` (a flow's own branding), `routes/flow-tabs.tsx`
+preview, shared with a brand's), `brand*.go` + `flow_brand.go` +
+`routes/proofing-brands.tsx` (brands) + `routes/flow-brand.tsx` (a flow's
+default brand), `routes/flow-tabs.tsx`
 (the flow page's tabs),
 `internal/proofing/api_handler.go` (the
 public API and the API key routes), `apikey_store.go` (keys),
@@ -932,8 +933,9 @@ post-review outcome stay the system's.
   |---|---|
   | `POST flows`, `POST flows/{id}/versions`, `.../versions/{v}/activate`, `PUT flow-selection` | `flows:write` |
   | `GET flows/{id}/versions` | `flows:read` |
-  | `GET`/`PUT flows/{id}/{hosted,address,diplomas,employment}` | `flows:read` / `flows:write` |
+  | `GET`/`PUT flows/{id}/{hosted,brand,address,diplomas,employment}` | `flows:read` / `flows:write` |
   | `GET`/`PATCH settings` (no branding: wallet only) | `settings:read` / `settings:write` |
+  | `GET`/`POST brands`, `GET`/`PUT`/`DELETE brands/{id}`, `GET brands/{id}/logo` | `settings:read` / `settings:write` |
   | `GET`/`PUT`/`DELETE webhook`, `POST webhook/{rotate-secret,test}`, `GET webhook/deliveries` | `webhooks:write` |
 
   - `GET /proofing/flows` also lists each flow's `allowed`, `hostedEnabled`,
@@ -1183,39 +1185,60 @@ post-review outcome stay the system's.
     holding the session. It is resolved from the session alone (tenant = org,
     client reference = request), never from the request, through
     `AppBrandingResolver` over `RequestStore.SubjectKindOf` (the subject kind
-    and the request's flow), the org's settings and the flow's own branding.
+    and the request's flow), the org's settings and the brand the request
+    wears (`RequestStore.BrandOf`).
     - Every request wears the org theme, unless `showTheme` is off: then no
       `branding`.
     - A member's is under the org's name, whatever its flow.
     - An external person's is under the name the proofing mail signs with,
-      with its flow's own colour and logo over the theme's
-      (`Settings.brandedFor`); without a logo of its own, the theme's.
+      with its brand's colours, font and logo over the theme's
+      (`Settings.wearing`, `Brand.themed`); without a logo of its own, the
+      theme's.
     - No theme set is no `branding`. `relyingParty` stays the org's own name
       next to it.
     - The hosted page applies the same look (`theme` in the hosted view).
-  - **A flow's own branding** (`identity_proofing_flow_branding`, one row per
-    org and flow, `flow_branding.go`; a row is "custom for this flow", none is
-    "same as the organisation"): `GET` and `PUT
-    /orgs/{slug}/identity-proofing/flows/{flowID}/branding` (multipart; `custom`,
-    true or false, is required) and `GET .../branding/logo`, admin only. It holds
-    its own name, colour, logo, support contact and privacy URL, for a product
-    with its own name or look. Each field it sets replaces the org's (the colour
-    and logo the theme's), and one left empty, or no logo, falls back to it;
-    the rest of the theme and "powered by" stay the org's (`Branding.over`,
-    mirrored by `effectiveBranding` in `lib/identity-proofing.ts`). It styles
-    the flow's proofing mail (`proofingMail`: a branding that cannot be read
-    blocks the mail, a logo that cannot be read leaves the theme's), its
-    hosted page (`HostedRequest`, `HostedLogo`; where `SetAppBranding` is
-    wired, as in `cmd/api` and the integration harness, the page's `theme` and
-    logo come from `AppBrandingResolver`, which applies it as well) and the
-    Idem app of an external person. The on-screen page, a member's mail and a
-    member's app session still show the org's. Going back to "same as the
-    organisation" deletes the row, logo included, after the tab asks to
-    confirm, and checks none of the form's fields or its logo upload (the
-    handler does not read it): the tab sends its hidden draft text fields in
-    that mode too. Audited `identity_proofing.flow_branding_configured` with
-    before and after. The form is the Branding tab of Edit flow, with the
-    branding preview (below).
+  - **Brands** (`identity_proofing_brands`, `brand.go`): an org's brands,
+    one per customer it white-labels for (Odixus's resellers), at most
+    `maxBrands`. A brand holds a name (required), logo, support contact,
+    privacy link and only the theme fields a person visibly sees: main, header,
+    text, background and link colour and the font. Accent, border and the
+    status colours stay the org theme's (they barely show, or only on the
+    result screens; migration `20261130090000` dropped them), as does the
+    wallet's own look. A request wears
+    one through `brandId` (wallet send and `POST /proofing/sessions`, external
+    persons only; another org's or an unknown one is 422 `brand_not_found`),
+    stored as `identity_proofing_requests.brand_id`.
+    - A flow may name a default brand (`identity_proofing_flow_settings.brand_id`,
+      `flow_brand.go`): `GET`/`PUT .../flows/{flowID}/brand` (`{"brandId": …}`,
+      null for none; admin in the wallet, `flows:read`/`flows:write` in the
+      API; not a data request flow), audited
+      `identity_proofing.flow_brand_configured`. An external request that names
+      no brand takes it at send (`CreateRequest`); a member's takes none.
+    - This replaced a flow's own branding (`identity_proofing_flow_branding`,
+      the old Branding tab): migration `20261127150000` made each one a brand
+      (named as it signed: its name, else the org's display name, else the
+      org's), the flow's default, and worn by the external requests on it.
+      `identity_proofing.flow_branding_configured` stays for older events.
+    - Order: brand > org branding and theme, field by field
+      (`Settings.wearing`, `Brand.themed`), the logo too (`brandedLogo`). "Powered by" stays the org's. A brand shows even with
+      the org's `showTheme` off (`AppBrandingResolver.resolve`).
+    - The mail takes the brand's main, text, background and link colour and
+      font over the org theme's (`email.ProofingBrand.Seeds`); the header
+      colour is the page's and the app's only.
+    - Flow lists (wallet and `GET /proofing/flows`) carry each flow's
+      `brandId`; the Verify a person dialog names it as its first choice.
+    - Applied in the mail (`proofingMail`), the hosted page and its logo
+      (`HostedRequest`, `HostedLogo`) and the Idem app with the hosted theme
+      (`AppBrandingResolver`, which reads `RequestStore.BrandOf`).
+    - Routes: wallet `/orgs/{slug}/identity-proofing/brands[/{id}[/logo]]`
+      (list and logo for members, who pick one when sending; the rest admin),
+      API `/proofing/brands[/{id}[/logo]]` (`settings:read`/`settings:write`),
+      multipart. `logoUri` is on the caller's path.
+    - Removing a brand sets its requests' `brand_id` to NULL: they fall back.
+      Audited `identity_proofing.brand_created`/`_updated`/`_removed` on
+      target `identity_proofing_brand`.
+    - The mail preview takes a brand form with `brand=true` (and `brandId`
+      for the saved logo).
   - **Allowed redirect origins** (§7).
   - Settings › Branding (`branding-settings.tsx`; the old `?tab=theme` opens
     it) is one form with one Save:
@@ -1223,17 +1246,29 @@ post-review outcome stay the system's.
     - "Name and contact": the branding above, with the `showTheme` switch.
     - Leaving with unsaved changes asks first (`useBlocker`, and the browser's
       own prompt on close or reload).
+  - Settings › Branding has two parts (`?section=`, and `&brand=<id|new>`
+    for an open brand, so leaving unsaved edits asks first): **Je
+    organisatie** (the org's branding and wallet theme) and **Merken voor
+    klanten** (`proofing-brands.tsx`).
+  - **Business wallet preview**, on the org's part only: the org's real
+    dashboard in a same-origin frame (`WalletPreviewFrame`), laid out at
+    `WALLET_PREVIEW_WIDTH` and scaled to fit, so the side bar and top bar
+    show. With `?themePreview=1` the framed wallet (`root.tsx`) wears the
+    draft theme the settings post (`lib/wallet-preview.ts`) instead of the
+    saved one, never caches it, and opens no org event stream. It shows the
+    logged-in user, as their own wallet does.
   - **Branding preview** (`routes/branding-preview.tsx`), beside both branding
     forms, of the unsaved draft:
     - Mail: the real mail, rendered by `POST
       .../settings/branding/mail-preview` (`mail_preview.go`: the form, a
-      flow's with `flowId`/`custom`, and on the Branding tab the unsaved theme
+      brand's with `brand=true`, and on the Branding tab the unsaved theme
       with `theme=true`; nothing saved) in a sandboxed frame.
     - Hosted page: the real page (`HostedPage` in `proof.tsx`) in a
       same-origin frame on `/preview/hosted`, so its theme applies to the
       frame alone. The settings post it a hosted view built by
-      `lib/hosted-preview.ts` (the theme, a flow's colour over it, none with
-      the switch off; the org's default flow or the flow being edited).
+      `lib/hosted-preview.ts` (the theme, a brand's colours over it, none with
+      the switch off and no brand; the org's default flow or the flow being
+      edited).
     - Idem app: its consent screen drawn in HTML. `lib/idem-look.ts` copies
       the app's colour rules (vcmrtd `idem/lib/theme/app_theme.dart`: a colour
       that does not read on white is the app's own) and the strings are the
@@ -1381,7 +1416,7 @@ flow still on `completion: redirect`. Removing an origin a listed flow's
 return page is on is 409 `redirect_origin_in_use` (`refuseOriginsInUse`).
 The page view answers `sessionId` (the `ps_` id), `redirectUrl`,
 `embedOrigins`, `language` and `organization` (name, branding and data
-retention; the branding is the flow's own over the org's). Once `Session` reports an outcome
+retention; the branding is the request's brand over the org's). Once `Session` reports an outcome
 (`onSettled`), `proof.tsx` posts `{type: "proofing.completed", session, status}`
 to its parent for each allowed origin (never `*`), then redirects
 (`location.replace`, so back does not land on the link and redirect again) with

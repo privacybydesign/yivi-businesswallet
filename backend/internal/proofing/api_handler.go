@@ -267,8 +267,11 @@ type apiFlowResponse struct {
 	// HostedEnabled is whether the flow is sent as a hosted link, and
 	// HostedReturnURL the page its links send the person back to; absent for
 	// none.
-	HostedEnabled   bool   `json:"hostedEnabled"`
-	HostedReturnURL string `json:"hostedReturnUrl,omitempty"`
+	HostedEnabled bool `json:"hostedEnabled"`
+	// BrandID is the brand the flow's sessions wear by default; absent for
+	// none.
+	BrandID         *uuid.UUID `json:"brandId,omitempty"`
+	HostedReturnURL string     `json:"hostedReturnUrl,omitempty"`
 	// The steps after the identity check the flow asks for.
 	DiplomaMode    DiplomaMode    `json:"diplomaMode"`
 	AddressMode    AddressMode    `json:"addressMode"`
@@ -294,7 +297,7 @@ func (h *Handler) apiListFlows(w http.ResponseWriter, r *http.Request) error {
 		out = append(out, apiFlowResponse{
 			ID: f.ID, Name: f.Name, Version: f.Version, RequiredAssuranceLevel: f.RequiredAssuranceLevel,
 			RequestedAttributes: attrs, AgeOver: f.AgeOver, Default: f.Default, NeedsReferencePhoto: flowNeedsReferencePhoto(f.Flow),
-			Allowed: f.Allowed, HostedEnabled: f.HostedEnabled, HostedReturnURL: f.HostedReturnURL,
+			Allowed: f.Allowed, HostedEnabled: f.HostedEnabled, HostedReturnURL: f.HostedReturnURL, BrandID: f.BrandID,
 			DiplomaMode: f.Diplomas, AddressMode: f.Address, EmploymentMode: f.Employment,
 		})
 	}
@@ -344,6 +347,8 @@ type apiSessionResponse struct {
 	// AddressReview is where an address the registered address did not
 	// confirm stands with a reviewer.
 	AddressReview AddressReview `json:"addressReview,omitempty"`
+	// BrandID is the brand the session wears; absent for none.
+	BrandID *uuid.UUID `json:"brandId,omitempty"`
 }
 
 func newAPISessionResponse(req Request, now time.Time) apiSessionResponse {
@@ -354,7 +359,7 @@ func newAPISessionResponse(req Request, now time.Time) apiSessionResponse {
 		ErrorCode: req.ErrorCode, ExpiresAt: req.LinkExpiresAt, CreatedAt: req.CreatedAt, CompletedAt: req.CompletedAt,
 		CancelledAt: req.CancelledAt, CancelledBy: req.CancelledBy, ExpiryReason: req.ExpiryReason(now), PurgedAt: req.PurgedAt,
 		ExpectedSubject: req.ExpectsSubject, Test: req.Test, FlowKind: req.FlowKind, DataExportUntil: req.DataExportUntil,
-		AddressReview: req.AddressReview,
+		AddressReview: req.AddressReview, BrandID: req.BrandID,
 	}
 }
 
@@ -399,6 +404,8 @@ type apiCreateSessionRequest struct {
 	// Redirect false ends a hosted page on its own done screen, though its
 	// flow has a return page.
 	Redirect *bool `json:"redirect"`
+	// BrandID is the org's brand the session wears (POST /proofing/brands).
+	BrandID *uuid.UUID `json:"brandId"`
 }
 
 func (h *Handler) apiCreateSession(w http.ResponseWriter, r *http.Request) error {
@@ -418,7 +425,7 @@ func (h *Handler) apiCreateSession(w http.ResponseWriter, r *http.Request) error
 			Channel: channel, SubjectEmail: body.Email, SubjectName: body.Name,
 			SubjectBirthDate: body.BirthDate, ReferencePhoto: body.ReferencePhoto, FlowID: body.FlowID, FlowKind: body.FlowKind,
 			SkipMail: body.SendMail != nil && !*body.SendMail, Language: body.Language,
-			RedirectURL: body.RedirectURL, NoRedirect: body.Redirect != nil && !*body.Redirect,
+			RedirectURL: body.RedirectURL, NoRedirect: body.Redirect != nil && !*body.Redirect, BrandID: body.BrandID,
 		})
 	if err != nil {
 		return mapError(err)

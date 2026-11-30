@@ -765,6 +765,10 @@ export const en = {
     },
     send: {
       title: "Verify a person",
+      brand: "Brand",
+      brandOrg: "Your own branding",
+      brandFlow: "The flow's brand: {{name}}",
+      brandHint: "The name, logo and colours the person sees.",
       what: {
         legend: "What do you send?",
         identity: {
@@ -1302,6 +1306,45 @@ export const en = {
       copy: "Copy",
       copied: "Copied",
       done: "I have stored it",
+    },
+    brands: {
+      sections: "Branding",
+      sectionOrg: "Your organisation",
+      sectionBrands: "Brands for customers ({{count}})",
+      title: "Brands",
+      hint: "One brand per customer you check people for. A session sent with a brand shows its name, logo and colours on the hosted page, in the mail and in the Idem app. Pick one when you send a session, or pass its id as brandId through the API.",
+      add: "Add brand",
+      none: "No brands yet.",
+      edit: "Edit",
+      remove: "Remove",
+      removeConfirm: {
+        title: "Remove {{name}}?",
+        message:
+          "Sessions that use this brand show your own branding from then on.",
+        confirm: "Remove brand",
+      },
+      newTitle: "New brand",
+      editTitle: "Edit {{name}}",
+      editHint:
+        "What a person sees in a session with this brand. A field left empty uses your organisation's.",
+      namePlaceholder: "The customer's name",
+      nameRequired: "A brand needs a name.",
+      look: "Look",
+      lookHint:
+        "What the person sees in the mail, on the hosted page and in the Idem app. Empty uses your organisation's theme.",
+      font: "Font",
+      orgFont: "Your organisation's",
+      colors: {
+        primary: "Main colour",
+        header: "Header colour",
+        headerHint:
+          "The top of the hosted page opened as a link (not in an iframe) and of the Idem app's screens. Pick a dark colour: the app ignores a light one.",
+        text: "Text",
+        surface: "Background",
+        link: "Links",
+      },
+      back: "Back",
+      save: "Save brand",
     },
     branding: {
       title: "Your brand",
@@ -1845,6 +1888,15 @@ export const en = {
       branding: "Branding",
       hosted: "Hosted page",
     },
+    brand: {
+      title: "Brand for this flow",
+      hint: "Sessions on this flow show this brand in the mail, on the hosted page and in the Idem app. A session sent with another brand shows that one.",
+      label: "Brand",
+      org: "Same as the organisation",
+      none: "You have no brands yet.",
+      override: "When you send a session, you can still pick another brand.",
+      manage: "Manage brands in Settings › Branding",
+    },
     branding: {
       title: "Branding for this flow",
       hint: "Used in this flow's proofing mail, on its hosted page and in the Idem app, for a person outside the organisation.",
@@ -1861,6 +1913,7 @@ export const en = {
       orgEmpty: "Organisation's: empty",
       logoInherited: "The organisation's logo",
       preview: {
+        wallet: "Business wallet",
         caption: "Preview",
         mail: "Proofing mail",
         app: "Idem app",
@@ -2494,6 +2547,8 @@ export const en = {
     identityProofingRequestSent: "Request sent",
     identityProofingSettingsSaved: "Settings saved",
     identityProofingBrandingSaved: "Branding saved",
+    identityProofingBrandSaved: "Brand saved",
+    identityProofingBrandRemoved: "Brand removed",
     identityProofingHostedSettingsSaved: "Hosted page settings saved",
     identityProofingApiKeyRevoked: "API token revoked",
     identityProofingWebhookSaved: "Webhook saved",
@@ -2666,6 +2721,7 @@ export const en = {
       presentationRequestTemplate: "Credential request template",
       orgIdentityProofingSettings: "Identity proofing settings",
       identityProofingFlow: "Identity proofing flow",
+      identityProofingBrand: "Identity proofing brand",
       identityProofingRequest: "Identity proofing request",
       identityProofingCustomer: "Identity proofing customer",
     },
@@ -2836,6 +2892,10 @@ export const en = {
       identityProofingPaused: "Paused identity proofing",
       identityProofingFlowHostedConfigured: "Changed a flow's hosted page",
       identityProofingFlowBrandingConfigured: "Changed a flow's branding",
+      identityProofingFlowBrandConfigured: "Changed a flow's brand",
+      identityProofingBrandCreated: "Added a brand",
+      identityProofingBrandUpdated: "Changed a brand",
+      identityProofingBrandRemoved: "Removed a brand",
       identityProofingFlowDiplomasConfigured:
         "Changed whether a flow asks for diplomas",
       identityProofingDiplomaAdded: "Added a diploma",

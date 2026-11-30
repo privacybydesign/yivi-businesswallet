@@ -23,7 +23,7 @@ import {
   requestListCapped,
 } from "../lib/identity-proofing";
 import { Button, Card, StatusText, TopBar } from "../ui";
-import { FlowBrandingSettings } from "./flow-branding";
+import { FlowBrandSettings } from "./flow-brand";
 import { FlowHostedSettings } from "./flow-hosted-settings";
 import { FlowEditor } from "./flow-editor";
 import { FlowTabPanel, FlowTabs } from "./flow-tabs";
@@ -210,7 +210,7 @@ function FlowView({
                 />
               )}
               {tab === "branding" && (
-                <FlowBrandingSettings slug={slug} flowId={flow.id} />
+                <FlowBrandSettings slug={slug} flowId={flow.id} />
               )}
               {tab === "hosted" && (
                 <FlowHostedSettings

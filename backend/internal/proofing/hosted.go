@@ -132,7 +132,7 @@ func (s *Service) HostedRequest(ctx context.Context, token string) (Hosted, erro
 	if err != nil {
 		return Hosted{}, err
 	}
-	own, err := s.flowBranding(ctx, req.OrganizationID, flow.ID)
+	brand, err := s.requestBrand(ctx, req.OrganizationID, req.BrandID)
 	if err != nil {
 		return Hosted{}, err
 	}
@@ -142,7 +142,7 @@ func (s *Service) HostedRequest(ctx context.Context, token string) (Hosted, erro
 	if req, err = s.withLegalNotice(ctx, req); err != nil {
 		return Hosted{}, err
 	}
-	return Hosted{Request: req, Settings: settings.brandedFor(own), Flow: flow, FlowSettings: flowSettings}, nil
+	return Hosted{Request: req, Settings: settings.wearing(brand), Flow: flow, FlowSettings: flowSettings}, nil
 }
 
 func (s *Service) hostedFlow(ctx context.Context, req Request) (proofingprovider.Flow, error) {
@@ -386,7 +386,7 @@ func (s *Service) HostedEmbedOrigins(ctx context.Context, token string) ([]strin
 }
 
 // HostedLogo is the logo of a hosted request's page without an app branding
-// resolver: its flow's own, or ErrNoLogo.
+// resolver: its brand's, or ErrNoLogo.
 func (s *Service) HostedLogo(ctx context.Context, token string) (Logo, error) {
 	req, err := s.hostedRequest(ctx, token)
 	if err != nil {
@@ -395,11 +395,11 @@ func (s *Service) HostedLogo(ctx context.Context, token string) (Logo, error) {
 	if !req.External() {
 		return Logo{}, ErrRequestNotFound
 	}
-	own, err := s.flowBranding(ctx, req.OrganizationID, req.FlowID)
+	brand, err := s.requestBrand(ctx, req.OrganizationID, req.BrandID)
 	if err != nil {
 		return Logo{}, err
 	}
-	return s.brandLogo(ctx, req.OrganizationID, req.FlowID, own)
+	return s.brandedLogo(ctx, req.OrganizationID, brand)
 }
 
 // hostedSubjectActor names who acts through a hosted link in the audit log:

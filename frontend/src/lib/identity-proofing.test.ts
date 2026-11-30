@@ -5,10 +5,8 @@ import { describe, expect, it, vi } from "vitest";
 import { ApiError, ApiValidationError } from "../api/http";
 import i18n, { SUPPORTED_LANGUAGES } from "../i18n";
 import type {
-  ProofingBranding,
   ProofingDataMatch,
   ProofingFlow,
-  ProofingFlowBranding,
   ProofingFlowHosted,
   WebhookDelivery,
 } from "../api/identity-proofing";
@@ -44,8 +42,6 @@ import {
   hostedErrorMessage,
   identityRequired,
   proofingRejectionReason,
-  effectiveBranding,
-  dropsOwnBranding,
   hostedDraft,
   hostedDraftDirty,
   hostedToSave,
@@ -3332,82 +3328,6 @@ describe("deliveriesPollInterval", () => {
     expect(typeof firstSend).toBe("number");
     expect(typeof retrying).toBe("number");
     expect(firstSend as number).toBeLessThan(retrying as number);
-  });
-});
-
-describe("effective branding", () => {
-  const org: ProofingBranding = {
-    displayName: "Acme",
-    primaryColor: "#111111",
-    supportContact: "help@acme.example",
-    privacyUrl: "https://acme.example/privacy",
-    logoUri: "/org-logo",
-    hidePoweredBy: true,
-    showTheme: true,
-  };
-  const none: ProofingFlowBranding = {
-    custom: true,
-    displayName: "",
-    primaryColor: "",
-    supportContact: "",
-    privacyUrl: "",
-    logoUri: "",
-  };
-
-  it("is the org's when the flow is not custom, whatever it holds", () => {
-    expect(
-      effectiveBranding(org, { ...none, custom: false, displayName: "Trips" }),
-    ).toEqual(org);
-  });
-
-  it("is the org's when a custom flow sets nothing", () => {
-    expect(effectiveBranding(org, none)).toEqual(org);
-  });
-
-  it("takes each field the flow sets and the org's for the rest", () => {
-    expect(
-      effectiveBranding(org, {
-        ...none,
-        displayName: "Acme Trips",
-        logoUri: "/flow-logo",
-      }),
-    ).toEqual({
-      ...org,
-      displayName: "Acme Trips",
-      logoUri: "/flow-logo",
-    });
-  });
-
-  it("keeps the org's powered-by line", () => {
-    expect(
-      effectiveBranding({ ...org, hidePoweredBy: false }, none).hidePoweredBy,
-    ).toBe(false);
-  });
-
-  it("keeps the org's white-label colours and font", () => {
-    const own = { ...none, primaryColor: "#abcdef" };
-    expect(effectiveBranding(org, own)).toEqual({
-      ...org,
-      primaryColor: "#abcdef",
-    });
-  });
-});
-
-describe("going back to the organisation's branding", () => {
-  const saved: ProofingFlowBranding = {
-    custom: true,
-    displayName: "Acme Trips",
-    primaryColor: "",
-    supportContact: "",
-    privacyUrl: "",
-    logoUri: "/flow-logo",
-  };
-
-  it("drops the flow's own branding only when it had one", () => {
-    expect(dropsOwnBranding(saved, false)).toBe(true);
-    expect(dropsOwnBranding(saved, true)).toBe(false);
-    expect(dropsOwnBranding({ ...saved, custom: false }, false)).toBe(false);
-    expect(dropsOwnBranding({ ...saved, custom: false }, true)).toBe(false);
   });
 });
 

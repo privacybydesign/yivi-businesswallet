@@ -60,7 +60,7 @@ const requestColumns = `r.id, r.organization_id, r.requested_by,
 	` + stepReviewColumns + `,
 	r.employment, r.employment_ciphertext, r.employment_added_at, COALESCE(r.review_reason, ''),
 	r.document_scan, COALESCE(r.document_scan_transaction_id, ''), r.document_scanned_at, ` + purgeAtColumn + `,
-	` + sealChecksColumn + `, r.test`
+	` + sealChecksColumn + `, r.test, r.brand_id`
 
 // inOrgMode keeps a request r to the mode its org is in now: a test org sees
 // only its test requests, a live org only its real ones.
@@ -262,7 +262,7 @@ func (s *RequestStore) scanRequest(row pgx.Row) (Request, error) {
 		&heldSessions, &heldUntil, &overrideSeconds,
 		&r.Address, &addressCT, &r.AddressAddedAt, &r.AddressReview, &r.AddressReviewedAt, &r.EmploymentReview, &r.EmploymentReviewedAt, &r.DiplomasReview, &r.DiplomasReviewedAt, &r.StepReviewDueAt, &r.IdentityReviewedAt, &r.Employment, &employmentCT, &r.EmploymentAddedAt, &r.ReviewReason,
 		&r.DocumentScan, &r.documentScanTransactionID, &r.DocumentScannedAt, &r.PurgeAt,
-		&sealChecksJSON, &r.Test); err != nil {
+		&sealChecksJSON, &r.Test, &r.BrandID); err != nil {
 		return Request{}, err
 	}
 	if err := readSealChecks(&r, sealChecksJSON); err != nil {
@@ -405,6 +405,8 @@ type NewStoredRequest struct {
 	ReferencePhoto *proofingprovider.Image
 	// FlowKind is the flow's kind at send; empty is FlowIdentity.
 	FlowKind FlowKind
+	// BrandID is the brand the request wears; nil for none.
+	BrandID *uuid.UUID
 }
 
 // Create stores a new request and audits identity_proofing.requested in the same
@@ -444,17 +446,17 @@ func (s *RequestStore) Create(ctx context.Context, in NewStoredRequest) (Request
 			 flow_id, flow_name, flow_version, link_expires_at, api_key_id, method, required_assurance_level,
 			 link_token_hash, redirect_url, language, diplomas, expects_subject, expected_birth_date_ciphertext,
 			 reference_photo_ciphertext, reference_photo_mime, flow_kind, retention_override_seconds, address, employment,
-			 document_scan, test)
+			 document_scan, brand_id, test)
 			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, NULLIF($13, ''), NULLIF($14, ''),
 				$15, NULLIF($16, ''), NULLIF($17, ''), COALESCE(NULLIF($18, ''), 'off'),
 				$19, $20, $21, $22, COALESCE(NULLIF($23, ''), 'identity'), NULLIF($24, 0), COALESCE(NULLIF($25, ''), 'off'),
-				COALESCE(NULLIF($26, ''), 'off'), $27, (SELECT test_mode FROM organizations WHERE id = $2))`
+				COALESCE(NULLIF($26, ''), 'off'), $27, $28, (SELECT test_mode FROM organizations WHERE id = $2))`
 		if _, err := q.Exec(ctx, insert, in.ID, in.OrgID, in.RequestedBy, in.Subject.UserID, string(in.Subject.Kind),
 			in.Subject.Name, in.Subject.Email, in.Flow.ID, in.Flow.Name, in.Flow.Version, in.LinkExpiresAt,
 			in.APIKeyID, string(in.Method), in.Flow.RequiredAssuranceLevel, in.LinkTokenHash,
 			in.RedirectURL, string(in.Language), string(in.Diplomas), birthDateCT != nil, birthDateCT,
 			photoCT, photoMime, string(in.FlowKind), in.Flow.RetentionOverrideSeconds, string(in.Address),
-			string(in.Employment), takesDocumentPhoto(in.Flow)); err != nil {
+			string(in.Employment), takesDocumentPhoto(in.Flow), in.BrandID); err != nil {
 			return fmt.Errorf("proofing: create request org %s: %w", in.OrgID, err)
 		}
 
@@ -509,6 +511,9 @@ func (in NewStoredRequest) auditFields() map[string]any {
 	}
 	if takesDocumentPhoto(in.Flow) {
 		fields["documentScan"] = true
+	}
+	if in.BrandID != nil {
+		fields["brandId"] = in.BrandID.String()
 	}
 	if in.Subject.BirthDate != "" {
 		fields["expectsSubject"] = true
@@ -886,6 +891,21 @@ func (s *RequestStore) SubjectKindOf(ctx context.Context, orgID, id uuid.UUID) (
 		return "", "", fmt.Errorf("proofing: subject kind of request %s: %w", id, err)
 	}
 	return kind, flowID, nil
+}
+
+// BrandOf returns the brand the org's request wears, nil for none. Like
+// SubjectKindOf, it reads by link or session, not by the org's mode.
+func (s *RequestStore) BrandOf(ctx context.Context, orgID, id uuid.UUID) (*uuid.UUID, error) {
+	var brandID *uuid.UUID
+	err := s.db.QueryRow(ctx, `SELECT brand_id FROM identity_proofing_requests
+		WHERE id = $1 AND organization_id = $2`, id, orgID).Scan(&brandID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrRequestNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("proofing: brand of request %s: %w", id, err)
+	}
+	return brandID, nil
 }
 
 // GetExternal returns one of the org's external requests, or ErrRequestNotFound:

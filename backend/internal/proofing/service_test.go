@@ -110,7 +110,7 @@ func (f *fakeRequests) Create(_ context.Context, in NewStoredRequest) (Request, 
 		RequiredAssuranceLevel: in.Flow.RequiredAssuranceLevel,
 		RedirectURL:            in.RedirectURL, Language: in.Language, Diplomas: in.Diplomas, Address: in.Address, Employment: in.Employment,
 		ExpectsSubject: in.Subject.BirthDate != "", expectedBirthDate: in.Subject.BirthDate,
-		FlowKind: in.FlowKind, DocumentScan: takesDocumentPhoto(in.Flow),
+		FlowKind: in.FlowKind, DocumentScan: takesDocumentPhoto(in.Flow), BrandID: in.BrandID,
 	}
 	f.stored = &req
 	f.linkHash = in.LinkTokenHash

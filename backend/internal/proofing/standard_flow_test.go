@@ -233,7 +233,8 @@ func TestDataRequestFlowsAreNotEdited(t *testing.T) {
 	ctx := context.Background()
 	f, _ := newDataFixture(FlowDataAccess)
 	f.svc.flowHostedSettings = &fakeFlowHosted{byFlow: map[string]FlowHosted{}}
-	f.svc.flowBrandings = newFakeFlowBranding()
+	f.svc.flowBrands = &fakeFlowBrands{}
+	f.svc.brands = newFakeBrands()
 	f.svc.flowDiplomaSettings = &fakeFlowDiplomas{modes: map[string]DiplomaMode{}}
 	f.svc.flowAddressSettings = &fakeFlowAddresses{modes: map[string]AddressMode{}}
 	for _, id := range []string{standardTestFlow(FlowDataAccess).ID, chipFlow.ID} {
@@ -250,9 +251,8 @@ func TestDataRequestFlowsAreNotEdited(t *testing.T) {
 				_, err := f.svc.SaveFlowHosted(ctx, testOrg, id, FlowHosted{Completion: CompletionRedirect})
 				return err
 			},
-			"SaveFlowBranding": func() error {
-				_, err := f.svc.SaveFlowBranding(ctx, testOrg, id, FlowBranding{}, LogoChange{})
-				return err
+			"SaveFlowBrand": func() error {
+				return f.svc.SaveFlowBrand(ctx, testOrg, id, nil)
 			},
 			"SaveFlowDiplomas": func() error {
 				_, err := f.svc.SaveFlowDiplomas(ctx, testOrg, id, DiplomasRequired)

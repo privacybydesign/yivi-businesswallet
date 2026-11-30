@@ -177,6 +177,21 @@ tags:
       A flow that asks for the address, diplomas or the Verzekeringsbericht takes those on
       our page: use way 1 or 2 for such a flow.
 
+      ### Branding for your customers
+
+      Checking people for several customers? Give each customer a brand: its name, logo,
+      colours and font, shown in the mail, on our page and in the Idem app instead of yours.
+
+      1. Create a brand once per customer: `POST /proofing/brands`. Keep its `id`.
+      2. Then either:
+         - set it on a flow once, `PUT /proofing/flows/{flowID}/brand`, and every session on
+           that flow wears it, or
+         - name it per session: `brandId` on `POST /proofing/sessions`. This wins over the
+           flow's brand.
+
+      Without a brand, a session wears your own branding, which you set in the wallet. A
+      brand only replaces what it fills in: the rest stays your own.
+
       ### The result
 
       `GET /proofing/sessions/{id}/result` answers a settled session's result, and the
@@ -7168,7 +7183,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-  /api/v1/orgs/{slug}/identity-proofing/flows/{flowID}/branding:
+  /api/v1/orgs/{slug}/identity-proofing/flows/{flowID}/brand:
     parameters:
       - name: slug
         in: path
@@ -7184,31 +7199,18 @@ paths:
         description: The flow's id.
     get:
       tags: [identity-proofing-internal]
-      summary: Read a flow's own branding
+      summary: Read a flow's default brand
       description: >-
-        Requires an administrator role in the organisation. `custom` false is "same as the
-        organisation": the flow's mail and hosted page wear the organisation's branding and the
-        other fields are empty. `custom` true is "custom for this flow": each field it sets
-        replaces the organisation's, and an empty one, or no logo, falls back to it. These are
-        the flow's own fields, not the look it ends up with. A flow never set reads `custom:
-        false`.
+        Requires an administrator role in the organisation. The brand the flow's sessions for
+        an external person wear unless they name another (`brandId` null: the organisation's
+        branding).
       responses:
         '200':
-          description: The flow's own branding.
+          description: The flow's brand.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ProofingFlowBranding'
-              examples:
-                default:
-                  summary: A flow never set
-                  value:
-                    custom: false
-                    displayName: ''
-                    primaryColor: ''
-                    supportContact: ''
-                    privacyUrl: ''
-                    logoUri: ''
+                $ref: '#/components/schemas/ProofingFlowBrand'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -7221,34 +7223,174 @@ paths:
                 $ref: '#/components/schemas/Error'
     put:
       tags: [identity-proofing-internal]
-      summary: Save a flow's own branding
+      summary: Set a flow's default brand
       description: >-
-        Requires an administrator role in the organisation. A multipart form: `custom` (`true`
-        or `false`, required; a missing one is 400 `invalid_body`), and for a custom flow the
-        fields of the organisation's branding without "powered by", which stays the
-        organisation's: `displayName`, `primaryColor` (`#rrggbb`), `supportContact`,
-        `privacyUrl` (an https URL) and a `logo` file (PNG, JPEG, GIF or WebP, at most 512
-        KiB) or `removeLogo=true`; a field left empty falls back to the organisation's. `custom`
-        false removes the flow's branding, its logo included. The flow's proofing mail, its
-        hosted page (`organization`, `theme` and the logo) and the Idem app (for an external
-        person) use the result, over the organisation's white-label colours and font. Audited
-        `identity_proofing.flow_branding_configured` with before and after (whether a logo is
-        set, never its bytes); saving what it already holds changes and audits nothing.
+        Requires an administrator role in the organisation. `brandId` is one of the
+        organisation's brands, or null for its own branding. Sessions sent from then on wear
+        it; one sent with its own `brandId` wears that one. Audited
+        `identity_proofing.flow_brand_configured`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProofingFlowBrand'
+      responses:
+        '200':
+          description: The flow's brand as saved.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProofingFlowBrand'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/ProofingForbidden'
+        '409':
+          description: The flow is See my data or Delete my data, the wallet's own (`data_request_flow`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: >-
+            The flow is not one of the organisation's (`flow_not_found`), or the brand is not
+            (`brand_not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/orgs/{slug}/identity-proofing/brands:
+    parameters:
+      - name: slug
+        in: path
+        required: true
+        schema:
+          type: string
+        description: Organisation slug.
+    get:
+      tags: [identity-proofing-internal]
+      summary: List the brands
+      description: >-
+        Open to every member, who picks a brand when sending a session. The organisation's brands, by name: one per customer it white-labels for. A session created with a brand's `brandId` wears it on the hosted page, in the mail and in the Idem app.
+      responses:
+        '200':
+          description: The organisation's brands.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProofingBrandList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/ProofingForbidden'
+    post:
+      tags: [identity-proofing-internal]
+      summary: Create a brand
+      description: >-
+        Requires an administrator role in the organisation. A multipart form: `displayName` (required), `supportContact`, `privacyUrl` (an https URL),
+        `primaryColor` (buttons), `headerColor` (the top bar of the hosted page and the
+        app), `textColor`, `surfaceColor` (background), `linkColor` (each `#rrggbb`),
+        `fontFamily` (a CSS font-family list) and a `logo` file (PNG, JPEG, GIF or WebP, at
+        most 512 KiB) or `removeLogo=true`. A field left empty falls back to the flow's and the organisation's branding; "powered by" stays the organisation's. Audited `identity_proofing.brand_created`.
       requestBody:
         required: true
         content:
           multipart/form-data:
             schema:
-              $ref: '#/components/schemas/ProofingFlowBrandingForm'
+              $ref: '#/components/schemas/ProofingBrandForm'
       responses:
-        '200':
-          description: The flow's own branding as saved.
+        '201':
+          description: The brand as stored.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ProofingFlowBranding'
+                $ref: '#/components/schemas/ProofingBrand'
         '400':
-          $ref: '#/components/responses/BadRequest'
+          description: A field is not valid (`invalid_input`), or the form is not multipart (`invalid_body`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/ProofingForbidden'
+        '409':
+          description: The organisation has 1000 brands, the most it may have (`too_many_brands`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '413':
+          description: The logo is too large (`payload_too_large`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/orgs/{slug}/identity-proofing/brands/{brandID}:
+    parameters:
+      - name: slug
+        in: path
+        required: true
+        schema:
+          type: string
+        description: Organisation slug.
+      - name: brandID
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: The brand's id.
+    get:
+      tags: [identity-proofing-internal]
+      summary: Read a brand
+      description: >-
+        Requires an administrator role in the organisation. One of the organisation's brands.
+      responses:
+        '200':
+          description: The brand.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProofingBrand'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/ProofingForbidden'
+        '422':
+          description: The brand is not one of the organisation's (`brand_not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    put:
+      tags: [identity-proofing-internal]
+      summary: Save a brand
+      description: >-
+        Requires an administrator role in the organisation. Replaces the brand with the form, as on create; a form without `logo` or `removeLogo` keeps its logo. Sessions wearing it show the change from then on. Audited `identity_proofing.brand_updated`; saving what it already holds changes nothing.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ProofingBrandForm'
+      responses:
+        '200':
+          description: The brand as saved.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProofingBrand'
+        '400':
+          description: A field is not valid (`invalid_input`), or the form is not multipart (`invalid_body`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -7259,19 +7401,31 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-        '409':
-          description: The flow is See my data or Delete my data, the wallet's own (`data_request_flow`).
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
         '422':
-          description: The flow is not one of the organisation's (`flow_not_found`).
+          description: The brand is not one of the organisation's (`brand_not_found`).
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-  /api/v1/orgs/{slug}/identity-proofing/flows/{flowID}/branding/logo:
+    delete:
+      tags: [identity-proofing-internal]
+      summary: Remove a brand
+      description: >-
+        Requires an administrator role in the organisation. Removes the brand and its logo. Sessions that wore it fall back to their flow's and the organisation's branding. Audited `identity_proofing.brand_removed`.
+      responses:
+        '204':
+          description: Removed.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/ProofingForbidden'
+        '422':
+          description: The brand is not one of the organisation's (`brand_not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/orgs/{slug}/identity-proofing/brands/{brandID}/logo:
     parameters:
       - name: slug
         in: path
@@ -7279,19 +7433,18 @@ paths:
         schema:
           type: string
         description: Organisation slug.
-      - name: flowID
+      - name: brandID
         in: path
         required: true
         schema:
           type: string
-        description: The flow's id.
+          format: uuid
+        description: The brand's id.
     get:
       tags: [identity-proofing-internal]
-      summary: Get a flow's own logo
+      summary: Get a brand's logo
       description: >-
-        Requires an administrator role in the organisation. The logo image the flow's own
-        branding holds, served with a locked-down content security policy. A flow without
-        one is 404 `not_found`, even when the organisation has a logo the flow falls back to.
+        Open to every member. The brand's logo image.
       responses:
         '200':
           description: The logo image.
@@ -7305,13 +7458,13 @@ paths:
         '403':
           $ref: '#/components/responses/ProofingForbidden'
         '404':
-          description: The flow has no logo of its own (`not_found`).
+          description: The brand has no logo (`not_found`).
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
         '422':
-          description: The flow is not one of the organisation's (`flow_not_found`).
+          description: The brand is not one of the organisation's (`brand_not_found`).
           content:
             application/json:
               schema:
@@ -8849,8 +9002,9 @@ paths:
       description: >-
         Requires an administrator role in the organisation. The branding form as the
         organisation's branding save takes it (`displayName`, `supportContact`,
-        `privacyUrl`), or with `flowId` as a flow's (plus `custom`, `primaryColor`, and a
-        `logo` file or `removeLogo=true`). With `theme=true` it renders in an unsaved
+        `privacyUrl`), or with `brand=true` as a brand's (plus
+        `primaryColor`, a `logo` file or `removeLogo=true`, and `brandId` for a saved brand's
+        logo). With `theme=true` it renders in an unsaved
         organisation theme: `themePrimaryColor`, `themeTextColor`, `themeSurfaceColor`,
         `themeBorderColor`, `themeLinkColor`, `themeFontFamily`, and a `themeLogo` file,
         `themeRemoveLogo=true`, or neither to keep the saved logo. `locale` is `en` or `nl`
@@ -8939,8 +9093,8 @@ paths:
         `/api/v1/proofing` routes. A key gets every scope: `sessions:write` (create, cancel,
         erase), `sessions:read`, `results:read` (the verified identity), `flows:read`,
         `flows:write` (create and edit flows, their hosted page and steps, the default flow),
-        `settings:read`, `settings:write` (the session settings and the allowed redirect
-        origins), `webhooks:write` (the webhook endpoint), `reviews:read` (what waits for a
+        `settings:read`, `settings:write` (the session settings, the allowed redirect
+        origins and the brands), `webhooks:write` (the webhook endpoint), `reviews:read` (what waits for a
         reviewer, with its evidence) and `reviews:write` (decide it, and make a review link). A
         route the key lacks the scope for answers 403 `insufficient_scope`. An empty `name` or
         one over 100 characters is 400 `invalid_input`.
@@ -10340,6 +10494,105 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+  /api/v1/proofing/flows/{flowID}/brand:
+    parameters:
+      - name: flowID
+        in: path
+        required: true
+        schema:
+          type: string
+        description: The flow's id, as `GET /proofing/flows` lists it.
+    get:
+      tags: [identity-proofing]
+      summary: Read a flow's default brand (public API)
+      description: >-
+        Authenticated with the organisation's API key as a Bearer token, with `flows:read`. The
+        brand the flow's sessions wear unless they name another (`brandId` null: the
+        organisation's branding).
+      security:
+        - apiKey: []
+      x-codeSamples:
+        - lang: Shell
+          label: curl
+          source: |
+            curl -X GET 'https://wallet.example.org/api/v1/proofing/flows/6f1c0d2e-5b0a-4c7e-9f61-2a8d7c3e4b10/brand' \
+              -H "Authorization: Bearer YOUR_API_KEY"
+      responses:
+        '200':
+          description: The flow's brand.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProofingFlowBrand'
+        '401':
+          $ref: '#/components/responses/ApiUnauthorized'
+        '403':
+          $ref: '#/components/responses/ApiForbidden'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '422':
+          description: The flow is not one of the organisation's (`flow_not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    put:
+      tags: [identity-proofing]
+      summary: Set a flow's default brand (public API)
+      description: >-
+        Authenticated with the organisation's API key as a Bearer token, with `flows:write`.
+        `brandId` is one of the organisation's brands (`POST /proofing/brands`), or null for
+        its own branding. Sessions created from then on wear it, unless they name their own
+        `brandId`: one flow serves every customer, each with its default.
+      security:
+        - apiKey: []
+      x-codeSamples:
+        - lang: Shell
+          label: curl
+          source: |
+            curl -X PUT 'https://wallet.example.org/api/v1/proofing/flows/6f1c0d2e-5b0a-4c7e-9f61-2a8d7c3e4b10/brand' \
+              -H "Authorization: Bearer YOUR_API_KEY" \
+              -H "Content-Type: application/json" \
+              -d '{"brandId": "3b7c2a6e-1f4d-4e8a-9c21-5d6f7a8b9c0d"}'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProofingFlowBrand'
+      responses:
+        '200':
+          description: The flow's brand as saved.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProofingFlowBrand'
+        '400':
+          description: The body is not JSON with `brandId` (`invalid_body`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/ApiUnauthorized'
+        '403':
+          $ref: '#/components/responses/ApiForbidden'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '409':
+          description: A data request flow, which wears the organisation's branding (`data_request_flow`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: >-
+            The flow is not one of the organisation's (`flow_not_found`), or the brand is not
+            (`brand_not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /api/v1/proofing/flows/{flowID}/address:
     parameters:
       - name: flowID
@@ -10849,7 +11102,8 @@ paths:
         (`sessionTtlSeconds`), how long an approved person's data is kept (`dataRetentionDays`),
         how its erasure requests are decided (`erasureHandling`), its `legalRetention` (null for
         none) and its `allowedRedirectOrigins`: the origins a hosted page may send its person
-        back to and be framed on. The branding is set in the wallet only.
+        back to and be framed on. The branding is set in the wallet, and brands under
+        `/proofing/brands`.
       security:
         - apiKey: []
       x-codeSamples:
@@ -10992,6 +11246,260 @@ paths:
           $ref: '#/components/responses/TooManyRequests'
         '409':
           description: An origin a flow's return page is on (`redirect_origin_in_use`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/proofing/brands:
+    parameters:
+    get:
+      tags: [identity-proofing]
+      summary: List the brands (public API)
+      description: >-
+        Authenticated with the organisation's API key as a Bearer token, with `settings:read`. The organisation's brands, by name: one per customer it white-labels for. A session created with a brand's `brandId` wears it on the hosted page, in the mail and in the Idem app.
+      security:
+        - apiKey: []
+      x-codeSamples:
+        - lang: Shell
+          label: curl
+          source: |
+            curl -X GET 'https://wallet.example.org/api/v1/proofing/brands' \
+              -H "Authorization: Bearer YOUR_API_KEY"
+      responses:
+        '200':
+          description: The organisation's brands.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProofingBrandList'
+        '401':
+          $ref: '#/components/responses/ApiUnauthorized'
+        '403':
+          $ref: '#/components/responses/ApiForbidden'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+    post:
+      tags: [identity-proofing]
+      summary: Create a brand (public API)
+      description: >-
+        Authenticated with the organisation's API key as a Bearer token, with `settings:write`. A multipart form: `displayName` (required), `supportContact`, `privacyUrl` (an https URL),
+        `primaryColor` (buttons), `headerColor` (the top bar of the hosted page and the
+        app), `textColor`, `surfaceColor` (background), `linkColor` (each `#rrggbb`),
+        `fontFamily` (a CSS font-family list) and a `logo` file (PNG, JPEG, GIF or WebP, at
+        most 512 KiB) or `removeLogo=true`. A field left empty falls back to the flow's and the organisation's branding; "powered by" stays the organisation's. Audited `identity_proofing.brand_created`.
+      security:
+        - apiKey: []
+      x-codeSamples:
+        - lang: Shell
+          label: curl
+          source: |
+            curl -X POST 'https://wallet.example.org/api/v1/proofing/brands' \
+              -H "Authorization: Bearer YOUR_API_KEY" \
+              -F displayName='Reseller BV' \
+              -F primaryColor='#0055aa' \
+              -F logo=@reseller-logo.png
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ProofingBrandForm'
+      responses:
+        '201':
+          description: The brand as stored.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProofingBrand'
+        '400':
+          description: A field is not valid (`invalid_input`), or the form is not multipart (`invalid_body`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/ApiUnauthorized'
+        '403':
+          $ref: '#/components/responses/ApiForbidden'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '409':
+          description: The organisation has 1000 brands, the most it may have (`too_many_brands`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '413':
+          description: The logo is too large (`payload_too_large`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/proofing/brands/{brandID}:
+    parameters:
+      - name: brandID
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: The brand's id.
+    get:
+      tags: [identity-proofing]
+      summary: Read a brand (public API)
+      description: >-
+        Authenticated with the organisation's API key as a Bearer token, with `settings:read`. One of the organisation's brands.
+      security:
+        - apiKey: []
+      x-codeSamples:
+        - lang: Shell
+          label: curl
+          source: |
+            curl -X GET 'https://wallet.example.org/api/v1/proofing/brands/3b7c2a6e-1f4d-4e8a-9c21-5d6f7a8b9c0d' \
+              -H "Authorization: Bearer YOUR_API_KEY"
+      responses:
+        '200':
+          description: The brand.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProofingBrand'
+        '401':
+          $ref: '#/components/responses/ApiUnauthorized'
+        '403':
+          $ref: '#/components/responses/ApiForbidden'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '422':
+          description: The brand is not one of the organisation's (`brand_not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    put:
+      tags: [identity-proofing]
+      summary: Save a brand (public API)
+      description: >-
+        Authenticated with the organisation's API key as a Bearer token, with `settings:write`. Replaces the brand with the form, as on create; a form without `logo` or `removeLogo` keeps its logo. Sessions wearing it show the change from then on. Audited `identity_proofing.brand_updated`; saving what it already holds changes nothing.
+      security:
+        - apiKey: []
+      x-codeSamples:
+        - lang: Shell
+          label: curl
+          source: |
+            curl -X PUT 'https://wallet.example.org/api/v1/proofing/brands/3b7c2a6e-1f4d-4e8a-9c21-5d6f7a8b9c0d' \
+              -H "Authorization: Bearer YOUR_API_KEY" \
+              -F displayName='Reseller BV' \
+              -F headerColor='#ffcc00'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ProofingBrandForm'
+      responses:
+        '200':
+          description: The brand as saved.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProofingBrand'
+        '400':
+          description: A field is not valid (`invalid_input`), or the form is not multipart (`invalid_body`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/ApiUnauthorized'
+        '403':
+          $ref: '#/components/responses/ApiForbidden'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '413':
+          description: The logo is too large (`payload_too_large`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: The brand is not one of the organisation's (`brand_not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    delete:
+      tags: [identity-proofing]
+      summary: Remove a brand (public API)
+      description: >-
+        Authenticated with the organisation's API key as a Bearer token, with `settings:write`. Removes the brand and its logo. Sessions that wore it fall back to their flow's and the organisation's branding. Audited `identity_proofing.brand_removed`.
+      security:
+        - apiKey: []
+      x-codeSamples:
+        - lang: Shell
+          label: curl
+          source: |
+            curl -X DELETE 'https://wallet.example.org/api/v1/proofing/brands/3b7c2a6e-1f4d-4e8a-9c21-5d6f7a8b9c0d' \
+              -H "Authorization: Bearer YOUR_API_KEY"
+      responses:
+        '204':
+          description: Removed.
+        '401':
+          $ref: '#/components/responses/ApiUnauthorized'
+        '403':
+          $ref: '#/components/responses/ApiForbidden'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '422':
+          description: The brand is not one of the organisation's (`brand_not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/proofing/brands/{brandID}/logo:
+    parameters:
+      - name: brandID
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: The brand's id.
+    get:
+      tags: [identity-proofing]
+      summary: Get a brand's logo (public API)
+      description: >-
+        Authenticated with the organisation's API key as a Bearer token, with `settings:read`. The brand's logo image.
+      security:
+        - apiKey: []
+      x-codeSamples:
+        - lang: Shell
+          label: curl
+          source: |
+            curl -X GET 'https://wallet.example.org/api/v1/proofing/brands/3b7c2a6e-1f4d-4e8a-9c21-5d6f7a8b9c0d/logo' \
+              -H "Authorization: Bearer YOUR_API_KEY" -o logo
+      responses:
+        '200':
+          description: The logo image.
+          content:
+            'image/*':
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: '#/components/responses/ApiUnauthorized'
+        '403':
+          $ref: '#/components/responses/ApiForbidden'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '404':
+          description: The brand has no logo (`not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: The brand is not one of the organisation's (`brand_not_found`).
           content:
             application/json:
               schema:
@@ -16691,6 +17199,12 @@ components:
         hostedEnabled:
           type: boolean
           description: The flow may be sent as a hosted link (`PUT /proofing/flows/{flowID}/hosted`).
+        brandId:
+          type: string
+          format: uuid
+          description: >-
+            The brand the flow's sessions wear unless they name another
+            (`PUT /proofing/flows/{flowID}/brand`); absent for none.
         hostedReturnUrl:
           type: string
           description: The page the flow's hosted links send the person back to; absent for none.
@@ -16784,6 +17298,15 @@ components:
           description: >-
             Optional, only with `hosted: true`. `false` ends the page on its own thank-you
             screen, even when the flow has a return page. Not together with `redirectUrl`.
+        brandId:
+          type: string
+          format: uuid
+          description: >-
+            Optional. One of the organisation's brands (`POST /proofing/brands`): the hosted
+            page, the mail and the Idem app show its name, colours and logo over the
+            organisation's branding. Absent takes the flow's default brand
+            (`PUT /proofing/flows/{flowID}/brand`), if it has one. An unknown one is 422
+            `brand_not_found`.
     ProofingApiSession:
       type: object
       description: A session as stored, with its outcome. Never document data beyond the proofed name.
@@ -16873,6 +17396,10 @@ components:
         test:
           type: boolean
           description: Only present, as true, on a session made while the organisation was in test mode.
+        brandId:
+          type: string
+          format: uuid
+          description: The brand the session wears; absent for none, or once the brand was removed.
         flowKind:
           type: string
           enum: [identity, data_access, data_erasure]
@@ -17763,6 +18290,12 @@ components:
                 The flow's "Allow sending this flow as a link" switch (its hosted page's
                 `enabled`): off, the wallet's Verify a person dialog offers only Show on this
                 screen. Absent on a single version.
+            brandId:
+              type: string
+              format: uuid
+              description: >-
+                The brand the flow's sessions wear by default; absent for none, and on a single
+                version.
             hostedReturnUrl:
               type: string
               description: >-
@@ -18308,6 +18841,10 @@ components:
         test:
           type: boolean
           description: Only present, as true, on a request made while the organisation was in test mode.
+        brandId:
+          type: string
+          format: uuid
+          description: The brand the request wears; absent for none.
         flowKind:
           type: string
           enum: [identity, data_access, data_erasure]
@@ -18374,6 +18911,13 @@ components:
           description: >-
             With `channel: hosted`, false ends the link on its own thank-you screen though the
             flow has a return page (`hostedReturnUrl`).
+        brandId:
+          type: string
+          format: uuid
+          description: >-
+            One of the organisation's brands, for an external person: the link, the mail and
+            the Idem app show it over the organisation's branding. Absent takes the flow's
+            default brand.
     ProofingCreatedRequest:
       allOf:
         - $ref: '#/components/schemas/ProofingRequest'
@@ -18907,40 +19451,76 @@ components:
           type: string
           enum: ['true', 'false']
           description: Left out keeps it as it is.
-    ProofingFlowBranding:
+    ProofingBrand:
       type: object
+      description: >-
+        One of the organisation's brands. Empty fields fall back to the flow's and the
+        organisation's branding.
       properties:
-        custom:
-          type: boolean
-          description: False is the organisation's branding, and the other fields are empty.
-        displayName:
+        id:
           type: string
-        primaryColor:
+          format: uuid
+        displayName:
           type: string
         supportContact:
           type: string
         privacyUrl:
           type: string
-        logoUri:
-          type: string
-          description: The flow's own logo; empty without one.
-      required: [custom, displayName, primaryColor, supportContact, privacyUrl, logoUri]
-    ProofingFlowBrandingForm:
-      type: object
-      properties:
-        custom:
-          type: string
-          enum: ['true', 'false']
-        displayName:
-          type: string
         primaryColor:
           type: string
-          description: '`#rrggbb`; empty is the organisation''s.'
+        headerColor:
+          type: string
+        textColor:
+          type: string
+        surfaceColor:
+          type: string
+        linkColor:
+          type: string
+        fontFamily:
+          type: string
+        logoUri:
+          type: string
+          description: The brand's logo; empty without one.
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+      required: [id, displayName, supportContact, privacyUrl, primaryColor, headerColor, textColor,
+        surfaceColor, linkColor, fontFamily, logoUri, createdAt, updatedAt]
+    ProofingBrandList:
+      type: object
+      properties:
+        brands:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProofingBrand'
+      required: [brands]
+    ProofingBrandForm:
+      type: object
+      properties:
+        displayName:
+          type: string
         supportContact:
           type: string
         privacyUrl:
           type: string
           description: An https URL.
+        primaryColor:
+          type: string
+          description: '`#rrggbb`; empty falls back.'
+        headerColor:
+          type: string
+        textColor:
+          type: string
+        surfaceColor:
+          type: string
+        linkColor:
+          type: string
+        fontFamily:
+          type: string
+          description: A CSS font-family list.
         logo:
           type: string
           format: binary
@@ -18948,7 +19528,16 @@ components:
         removeLogo:
           type: string
           enum: ['true']
-      required: [custom]
+      required: [displayName]
+    ProofingFlowBrand:
+      type: object
+      properties:
+        brandId:
+          type: string
+          format: uuid
+          nullable: true
+          description: One of the organisation's brands; null is the organisation's branding.
+      required: [brandId]
     ProofingApiKey:
       type: object
       properties:

@@ -295,7 +295,7 @@ func newTestEnv(t *testing.T, mode presenterMode, platformAdmins ...string) *tes
 	// The hosted page takes its theme and logo from the Idem app's branding, as
 	// cmd/api wires it.
 	proofingHandler.SetAppBranding(proofing.NewAppBrandingResolver(proofingRequests,
-		proofing.NewOrgSettingsStore(pool, proofingRecorder), proofing.NewFlowBrandingStore(pool, proofingRecorder),
+		proofing.NewOrgSettingsStore(pool, proofingRecorder), proofing.NewBrandStore(pool, proofingRecorder),
 		themesettings.NewStore(pool, proofingRecorder)))
 
 	srv := httptest.NewServer(server.New(pool, "", authHandler, orgHandler, attestationHandler, presenterHandler, proofingHandler))

@@ -789,6 +789,10 @@ export const nl: Translation<typeof en> = {
       noAssurance: "Geen minimumniveau",
     },
     send: {
+      brand: "Merk",
+      brandOrg: "Je eigen huisstijl",
+      brandFlow: "Merk van de flow: {{name}}",
+      brandHint: "De naam, het logo en de kleuren die de persoon ziet.",
       title: "Een persoon verifiëren",
       what: {
         legend: "Wat verstuur je?",
@@ -1327,6 +1331,44 @@ export const nl: Translation<typeof en> = {
       copy: "Kopiëren",
       copied: "Gekopieerd",
       done: "Ik heb het bewaard",
+    },
+    brands: {
+      sections: "Huisstijl",
+      sectionOrg: "Je organisatie",
+      sectionBrands: "Merken voor klanten ({{count}})",
+      title: "Merken",
+      hint: "Eén merk per klant voor wie je mensen controleert. Een sessie met een merk toont de naam, het logo en de kleuren van dat merk op de gehoste pagina, in de mail en in de Idem-app. Kies een merk als je een sessie verstuurt, of geef het id mee als brandId via de API.",
+      add: "Merk toevoegen",
+      none: "Nog geen merken.",
+      edit: "Bewerken",
+      remove: "Verwijderen",
+      removeConfirm: {
+        title: "{{name}} verwijderen?",
+        message: "Sessies met dit merk tonen vanaf dan je eigen huisstijl.",
+        confirm: "Merk verwijderen",
+      },
+      newTitle: "Nieuw merk",
+      editTitle: "{{name}} bewerken",
+      editHint:
+        "Wat iemand ziet in een sessie met dit merk. Een leeg veld gebruikt dat van je organisatie.",
+      namePlaceholder: "De naam van de klant",
+      nameRequired: "Een merk heeft een naam nodig.",
+      look: "Uiterlijk",
+      lookHint:
+        "Wat de persoon ziet in de mail, op de gehoste pagina en in de Idem-app. Leeg gebruikt het thema van je organisatie.",
+      font: "Lettertype",
+      orgFont: "Dat van je organisatie",
+      colors: {
+        primary: "Hoofdkleur",
+        header: "Kopkleur",
+        headerHint:
+          "De bovenkant van de gehoste pagina als link (niet in een iframe) en van de schermen van de Idem-app. Kies een donkere kleur: een lichte negeert de app.",
+        text: "Tekst",
+        surface: "Achtergrond",
+        link: "Links",
+      },
+      back: "Terug",
+      save: "Merk opslaan",
     },
     branding: {
       title: "Jouw huisstijl",
@@ -1886,6 +1928,16 @@ export const nl: Translation<typeof en> = {
       branding: "Huisstijl",
       hosted: "Gehoste pagina",
     },
+    brand: {
+      title: "Merk voor deze flow",
+      hint: "Sessies op deze flow tonen dit merk in de mail, op de gehoste pagina en in de Idem-app. Een sessie die je met een ander merk verstuurt, toont dat merk.",
+      label: "Merk",
+      org: "Zelfde als de organisatie",
+      none: "Je hebt nog geen merken.",
+      override:
+        "Bij het versturen van een sessie kun je nog een ander merk kiezen.",
+      manage: "Merken beheren onder Instellingen › Huisstijl",
+    },
     branding: {
       title: "Huisstijl voor deze flow",
       hint: "Gebruikt in de verificatiemail, op de gehoste pagina en in de Idem-app van deze flow, voor iemand buiten de organisatie.",
@@ -1902,6 +1954,7 @@ export const nl: Translation<typeof en> = {
       orgEmpty: "Organisatie: leeg",
       logoInherited: "Het logo van de organisatie",
       preview: {
+        wallet: "Business wallet",
         caption: "Voorbeeld",
         mail: "Verificatiemail",
         app: "Idem-app",
@@ -2541,6 +2594,8 @@ export const nl: Translation<typeof en> = {
     identityProofingRequestSent: "Verzoek verstuurd",
     identityProofingSettingsSaved: "Instellingen opgeslagen",
     identityProofingBrandingSaved: "Huisstijl opgeslagen",
+    identityProofingBrandSaved: "Merk opgeslagen",
+    identityProofingBrandRemoved: "Merk verwijderd",
     identityProofingHostedSettingsSaved:
       "Instellingen van de gehoste pagina opgeslagen",
     identityProofingApiKeyRevoked: "API-token ingetrokken",
@@ -2715,6 +2770,7 @@ export const nl: Translation<typeof en> = {
       presentationRequestTemplate: "Sjabloon voor gegevensverzoek",
       orgIdentityProofingSettings: "Instellingen identiteitsverificatie",
       identityProofingFlow: "Identiteitsverificatieflow",
+      identityProofingBrand: "Merk voor identiteitsverificatie",
       identityProofingRequest: "Identiteitsverificatieverzoek",
       identityProofingCustomer: "Identiteitsverificatieklant",
     },
@@ -2897,6 +2953,10 @@ export const nl: Translation<typeof en> = {
         "Gehoste pagina van een flow gewijzigd",
       identityProofingFlowBrandingConfigured:
         "Huisstijl van een flow gewijzigd",
+      identityProofingFlowBrandConfigured: "Merk van een flow gewijzigd",
+      identityProofingBrandCreated: "Merk toegevoegd",
+      identityProofingBrandUpdated: "Merk gewijzigd",
+      identityProofingBrandRemoved: "Merk verwijderd",
       identityProofingFlowDiplomasConfigured:
         "Gewijzigd of een flow om diploma's vraagt",
       identityProofingDiplomaAdded: "Diploma toegevoegd",

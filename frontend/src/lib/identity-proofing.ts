@@ -17,12 +17,10 @@ import type {
   DiplomaMode,
   EmploymentMode,
   FlowKind,
-  ProofingBranding,
   ProofingChannel,
   ProofingDataMatch,
   ProofingEmployment,
   ProofingFlow,
-  ProofingFlowBranding,
   ProofingFlowHosted,
   ProofingFlowSelection,
   ProofingFlowSpec,
@@ -2527,35 +2525,6 @@ export function ownEndpointDeliveries(
   deliveries: readonly WebhookDelivery[],
 ): WebhookDelivery[] {
   return deliveries.filter((d) => d.endpointUrl !== undefined);
-}
-
-// The branding a flow's mail and hosted page wear: its own fields where it is
-// custom and set them, else the org's. "Powered by" stays the org's. Mirrors
-// Branding.over in backend/internal/proofing/flow_branding.go.
-export function effectiveBranding(
-  org: ProofingBranding,
-  own: ProofingFlowBranding,
-): ProofingBranding {
-  if (!own.custom) {
-    return org;
-  }
-  return {
-    ...org,
-    displayName: own.displayName || org.displayName,
-    primaryColor: own.primaryColor || org.primaryColor,
-    supportContact: own.supportContact || org.supportContact,
-    privacyUrl: own.privacyUrl || org.privacyUrl,
-    logoUri: own.logoUri || org.logoUri,
-  };
-}
-
-// Whether saving a flow's Branding tab deletes branding of its own: it was
-// custom and goes back to the organisation's, its fields and logo included.
-export function dropsOwnBranding(
-  saved: ProofingFlowBranding,
-  custom: boolean,
-): boolean {
-  return saved.custom && !custom;
 }
 
 // The languages a hosted page form shows ticked: none saved is every one.
