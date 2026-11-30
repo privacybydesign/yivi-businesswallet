@@ -76,12 +76,12 @@ export type EditorMode = { kind: "new" } | { kind: "edit"; flow: EditableFlow };
 const CHECK_DELAY_MS = 300;
 
 // The statuses the service refuses a flow with, as saving would.
-const REFUSAL_STATUSES: readonly number[] = [400, 422];
+const REFUSAL_STATUSES: ReadonlySet<number> = new Set([400, 422]);
 
 // Whether the check failed because the service refuses the flow; a network
 // or server failure is no refusal, and leaves saving to find out.
 function isRefusal(error: Error | null): error is ApiError {
-  return error instanceof ApiError && REFUSAL_STATUSES.includes(error.status);
+  return error instanceof ApiError && REFUSAL_STATUSES.has(error.status);
 }
 
 // Scrolls to an element once React has drawn it, and focuses a field.
