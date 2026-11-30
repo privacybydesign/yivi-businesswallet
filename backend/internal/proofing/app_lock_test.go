@@ -161,3 +161,26 @@ func TestCheckFlow(t *testing.T) {
 		t.Errorf("CheckFlow = %v, CreateFlow = %v; want the same refusal", checkErr, saveErr)
 	}
 }
+
+// The Yivi app answers an age check only at an age its credentials carry a
+// claim for, and reaches level low alone.
+func TestYiviAppAvailableAgeAndLevel(t *testing.T) {
+	chip := proofingprovider.FlowSpec{Name: "Chip", Steps: []string{"document_capture", "nfc_read"}}
+	for _, tc := range []struct {
+		name string
+		edit func(*proofingprovider.FlowSpec)
+		want bool
+	}{
+		{"age 18", func(s *proofingprovider.FlowSpec) { s.RequestedAttributes, s.AgeOver = []string{attributeAgeOver}, 18 }, true},
+		{"age 17", func(s *proofingprovider.FlowSpec) { s.RequestedAttributes, s.AgeOver = []string{attributeAgeOver}, 17 }, false},
+		{"level low", func(s *proofingprovider.FlowSpec) { s.RequiredAssuranceLevel = "low" }, true},
+		{"level substantial", func(s *proofingprovider.FlowSpec) { s.RequiredAssuranceLevel = "substantial" }, false},
+		{"level high", func(s *proofingprovider.FlowSpec) { s.RequiredAssuranceLevel = "high" }, false},
+	} {
+		spec := chip
+		tc.edit(&spec)
+		if got := yiviAppAvailable(proofingprovider.Flow{FlowSpec: spec}); got != tc.want {
+			t.Errorf("%s: yiviAppAvailable = %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}

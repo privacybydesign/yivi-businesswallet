@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import * as React from "react";
 import {
@@ -6,7 +6,7 @@ import {
   useProofingFlowHostedQuery,
   useProofingSettingsQuery,
 } from "../api/identity-proofing.queries";
-import type { ProofingFlow } from "../api/identity-proofing";
+import type { ProofingFlow, ProofingFlowSpec } from "../api/identity-proofing";
 import {
   askedStepReasons,
   draftFromFlow,
@@ -139,9 +139,15 @@ export function FlowWizard({
   const draft = useDraft(state);
   // The service checks the flow as saving would, so its rules live there
   // alone: its answer on the apps, and its refusal, win.
-  const spec = useDebouncedValue(
-    flowSpecFromDraft(draft, askedStepReasons(modes)),
+  // Debounced as text: a new object each render would re-arm the timer, and
+  // its update re-render the wizard, for ever.
+  const specJson = useDebouncedValue(
+    JSON.stringify(flowSpecFromDraft(draft, askedStepReasons(modes))),
     CHECK_DELAY_MS,
+  );
+  const spec = useMemo(
+    () => JSON.parse(specJson) as ProofingFlowSpec,
+    [specJson],
   );
   const check = useProofingFlowCheckQuery(slug, saving.flowId, spec);
   const resolved = withCheck(local, check.data);

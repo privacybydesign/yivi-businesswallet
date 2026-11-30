@@ -245,6 +245,9 @@ const proofingFlowSchema = z.object({
   // The engine's answer: the page runs every step itself, no app is chosen.
   // Absent is false.
   browserOnly: z.boolean().optional(),
+  // Whether that app can run the flow, as the service decides it.
+  yiviApp: z.boolean().optional(),
+  idemApp: z.boolean().optional(),
   requestedAttributes: z.array(z.string()).optional(),
   ageOver: z.number().optional(),
   // Absent for a version saved before reasons existed.

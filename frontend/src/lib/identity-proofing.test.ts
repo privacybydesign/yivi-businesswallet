@@ -741,53 +741,12 @@ describe("face provider", () => {
   });
 });
 
-describe("yiviAppAvailable", () => {
-  it("leaves a face step to either app when the chip is read", () => {
-    const face = ["document_capture", "nfc_read", "face_verification"];
-    expect(yiviAppAvailable({ steps: face })).toBe(true);
-  });
-
-  it("leaves a face match against a reference photo to the Idem app", () => {
-    const noChip = ["document_capture", "face_verification"];
-    expect(yiviAppAvailable({ steps: noChip })).toBe(false);
-    expect(yiviAppAvailable({ steps: noChip, selfieLocation: "browser" })).toBe(
-      true,
-    );
-  });
-
-  it("offers a flow that photographs the document, taken in the browser", () => {
-    expect(yiviAppAvailable({ steps: ["nfc_read", "document_photo"] })).toBe(
-      true,
-    );
-  });
-
-  it("offers no app for a flow the browser runs alone", () => {
-    expect(
-      yiviAppAvailable({ steps: ["document_photo"], browserOnly: true }),
-    ).toBe(false);
-  });
-
-  it("offers an age check the Yivi credentials answer", () => {
-    const ageCheck = (ageOver: number) =>
-      yiviAppAvailable({
-        steps: ["document_capture", "nfc_read"],
-        requestedAttributes: ["dg1", "age_over"],
-        ageOver,
-      });
-    expect(ageCheck(18)).toBe(true);
-    expect(ageCheck(17)).toBe(false);
-  });
-
-  it("leaves a flow requiring more than low to the Idem app", () => {
-    const face = ["document_capture", "nfc_read", "face_verification"];
-    expect(
-      yiviAppAvailable({ steps: face, requiredAssuranceLevel: "low" }),
-    ).toBe(true);
-    for (const level of ["substantial", "high"]) {
-      expect(
-        yiviAppAvailable({ steps: face, requiredAssuranceLevel: level }),
-      ).toBe(false);
-    }
+describe("app availability", () => {
+  it("shows the service's answer on the flow, never its own reading", () => {
+    expect(yiviAppAvailable({ yiviApp: true })).toBe(true);
+    expect(yiviAppAvailable({})).toBe(false);
+    expect(idemAppAvailable({ idemApp: true })).toBe(true);
+    expect(idemAppAvailable({ idemApp: false })).toBe(false);
   });
 });
 
@@ -2642,11 +2601,6 @@ describe("app step", () => {
 
   it("offers the Yivi app alone for a flow locked to it", () => {
     expect(methodChoices(true, false)).toEqual(["yivi_app"]);
-    expect(idemAppAvailable({ apps: ["yivi"] })).toBe(false);
-    expect(idemAppAvailable({})).toBe(true);
-    expect(yiviAppAvailable({ steps: ["nfc_read"], apps: ["idem"] })).toBe(
-      false,
-    );
   });
 
   it("puts the document photo after the app's part", () => {
@@ -2699,19 +2653,6 @@ describe("app step", () => {
         documents: false,
       }),
     ).toEqual(["overview", "document"]);
-  });
-
-  it("offers the Yivi app for an age check only at an age it answers", () => {
-    const ageCheck = (ageOver: number) =>
-      methodChoices(
-        yiviAppAvailable({
-          steps: ["document_capture", "nfc_read"],
-          requestedAttributes: ["dg1", "age_over"],
-          ageOver,
-        }),
-      );
-    expect(ageCheck(21)).toEqual(["yivi_app", "idem_app"]);
-    expect(ageCheck(20)).toEqual(["idem_app"]);
   });
 });
 

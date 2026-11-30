@@ -18362,6 +18362,14 @@ components:
               description: >-
                 The page runs every step of the flow by itself, so no app is chosen: a flow of
                 only the document photo, say.
+            yiviApp:
+              type: boolean
+              description: The Yivi app can run the flow, as a session's start decides it.
+            idemApp:
+              type: boolean
+              description: >-
+                The Idem app can run the flow: it has a step the Idem app runs, and the flow
+                does not lock it out.
             completable:
               type: boolean
               description: False for a flow a recipient cannot finish with only the Idem app; it cannot be made available to members.

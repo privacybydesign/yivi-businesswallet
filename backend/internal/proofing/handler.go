@@ -228,6 +228,11 @@ type flowResponse struct {
 	// RetentionDays is how many days an external person's data is kept at most
 	// on this flow, as the on-screen page tells them; absent on a single version.
 	RetentionDays int `json:"retentionDays,omitempty"`
+	// YiviApp and IdemApp are whether that app can run the flow, as a
+	// session's start decides it; neither on a flow the browser runs alone.
+	// The wallet shows these, never its own reading of the rules.
+	YiviApp bool `json:"yiviApp"`
+	IdemApp bool `json:"idemApp"`
 }
 
 func newFlowResponse(f OrgFlow) flowResponse {
@@ -237,7 +242,7 @@ func newFlowResponse(f OrgFlow) flowResponse {
 	return flowResponse{
 		Flow: f.Flow, Completable: flowCompletable(f.Flow), Allowed: f.Allowed, Default: f.Default, DiplomaMode: f.Diplomas,
 		AddressMode: f.Address, EmploymentMode: f.Employment, NeedsReferencePhoto: flowNeedsReferencePhoto(f.Flow), Kind: f.Kind,
-		RetentionDays: f.RetentionDays,
+		RetentionDays: f.RetentionDays, YiviApp: yiviAppAvailable(f.Flow), IdemApp: idemAppAvailable(f.Flow),
 	}
 }
 
