@@ -1007,16 +1007,8 @@ func (s *Service) CreateRequest(ctx context.Context, org Org, by Requester, in N
 	if err != nil {
 		return Sent{}, err
 	}
-	if err := plan.checkChannel(in.Channel); err != nil {
+	if err := s.checkPlan(plan, in.Channel); err != nil {
 		return Sent{}, err
-	}
-	// A flow set to required before the checker was switched off: its subject
-	// could not upload, and the sweep would reject them after the window.
-	if plan.employment.asked() && s.employmentChecker == nil {
-		return Sent{}, ErrNoEmploymentChecker
-	}
-	if takesDocumentPhoto(plan.flow) && s.documentScanner == nil {
-		return Sent{}, ErrNoDocumentScanner
 	}
 	if in.BrandID, err = s.requestBrandID(ctx, org.ID, in, plan.flow.ID); err != nil {
 		return Sent{}, err
@@ -1167,6 +1159,22 @@ func (s *Service) flowCollects(ctx context.Context, orgID uuid.UUID, flowID stri
 		return requestPlan{}, err
 	}
 	return plan, nil
+}
+
+// checkPlan refuses a plan on channel this deployment cannot carry out.
+func (s *Service) checkPlan(plan requestPlan, channel Channel) error {
+	if err := plan.checkChannel(channel); err != nil {
+		return err
+	}
+	// A flow set to required before the checker was switched off: its subject
+	// could not upload, and the sweep would reject them after the window.
+	if plan.employment.asked() && s.employmentChecker == nil {
+		return ErrNoEmploymentChecker
+	}
+	if takesDocumentPhoto(plan.flow) && s.documentScanner == nil {
+		return ErrNoDocumentScanner
+	}
+	return nil
 }
 
 // checkChannel refuses a mailed request that collects more than the identity:
