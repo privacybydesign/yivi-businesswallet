@@ -108,6 +108,31 @@ func TestCreateTransaction(t *testing.T) {
 	}
 }
 
+// The account gets every check: the named ones on, the rest off, so one left
+// on by hand is turned off too.
+func TestSetQualityChecks(t *testing.T) {
+	var got accountConfig
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		checkToken(t, r)
+		if r.Method != http.MethodPut || r.URL.Path != "/config" {
+			t.Errorf("request = %s %s", r.Method, r.URL.Path)
+		}
+		if err := json.NewDecoder(r.Body).Decode(&got); err != nil {
+			t.Errorf("decode: %v", err)
+		}
+		_, _ = w.Write([]byte(`{"documentScan":{"imageQualityChecks":{}}}`))
+	}))
+	t.Cleanup(srv.Close)
+
+	if err := New(testKeyID, testSecret, srv.URL, srv.Client()).SetQualityChecks(context.Background(), []string{"focus", "moire"}); err != nil {
+		t.Fatal(err)
+	}
+	checks := got.DocumentScan.ImageQualityChecks
+	if len(checks) != len(QualityChecks) || !checks["focus"] || !checks["moire"] || checks["glare"] || checks["color"] {
+		t.Errorf("checks = %v, want only focus and moire on, every check named", checks)
+	}
+}
+
 func TestCreateTransactionRefused(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusUnauthorized)

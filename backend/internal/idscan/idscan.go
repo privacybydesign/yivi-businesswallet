@@ -131,6 +131,39 @@ type Client struct {
 	now     func() time.Time
 }
 
+// QualityChecks are ID Scan's image quality checks. They are set for the
+// whole CM account, not per transaction: one that is on refuses a photo that
+// fails it, and the person is asked to take it again.
+var QualityChecks = []string{
+	"glare", "focus", "resolution", "color", "perspective", "bounds",
+	"moire", "portrait", "handwritten", "brightness", "occlusion",
+}
+
+type accountConfig struct {
+	DocumentScan struct {
+		ImageQualityChecks map[string]bool `json:"imageQualityChecks"`
+	} `json:"documentScan"`
+}
+
+// SetQualityChecks turns on exactly the checks in on, and every other one of
+// QualityChecks off, for the whole CM account.
+func (c *Client) SetQualityChecks(ctx context.Context, on []string) error {
+	var config accountConfig
+	config.DocumentScan.ImageQualityChecks = make(map[string]bool, len(QualityChecks))
+	for _, check := range QualityChecks {
+		config.DocumentScan.ImageQualityChecks[check] = slices.Contains(on, check)
+	}
+	body, err := json.Marshal(config)
+	if err != nil {
+		return err
+	}
+	var saved accountConfig
+	if err := c.call(ctx, http.MethodPut, c.baseURL+"/config", body, http.StatusOK, &saved); err != nil {
+		return fmt.Errorf("idscan: set quality checks: %w", err)
+	}
+	return nil
+}
+
 // New builds a client of the ID Scan API at baseURL.
 func New(keyID, secret, baseURL string, httpClient *http.Client) *Client {
 	return &Client{keyID: keyID, secret: []byte(secret), baseURL: strings.TrimSuffix(baseURL, "/"), http: httpClient, now: time.Now}

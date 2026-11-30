@@ -2,6 +2,7 @@ package config
 
 import (
 	"maps"
+	"slices"
 	"strings"
 	"testing"
 
@@ -448,9 +449,10 @@ func TestLoadDiplomaOCSPIsDefault(t *testing.T) {
 // The ID Scan key id and secret go together, and the API defaults to CM.com's.
 func TestLoadIDScan(t *testing.T) {
 	for name, env := range map[string]map[string]string{
-		"key id alone": {envIDScanKeyID: "key"},
-		"secret alone": {envIDScanSecret: "secret"},
-		"no api url":   {envIDScanAPIURL: "api.cm.com"},
+		"key id alone":  {envIDScanKeyID: "key"},
+		"secret alone":  {envIDScanSecret: "secret"},
+		"no api url":    {envIDScanAPIURL: "api.cm.com"},
+		"unknown check": {envIDScanQualityChecks: "focus,blur"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if _, err := loadWith(t, env); err == nil {
@@ -464,6 +466,25 @@ func TestLoadIDScan(t *testing.T) {
 	}
 	if c.IDScanKeyID != "key" || c.IDScanSecret != "secret" || c.IDScanAPIURL != idscan.DefaultBaseURL {
 		t.Errorf("ID Scan = %q, %q, %q", c.IDScanKeyID, c.IDScanSecret, c.IDScanAPIURL)
+	}
+	if c.SetIDScanQualityChecks {
+		t.Error("no quality checks given, want the account's left as they are")
+	}
+}
+
+// ID_SCAN_QUALITY_CHECKS names the checks to turn on; "none" turns all off.
+func TestLoadIDScanQualityChecks(t *testing.T) {
+	for raw, want := range map[string][]string{
+		"focus, color,moire": {"focus", "color", "moire"},
+		"none":               nil,
+	} {
+		c, err := loadWith(t, map[string]string{envIDScanQualityChecks: raw})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !c.SetIDScanQualityChecks || !slices.Equal(c.IDScanQualityChecks, want) {
+			t.Errorf("%q: set %v, checks %v; want %v", raw, c.SetIDScanQualityChecks, c.IDScanQualityChecks, want)
+		}
 	}
 }
 

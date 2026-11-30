@@ -2871,6 +2871,11 @@ step runs with the Idem app or the Yivi app alike.
 - **Configuration**: `ID_SCAN_KEY_ID` and `ID_SCAN_SECRET` (an HS256 JWT per
   call, `kid` the key id), and `ID_SCAN_API_URL` (default
   `https://api.cm.com/id-scan/v1`).
+- **Image quality checks** (glare, moiré, focus…) are on/off for the whole CM
+  account, never per transaction, and have no strictness level. With
+  `ID_SCAN_QUALITY_CHECKS` set, the API puts exactly those on (the rest off)
+  when it starts; `none` turns all off, empty leaves the account alone. A
+  failed PUT is logged, and scans go on with the account's checks.
 
 ## 19. Apps per flow, and personal data from Yivi (DigiD onboarding)
 
