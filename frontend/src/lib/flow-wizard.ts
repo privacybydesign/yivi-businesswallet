@@ -303,6 +303,34 @@ function forcedDocFork(
   return docFork;
 }
 
+const FACE_NEEDS: readonly Need[] = ["holder", "faceScores", "selfie"];
+
+// Where the selfie is taken: in the browser without the chip, or when chosen
+// next to the document photo; in the app otherwise, and always when movable is
+// false (Substantial, or a photo the sender sends).
+function selfieWhere(
+  movable: boolean,
+  { chip, photo, chosen }: { chip: boolean; photo: boolean; chosen: FaceWhere },
+): FaceWhere {
+  if (!movable) return "app";
+  return !chip || (photo && chosen === "browser") ? "browser" : "app";
+}
+
+// The apps the flow runs in: the chosen ones that can, and one that can when
+// a step needs an app and none was chosen.
+function pickApps(
+  choices: WizardChoices,
+  nativeStep: boolean,
+  yiviBlock: YiviBlock | null,
+  idemBlock: IdemBlock | null,
+): { yivi: boolean; idem: boolean } {
+  const yivi = yiviBlock === null && choices.yivi;
+  const idem = idemBlock === null && choices.idem;
+  if (!nativeStep || yivi || idem) return { yivi, idem };
+  if (idemBlock === null) return { yivi, idem: true };
+  return { yivi: yiviBlock === null, idem };
+}
+
 export function resolveFlow(state: WizardState): ResolvedFlow {
   const { choices, draft } = state;
   const uploads =
@@ -329,18 +357,13 @@ export function resolveFlow(state: WizardState): ResolvedFlow {
   const photo = docFork === "photo" || docFork === "both";
 
   const faceNeeded =
-    substantial ||
-    refOnly ||
-    needs.has("holder") ||
-    needs.has("faceScores") ||
-    needs.has("selfie");
+    substantial || refOnly || FACE_NEEDS.some((need) => needs.has(need));
   const face = faceNeeded || choices.extraFace;
-  const browserFace =
-    face &&
-    !substantial &&
-    !refOnly &&
-    (!chip || (photo && choices.faceWhere === "browser"));
-  const faceWhere: FaceWhere = browserFace ? "browser" : "app";
+  const faceWhere = selfieWhere(face && !substantial && !refOnly, {
+    chip,
+    photo,
+    chosen: choices.faceWhere,
+  });
 
   const ageForYivi =
     !needs.has("age") || AGE_OVER_CHOICES.includes(Number(draft.ageOver));
@@ -358,13 +381,7 @@ export function resolveFlow(state: WizardState): ResolvedFlow {
     [!nativeStep, "noStep"],
     [personalData && !physical, "personalData"],
   ]);
-  let yivi = yiviBlock === null && choices.yivi;
-  let idem = idemBlock === null && choices.idem;
-  if (nativeStep && !yivi && !idem) {
-    if (idemBlock === null) idem = true;
-    else if (yiviBlock === null) yivi = true;
-  }
-
+  const { yivi, idem } = pickApps(choices, nativeStep, yiviBlock, idemBlock);
   let chipReason: ChipReason = "chosen";
   if (levelSet) chipReason = "level";
   else if (chipItems) chipReason = "items";
@@ -567,7 +584,11 @@ export function flowDelivery(resolved: ResolvedFlow): Delivery {
 // A value as JSON, with a set as its sorted members.
 function comparable(value: unknown): string {
   return JSON.stringify(value, (_key, inner: unknown) =>
-    inner instanceof Set ? [...(inner as Set<unknown>)].sort() : inner,
+    inner instanceof Set
+      ? [...(inner as Set<unknown>)]
+          .map(String)
+          .sort((a, b) => a.localeCompare(b))
+      : inner,
   );
 }
 

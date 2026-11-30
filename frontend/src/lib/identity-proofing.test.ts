@@ -3575,7 +3575,10 @@ describe("requestRejectionReason", () => {
     );
     expect(
       requestRejectionReason(
-        { errorCode: "ASSURANCE_NOT_MET", requiredAssuranceLevel: "substantial" },
+        {
+          errorCode: "ASSURANCE_NOT_MET",
+          requiredAssuranceLevel: "substantial",
+        },
         t,
       ),
     ).toBe(

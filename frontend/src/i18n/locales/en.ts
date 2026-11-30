@@ -2270,7 +2270,8 @@ export const en = {
           none: {
             title: "No requirement",
             ref: "No eIDAS level",
-            plain: "Only the steps you choose run. Nothing is proven about the document.",
+            plain:
+              "Only the steps you choose run. Nothing is proven about the document.",
             apps: "Any app, or the browser",
             asks: "",
             does: "only the steps you chose.",
@@ -2278,7 +2279,8 @@ export const en = {
           low: {
             title: "The document is genuine",
             ref: "eIDAS Low",
-            plain: "The document is real and unchanged. It does not prove the person holding it is its owner.",
+            plain:
+              "The document is real and unchanged. It does not prove the person holding it is its owner.",
             apps: "Idem app or Yivi app",
             asks: "a genuine document.",
             does: "chip read, issuer’s signature checked.",
@@ -2286,7 +2288,8 @@ export const en = {
           substantial: {
             title: "The document is genuine, and the person is its holder",
             ref: "eIDAS Substantial",
-            plain: "The document is real, and a live selfie proves the person is its owner.",
+            plain:
+              "The document is real, and a live selfie proves the person is its owner.",
             apps: "Idem app only",
             asks: "Low, plus proof that the person holds the document, and steps against someone using a document that is not theirs.",
             does: "chip read, copy check, live selfie matched to the chip photo ({{min}} or more), expired documents refused.",
@@ -2294,7 +2297,8 @@ export const en = {
           high: {
             title: "The issuer confirms the document is still valid",
             ref: "eIDAS High",
-            plain: "The issuer also confirms the document is still valid. Not available yet.",
+            plain:
+              "The issuer also confirms the document is still valid. Not available yet.",
             apps: "",
             asks: "Substantial, plus the document confirmed as valid by the issuer’s register, and the face compared against an official source.",
             does: "the face is already matched to the chip photo the issuer signed, but checking that the document is still valid needs the issuer’s register, which we have no access to.",
@@ -2315,7 +2319,8 @@ export const en = {
         mockTitle: "{{org}} wants to check who you are",
         mockHint: "You will share the items below. Each one says why.",
         noReason: "No reason yet",
-        nothing: "You only receive the outcome, so there is nothing to explain.",
+        nothing:
+          "You only receive the outcome, so there is nothing to explain.",
         reason: "Why you need it · {{language}}",
         reasonOptional: "Why you need it · {{language}} (optional)",
         reasonMissing: "Fill in the reason in {{language}} too.",
@@ -2431,7 +2436,7 @@ export const en = {
             "People need the Yivi app: no step of this flow uses the Idem app.",
         },
         addons: {
-          then: "Then:",
+          costLabel: "Then:",
           photoToo: {
             title: "Also photograph the document",
             hint: "Front and back in the browser, next to the chip read.",
@@ -2647,7 +2652,7 @@ export const en = {
           label: "What this flow does",
           person: "The person {{steps}}.",
           nothing: "The person does nothing.",
-          then: ", then ",
+          stepJoin: ", then ",
           and: " and ",
           apps: {
             both: "They use the Yivi app or the Idem app.",

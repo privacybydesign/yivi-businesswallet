@@ -83,13 +83,13 @@ function documentView(
   );
   if (step.viaIdem) {
     actor = t(step.yivi ? `${key}.actors.idemOrYivi` : `${key}.actors.idem`);
-    action = step.yivi
-      ? t(
-          brp
-            ? `${key}.document.readOrShareBrp`
-            : `${key}.document.readOrShare`,
-        )
-      : t(`${key}.document.read`);
+    let read = `${key}.document.read` as const;
+    if (step.yivi) {
+      read = brp
+        ? (`${key}.document.readOrShareBrp` as typeof read)
+        : (`${key}.document.readOrShare` as typeof read);
+    }
+    action = t(read);
   }
   return {
     actor,
@@ -132,77 +132,89 @@ interface JourneyContext {
   sealed: string;
 }
 
+function photoView(ctx: JourneyContext): Omit<JourneyView, "n"> {
+  const { t, resolved, draft, sealed } = ctx;
+  const key = "identityProofingFlows.wizard.journey" as const;
+  return {
+    actor: t(`${key}.actors.browser`),
+    action: t(`${key}.photo.action`),
+    short: t(`${key}.photo.short`),
+    why: t(resolved.photoForced ? `${key}.photo.asked` : `${key}.photo.chosen`),
+    service: {
+      name: t(`${key}.photo.service`),
+      info: t(`${key}.photo.serviceInfo`),
+      gets: t(`${key}.photo.gets`),
+      returns: t(
+        draft.blackOutBsn
+          ? `${key}.photo.returnsBlurred`
+          : `${key}.photo.returns`,
+      ),
+    },
+    server: sentences(
+      t(`${key}.photo.checks`),
+      resolved.needs.has("docImages") && t(`${key}.photo.keepsPhotos`),
+      sealed,
+    ),
+  };
+}
+
+function faceView(
+  step: Extract<JourneyStep, { kind: "face" }>,
+  ctx: JourneyContext,
+): Omit<JourneyView, "n"> {
+  const { t, resolved, draft, sealed } = ctx;
+  const key = "identityProofingFlows.wizard.journey" as const;
+  const browser = t(`${key}.actors.browser`);
+  let gets = `${key}.face.getsBrowser` as const;
+  if (step.inApp) {
+    gets = resolved.refOnly
+      ? (`${key}.face.getsReference` as typeof gets)
+      : (`${key}.face.getsChip` as typeof gets);
+  }
+  return {
+    actor: step.inApp ? t(`${key}.actors.idem`) : browser,
+    action: t(`${key}.face.action`),
+    short: t(`${key}.face.short`),
+    why: t(`${key}.face.reasons.${faceReason(resolved, ctx.level)}`),
+    service: {
+      name: t(
+        step.inApp ? `${key}.face.serviceApp` : `${key}.face.serviceBrowser`,
+      ),
+      info: t(
+        step.inApp
+          ? `${key}.face.serviceAppInfo`
+          : `${key}.face.serviceBrowserInfo`,
+      ),
+      gets: t(gets),
+      returns: t(`${key}.face.returns`),
+      keeps: step.inApp ? t(`${key}.face.keepsApp`) : undefined,
+    },
+    server: sentences(
+      t(`${key}.face.keepsScores`),
+      t(
+        draft.keepFacePhotos
+          ? `${key}.face.keepsPhotos`
+          : `${key}.face.dropsPhotos`,
+      ),
+      sealed,
+    ),
+  };
+}
+
 function stepView(
   step: JourneyStep,
   ctx: JourneyContext,
 ): Omit<JourneyView, "n"> {
-  const { t, resolved, draft, keep, sealed } = ctx;
+  const { t, keep } = ctx;
   const key = "identityProofingFlows.wizard.journey" as const;
   const browser = t(`${key}.actors.browser`);
   switch (step.kind) {
     case "document":
       return documentView(step, ctx);
     case "photo":
-      return {
-        actor: browser,
-        action: t(`${key}.photo.action`),
-        short: t(`${key}.photo.short`),
-        why: t(
-          resolved.photoForced ? `${key}.photo.asked` : `${key}.photo.chosen`,
-        ),
-        service: {
-          name: t(`${key}.photo.service`),
-          info: t(`${key}.photo.serviceInfo`),
-          gets: t(`${key}.photo.gets`),
-          returns: t(
-            draft.blackOutBsn
-              ? `${key}.photo.returnsBlurred`
-              : `${key}.photo.returns`,
-          ),
-        },
-        server: sentences(
-          t(`${key}.photo.checks`),
-          resolved.needs.has("docImages") && t(`${key}.photo.keepsPhotos`),
-          sealed,
-        ),
-      };
+      return photoView(ctx);
     case "face":
-      return {
-        actor: step.inApp ? t(`${key}.actors.idem`) : browser,
-        action: t(`${key}.face.action`),
-        short: t(`${key}.face.short`),
-        why: t(`${key}.face.reasons.${faceReason(resolved, ctx.level)}`),
-        service: {
-          name: t(
-            step.inApp
-              ? `${key}.face.serviceApp`
-              : `${key}.face.serviceBrowser`,
-          ),
-          info: t(
-            step.inApp
-              ? `${key}.face.serviceAppInfo`
-              : `${key}.face.serviceBrowserInfo`,
-          ),
-          gets: t(
-            step.inApp
-              ? resolved.refOnly
-                ? `${key}.face.getsReference`
-                : `${key}.face.getsChip`
-              : `${key}.face.getsBrowser`,
-          ),
-          returns: t(`${key}.face.returns`),
-          keeps: step.inApp ? t(`${key}.face.keepsApp`) : undefined,
-        },
-        server: sentences(
-          t(`${key}.face.keepsScores`),
-          t(
-            draft.keepFacePhotos
-              ? `${key}.face.keepsPhotos`
-              : `${key}.face.dropsPhotos`,
-          ),
-          sealed,
-        ),
-      };
+      return faceView(step, ctx);
     case "address":
       return {
         actor: browser,
@@ -356,7 +368,8 @@ function lowerFirst(text: string): string {
 function joined(items: readonly string[], t: TFunction): string {
   const key = "identityProofingFlows.wizard.review.story" as const;
   if (items.length < 2) return items.join("");
-  return `${items.slice(0, -1).join(", ")}${t(`${key}.and`)}${items[items.length - 1]}`;
+  const and = t(`${key}.and`);
+  return items.slice(0, -1).join(", ") + and + (items.at(-1) ?? "");
 }
 
 // What the flow does in a few sentences: what the person does, which apps,
@@ -379,7 +392,7 @@ export function storyText(
   );
   return [
     steps.length > 0
-      ? t(`${key}.person`, { steps: steps.join(t(`${key}.then`)) })
+      ? t(`${key}.person`, { steps: steps.join(t(`${key}.stepJoin`)) })
       : t(`${key}.nothing`),
     t(`${key}.apps.${apps}`),
     items.length > 0

@@ -90,9 +90,8 @@ export function Notices({
   return (
     <div className="flex flex-col gap-2">
       {notices.map((notice) => (
-        <div
+        <output
           key={notice.text}
-          role="status"
           className="bg-warning-bg text-warning-fg border-warning/40 rounded-yivi flex flex-wrap items-center justify-between gap-x-3.5 gap-y-2 border px-3.5 py-2.5 text-[13.5px] leading-5"
         >
           <span>{notice.text}</span>
@@ -105,7 +104,7 @@ export function Notices({
               {notice.action.label}
             </button>
           )}
-        </div>
+        </output>
       ))}
     </div>
   );

@@ -539,7 +539,11 @@ export function Review(
                 const reason =
                   shownLocale === undefined
                     ? ""
-                    : draftReason(draft, needReasonKey(need) ?? need, shownLocale);
+                    : draftReason(
+                        draft,
+                        needReasonKey(need) ?? need,
+                        shownLocale,
+                      );
                 return (
                   <li key={need}>
                     <span className="font-semibold">
@@ -548,9 +552,7 @@ export function Review(
                       )}
                       :
                     </span>{" "}
-                    <span
-                      className={`italic ${reason ? "" : "text-ink-soft"}`}
-                    >
+                    <span className={`italic ${reason ? "" : "text-ink-soft"}`}>
                       {reason
                         ? `“${reason}”`
                         : t("identityProofingFlows.wizard.explain.noReason")}

@@ -2314,7 +2314,8 @@ export const nl: Translation<typeof en> = {
           none: {
             title: "Geen eis",
             ref: "Geen eIDAS-niveau",
-            plain: "Alleen de stappen die je kiest lopen. Over het document wordt niets bewezen.",
+            plain:
+              "Alleen de stappen die je kiest lopen. Over het document wordt niets bewezen.",
             apps: "Elke app, of de browser",
             asks: "",
             does: "alleen de stappen die je koos.",
@@ -2322,7 +2323,8 @@ export const nl: Translation<typeof en> = {
           low: {
             title: "Het document is echt",
             ref: "eIDAS Laag",
-            plain: "Het document is echt en ongewijzigd. Het bewijst niet dat wie het vasthoudt de eigenaar is.",
+            plain:
+              "Het document is echt en ongewijzigd. Het bewijst niet dat wie het vasthoudt de eigenaar is.",
             apps: "Idem-app of Yivi-app",
             asks: "een echt document.",
             does: "chip gelezen, handtekening van de uitgever gecontroleerd.",
@@ -2330,7 +2332,8 @@ export const nl: Translation<typeof en> = {
           substantial: {
             title: "Het document is echt, en de persoon is de houder",
             ref: "eIDAS Substantieel",
-            plain: "Het document is echt, en een live selfie bewijst dat de persoon de eigenaar is.",
+            plain:
+              "Het document is echt, en een live selfie bewijst dat de persoon de eigenaar is.",
             apps: "Alleen de Idem-app",
             asks: "Laag, plus bewijs dat de persoon het document in handen heeft, en maatregelen tegen iemand die een document gebruikt dat niet van hem is.",
             does: "chip gelezen, kopiecontrole, live selfie vergeleken met de chipfoto ({{min}} of hoger), verlopen documenten geweigerd.",
@@ -2338,7 +2341,8 @@ export const nl: Translation<typeof en> = {
           high: {
             title: "De uitgever bevestigt dat het document nog geldig is",
             ref: "eIDAS Hoog",
-            plain: "De uitgever bevestigt ook dat het document nog geldig is. Nog niet beschikbaar.",
+            plain:
+              "De uitgever bevestigt ook dat het document nog geldig is. Nog niet beschikbaar.",
             apps: "",
             asks: "Substantieel, plus het document als geldig bevestigd door het register van de uitgever, en het gezicht vergeleken met een officiële bron.",
             does: "het gezicht wordt al vergeleken met de chipfoto die de uitgever ondertekende, maar controleren dat het document nog geldig is vraagt het register van de uitgever, waar we geen toegang toe hebben.",
@@ -2359,7 +2363,8 @@ export const nl: Translation<typeof en> = {
         mockTitle: "{{org}} wil controleren wie je bent",
         mockHint: "Je deelt de onderdelen hieronder. Bij elk staat waarom.",
         noReason: "Nog geen reden",
-        nothing: "Je ontvangt alleen de uitkomst, dus er valt niets uit te leggen.",
+        nothing:
+          "Je ontvangt alleen de uitkomst, dus er valt niets uit te leggen.",
         reason: "Waarom je het nodig hebt · {{language}}",
         reasonOptional: "Waarom je het nodig hebt · {{language}} (optioneel)",
         reasonMissing: "Vul de reden ook in voor {{language}}.",
@@ -2447,7 +2452,8 @@ export const nl: Translation<typeof en> = {
           yiviBlocks: {
             level:
               "Deelt zijn eigen chip- en gezichtscontroles niet met de flow, dus deze controles kunnen niet lopen.",
-            reference: "Kan een selfie niet vergelijken met een foto die jij stuurt.",
+            reference:
+              "Kan een selfie niet vergelijken met een foto die jij stuurt.",
             age: "Beantwoordt alleen de leeftijden 12, 16, 18, 21 en 65.",
             appStep:
               "Doet zijn eigen chip- en gezichtscontroles maar deelt ze niet, dus je zou van die controles geen bewijs zien.",
@@ -2455,7 +2461,8 @@ export const nl: Translation<typeof en> = {
           idemBlocks: {
             noStep:
               "Doet geen stap van deze flow: daarvoor is het lezen van de chip of een selfie in de app nodig.",
-            personalData: "Kan geen BRP-gegevens delen, het enige wat je accepteert.",
+            personalData:
+              "Kan geen BRP-gegevens delen, het enige wat je accepteert.",
           },
         },
         worksIn: {
@@ -2475,7 +2482,7 @@ export const nl: Translation<typeof en> = {
             "Mensen hebben de Yivi-app nodig: geen stap van deze flow gebruikt de Idem-app.",
         },
         addons: {
-          then: "Dan:",
+          costLabel: "Dan:",
           photoToo: {
             title: "Het document ook fotograferen",
             hint: "Voor- en achterkant in de browser, naast het lezen van de chip.",
@@ -2516,7 +2523,8 @@ export const nl: Translation<typeof en> = {
           title: "Gezichtsfoto's bewaren na de vergelijking",
           hint: "Uit: de chipfoto en de selfie worden verwijderd zodra de vergelijking klaar is; de uitkomsten blijven.",
         },
-        blurBsn: "Het BSN en de handtekening zwart maken op foto's van het document",
+        blurBsn:
+          "Het BSN en de handtekening zwart maken op foto's van het document",
         blurBsnHint:
           "Op Nederlandse documenten. Foto's uit andere landen blijven zoals ze zijn gemaakt.",
         retention: "Hoe lang bewaar je deze gegevens?",
@@ -2599,7 +2607,8 @@ export const nl: Translation<typeof en> = {
             "Deelt de documentgegevens, of BRP-gegevens geladen met DigiD, vanuit de Yivi-app",
           shortRead: "Chip lezen",
           shortShare: "Delen vanuit de Yivi-app",
-          yiviInstead: "De Yivi-app neemt de plaats in van het lezen van de chip.",
+          yiviInstead:
+            "De Yivi-app neemt de plaats in van het lezen van de chip.",
           service: "Yivi-verifier",
           serviceInfo: "Controleert wat de Yivi-app deelt.",
           gets: "Alleen wat deze flow vraagt.",
@@ -2616,7 +2625,8 @@ export const nl: Translation<typeof en> = {
           chosen: "Je koos ervoor het document te fotograferen.",
           asked: "Je vroeg om foto's van het document.",
           service: "CM.com ID Scan",
-          serviceInfo: "Controleert foto's van een document op tekenen van vervalsing.",
+          serviceInfo:
+            "Controleert foto's van een document op tekenen van vervalsing.",
           gets: "De foto's van het document.",
           returns: "De gelezen velden en een score voor echtheid.",
           returnsBlurred:
@@ -2640,13 +2650,15 @@ export const nl: Translation<typeof en> = {
           serviceBrowserInfo:
             "Controleert foto's van een document, en vergelijkt de selfie ermee.",
           getsChip: "De selfie, en van de business wallet de chipfoto.",
-          getsReference: "De selfie, en van de business wallet de foto die jij stuurde.",
+          getsReference:
+            "De selfie, en van de business wallet de foto die jij stuurde.",
           getsBrowser: "De selfie, in dezelfde scan als het document.",
           returns: "Een score voor de overeenkomst, en of de persoon leeft.",
           keepsApp: "Verwijderd 15 minuten nadat de controle eindigt.",
           keepsScores: "Bewaart de scores.",
           keepsPhotos: "Bewaart de gezichtsfoto's, zoals je koos.",
-          dropsPhotos: "Verwijdert de gezichtsfoto's zodra de vergelijking klaar is.",
+          dropsPhotos:
+            "Verwijdert de gezichtsfoto's zodra de vergelijking klaar is.",
         },
         address: {
           action: "Vult zijn adres in",
@@ -2692,7 +2704,7 @@ export const nl: Translation<typeof en> = {
           label: "Wat deze flow doet",
           person: "De persoon {{steps}}.",
           nothing: "De persoon doet niets.",
-          then: ", daarna ",
+          stepJoin: ", daarna ",
           and: " en ",
           apps: {
             both: "Ze gebruiken de Yivi-app of de Idem-app.",
@@ -2708,7 +2720,8 @@ export const nl: Translation<typeof en> = {
         },
         problems: "Los dit eerst op",
         problemReason: "Geef de persoon een reden voor: {{item}}.",
-        problemCount_one: "1 punt om op te lossen voordat je deze flow kunt aanmaken.",
+        problemCount_one:
+          "1 punt om op te lossen voordat je deze flow kunt aanmaken.",
         problemCount_other:
           "{{count}} punten om op te lossen voordat je deze flow kunt aanmaken.",
         problemCountEdit_one: "1 punt om op te lossen voordat je kunt opslaan.",
@@ -2745,7 +2758,8 @@ export const nl: Translation<typeof en> = {
             chipChecks: "Elke chipcontrole en de uitkomst: echte gegevens.",
             chipChecksCopy:
               "Elke chipcontrole en de uitkomst: echte gegevens, geen kopie.",
-            faceScores: "De score van de gezichtsvergelijking en de uitkomst van de levendheidscontrole.",
+            faceScores:
+              "De score van de gezichtsvergelijking en de uitkomst van de levendheidscontrole.",
             chipPhoto: "De foto uit de chip.",
             selfie: "De selfie die tijdens de gezichtscontrole is gemaakt.",
             docImages:
@@ -2753,9 +2767,9 @@ export const nl: Translation<typeof en> = {
           },
           notReceived: "Je ontvangt niet",
           nothing: "Persoonsgegevens: alleen de uitkomst.",
-          onlyAge:
-            "De naam of de geboortedatum: alleen of ze oud genoeg zijn.",
-          selfie: "De selfie zelf (zet aan onder Bewijs voor je administratie).",
+          onlyAge: "De naam of de geboortedatum: alleen of ze oud genoeg zijn.",
+          selfie:
+            "De selfie zelf (zet aan onder Bewijs voor je administratie).",
           photos:
             "De foto's van het document (zet aan onder Bewijs voor je administratie).",
           chipPhoto:
@@ -2767,7 +2781,8 @@ export const nl: Translation<typeof en> = {
           passiveAuth: "De gegevens van de chip zijn echt en ongewijzigd",
           expired: "Verlopen documenten worden geweigerd",
           chipAuth: "De chip is geen kopie",
-          faceMatch: "Het gezicht komt overeen met de foto in het document ({{threshold}})",
+          faceMatch:
+            "Het gezicht komt overeen met de foto in het document ({{threshold}})",
           liveness: "Een levend persoon, geen foto of video",
         },
         threshold: {
@@ -2806,8 +2821,10 @@ export const nl: Translation<typeof en> = {
             mask: "Alleen de laatste 3 cijfers van het BSN bewaard.",
             retrieve: "Het volledige BSN bewaard.",
           },
-          blurOn: "BSN en handtekening zwart gemaakt op foto's van Nederlandse documenten.",
-          blurOff: "Foto's van het document bewaard zoals gemaakt, BSN zichtbaar.",
+          blurOn:
+            "BSN en handtekening zwart gemaakt op foto's van Nederlandse documenten.",
+          blurOff:
+            "Foto's van het document bewaard zoals gemaakt, BSN zichtbaar.",
           keepFace: "Gezichtsfoto's bewaard na de vergelijking.",
           dropFace: "Gezichtsfoto's verwijderd na de vergelijking.",
         },
@@ -2857,7 +2874,8 @@ export const nl: Translation<typeof en> = {
           "Deze flow haalt de sterkte die je koos niet: kies een andere onder Sterkte.",
         documentTypes: "Accepteer minstens één document.",
         issuingCountries: "Voeg minstens één land toe, of accepteer elk land.",
-        faceMatchThreshold: "Kies een drempel voor de gezichtsvergelijking die de sterkte toestaat.",
+        faceMatchThreshold:
+          "Kies een drempel voor de gezichtsvergelijking die de sterkte toestaat.",
         ageOver: "Vul een heel aantal jaren in van 1 tot 120.",
         apps: "De Idem-app heeft niets te doen in deze flow: vink hem uit onder Wat de persoon doet.",
         appsNeeded:
@@ -2870,7 +2888,8 @@ export const nl: Translation<typeof en> = {
           "Met BRP-gegevens en een foto van het document werkt de leeftijdscheck niet: de foto wordt aan de persoon gekoppeld via de geboortedatum, die een leeftijdscheck niet bewaart.",
         noApp:
           "Geen app kan deze flow doen: de chip- en gezichtscontroles vragen de Idem-app, en de Idem-app deelt geen BRP-gegevens. Accepteer ook een document.",
-        reasons: "Geef voor elk onderdeel dat je nodig hebt een reden, in elke taal.",
+        reasons:
+          "Geef voor elk onderdeel dat je nodig hebt een reden, in elke taal.",
       },
     },
     editor: {

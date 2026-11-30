@@ -561,9 +561,7 @@ function DataRequestOutcome({
         )}
       </StatusText>
       {request.errorCode && (
-        <div className={SUB_LINE}>
-          {requestRejectionReason(request, t)}
-        </div>
+        <div className={SUB_LINE}>{requestRejectionReason(request, t)}</div>
       )}
     </>
   );

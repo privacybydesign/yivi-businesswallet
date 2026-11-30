@@ -47,13 +47,7 @@ import { Icon, Input, Select } from "../ui";
 import { ERROR, OptionRow } from "./flow-editor-parts";
 import { FaceMatchThreshold } from "./flow-editor-threshold";
 import type { ExtraCheck } from "./flow-wizard-journey";
-import {
-  BOX,
-  InfoTip,
-  OVERLINE,
-  PILL,
-  SMALL_HINT,
-} from "./flow-wizard-parts";
+import { BOX, InfoTip, OVERLINE, PILL, SMALL_HINT } from "./flow-wizard-parts";
 
 export interface StepProps {
   state: WizardState;
@@ -75,7 +69,9 @@ const FIELD_LABEL = "flex max-w-xs flex-col gap-1 text-[13px] font-semibold";
 const LOCK_SIZE = 13;
 
 function choiceCard(on: boolean, disabled = false): string {
-  const border = on ? "border-ink bg-surface-3" : "border-line-strong bg-surface";
+  const border = on
+    ? "border-ink bg-surface-3"
+    : "border-line-strong bg-surface";
   return `rounded-yivi has-[:focus-visible]:ring-ink/10 flex items-start gap-3 border-2 p-4 has-[:focus-visible]:ring-3 ${border} ${
     disabled ? "cursor-default border-dashed" : "cursor-pointer"
   }`;
@@ -154,7 +150,11 @@ export function StartStep({
         {FLOW_TEMPLATES.map((id) => {
           const tag = t(`${key}.templates.${id}.tag`);
           return (
-            <label key={id} className={choiceCard(state.template === id)}>
+            <label
+              key={id}
+              aria-label={t(`${key}.templates.${id}.title`)}
+              className={choiceCard(state.template === id)}
+            >
               <input
                 type="radio"
                 name="flow-template"
@@ -202,7 +202,9 @@ export function LevelStep({
   const example =
     state.template === null
       ? ""
-      : t(`identityProofingFlows.wizard.start.templates.${state.template}.title`);
+      : t(
+          `identityProofingFlows.wizard.start.templates.${state.template}.title`,
+        );
 
   return (
     <>
@@ -423,8 +425,7 @@ function BsnPolicy({
 function NeedRow(
   props: Readonly<StepProps & { need: Need }>,
 ): React.JSX.Element {
-  const { need, state, resolved, setChoices, draft, updateDraft, goTo } =
-    props;
+  const { need, state, resolved, setChoices, draft, updateDraft, goTo } = props;
   const { t } = useTranslation();
   const key = "identityProofingFlows.wizard.needs" as const;
   const substantial = state.choices.level === "substantial";
@@ -590,7 +591,9 @@ export function NeedsStep(props: Readonly<StepProps>): React.JSX.Element {
                 key={addon}
                 id={`flow-${addon}`}
                 checked={on}
-                label={t(`identityProofingFlows.wizard.how.addons.${addon}.title`)}
+                label={t(
+                  `identityProofingFlows.wizard.how.addons.${addon}.title`,
+                )}
                 hint={t(
                   `identityProofingFlows.wizard.how.addons.${addon as "reviewAddress"}.hint`,
                 )}
@@ -666,7 +669,8 @@ export function ExplainStep(
   const { t, i18n } = useTranslation();
   const key = "identityProofingFlows.wizard.explain" as const;
   const items = explainedNeeds(resolved);
-  const shown = locales.find((locale) => locale === i18n.language) ?? locales[0];
+  const shown =
+    locales.find((locale) => locale === i18n.language) ?? locales[0];
 
   return (
     <>
@@ -698,6 +702,9 @@ export function ExplainStep(
             const reason =
               shown === undefined ? "" : draftReason(draft, reasonKey, shown);
             const missing = reason === "" && needReasonRequired(need);
+            let tone = "";
+            if (missing) tone = "text-error";
+            else if (reason === "") tone = "text-ink-soft";
             return (
               <div
                 key={need}
@@ -707,13 +714,11 @@ export function ExplainStep(
               >
                 <span className="flex flex-col gap-0.5">
                   <span className="font-semibold">
-                    {t(`identityProofingFlows.wizard.needs.items.${need}.title`)}
+                    {t(
+                      `identityProofingFlows.wizard.needs.items.${need}.title`,
+                    )}
                   </span>
-                  <span
-                    className={`text-[13.5px] leading-5 italic ${
-                      missing ? "text-error" : reason ? "" : "text-ink-soft"
-                    }`}
-                  >
+                  <span className={`text-[13.5px] leading-5 italic ${tone}`}>
                     {reason ? `“${reason}”` : t(`${key}.noReason`)}
                   </span>
                 </span>
@@ -756,6 +761,7 @@ function RadioRow({
 }>): React.JSX.Element {
   return (
     <label
+      aria-label={title}
       className={`flex items-start gap-3 ${disabled ? "text-muted cursor-default" : "cursor-pointer"}`}
     >
       <input
@@ -783,6 +789,9 @@ function DocForkChoice({
   const { t } = useTranslation();
   const key = "identityProofingFlows.wizard.how.docFork" as const;
   const { chipForced, photoForced, docDataNeeded, chipReason } = resolved;
+  const noneReason = t(
+    photoForced ? `${key}.reasons.photos` : `${key}.reasons.data`,
+  );
   const forks: { id: DocFork; disabled: boolean; reason: string }[] = [
     { id: "chip", disabled: photoForced, reason: t(`${key}.reasons.photos`) },
     {
@@ -794,9 +803,7 @@ function DocForkChoice({
     {
       id: "none",
       disabled: chipForced || photoForced || docDataNeeded,
-      reason: chipForced
-        ? t(`${key}.reasons.${chipReason}`)
-        : t(photoForced ? `${key}.reasons.photos` : `${key}.reasons.data`),
+      reason: chipForced ? t(`${key}.reasons.${chipReason}`) : noneReason,
     },
   ];
   // With the chip required, photographing the document is an extra check.
@@ -812,11 +819,14 @@ function DocForkChoice({
           checked={resolved.docFork === fork.id}
           disabled={fork.disabled}
           title={t(`${key}.${fork.id}.title`)}
-          hint={
+          hint={[
+            t(`${key}.${fork.id}.hint`),
             fork.disabled
-              ? `${t(`${key}.${fork.id}.hint`)} ${t(`${key}.notPossible`, { reason: fork.reason })}`
-              : t(`${key}.${fork.id}.hint`)
-          }
+              ? t(`${key}.notPossible`, { reason: fork.reason })
+              : "",
+          ]
+            .filter(Boolean)
+            .join(" ")}
           onPick={() => setChoices({ docFork: fork.id })}
         />
       ))}
@@ -926,7 +936,7 @@ export function ExtraChecks({
             {addon.cost && (
               <span className="text-[12.5px] leading-[18px]">
                 <span className="font-semibold">
-                  {t("identityProofingFlows.wizard.how.addons.then")}
+                  {t("identityProofingFlows.wizard.how.addons.costLabel")}
                 </span>{" "}
                 {addon.cost}
               </span>
@@ -1178,7 +1188,9 @@ export function PrivacyEditor({
           checked={draft.keepFacePhotos}
           label={t(`${key}.keepFace.title`)}
           hint={t(`${key}.keepFace.hint`)}
-          onChange={() => updateDraft({ keepFacePhotos: !draft.keepFacePhotos })}
+          onChange={() =>
+            updateDraft({ keepFacePhotos: !draft.keepFacePhotos })
+          }
         />
       )}
     </>

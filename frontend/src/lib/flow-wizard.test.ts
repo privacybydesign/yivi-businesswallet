@@ -42,9 +42,9 @@ function withNeeds(state: WizardState, needs: Need[]): WizardState {
 
 describe("templates", () => {
   it.each(FLOW_TEMPLATES)("%s builds a flow the editor saves", (template) => {
-    expect(wizardError(explained(newWizardState(template)), LOCALES)).toBe(
-      null,
-    );
+    expect(
+      wizardError(explained(newWizardState(template)), LOCALES),
+    ).toBeNull();
   });
 
   it("Know your customer reads the chip and matches a live selfie in the Idem app", () => {
@@ -187,7 +187,10 @@ describe("editing", () => {
 describe("apps", () => {
   it("keeps the Yivi app off where it would skip the selfie or the chip", () => {
     const kyc = newWizardState("kyc");
-    const low: WizardState = { ...kyc, choices: { ...kyc.choices, level: "low" } };
+    const low: WizardState = {
+      ...kyc,
+      choices: { ...kyc.choices, level: "low" },
+    };
     expect(resolveFlow(low).yiviBlock).toBe("appStep");
     expect(resolveFlow(low).yivi).toBe(false);
     expect(resolveFlow(newWizardState("address")).yivi).toBe(true);
