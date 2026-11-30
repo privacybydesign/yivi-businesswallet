@@ -11251,7 +11251,6 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
   /api/v1/proofing/brands:
-    parameters:
     get:
       tags: [identity-proofing]
       summary: List the brands (public API)
