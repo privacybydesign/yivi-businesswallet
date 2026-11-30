@@ -319,6 +319,9 @@ type Request struct {
 	Hosted bool
 	// Test is a request made while its org was in test mode.
 	Test bool
+	// BrandID is the org's brand the request wears; nil for none, or once
+	// the brand was removed.
+	BrandID *uuid.UUID
 	// FlowKind is what the session is for: an identity check, or a person
 	// asking for their data (FlowDataAccess) or its erasure (FlowDataErasure),
 	// which goes to review once the person is proven (see data_request.go).
@@ -675,6 +678,9 @@ type OrgFlow struct {
 	// RetentionDays is what an external person on this flow is told about
 	// keeping their data: subjectRetentionDays.
 	RetentionDays int
+	// BrandID is the brand the flow's external requests wear by default; nil
+	// for none.
+	BrandID *uuid.UUID
 }
 
 // RequestFilter narrows a request list: to the requests one member sent, to the
@@ -761,6 +767,9 @@ type NewRequest struct {
 	// NoRedirect ends a hosted page on its own done screen even when its flow
 	// has a return page.
 	NoRedirect bool
+	// BrandID is the org's brand an external person's request wears, over its
+	// flow's and the org's branding; nil for none.
+	BrandID *uuid.UUID
 }
 
 // Channel is how a request reaches its subject.

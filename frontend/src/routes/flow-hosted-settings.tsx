@@ -3,7 +3,8 @@ import { useTranslation } from "react-i18next";
 import * as React from "react";
 import { useOrganizationQuery } from "../api/organization.queries";
 import {
-  useProofingFlowBrandingQuery,
+  useProofingBrandsQuery,
+  useProofingFlowBrandQuery,
   useProofingFlowHostedQuery,
   useProofingSettingsQuery,
   useSaveFlowHostedMutation,
@@ -16,7 +17,6 @@ import { SUPPORTED_LANGUAGES } from "../i18n";
 import { errorCode } from "../lib/api-error";
 import { blockingError } from "../lib/query-state";
 import {
-  effectiveBranding,
   hostedDraft,
   hostedDraftDirty,
   hostedToSave,
@@ -27,6 +27,8 @@ import {
   yiviAppAvailable,
 } from "../lib/identity-proofing";
 import { consentBasisOf } from "../lib/consent";
+import { brandBranding, brandFields } from "../lib/brands";
+import { absoluteApiUrl } from "../api/http";
 import { Button, Card, Input } from "../ui";
 import { CAPTION } from "./proofing-branding-fields";
 import { BrandMark } from "./proofing-ui";
@@ -354,20 +356,27 @@ function HostedPreview({
   const { t } = useTranslation();
   const org = useOrganizationQuery(slug);
   const settings = useProofingSettingsQuery(slug);
-  const own = useProofingFlowBrandingQuery(slug, flow.id);
+  const flowBrand = useProofingFlowBrandQuery(slug, flow.id);
+  const brands = useProofingBrandsQuery(slug);
 
-  const error = blockingError(settings, org, own);
+  const error = blockingError(settings, org, flowBrand, brands);
   if (error !== null) {
     return <p className={ERROR}>{proofingErrorMessage(error, t)}</p>;
   }
   if (
     org.data === undefined ||
     settings.data === undefined ||
-    own.data === undefined
+    flowBrand.data === undefined ||
+    brands.data === undefined
   ) {
     return <p className={HINT}>{t("common.loading")}</p>;
   }
-  const branding = effectiveBranding(settings.data.branding, own.data);
+  // The flow's brand over the org's branding, as its sessions show.
+  const brand = brands.data.find((b) => b.id === flowBrand.data.brandId);
+  const brandLogo = brand?.logoUri ? absoluteApiUrl(brand.logoUri) : "";
+  const branding = brand
+    ? brandBranding(settings.data.branding, brandFields(brand), brandLogo)
+    : settings.data.branding;
   const methods = methodChoices(yiviAppAvailable(flow), idemAppAvailable(flow));
   const onlyApp =
     !flow.browserOnly && methods.length === 1 ? methods[0] : undefined;

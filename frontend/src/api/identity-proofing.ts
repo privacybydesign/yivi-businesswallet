@@ -300,6 +300,8 @@ const proofingFlowSchema = z.object({
   // The page the flow's links send the person back to. Absent for none and on
   // a single version, as diplomaMode.
   hostedReturnUrl: z.string().optional(),
+  // The brand the flow's sessions wear by default; absent for none.
+  brandId: z.string().optional(),
 });
 
 export type ProofingFlow = z.infer<typeof proofingFlowSchema>;
@@ -490,6 +492,8 @@ export type ProofingRequestInput =
       // False ends a link on its own thank-you page, though its flow has a
       // return page.
       redirect?: boolean;
+      // One of the org's brands the request wears.
+      brandId?: string;
     } & ({ flowId: string } | { flowKind: DataRequestKind }));
 
 // How the org's "delete my data" requests are decided once the person is
@@ -654,28 +658,61 @@ export interface ProofingBrandingInput {
   showTheme: boolean;
 }
 
-// A flow's own branding over the org's: not custom is the org's, with empty
-// fields. Each field it leaves empty, and no logo, is the org's.
-const proofingFlowBrandingSchema = z.object({
-  custom: z.boolean(),
-  displayName: z.string(),
-  primaryColor: z.string(),
-  supportContact: z.string(),
-  privacyUrl: z.string(),
-  logoUri: z.string(),
+// The brand a flow's sessions wear unless they name another; null is the
+// org's branding.
+const proofingFlowBrandSchema = z.object({
+  brandId: z.string().nullable(),
 });
 
-export type ProofingFlowBranding = z.infer<typeof proofingFlowBrandingSchema>;
+export type ProofingFlowBrand = z.infer<typeof proofingFlowBrandSchema>;
 
-export interface ProofingFlowBrandingInput {
-  custom: boolean;
-  displayName: string;
-  primaryColor: string;
-  supportContact: string;
-  privacyUrl: string;
+// One of the org's brands, for a customer it white-labels for: what the person
+// checked in a session wearing it sees. Empty fields fall back to the org's
+// branding.
+const proofingBrandSchema = z.object({
+  id: z.string(),
+  displayName: z.string(),
+  supportContact: z.string(),
+  privacyUrl: z.string(),
+  primaryColor: z.string(),
+  headerColor: z.string(),
+  textColor: z.string(),
+  surfaceColor: z.string(),
+  linkColor: z.string(),
+  fontFamily: z.string(),
+  logoUri: z.string(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+
+export type ProofingBrand = z.infer<typeof proofingBrandSchema>;
+
+// The brand's fields a form sends, without its id, logo and dates.
+export type ProofingBrandFields = Omit<
+  ProofingBrand,
+  "id" | "logoUri" | "createdAt" | "updatedAt"
+>;
+
+export const BRAND_FIELD_KEYS = [
+  "displayName",
+  "supportContact",
+  "privacyUrl",
+  "primaryColor",
+  "headerColor",
+  "textColor",
+  "surfaceColor",
+  "linkColor",
+  "fontFamily",
+] as const satisfies readonly (keyof ProofingBrandFields)[];
+
+export interface ProofingBrandInput extends ProofingBrandFields {
   logo?: File;
   removeLogo?: boolean;
 }
+
+const proofingBrandListSchema = z.object({
+  brands: z.array(proofingBrandSchema),
+});
 
 // Whether an org's identity proofing is paused by a platform admin, and by
 // whom.
@@ -1074,12 +1111,17 @@ export function saveProofingBranding(
   });
 }
 
-// An unsaved branding form: the org's, or a flow's with flowId (custom false
-// shows the org's saved branding), and theme the unsaved wallet theme (none
-// is the saved one).
+// An unsaved branding form: the org's, or a brand's, and theme the unsaved
+// wallet theme (none is the saved one).
 export interface BrandingMailPreviewInput {
-  flowId?: string;
-  custom?: boolean;
+  // A brand's form; brandId the saved brand, for its logo, and brandLook the
+  // colours and font the mail takes beside its primaryColor.
+  brand?: boolean;
+  brandId?: string;
+  brandLook?: Pick<
+    ProofingBrandFields,
+    "textColor" | "surfaceColor" | "linkColor" | "fontFamily"
+  >;
   displayName: string;
   primaryColor?: string;
   supportContact: string;
@@ -1118,9 +1160,14 @@ export function previewBrandingMail(
   signal?: AbortSignal,
 ): Promise<BrandingMailPreview> {
   const form = new FormData();
-  if (input.flowId) {
-    form.set("flowId", input.flowId);
-    form.set("custom", String(input.custom === true));
+  if (input.brand) {
+    form.set("brand", "true");
+    if (input.brandId) {
+      form.set("brandId", input.brandId);
+    }
+    for (const [key, value] of Object.entries(input.brandLook ?? {})) {
+      form.set(key, value);
+    }
   }
   form.set("displayName", input.displayName);
   form.set("primaryColor", input.primaryColor ?? "");
@@ -1162,36 +1209,85 @@ function setLogoFields(
   }
 }
 
-export function getProofingFlowBranding(
+export function getProofingFlowBrand(
   slug: string,
   flowId: string,
   signal?: AbortSignal,
-): Promise<ProofingFlowBranding> {
-  return request(`${flowBase(slug, flowId)}/branding`, {
-    schema: proofingFlowBrandingSchema,
+): Promise<ProofingFlowBrand> {
+  return request(`${flowBase(slug, flowId)}/brand`, {
+    schema: proofingFlowBrandSchema,
     signal,
   });
 }
 
-export function saveProofingFlowBranding(
+export function saveProofingFlowBrand(
   slug: string,
   flowId: string,
-  input: ProofingFlowBrandingInput,
+  brandId: string | null,
   signal?: AbortSignal,
-): Promise<ProofingFlowBranding> {
-  const form = new FormData();
-  form.set("custom", String(input.custom));
-  form.set("displayName", input.displayName);
-  form.set("primaryColor", input.primaryColor);
-  form.set("supportContact", input.supportContact);
-  form.set("privacyUrl", input.privacyUrl);
-  if (input.custom) {
-    setLogoFields(form, input);
-  }
-  return request(`${flowBase(slug, flowId)}/branding`, {
-    schema: proofingFlowBrandingSchema,
+): Promise<ProofingFlowBrand> {
+  return request(`${flowBase(slug, flowId)}/brand`, {
+    schema: proofingFlowBrandSchema,
     method: "PUT",
-    body: form,
+    body: { brandId },
+    signal,
+  });
+}
+
+export function getProofingBrands(
+  slug: string,
+  signal?: AbortSignal,
+): Promise<ProofingBrand[]> {
+  return request(`${base(slug)}/brands`, {
+    schema: proofingBrandListSchema,
+    signal,
+  }).then((list) => list.brands);
+}
+
+function brandForm(input: ProofingBrandInput): FormData {
+  const form = new FormData();
+  for (const key of BRAND_FIELD_KEYS) {
+    form.set(key, input[key]);
+  }
+  setLogoFields(form, input);
+  return form;
+}
+
+export function createProofingBrand(
+  slug: string,
+  input: ProofingBrandInput,
+  signal?: AbortSignal,
+): Promise<ProofingBrand> {
+  return request(`${base(slug)}/brands`, {
+    schema: proofingBrandSchema,
+    method: "POST",
+    body: brandForm(input),
+    signal,
+  });
+}
+
+export function updateProofingBrand(
+  slug: string,
+  brandId: string,
+  input: ProofingBrandInput,
+  signal?: AbortSignal,
+): Promise<ProofingBrand> {
+  return request(`${base(slug)}/brands/${encodeURIComponent(brandId)}`, {
+    schema: proofingBrandSchema,
+    method: "PUT",
+    body: brandForm(input),
+    signal,
+  });
+}
+
+export function deleteProofingBrand(
+  slug: string,
+  brandId: string,
+  signal?: AbortSignal,
+): Promise<void> {
+  return request(`${base(slug)}/brands/${encodeURIComponent(brandId)}`, {
+    schema: z.void(),
+    method: "DELETE",
     signal,
   });
 }

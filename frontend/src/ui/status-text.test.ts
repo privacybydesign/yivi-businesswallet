@@ -24,7 +24,7 @@ describe("plain text screens", () => {
       "dashboard.tsx",
       "flow-editor.tsx",
       "flow-editor-advanced.tsx",
-      "flow-branding.tsx",
+      "flow-brand.tsx",
       "flow-hosted-settings.tsx",
       "flow-tabs.tsx",
       "settings-privacy.tsx",

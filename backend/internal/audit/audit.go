@@ -247,8 +247,16 @@ const (
 	// a flow's hosted page settings
 	IdentityProofingFlowHostedConfigured = "identity_proofing.flow_hosted_configured"
 
-	// a flow's own branding, over the org's
+	// a flow's own branding, over the org's: events from before brands
 	IdentityProofingFlowBrandingConfigured = "identity_proofing.flow_branding_configured"
+
+	// the brand a flow's requests wear by default
+	IdentityProofingFlowBrandConfigured = "identity_proofing.flow_brand_configured"
+
+	// an org's brands, one per customer it white-labels for
+	IdentityProofingBrandCreated = "identity_proofing.brand_created"
+	IdentityProofingBrandUpdated = "identity_proofing.brand_updated"
+	IdentityProofingBrandRemoved = "identity_proofing.brand_removed"
 
 	// whether a flow asks for DUO diploma extracts, and an extract a subject
 	// uploaded: kept, or refused with its reason
@@ -343,6 +351,7 @@ const (
 	TargetIdentityProofingSettings = "org_identity_proofing_settings"
 	TargetIdentityProofingFlow     = "identity_proofing_flow"
 	TargetIdentityProofingRequest  = "identity_proofing_request"
+	TargetIdentityProofingBrand    = "identity_proofing_brand"
 )
 
 // Actor is who a request acts for: a user, or a non-user caller named by Label

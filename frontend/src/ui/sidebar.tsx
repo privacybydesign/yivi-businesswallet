@@ -17,6 +17,7 @@ import { Logo } from "./logo";
 import { OrgSwitcher } from "./org-switcher";
 import * as React from "react";
 import { useOrgEvents } from "../api/org-events.queries";
+import { inWalletPreview } from "../lib/wallet-preview";
 
 type NavLabelKey =
   | "nav.dashboard"
@@ -244,8 +245,11 @@ export function Sidebar({
     activeOrg.data !== undefined,
   );
   // Every member follows what changes in the org, once the org is known to be
-  // theirs to read.
-  useOrgEvents(activeSlug ?? "", activeOrg.data !== undefined);
+  // theirs to read; the branding settings' still preview of the wallet does not.
+  useOrgEvents(
+    activeSlug ?? "",
+    activeOrg.data !== undefined && !inWalletPreview(),
+  );
   const navItems = activeSlug
     ? orgNavItems(activeSlug, {
         signing: showSigning,

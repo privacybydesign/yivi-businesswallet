@@ -1,6 +1,7 @@
 package email
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -281,7 +282,21 @@ type ProofingMail struct {
 // org's) and its logo (none is the org's, as the Idem app and hosted page show).
 type ProofingBrand struct {
 	PrimaryColor string
-	Logo         Logo
+	// Seeds are a brand's own text, background, border and link colours and
+	// font; each one empty keeps the org theme's.
+	Seeds Seeds
+	Logo  Logo
+}
+
+// over is seeds with c's colours and font where set.
+func (c ProofingBrand) over(seeds Seeds) Seeds {
+	seeds.PrimaryColor = cmp.Or(c.PrimaryColor, seeds.PrimaryColor)
+	seeds.TextColor = cmp.Or(c.Seeds.TextColor, seeds.TextColor)
+	seeds.SurfaceColor = cmp.Or(c.Seeds.SurfaceColor, seeds.SurfaceColor)
+	seeds.BorderColor = cmp.Or(c.Seeds.BorderColor, seeds.BorderColor)
+	seeds.LinkColor = cmp.Or(c.Seeds.LinkColor, seeds.LinkColor)
+	seeds.FontFamily = cmp.Or(c.Seeds.FontFamily, seeds.FontFamily)
+	return seeds
 }
 
 // SendIdentityProofingRequested asks a person to prove their identity: a QR code
@@ -342,8 +357,8 @@ func (s *Service) PreviewIdentityProofingRequested(ctx context.Context, orgID uu
 // previewBrand is proofingBrand over an unsaved theme.
 func previewBrand(tpl Template, theme PreviewTheme, proofing *ProofingBrand) Brand {
 	seeds := theme.Seeds
-	if proofing != nil && proofing.PrimaryColor != "" {
-		seeds.PrimaryColor = proofing.PrimaryColor
+	if proofing != nil {
+		seeds = proofing.over(seeds)
 	}
 	brand := resolveBrand(seeds)
 	if templateHasLogoBlock(tpl) {
@@ -582,11 +597,7 @@ func (s *Service) templateFor(ctx context.Context, orgID uuid.UUID, kind Kind, l
 // primary colour and logo over them, the logo only when the layout has a logo
 // block.
 func (s *Service) proofingBrand(ctx context.Context, orgID uuid.UUID, tpl Template, c ProofingBrand) Brand {
-	seeds := s.seedsFor(ctx, orgID)
-	if c.PrimaryColor != "" {
-		seeds.PrimaryColor = c.PrimaryColor
-	}
-	brand := resolveBrand(seeds)
+	brand := resolveBrand(c.over(s.seedsFor(ctx, orgID)))
 	if templateHasLogoBlock(tpl) {
 		brand.Logo = c.Logo
 		if !brand.Logo.present() {

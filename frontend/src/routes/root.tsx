@@ -14,6 +14,12 @@ import {
   clearOrgTheme,
   shouldApplyOrgTheme,
 } from "../lib/theme";
+import type { OrgTheme } from "../api/theme";
+import {
+  WALLET_PREVIEW_READY,
+  inWalletPreview,
+  isWalletPreviewMessage,
+} from "../lib/wallet-preview";
 import { BrandProvider, MobileNavContext, Sidebar } from "../ui";
 import * as React from "react";
 
@@ -62,10 +68,33 @@ export default function Root(): React.JSX.Element | null {
     }
   }, [activeSlug, organizations]);
 
+  // Framed as the branding settings' preview, the wallet wears the draft
+  // theme they send instead of the saved one (lib/wallet-preview.ts).
+  const [previewing] = useState(inWalletPreview);
+  const [draftTheme, setDraftTheme] = useState<OrgTheme>();
+  useEffect(() => {
+    if (!previewing) {
+      return;
+    }
+    const origin = window.location.origin;
+    function receive(event: MessageEvent): void {
+      if (
+        event.origin === origin &&
+        event.source === window.parent &&
+        isWalletPreviewMessage(event.data)
+      ) {
+        setDraftTheme(event.data.theme);
+      }
+    }
+    window.addEventListener("message", receive);
+    window.parent.postMessage({ type: WALLET_PREVIEW_READY }, origin);
+    return () => window.removeEventListener("message", receive);
+  }, [previewing]);
+
   // Apply the active org's branding at runtime, mapping its colours onto the
   // design tokens; fall back to the default look when no org is in the URL.
   const theme = useOrgThemeQuery(activeSlug ?? "");
-  const orgTheme = theme.data;
+  const orgTheme = previewing ? (draftTheme ?? theme.data) : theme.data;
   useEffect(() => {
     if (!activeSlug) {
       clearOrgTheme();
@@ -80,9 +109,12 @@ export default function Root(): React.JSX.Element | null {
     }
     applyOrgTheme(orgTheme);
     // Cache the resolved palette so the next full reload of this org paints its
-    // branding before React hydrates (see index.html), avoiding the FOUC.
-    cacheOrgTheme(activeSlug, orgTheme);
-  }, [activeSlug, orgTheme]);
+    // branding before React hydrates (see index.html), avoiding the FOUC. A
+    // draft is never cached.
+    if (!previewing) {
+      cacheOrgTheme(activeSlug, orgTheme);
+    }
+  }, [activeSlug, orgTheme, previewing]);
   useEffect(() => clearOrgTheme, []);
 
   const activeOrg = organizations?.find((org) => org.slug === activeSlug);

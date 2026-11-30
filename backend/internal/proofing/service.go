@@ -159,12 +159,6 @@ type flowHostedStore interface {
 	Save(ctx context.Context, orgID uuid.UUID, flowID string, f FlowHosted) (FlowHosted, error)
 }
 
-type flowBrandingStore interface {
-	Get(ctx context.Context, orgID uuid.UUID, flowID string) (FlowBranding, error)
-	Save(ctx context.Context, orgID uuid.UUID, flowID string, f FlowBranding, logo LogoChange) (FlowBranding, error)
-	Logo(ctx context.Context, orgID uuid.UUID, flowID string) (Logo, error)
-}
-
 // Mailer sends the proofing-request e-mail (implemented by *email.Service).
 type Mailer interface {
 	SendIdentityProofingRequested(ctx context.Context, orgID uuid.UUID, m email.ProofingMail) error
@@ -181,9 +175,11 @@ type Service struct {
 	pauses      pauseStore
 	// flowHostedSettings is each flow's hosted page settings; nil the defaults.
 	flowHostedSettings flowHostedStore
-	// flowBrandings is each flow's own branding; nil leaves every flow with
-	// the org's.
-	flowBrandings flowBrandingStore
+	// flowBrands is the brand each flow's requests wear by default; nil has
+	// none.
+	flowBrands flowBrandStore
+	// brands is the org's brands a request may wear; nil has none.
+	brands brandStore
 	// flowDiplomaSettings is each flow's DiplomaMode, diplomas the extracts
 	// requests hold; nil asks for none.
 	flowDiplomaSettings flowDiplomaStore
@@ -237,9 +233,11 @@ type Stores struct {
 	Pauses pauseStore
 	// FlowHosted holds each flow's hosted page settings; nil is the defaults.
 	FlowHosted flowHostedStore
-	// FlowBranding holds each flow's own branding; nil leaves every flow
-	// with the org's.
-	FlowBranding flowBrandingStore
+	// FlowBrands holds the brand each flow's requests wear by default; nil
+	// has none.
+	FlowBrands flowBrandStore
+	// Brands holds the org's brands; nil has none.
+	Brands brandStore
 	// FlowDiplomas holds each flow's DiplomaMode and Diplomas the extracts
 	// requests hold; nil asks for none.
 	FlowDiplomas flowDiplomaStore
@@ -263,7 +261,7 @@ func NewService(stores Stores, ips Provider, verifier verifier, mailer Mailer) *
 	return &Service{
 		settings: stores.Settings, requests: stores.Requests, orgSettings: stores.OrgSettings, apiKeys: stores.APIKeys,
 		webhooks: stores.Webhooks, events: stores.Events, pauses: stores.Pauses, flowHostedSettings: stores.FlowHosted,
-		flowBrandings:       stores.FlowBranding,
+		flowBrands: stores.FlowBrands, brands: stores.Brands,
 		flowDiplomaSettings: stores.FlowDiplomas, diplomas: stores.Diplomas, dataRequests: stores.DataRequests,
 		unchecked: stores.Unchecked, sealRetryDelay: sealCheckRetryDelay, reviewLinks: stores.ReviewLinks,
 		flowAddressSettings: stores.FlowAddresses, flowEmploymentSettings: stores.FlowEmployment,
@@ -445,6 +443,10 @@ func (s *Service) orgFlows(ctx context.Context, org Org, tenant proofingprovider
 	if err != nil {
 		return nil, err
 	}
+	brands, err := s.allFlowBrands(ctx, org.ID)
+	if err != nil {
+		return nil, err
+	}
 	settings, err := s.orgSettings.Get(ctx, org.ID)
 	if err != nil {
 		return nil, err
@@ -458,6 +460,9 @@ func (s *Service) orgFlows(ctx context.Context, org Org, tenant proofingprovider
 		}
 		if kind, ok := kinds[f.ID]; ok {
 			of.Kind = kind
+		}
+		if brandID, ok := brands[f.ID]; ok {
+			of.BrandID = &brandID
 		}
 		of.RetentionDays = subjectRetentionDays(settings, of.Kind, time.Duration(f.RetentionOverrideSeconds)*time.Second, s.now())
 		if mode, ok := diplomas[f.ID]; ok {
@@ -959,6 +964,9 @@ func (s *Service) CreateRequest(ctx context.Context, org Org, by Requester, in N
 	if err != nil {
 		return Sent{}, err
 	}
+	if err := s.sendBrand(ctx, org, in.BrandID); err != nil {
+		return Sent{}, err
+	}
 	subject, settings, err := s.subject(ctx, org, in)
 	if err != nil {
 		return Sent{}, err
@@ -978,6 +986,9 @@ func (s *Service) CreateRequest(ctx context.Context, org Org, by Requester, in N
 	}
 	if takesDocumentPhoto(plan.flow) && s.documentScanner == nil {
 		return Sent{}, ErrNoDocumentScanner
+	}
+	if in.BrandID, err = s.requestBrandID(ctx, org.ID, in, plan.flow.ID); err != nil {
+		return Sent{}, err
 	}
 	if in.Channel == ChannelHosted {
 		return s.createHosted(ctx, org, by, in, subject, *settings, plan)
@@ -1011,6 +1022,7 @@ func (s *Service) CreateRequest(ctx context.Context, org Org, by Requester, in N
 		ID: id, OrgID: org.ID, RequestedBy: by.userID(), APIKeyID: by.APIKeyID, Subject: subject,
 		Flow: flow, LinkExpiresAt: sess.ExpiresAt, Method: storedMethod(plan.method), Channel: in.Channel,
 		Diplomas: plan.diplomas, Address: plan.address, Employment: plan.employment, FlowKind: plan.kind,
+		BrandID: in.BrandID,
 	})
 	if err != nil {
 		return Sent{}, s.discardSession(ctx, tenant, sess, err)
@@ -1037,7 +1049,8 @@ func (s *Service) CreateRequest(ctx context.Context, org Org, by Requester, in N
 	out.DeepLink, out.DeepLinkExpiresAt = sess.Claim.DeepLink, sess.Claim.ExpiresAt
 	if s.mailer != nil && !in.SkipMail && in.Channel == ChannelEmail {
 		mail, err := s.proofingMail(ctx, org, settings, mailSend{
-			flowID: flow.ID, subject: subject, by: by, deepLink: sess.Claim.DeepLink, ttl: ttl, locale: in.Language,
+			brandID: in.BrandID, subject: subject, by: by, deepLink: sess.Claim.DeepLink, ttl: ttl,
+			locale: in.Language,
 		})
 		if err == nil {
 			err = s.mailer.SendIdentityProofingRequested(ctx, org.ID, mail)
@@ -1201,7 +1214,7 @@ func (s *Service) createHosted(ctx context.Context, org Org, by Requester, in Ne
 		Flow: flow, LinkExpiresAt: s.now().Add(hostedLinkTTL), Method: plan.method, Channel: in.Channel,
 		LinkTokenHash: hash, RedirectURL: redirect, Language: in.Language,
 		Diplomas: plan.diplomas, Address: plan.address, Employment: plan.employment, FlowKind: plan.kind,
-		ReferencePhoto: plan.photo,
+		ReferencePhoto: plan.photo, BrandID: in.BrandID,
 	})
 	if err != nil {
 		return Sent{}, err
@@ -1243,6 +1256,8 @@ func normalizeRequest(in NewRequest) (NewRequest, error) {
 		return NewRequest{}, fmt.Errorf("%w: only a hosted session redirects its subject", ErrInvalidInput)
 	case in.RedirectURL != "" && in.NoRedirect:
 		return NewRequest{}, fmt.Errorf("%w: a request without a redirect names no redirectUrl", ErrInvalidInput)
+	case in.BrandID != nil && !in.external():
+		return NewRequest{}, fmt.Errorf("%w: only an external person's request wears a brand", ErrInvalidInput)
 	}
 	return in, nil
 }
@@ -1368,7 +1383,7 @@ func releasesIdentity(attrs []string) bool {
 // subject and sender, the session's deep link and how long it is valid, and
 // the language the mail is in.
 type mailSend struct {
-	flowID   string
+	brandID  *uuid.UUID
 	subject  Subject
 	by       Requester
 	deepLink string
@@ -1377,13 +1392,12 @@ type mailSend struct {
 }
 
 // proofingMail is the mail a request sends. A member's is the org's; an
-// external person's is signed with and styled as the flow's branding over the
-// org's, with its support contact and privacy statement. A logo that cannot be
-// read is left out (the org's shows): a cosmetic loss must not block the
-// send. A flow's branding that cannot be read blocks it, since the mail would
+// external person's is signed with and styled as the brand it wears over the
+// org's branding, with its support contact and privacy statement. A logo that
+// cannot be read is left out (the org's shows): a cosmetic loss must not block
+// the send. A brand that cannot be read blocks it, since the mail would
 // otherwise go out in another look than the admin set.
 func (s *Service) proofingMail(ctx context.Context, org Org, settings *Settings, send mailSend) (email.ProofingMail, error) {
-	flowID := send.flowID
 	m := email.ProofingMail{
 		To: send.subject.Email, OrgName: org.Name, RequesterName: send.by.Name, DeepLink: send.deepLink,
 		ValidFor: send.ttl, Locale: send.locale,
@@ -1391,16 +1405,19 @@ func (s *Service) proofingMail(ctx context.Context, org Org, settings *Settings,
 	if settings == nil {
 		return m, nil
 	}
-	own, err := s.flowBranding(ctx, org.ID, flowID)
+	brand, err := s.requestBrand(ctx, org.ID, send.brandID)
 	if err != nil {
 		return email.ProofingMail{}, err
 	}
-	branded := settings.brandedFor(own)
+	branded := settings.wearing(brand)
 	m.OrgName, m.RequesterName = branded.SignedAs(), branded.SignedAs()
 	m.SupportContact, m.PrivacyURL = branded.Branding.SupportContact, branded.Branding.PrivacyURL
 	m.Brand = &email.ProofingBrand{PrimaryColor: branded.Branding.PrimaryColor}
+	if brand != nil {
+		m.Brand.Seeds = brand.mailSeeds()
+	}
 	if branded.Branding.HasLogo {
-		logo, err := s.brandLogo(ctx, org.ID, flowID, own)
+		logo, err := s.brandedLogo(ctx, org.ID, brand)
 		if err != nil {
 			slog.WarnContext(ctx, "identity proofing: logo not read, mailing the wordmark",
 				slog.String("org_id", org.ID.String()), slog.Any("error", err))

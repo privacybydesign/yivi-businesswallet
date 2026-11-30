@@ -1426,7 +1426,7 @@ func (w *wiring) buildProofing(ctx context.Context) error {
 	}
 	proofingRequests := proofing.NewRequestStore(w.pool, w.recorder, proofingCipher)
 	brandingResolver := proofing.NewAppBrandingResolver(proofingRequests, proofing.NewOrgSettingsStore(w.pool, w.recorder),
-		proofing.NewFlowBrandingStore(w.pool, w.recorder), w.themeSettingsStore)
+		proofing.NewBrandStore(w.pool, w.recorder), w.themeSettingsStore)
 	branding := appBranding{brandingResolver}
 	// The proofing jobs outlive the HTTP drain, so the notices and webhook
 	// deliveries the last requests cause still go out; they stop when run

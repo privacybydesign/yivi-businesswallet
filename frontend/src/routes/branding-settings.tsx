@@ -1,7 +1,9 @@
 import { useState } from "react";
+import { useSearchParams } from "react-router";
 import { useTranslation } from "react-i18next";
 import * as React from "react";
 import {
+  useProofingBrandsQuery,
   useProofingFlowsQuery,
   useProofingSettingsQuery,
   useSaveBrandingMutation,
@@ -18,16 +20,27 @@ import type { OrgTheme } from "../api/theme";
 import { isHexColor, proofingErrorMessage } from "../lib/identity-proofing";
 import { blockingError } from "../lib/query-state";
 import { Button, Card, Input } from "../ui";
-import { BrandingPreviews } from "./branding-preview";
+import { BrandingPreviews, WalletPreviewFrame } from "./branding-preview";
 import { ERROR, HINT, LABEL } from "./proofing-branding-fields";
 import { ThemeFields } from "./theme-settings";
 import { useThemeDraft } from "../lib/use-theme-draft";
 import type { ThemeDraft } from "../lib/use-theme-draft";
 import { UnsavedChanges } from "./unsaved-changes";
+import { BrandEditor, BrandsSection } from "./proofing-brands";
+
+// The two parts of Settings › Branding, by the "section" search parameter: the
+// org's own branding, and the brands for its customers. "brand" is the brand
+// whose form is open, or "new". Both are in the URL, so switching with unsaved
+// edits asks first (UnsavedChanges).
+type BrandingSection = "org" | "brands";
+const SECTION_PARAM = "section";
+const BRAND_PARAM = "brand";
+const NEW_BRAND = "new";
 
 // Settings › Branding: the org's one look, its wallet theme, which the proofing
 // mail, the hosted page and the Idem app wear too, and what they say besides
-// it. One form, one save, with the preview beside it.
+// it, with the preview beside it; and apart from it the brands the org keeps
+// for its customers.
 export function BrandingSettings({
   slug,
   orgName,
@@ -38,6 +51,28 @@ export function BrandingSettings({
   const { t } = useTranslation();
   const theme = useOrgThemeQuery(slug);
   const settings = useProofingSettingsQuery(slug);
+  const brands = useProofingBrandsQuery(slug);
+  const [params, setParams] = useSearchParams();
+  const section: BrandingSection =
+    params.get(SECTION_PARAM) === "brands" ? "brands" : "org";
+  const open = params.get(BRAND_PARAM);
+
+  function go(next: BrandingSection, brand?: string): void {
+    setParams((current) => {
+      const out = new URLSearchParams(current);
+      if (next === "brands") {
+        out.set(SECTION_PARAM, next);
+      } else {
+        out.delete(SECTION_PARAM);
+      }
+      if (brand) {
+        out.set(BRAND_PARAM, brand);
+      } else {
+        out.delete(BRAND_PARAM);
+      }
+      return out;
+    });
+  }
 
   const error = blockingError(theme, settings);
   if (error !== null) {
@@ -50,15 +85,66 @@ export function BrandingSettings({
   if (theme.data === undefined || settings.data === undefined) {
     return <p className={HINT}>{t("common.loading")}</p>;
   }
+  const editing =
+    open === NEW_BRAND ? undefined : brands.data?.find((b) => b.id === open);
   return (
-    <BrandingForm
-      // A save refetches the theme, which starts the form over from it.
-      key={theme.data.updatedAt ?? "unset"}
-      slug={slug}
-      orgName={orgName}
-      theme={theme.data}
-      settings={settings.data}
-    />
+    <div className="flex flex-col gap-5">
+      <fieldset
+        aria-label={t("identityProofing.brands.sections")}
+        className="bg-surface-3 rounded-yivi inline-flex gap-1 self-start p-[3px]"
+      >
+        {(["org", "brands"] as const).map((option) => (
+          <button
+            key={option}
+            type="button"
+            aria-pressed={section === option}
+            onClick={() => go(option)}
+            className={[
+              "text-ink flex h-9 cursor-pointer items-center rounded-md px-4 text-[13.5px] font-semibold transition-opacity",
+              section === option
+                ? "bg-surface shadow-sm"
+                : "opacity-60 hover:opacity-100",
+            ].join(" ")}
+          >
+            {option === "org"
+              ? t("identityProofing.brands.sectionOrg")
+              : t("identityProofing.brands.sectionBrands", {
+                  count: brands.data?.length ?? 0,
+                })}
+          </button>
+        ))}
+      </fieldset>
+      {section === "org" && (
+        <BrandingForm
+          // A save refetches the theme, which starts the form over from it.
+          key={theme.data.updatedAt ?? "unset"}
+          slug={slug}
+          orgName={orgName}
+          theme={theme.data}
+          settings={settings.data}
+        />
+      )}
+      {section === "brands" &&
+        (open === NEW_BRAND || editing !== undefined ? (
+          <BrandEditor
+            // A fresh form per brand.
+            key={open ?? NEW_BRAND}
+            slug={slug}
+            orgName={orgName}
+            theme={theme.data}
+            settings={settings.data}
+            saved={editing}
+            onDone={() => go("brands")}
+          />
+        ) : (
+          <BrandsSection
+            slug={slug}
+            onEdit={(brand) =>
+              go("brands", brand === "new" ? NEW_BRAND : brand.id)
+            }
+          />
+        ))}
+    </div>
   );
 }
 
@@ -283,6 +369,7 @@ function BrandingForm({
         flow={flows.data?.find((flow) => flow.default)}
         dataRetentionDays={settings.dataRetentionDays}
         sessionTtlSeconds={settings.sessionTtlSeconds}
+        wallet={<WalletPreviewFrame slug={slug} theme={shownTheme} />}
         mail={{
           displayName: branding.displayName,
           supportContact: branding.supportContact,
