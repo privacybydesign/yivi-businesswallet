@@ -876,11 +876,15 @@ export function HowEditor(props: Readonly<StepProps>): React.JSX.Element {
   const { state, resolved, draft, setChoices, updateDraft } = props;
   const { t } = useTranslation();
   const key = "identityProofingFlows.wizard.how" as const;
+  // A stored flow may match the app selfie against the sender's photo instead
+  // of the photographed document.
+  const photoReference =
+    state.choices.photoReference && resolved.photo && !resolved.chip;
   const showFaceFork =
     resolved.face &&
     state.choices.level !== "substantial" &&
-    resolved.chip &&
-    resolved.photo;
+    resolved.photo &&
+    (resolved.chip || photoReference);
   const faceWheres: FaceWhere[] = ["app", "browser"];
   return (
     <>
@@ -892,8 +896,12 @@ export function HowEditor(props: Readonly<StepProps>): React.JSX.Element {
               key={where}
               name="flow-face-where"
               checked={resolved.faceWhere === where}
-              title={t(`${key}.faceFork.${where}.title`)}
-              hint={t(`${key}.faceFork.${where}.hint`)}
+              title={t(
+                `${key}.faceFork.${where === "app" && photoReference ? "appReference" : where}.title`,
+              )}
+              hint={t(
+                `${key}.faceFork.${where === "app" && photoReference ? "appReference" : where}.hint`,
+              )}
               onPick={() => setChoices({ faceWhere: where })}
             />
           ))}

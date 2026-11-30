@@ -127,6 +127,10 @@ export interface WizardChoices {
   reviewAddress: boolean;
   reviewDiploma: boolean;
   reviewEmployment: boolean;
+  // A stored flow that photographs the document and matches an app selfie
+  // against a photo the sender sends. The wizard keeps it; it offers it to no
+  // new flow.
+  photoReference: boolean;
 }
 
 export interface WizardState {
@@ -150,6 +154,7 @@ const BASE_CHOICES: WizardChoices = {
   reviewAddress: false,
   reviewDiploma: false,
   reviewEmployment: false,
+  photoReference: false,
 };
 
 const TEMPLATE_CHOICES: Record<FlowTemplate, Partial<WizardChoices>> = {
@@ -241,6 +246,11 @@ export function wizardStateFromDraft(
       reviewAddress: modes.address === "always_review",
       reviewDiploma: modes.diplomas === "always_review",
       reviewEmployment: modes.employment === "always_review",
+      photoReference:
+        draft.documentPhoto &&
+        !draft.documentAndChip &&
+        draft.faceVerification &&
+        !scansFace(draft),
     },
   };
 }
@@ -267,6 +277,9 @@ export interface ResolvedFlow {
   chip: boolean;
   photo: boolean;
   refOnly: boolean;
+  // The face is matched against a photo the sender sends: no document is read
+  // (refOnly), or only photographed with the selfie in the app.
+  reference: boolean;
   faceNeeded: boolean;
   face: boolean;
   faceWhere: FaceWhere;
@@ -305,15 +318,27 @@ function forcedDocFork(
 
 const FACE_NEEDS: readonly Need[] = ["holder", "faceScores", "selfie"];
 
-// Where the selfie is taken: in the browser without the chip, or when chosen
+// Where the selfie is taken: in the browser without the chip (in the app only
+// for a stored flow that matches it against the sender's photo), or when chosen
 // next to the document photo; in the app otherwise, and always when movable is
-// false (Substantial, or a photo the sender sends).
+// false (Substantial, or no document at all).
 function selfieWhere(
   movable: boolean,
-  { chip, photo, chosen }: { chip: boolean; photo: boolean; chosen: FaceWhere },
+  {
+    chip,
+    photo,
+    chosen,
+    photoReference,
+  }: {
+    chip: boolean;
+    photo: boolean;
+    chosen: FaceWhere;
+    photoReference: boolean;
+  },
 ): FaceWhere {
   if (!movable) return "app";
-  return !chip || (photo && chosen === "browser") ? "browser" : "app";
+  if (!chip) return photoReference && chosen === "app" ? "app" : "browser";
+  return photo && chosen === "browser" ? "browser" : "app";
 }
 
 // The apps the flow runs in: the chosen ones that can, and one that can when
@@ -363,13 +388,15 @@ export function resolveFlow(state: WizardState): ResolvedFlow {
     chip,
     photo,
     chosen: choices.faceWhere,
+    photoReference: choices.photoReference,
   });
+  const reference = refOnly || (face && !chip && faceWhere === "app");
 
   const ageForYivi =
     !needs.has("age") || AGE_OVER_CHOICES.includes(Number(draft.ageOver));
   const yiviBlock = firstBlock<YiviBlock>([
     [substantial, "level"],
-    [refOnly, "reference"],
+    [reference, "reference"],
     [!ageForYivi, "age"],
     [(face && faceWhere === "app") || chipItems, "appStep"],
   ]);
@@ -397,6 +424,7 @@ export function resolveFlow(state: WizardState): ResolvedFlow {
     chip,
     photo,
     refOnly,
+    reference,
     faceNeeded,
     face,
     faceWhere,
@@ -575,7 +603,7 @@ export function flowJourney(resolved: ResolvedFlow): JourneyStep[] {
 export type Delivery = "api" | "page" | "any";
 
 export function flowDelivery(resolved: ResolvedFlow): Delivery {
-  if (resolved.refOnly) return "api";
+  if (resolved.reference) return "api";
   return resolved.photo || resolved.needs.has("address") || resolved.uploads
     ? "page"
     : "any";

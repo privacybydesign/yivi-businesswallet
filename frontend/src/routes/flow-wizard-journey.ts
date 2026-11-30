@@ -167,7 +167,7 @@ function faceView(
   const browser = t(`${key}.actors.browser`);
   let gets = `${key}.face.getsBrowser` as const;
   if (step.inApp) {
-    gets = resolved.refOnly
+    gets = resolved.reference
       ? (`${key}.face.getsReference` as typeof gets)
       : (`${key}.face.getsChip` as typeof gets);
   }

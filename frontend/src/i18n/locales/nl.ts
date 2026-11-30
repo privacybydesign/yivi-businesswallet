@@ -2434,6 +2434,10 @@ export const nl: Translation<typeof en> = {
             title: "In de browser",
             hint: "Vergeleken met het gefotografeerde document.",
           },
+          appReference: {
+            title: "In de Idem-app, met een foto die jij stuurt",
+            hint: "Vergeleken met de foto die je bij elk verzoek via de API meestuurt, niet met het gefotografeerde document.",
+          },
         },
         apps: {
           legend: "Welke apps mag de persoon gebruiken?",

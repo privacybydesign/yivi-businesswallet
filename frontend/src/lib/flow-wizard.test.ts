@@ -18,7 +18,13 @@ import {
   wizardStateFromDraft,
 } from "./flow-wizard";
 import type { Need, WizardState } from "./flow-wizard";
-import { draftSteps, flowSpecFromDraft } from "./identity-proofing";
+import {
+  FACE_PROVIDERS,
+  FACE_PROVIDER_ID_SCAN,
+  draftSteps,
+  emptyFlowDraft,
+  flowSpecFromDraft,
+} from "./identity-proofing";
 
 const LOCALES = ["en", "nl"];
 
@@ -181,6 +187,54 @@ describe("editing", () => {
       flowAddons(state).map(({ addon }) => addon);
     expect(addons(original)).not.toContain("chipAuth");
     expect(addons(newWizardState("address"))).toContain("chipAuth");
+  });
+});
+
+describe("a stored photo flow matched against the sender's photo", () => {
+  const draft = {
+    ...emptyFlowDraft(),
+    name: "x",
+    documentAndChip: false,
+    documentPhoto: true,
+    faceVerification: true,
+    faceProvider: FACE_PROVIDERS[0],
+    idemApp: true,
+    yiviApp: false,
+  };
+  const modes = {
+    address: "off",
+    diplomas: "off",
+    employment: "off",
+  } as const;
+  const stored = wizardStateFromDraft(draft, modes);
+
+  it("saves back unchanged", () => {
+    expect(flowSpecFromDraft(wizardDraft(stored))).toEqual(
+      flowSpecFromDraft(draft),
+    );
+    expect(resolveFlow(stored).reference).toBe(true);
+  });
+
+  it("moves the selfie to the browser when chosen, as a change", () => {
+    const moved: WizardState = {
+      ...stored,
+      choices: { ...stored.choices, faceWhere: "browser" },
+    };
+    expect(wizardDraft(moved).faceProvider).toBe(FACE_PROVIDER_ID_SCAN);
+    expect(wizardChanged(stored, moved)).toBe(true);
+  });
+
+  it("is not offered to a new flow", () => {
+    const fresh = newWizardState("empty");
+    const photo: WizardState = {
+      ...fresh,
+      choices: {
+        ...fresh.choices,
+        needs: new Set(["holder"]),
+        docFork: "photo",
+      },
+    };
+    expect(resolveFlow(photo).faceWhere).toBe("browser");
   });
 });
 

@@ -2390,6 +2390,10 @@ export const en = {
             title: "In the browser",
             hint: "Matched against the photographed document.",
           },
+          appReference: {
+            title: "In the Idem app, against a photo you send",
+            hint: "Matched against the photo you send with each request through the API, not against the photographed document.",
+          },
         },
         apps: {
           legend: "Which apps may the person use?",
