@@ -200,7 +200,8 @@ tags:
       - `identity`: name, date of birth, nationality, and `bsn` when the flow keeps the BSN
         (in full, or only its last 3 digits as `****.**.123`). It comes from the BRP when the
         person shared their personal data through DigiD in the Yivi app, else from the
-        document's chip or photo;
+        document's chip or photo. That DigiD share also gives `dutchNationality`: whether the
+        person has Dutch nationality, a yes or no;
       - `documentImage` and `documentImageBack`: the photos of the document's front and back,
         for a flow that keeps them, each `{mimeType, data}` with `data` in base64. With
         "Black out the BSN" on, the BSN is covered in the photos, and only `bsn` carries it;
@@ -13463,7 +13464,8 @@ paths:
         session's result, read from the engine's session on each call (the wallet
         keeps no identity of its own): `status`, `method`, assurance, `verifiedAt`, for an
         approved session `identity` (`givenName`, `familyName`, `birthDate`,
-        `nationality`, `bsn` for a flow that keeps it, and `ageOver` in place of the birth date
+        `nationality`, `dutchNationality` when the personal data was shared through DigiD,
+        `bsn` for a flow that keeps it, and `ageOver` in place of the birth date
         for a flow that requests `age_over`), and `evidence` (`type` `emrtd`, `yivi_disclosure`, `reference_photo` or `document_photo`, the
         document's type (`documentType`, `documentKind`), issuing state and expiry, `passiveAuth` and `activeAuth`
         `valid`/`invalid`/`not_performed`, `faceMatch`, `liveness`, and `documentCheck` for a
@@ -13568,6 +13570,7 @@ paths:
                       birthDate: "1991-03-14"
                       nationality: NLD
                       bsn: "111222333"
+                      dutchNationality: true
                     evidence:
                       - type: yivi_disclosure
                         documentKind: identity_card
@@ -16897,6 +16900,7 @@ x-webhooks:
                         birthDate: "1991-03-14"
                         nationality: NLD
                         bsn: "111222333"
+                        dutchNationality: true
                       evidence:
                         - type: yivi_disclosure
                           documentKind: identity_card
