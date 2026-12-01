@@ -177,7 +177,6 @@ export const MAIL_TEMPLATE_KINDS = [
   "credential_offer",
   "credential_revoked",
   "event_notification",
-  "export_ready",
   "identity_overdue",
   "identity_proofing_requested",
   "identity_reminder",
