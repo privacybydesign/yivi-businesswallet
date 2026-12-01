@@ -3,6 +3,7 @@ package export
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/google/uuid"
 
@@ -59,88 +60,72 @@ func (w *TablesWriter) Write(ctx context.Context, orgID uuid.UUID, s *SectionBun
 
 const byOrg = "organization_id = $1"
 
+// orgTables reads one org-scoped table per line: file | table | order by |
+// columns. The count key is the file name in camelCase.
+func orgTables(spec string) []tableRead {
+	var tables []tableRead
+	for line := range strings.Lines(spec) {
+		if strings.TrimSpace(line) == "" {
+			continue
+		}
+		f := strings.Split(line, "|")
+		if len(f) != 4 {
+			panic("export: malformed table line: " + line)
+		}
+		file := strings.TrimSpace(f[0])
+		tables = append(tables, tableRead{
+			file: file, count: countKey(file), from: strings.TrimSpace(f[1]), where: byOrg,
+			orderBy: strings.TrimSpace(f[2]), columns: strings.TrimSpace(f[3]),
+		})
+	}
+	return tables
+}
+
+// countKey turns "request-templates.json" into "requestTemplates".
+func countKey(file string) string {
+	parts := strings.Split(strings.TrimSuffix(file, ".json"), "-")
+	for i := 1; i < len(parts); i++ {
+		parts[i] = strings.ToUpper(parts[i][:1]) + parts[i][1:]
+	}
+	return strings.Join(parts, "")
+}
+
 // NewPresentationsWriter exports the wallet's OpenID4VP interactions: what
 // verifiers asked of the org, what the org asked of others and what it got.
 // Nonces, state and the signed request objects are protocol handles, left out.
 func NewPresentationsWriter(db database.DB) *TablesWriter {
-	return &TablesWriter{key: SectionPresentations, db: db, tables: []tableRead{
-		{
-			file: "inbound.json", count: "inbound", from: "openid4vp_transactions", where: byOrg, orderBy: "created_at",
-			columns: "id, client_id, verifier_identity, dcql_query, response_mode, status, user_id, source_message_id, created_at, expires_at, consumed_at",
-		},
-		{
-			file: "outbound.json", count: "outbound", from: "openid4vp_outbound_requests", where: byOrg, orderBy: "created_at",
-			columns: "id, created_by, sender_address, recipient_address, qerds_message_id, client_id, credentials, status, failure_reason, disclosed, request_fetched_at, created_at, expires_at, responded_at",
-		},
-		{
-			file: "request-templates.json", count: "requestTemplates", from: "credential_request_templates", where: byOrg, orderBy: "created_at",
-			columns: "id, name, credentials, created_by, created_at",
-		},
-	}}
+	return &TablesWriter{key: SectionPresentations, db: db, tables: orgTables(`
+inbound.json           | openid4vp_transactions       | created_at | id, client_id, verifier_identity, dcql_query, response_mode, status, user_id, source_message_id, created_at, expires_at, consumed_at
+outbound.json          | openid4vp_outbound_requests  | created_at | id, created_by, sender_address, recipient_address, qerds_message_id, client_id, credentials, status, failure_reason, disclosed, request_fetched_at, created_at, expires_at, responded_at
+request-templates.json | credential_request_templates | created_at | id, name, credentials, created_by, created_at
+`)}
 }
 
 // NewPostGuardWriter exports the log of files the org sent with PostGuard. The
 // Cryptify handle that fetches the encrypted file is left out.
 func NewPostGuardWriter(db database.DB) *TablesWriter {
-	return &TablesWriter{key: SectionPostGuard, db: db, tables: []tableRead{{
-		file: "sent-files.json", count: "sentFiles", from: "postguard_sent_files", where: byOrg, orderBy: "created_at",
-		columns: "id, sender_user_id, file_name, size_bytes, recipients, expires_after, status, created_at",
-	}}}
+	return &TablesWriter{key: SectionPostGuard, db: db, tables: orgTables(`
+sent-files.json | postguard_sent_files | created_at | id, sender_user_id, file_name, size_bytes, recipients, expires_after, status, created_at
+`)}
 }
 
 // NewSettingsWriter exports how the org set the wallet up. Passwords, client
 // secrets and webhook URLs are credentials, left out; logos travel as base64.
 func NewSettingsWriter(db database.DB) *TablesWriter {
-	return &TablesWriter{key: SectionSettings, db: db, tables: []tableRead{
-		{
-			file: "theme.json", count: "theme", from: "org_theme_settings", where: byOrg, orderBy: "created_at",
-			columns: "primary_color, accent_color, text_color, surface_color, border_color, link_color, success_color, warning_color, error_color, sidebar_color, topbar_color, font_family, logo_content_type, translate(encode(logo_bytes, 'base64'), E'\\n', '') AS logo_base64, created_at, updated_at",
-		},
-		{
-			file: "email.json", count: "email", from: "org_email_settings", where: byOrg, orderBy: "created_at",
-			columns: "host, port, username, from_name, from_address, enabled, auth_mechanism, tenant_id, client_id, created_at, updated_at",
-		},
-		{
-			file: "email-templates.json", count: "emailTemplates", from: "org_email_templates", where: byOrg, orderBy: "kind, locale",
-			columns: "kind, locale, subject, preheader, blocks, created_at, updated_at",
-		},
-		{
-			file: "identity.json", count: "identity", from: "org_identity_settings", where: byOrg, orderBy: "created_at",
-			columns: "employee_interval_months, external_interval_months, reminder_days_before, overdue_reminder_interval_days, overdue_reminder_max_count, credential_max_age_days, overdue_consequence, created_at, updated_at",
-		},
-		{
-			file: "issuer.json", count: "issuer", from: "org_issuer_settings", where: byOrg, orderBy: "created_at",
-			columns: "instance_name, display_name, enabled, logo_content_type, translate(encode(logo_bytes, 'base64'), E'\\n', '') AS logo_base64, created_at, updated_at",
-		},
-		{
-			file: "notifications.json", count: "notifications", from: "org_notification_settings", where: byOrg, orderBy: "created_at",
-			columns: "subscriptions, created_at, updated_at",
-		},
-		{
-			file: "screening.json", count: "screening", from: "org_screening_settings", where: byOrg, orderBy: "created_at",
-			columns: "required_for, required_codes, max_age_at_upload_days, employee_recheck_interval_months, external_recheck_interval_months, recheck_anchor, reminder_days_before, overdue_reminder_interval_days, overdue_reminder_max_count, overdue_consequence, accept_yivi_credential, created_at, updated_at",
-		},
-		{
-			file: "provisioning.json", count: "provisioning", from: "org_provisioning_settings", where: byOrg, orderBy: "created_at",
-			columns: "source, enabled, tenant_id, client_id, group_id, admin_groups, last_run_at, last_run_status, last_run_error, created_at, updated_at",
-		},
-		{
-			file: "signing-provider.json", count: "signingProvider", from: "org_csc_settings", where: byOrg, orderBy: "created_at",
-			columns: "provider_kind, base_url, client_id, enabled, created_at, updated_at",
-		},
-		{
-			file: "slack.json", count: "slack", from: "org_slack_settings", where: byOrg, orderBy: "created_at",
-			columns: "enabled, created_at, updated_at",
-		},
-		{
-			file: "teams.json", count: "teams", from: "org_teams_settings", where: byOrg, orderBy: "created_at",
-			columns: "enabled, created_at, updated_at",
-		},
-		{
-			file: "postguard.json", count: "postguard", from: "postguard_org_settings", where: byOrg, orderBy: "created_at",
-			columns: "notification_delivery, created_at, updated_at",
-		},
-	}}
+	return &TablesWriter{key: SectionSettings, db: db, tables: orgTables(`
+theme.json            | org_theme_settings        | created_at   | primary_color, accent_color, text_color, surface_color, border_color, link_color, success_color, warning_color, error_color, sidebar_color, topbar_color, font_family, logo_content_type, translate(encode(logo_bytes, 'base64'), E'\n', '') AS logo_base64, created_at, updated_at
+email.json            | org_email_settings        | created_at   | host, port, username, from_name, from_address, enabled, auth_mechanism, tenant_id, client_id, created_at, updated_at
+email-templates.json  | org_email_templates       | kind, locale | kind, locale, subject, preheader, blocks, created_at, updated_at
+identity.json         | org_identity_settings     | created_at   | employee_interval_months, external_interval_months, reminder_days_before, overdue_reminder_interval_days, overdue_reminder_max_count, credential_max_age_days, overdue_consequence, created_at, updated_at
+issuer.json           | org_issuer_settings       | created_at   | instance_name, display_name, enabled, logo_content_type, translate(encode(logo_bytes, 'base64'), E'\n', '') AS logo_base64, created_at, updated_at
+notifications.json    | org_notification_settings | created_at   | subscriptions, created_at, updated_at
+screening.json        | org_screening_settings    | created_at   | required_for, required_codes, max_age_at_upload_days, employee_recheck_interval_months, external_recheck_interval_months, recheck_anchor, reminder_days_before, overdue_reminder_interval_days, overdue_reminder_max_count, overdue_consequence, accept_yivi_credential, created_at, updated_at
+provisioning.json     | org_provisioning_settings | created_at   | source, enabled, tenant_id, client_id, group_id, admin_groups, last_run_at, last_run_status, last_run_error, created_at, updated_at
+signing-provider.json | org_csc_settings          | created_at   | provider_kind, base_url, client_id, enabled, created_at, updated_at
+slack.json            | org_slack_settings        | created_at   | enabled, created_at, updated_at
+teams.json            | org_teams_settings        | created_at   | enabled, created_at, updated_at
+postguard.json        | postguard_org_settings    | created_at   | notification_delivery, created_at, updated_at
+`)}
 }
 
 // SigningWriter exports the org's signing requests, their signers and

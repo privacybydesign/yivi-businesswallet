@@ -629,3 +629,13 @@ func TestIdentityProofingWriterExportsRequestsAndHeldResults(t *testing.T) {
 		t.Errorf("a request without a result got a result file")
 	}
 }
+
+func TestOrgTablesReadsOneTablePerLine(t *testing.T) {
+	got := orgTables(`
+request-templates.json | credential_request_templates | kind, locale | id, name
+`)
+	want := tableRead{file: "request-templates.json", count: "requestTemplates", from: "credential_request_templates", where: byOrg, orderBy: "kind, locale", columns: "id, name"}
+	if len(got) != 1 || got[0] != want {
+		t.Errorf("orgTables = %+v, want [%+v]", got, want)
+	}
+}

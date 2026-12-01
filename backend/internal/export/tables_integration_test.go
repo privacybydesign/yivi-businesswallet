@@ -50,13 +50,7 @@ func TestTableWritersReadTheRealSchema(t *testing.T) {
 	defer func() { _ = archive.Close() }()
 	files := readBundle(t, archive.Reader())
 
-	for _, leak := range []string{"hook-secret", "cipher-secret", "smtp-password-secret", "slack-webhook-secret", "cryptify-handle-secret", "other-org-marker"} {
-		for name, data := range files {
-			if bytes.Contains(data, []byte(leak)) {
-				t.Errorf("%s carries %q", name, leak)
-			}
-		}
-	}
+	assertNoLeaks(t, files, "hook-secret", "cipher-secret", "smtp-password-secret", "slack-webhook-secret", "cryptify-handle-secret", "other-org-marker")
 	for name, data := range files {
 		if !strings.HasSuffix(name, ".json") || name == "manifest.json" {
 			continue
@@ -76,6 +70,17 @@ func TestTableWritersReadTheRealSchema(t *testing.T) {
 	}
 	if created, _ := theme[0]["created_at"].(string); !strings.HasSuffix(created, "+00:00") && !strings.HasSuffix(created, "Z") {
 		t.Errorf("created_at = %q, want UTC", created)
+	}
+}
+
+func assertNoLeaks(t *testing.T, files map[string][]byte, leaks ...string) {
+	t.Helper()
+	for _, leak := range leaks {
+		for name, data := range files {
+			if bytes.Contains(data, []byte(leak)) {
+				t.Errorf("%s carries %q", name, leak)
+			}
+		}
 	}
 }
 

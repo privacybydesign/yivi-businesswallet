@@ -61,58 +61,19 @@ func (w *IdentityProofingWriter) Write(ctx context.Context, orgID uuid.UUID, s *
 // and which of our staff paused proofing stay out; the engine's own session
 // state does too, the result carries the identity.
 func NewIdentityProofingTables(db database.DB) *TablesWriter {
-	return &TablesWriter{key: SectionIdentityProofing, db: db, tables: []tableRead{
-		{
-			file: "sessions.json", count: "sessions", from: "identity_proofing_sessions", where: byOrg, orderBy: "created_at",
-			columns: "id, status, expires_at, completed_at, retention_override_seconds, created_at, updated_at",
-		},
-		{
-			file: "review-items.json", count: "reviewItems", from: "identity_proofing_review_items", where: byOrg, orderBy: "created_at",
-			columns: "id, request_id, kind, state, due_at, decided_by, decided_at, reason, error_code, created_at",
-		},
-		{
-			file: "diplomas.json", count: "diplomas", from: "identity_proofing_request_diplomas", where: byOrg, orderBy: "created_at",
-			columns: "id, request_id, document_type, qualification, profiles, institution, place_of_issue, date_awarded, nlqf_level, eqf_level, document_number, signed_at, created_at",
-		},
-		{
-			file: "matches.json", count: "matches", from: "identity_proofing_request_matches", where: byOrg, orderBy: "request_id",
-			columns: "request_id, matched_request_id, level, approved",
-		},
-		{
-			file: "match-checks.json", count: "matchChecks", from: "identity_proofing_request_match_checks", where: byOrg, orderBy: "request_id",
-			columns: "request_id, candidate_request_id, level",
-		},
-		{
-			file: "unchecked-documents.json", count: "uncheckedDocuments", from: "identity_proofing_request_unchecked_documents", where: byOrg, orderBy: "created_at",
-			columns: "id, request_id, kind, file_name, file_sha256, outcome, checked_at, created_at",
-		},
-		{
-			file: "flow-versions.json", count: "flowVersions", from: "identity_proofing_flow_versions", where: byOrg, orderBy: "flow_id, version",
-			columns: "flow_id, version, definition, active, created_at",
-		},
-		{
-			file: "flow-settings.json", count: "flowSettings", from: "identity_proofing_flow_settings", where: byOrg, orderBy: "created_at",
-			columns: "flow_id, kind, standard, is_default, member_allowed, hosted_enabled, hosted_locales, hosted_completion, hosted_return_url, hosted_follow_up, diplomas, address, employment, brand_id, created_at, updated_at",
-		},
-		{
-			file: "brands.json", count: "brands", from: "identity_proofing_brands", where: byOrg, orderBy: "created_at",
-			columns: "id, display_name, support_contact, privacy_url, primary_color, header_color, text_color, surface_color, link_color, font_family, logo_content_type, translate(encode(logo_bytes, 'base64'), E'\\n', '') AS logo_base64, created_at, updated_at",
-		},
-		{
-			file: "settings.json", count: "settings", from: "identity_proofing_settings", where: byOrg, orderBy: "created_at",
-			columns: "session_ttl_seconds, data_retention_days, erasure_handling, legal_retention_months, legal_retention_reason_en, legal_retention_reason_nl, engine_retention_stale, display_name, support_contact, privacy_url, primary_color, secondary_color, text_color, surface_color, border_color, link_color, success_color, warning_color, error_color, topbar_color, font_family, hide_powered_by, show_theme, allowed_redirect_origins, logo_content_type, translate(encode(logo_bytes, 'base64'), E'\\n', '') AS logo_base64, created_at, updated_at",
-		},
-		{
-			file: "webhook.json", count: "webhook", from: "identity_proofing_webhooks", where: byOrg, orderBy: "created_at",
-			columns: "events, secret_last4, created_at, updated_at",
-		},
-		{
-			file: "webhook-deliveries.json", count: "webhookDeliveries", from: "identity_proofing_webhook_deliveries", where: byOrg, orderBy: "created_at",
-			columns: "id, event, request_id, payload, status, attempts, first_attempt_at, last_attempt_at, last_status_code, delivered_at, created_at",
-		},
-		{
-			file: "pauses.json", count: "pauses", from: "identity_proofing_org_pauses", where: byOrg, orderBy: "updated_at",
-			columns: "platform_paused_at, updated_at",
-		},
-	}}
+	return &TablesWriter{key: SectionIdentityProofing, db: db, tables: orgTables(`
+sessions.json            | identity_proofing_sessions                    | created_at       | id, status, expires_at, completed_at, retention_override_seconds, created_at, updated_at
+review-items.json        | identity_proofing_review_items                | created_at       | id, request_id, kind, state, due_at, decided_by, decided_at, reason, error_code, created_at
+diplomas.json            | identity_proofing_request_diplomas            | created_at       | id, request_id, document_type, qualification, profiles, institution, place_of_issue, date_awarded, nlqf_level, eqf_level, document_number, signed_at, created_at
+matches.json             | identity_proofing_request_matches             | request_id       | request_id, matched_request_id, level, approved
+match-checks.json        | identity_proofing_request_match_checks        | request_id       | request_id, candidate_request_id, level
+unchecked-documents.json | identity_proofing_request_unchecked_documents | created_at       | id, request_id, kind, file_name, file_sha256, outcome, checked_at, created_at
+flow-versions.json       | identity_proofing_flow_versions               | flow_id, version | flow_id, version, definition, active, created_at
+flow-settings.json       | identity_proofing_flow_settings               | created_at       | flow_id, kind, standard, is_default, member_allowed, hosted_enabled, hosted_locales, hosted_completion, hosted_return_url, hosted_follow_up, diplomas, address, employment, brand_id, created_at, updated_at
+brands.json              | identity_proofing_brands                      | created_at       | id, display_name, support_contact, privacy_url, primary_color, header_color, text_color, surface_color, link_color, font_family, logo_content_type, translate(encode(logo_bytes, 'base64'), E'\n', '') AS logo_base64, created_at, updated_at
+settings.json            | identity_proofing_settings                    | created_at       | session_ttl_seconds, data_retention_days, erasure_handling, legal_retention_months, legal_retention_reason_en, legal_retention_reason_nl, engine_retention_stale, display_name, support_contact, privacy_url, primary_color, secondary_color, text_color, surface_color, border_color, link_color, success_color, warning_color, error_color, topbar_color, font_family, hide_powered_by, show_theme, allowed_redirect_origins, logo_content_type, translate(encode(logo_bytes, 'base64'), E'\n', '') AS logo_base64, created_at, updated_at
+webhook.json             | identity_proofing_webhooks                    | created_at       | events, secret_last4, created_at, updated_at
+webhook-deliveries.json  | identity_proofing_webhook_deliveries          | created_at       | id, event, request_id, payload, status, attempts, first_attempt_at, last_attempt_at, last_status_code, delivered_at, created_at
+pauses.json              | identity_proofing_org_pauses                  | updated_at       | platform_paused_at, updated_at
+`)}
 }
