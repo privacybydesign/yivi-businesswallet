@@ -86,6 +86,10 @@ func (f *fakeOrgs) ListMandates(context.Context, uuid.UUID) ([]organization.Mand
 	return f.mandates, f.err
 }
 
+type noTables struct{}
+
+func (noTables) Write(context.Context, uuid.UUID, *SectionBundle) error { return nil }
+
 type fakeRepresentations []wallet.Representation
 
 func (f fakeRepresentations) ListRepresentations(context.Context, uuid.UUID) ([]wallet.Representation, error) {
@@ -127,7 +131,7 @@ func TestOwnerIdentificationWriterExportsTheOrgAndItsPeople(t *testing.T) {
 		},
 	}
 
-	entry, files := runSection(t, NewOwnerIdentificationWriter(orgs, fakeRepresentations{}))
+	entry, files := runSection(t, NewOwnerIdentificationWriter(orgs, fakeRepresentations{}, noTables{}))
 
 	if entry.Counts["departments"] != 1 || entry.Counts["members"] != 2 {
 		t.Errorf("counts = %v, want 1 department and 2 members", entry.Counts)
@@ -181,7 +185,7 @@ func TestOwnerIdentificationWriterExportsRepresentationAndMandates(t *testing.T)
 		Authority: "sole", Claimed: true, CreatedAt: validFrom,
 	}}
 
-	entry, files := runSection(t, NewOwnerIdentificationWriter(orgs, reps))
+	entry, files := runSection(t, NewOwnerIdentificationWriter(orgs, reps, noTables{}))
 
 	if entry.Counts["representations"] != 1 || entry.Counts["mandates"] != 1 {
 		t.Errorf("counts = %v, want 1 representation and 1 mandate", entry.Counts)
@@ -208,7 +212,7 @@ func TestOwnerIdentificationWriterOmitsInvitationHandles(t *testing.T) {
 		},
 	}
 
-	_, files := runSection(t, NewOwnerIdentificationWriter(orgs, fakeRepresentations{}))
+	_, files := runSection(t, NewOwnerIdentificationWriter(orgs, fakeRepresentations{}, noTables{}))
 
 	if body := string(files["owner-identification/members.json"]); strings.Contains(body, invitationID.String()) {
 		t.Errorf("members.json carries the invitation id: %s", body)
@@ -226,7 +230,7 @@ func TestOwnerIdentificationWriterPagesTheWholeDirectory(t *testing.T) {
 	}
 	orgs := &fakeOrgs{entries: entries}
 
-	entry, files := runSection(t, NewOwnerIdentificationWriter(orgs, fakeRepresentations{}))
+	entry, files := runSection(t, NewOwnerIdentificationWriter(orgs, fakeRepresentations{}, noTables{}))
 
 	if entry.Counts["members"] != len(entries) {
 		t.Errorf("members count = %d, want %d", entry.Counts["members"], len(entries))
@@ -580,5 +584,48 @@ func TestAuditRecordsWriterKeepsActorLabelAndTestFlag(t *testing.T) {
 	decodeInto(t, files["audit-records/events.json"], &events)
 	if len(events) != 1 || events[0].ActorLabel == nil || *events[0].ActorLabel != label || !events[0].Test {
 		t.Errorf("events = %+v, want the API key label and the test flag", events)
+	}
+}
+
+type fakeProofing map[uuid.UUID][2]string
+
+func (f fakeProofing) ExportRequests(_ context.Context, _ uuid.UUID, fn func(id uuid.UUID, request, result []byte, unavailable bool) error) error {
+	for id, r := range f {
+		var result []byte
+		if r[1] != "" && r[1] != "unavailable" {
+			result = []byte(r[1])
+		}
+		if err := fn(id, []byte(r[0]), result, r[1] == "unavailable"); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// Every request lands in requests.json; a result only where the proofing
+// service handed one over, each in its own file.
+func TestIdentityProofingWriterExportsRequestsAndHeldResults(t *testing.T) {
+	withResult, without, unreadable := uuid.New(), uuid.New(), uuid.New()
+	proofing := fakeProofing{
+		withResult: {`{"id":"` + withResult.String() + `"}`, `{"identity":{"familyName":"Jansen"}}`},
+		without:    {`{"id":"` + without.String() + `"}`, ""},
+		unreadable: {`{"id":"` + unreadable.String() + `"}`, "unavailable"},
+	}
+
+	entry, files := runSection(t, NewIdentityProofingWriter(proofing, noTables{}))
+
+	var requests []map[string]any
+	decodeInto(t, files["identity-proofing/requests.json"], &requests)
+	if len(requests) != 3 || entry.Counts["requests"] != 3 || entry.Counts["results"] != 1 {
+		t.Errorf("requests = %d, counts = %v; want 3 requests and 1 result", len(requests), entry.Counts)
+	}
+	if len(entry.Omitted) != 1 || entry.Omitted[0].Path != "identity-proofing/results/"+unreadable.String()+".json" || entry.Omitted[0].Reason != ReasonUnavailable {
+		t.Errorf("omitted = %+v, want the unreadable result as unavailable", entry.Omitted)
+	}
+	if !strings.Contains(string(files["identity-proofing/results/"+withResult.String()+".json"]), "Jansen") {
+		t.Errorf("the held result is missing")
+	}
+	if _, ok := files["identity-proofing/results/"+without.String()+".json"]; ok {
+		t.Errorf("a request without a result got a result file")
 	}
 }

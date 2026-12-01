@@ -19,4 +19,9 @@ var sectionDirs = map[string]string{
 	SectionAttestations:        "attestations",
 	SectionQerds:               "qerds",
 	SectionAuditRecords:        "audit-records",
+	SectionPresentations:       "presentations",
+	SectionSigning:             "signing",
+	SectionPostGuard:           "postguard",
+	SectionIdentityProofing:    "identity-proofing",
+	SectionSettings:            "settings",
 }

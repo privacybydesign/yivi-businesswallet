@@ -794,6 +794,7 @@ type wiring struct {
 	qerdsService       *qerds.Service
 	attestationStore   *attestation.Store
 	attHolder          eudiholder.Holder
+	proofingService    *proofing.Service
 	walletStore        *wallet.Store
 	proofingEngine     *proofingengine.Engine
 	selfReview         auth.SelfReview
@@ -976,10 +977,15 @@ func (w *wiring) buildOrganizations(ctx context.Context) error {
 func (w *wiring) buildExport(context.Context) error {
 	w.exportHandler = export.NewHandler(
 		export.NewService(export.NewStore(w.pool, w.recorder), []export.SectionWriter{
-			export.NewOwnerIdentificationWriter(w.orgStore, w.walletStore),
+			export.NewOwnerIdentificationWriter(w.orgStore, w.walletStore, export.NewOwnerTables(w.pool)),
 			export.NewAttestationsWriter(w.attestationStore, w.attHolder),
 			export.NewQerdsWriter(w.qerdsStore),
 			export.NewAuditRecordsWriter(audit.NewReader(w.pool)),
+			export.NewPresentationsWriter(w.pool),
+			export.NewSigningWriter(w.pool),
+			export.NewPostGuardWriter(w.pool),
+			export.NewSettingsWriter(w.pool),
+			export.NewIdentityProofingWriter(w.proofingService, export.NewIdentityProofingTables(w.pool)),
 		}),
 		w.requireUser, w.orgHandler.Authorize)
 	return nil
@@ -1528,6 +1534,7 @@ func (w *wiring) buildProofing(ctx context.Context) error {
 	startPruner(proofingJobs, "identity_proofing_purge", cfg.SessionPruneEvery, proofingService.PurgeDue)
 	// The engine tells the service about every session change; a session
 	// nobody finishes is reconciled at its cap. Neither polls.
+	w.proofingService = proofingService
 	proofingService.SetHostedBaseURL(strings.TrimSuffix(cfg.AppBaseURL, "/") + "/p/")
 	proofingService.SetReviewBaseURL(strings.TrimSuffix(cfg.AppBaseURL, "/") + "/r/")
 	if stub, ok := ips.(interface{ OnSessionChange(func(string)) }); ok {

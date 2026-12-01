@@ -3580,10 +3580,12 @@ paths:
       description: >-
         Requires organisation admin. Returns a ZIP whose first entry is
         `manifest.json`: a versioned index naming the organisation, what each
-        section carries, and a SHA-256 over every file. It carries the data
-        points of COM(2025) 838 Art 5(1)(l): owner identification data,
+        section carries, and a SHA-256 over every file. It carries everything the
+        organisation holds (COM(2025) 838 Art 5(1)(l)): owner identification data,
         electronic attestations of attributes, QERDS communication logs and
-        evidence, and the audit trail. Signed credentials and qualified evidence are copied
+        evidence, the audit trail, OpenID4VP presentations, signing requests with
+        their documents, PostGuard sends, identity proofing whose data is still
+        kept, and settings. Signed credentials and qualified evidence are copied
         byte for byte, never re-encoded, so they still verify outside this
         deployment. Secrets (passwords, client secrets, API keys, tokens, webhook
         URLs and secrets), the provider's own records and data already erased are
@@ -3596,7 +3598,8 @@ paths:
             type: string
           description: >-
             Comma-separated subset of `ownerIdentification`, `attestations`,
-            `qerds`, `auditRecords`. Omit for the whole bundle. Only the sections
+            `qerds`, `auditRecords`, `presentations`, `signing`, `postguard`,
+            `identityProofing`, `settings`. Omit for the whole bundle. Only the sections
             the export produced appear in the manifest, so zero counts always mean
             the organisation holds none of that data. An unknown key, or one this
             deployment cannot write yet, is rejected rather than returned empty.

@@ -23,6 +23,11 @@ const (
 	SectionAttestations        = "attestations"
 	SectionQerds               = "qerds"
 	SectionAuditRecords        = "auditRecords"
+	SectionPresentations       = "presentations"
+	SectionSigning             = "signing"
+	SectionPostGuard           = "postguard"
+	SectionIdentityProofing    = "identityProofing"
+	SectionSettings            = "settings"
 )
 
 // SectionOrder is the canonical section order.
@@ -31,6 +36,11 @@ var SectionOrder = []string{
 	SectionAttestations,
 	SectionQerds,
 	SectionAuditRecords,
+	SectionPresentations,
+	SectionSigning,
+	SectionPostGuard,
+	SectionIdentityProofing,
+	SectionSettings,
 }
 
 // Omission reasons.

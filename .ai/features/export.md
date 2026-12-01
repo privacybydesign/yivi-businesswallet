@@ -1,9 +1,10 @@
 # Feature: Export (data portability bundle, Art 5(1)(l))
 
 **Status:** Built. `GET /orgs/{slug}/export` returns the whole bundle, synchronously,
-to an org admin, from Settings › Data and privacy. It carries the four data points of
-Art 5(1)(l): owner identification data, attestations, QERDS logs and evidence, and
-the audit trail. On termination the org
+to an org admin, from Settings › Data and privacy. It carries everything the org holds
+except secrets, the provider's own records and data already erased; every table is
+listed as exported or excluded in `internal/export/coverage_test.go`, so a new table
+fails that test until someone decides where its data goes. On termination the org
 downloads it the same way: a revoked or suspended wallet stays readable
 (`organization/middleware.go`), and the provider's notice mails say so. Parent issue:
 #30.
@@ -91,6 +92,7 @@ owner-identification/
   members.json               active + invited entries, no invitation tokens
   representations.json       who the register lists as acting for the org (current only)
   mandates.json              the mandate register, revoked and expired included
+  wallet-units.json, wallet-unit-attestations.json, screenings.json, provisioned-*.json
 attestations/
   issued.json                the Art 5(1)(m) issuance ledger
   held.json                  held index, incl. sourceMessageId cross-link; the EBWOID is
@@ -107,6 +109,22 @@ qerds/
   evidence/<messageId>.asice ASiC-E: raw evidence + qualified timestamps
 audit-records/
   events.json                or events.ndjson (§5)
+presentations/
+  inbound.json               what verifiers asked of the org (OpenID4VP)
+  outbound.json              what the org asked of others, and what it got
+  request-templates.json
+signing/
+  requests.json, signers.json, placements.json, credentials.json
+  documents/<requestId>/original.pdf, signed.pdf
+postguard/
+  sent-files.json
+identity-proofing/
+  requests.json              every request, as the wallet shows it to an admin
+  results/<requestId>.json   an external person's result while it is still kept
+  sessions.json, review-items.json, diplomas.json, matches.json, …
+  flow-versions.json, flow-settings.json, brands.json, settings.json, webhook…
+settings/
+  theme.json, email.json, email-templates.json, identity.json, issuer.json, …
 ```
 
 Section keys, directories and their sources:
@@ -325,9 +343,12 @@ CSV stays optional and is not written by default.
 
 The rule, in order of precedence:
 
-1. **No bytes inside JSON.** No base64, ever. A JSON record references a file in the
-   bundle by relative `path`, with `mediaType`, `sizeBytes` and `checksum`. This keeps
-   the JSON streamable and keeps signed material byte-exact.
+1. **No bytes inside JSON**, with two exceptions. A JSON record references a file in
+   the bundle by relative `path`, with `mediaType`, `sizeBytes` and `checksum`. This
+   keeps the JSON streamable and keeps signed material byte-exact. The exceptions: a
+   logo in a settings row (`logo_base64`, small), and an identity proofing result,
+   carried in the proofing API's own result format with its images in base64, so a
+   receiver reads it as integrators already do.
 2. **`Evidence.Raw` is always carried, verbatim.** The bytes go into the message's
    ASiC-E container unchanged: not truncated, not re-encoded, not re-indented, no
    size threshold. Raw ERDS evidence is what gives a message legal effect
@@ -384,6 +405,10 @@ Enforcement, so this survives contact with new fields:
   literal values appears anywhere in the bundle bytes, manifest included. A byte-level
   assertion catches a leak through a nested JSONB `metadata` envelope that a
   field-by-field test would miss.
+- Org settings (theme, mail, issuer instance, proofing flows) are exported, because
+  the org made them; passwords, client secrets and webhook URLs stay out. The table
+  writers name their columns, never `*`, so a secret column added later stays out
+  until someone adds it on purpose.
 
 The bundle contains members' personal data (names, e-mail addresses, roles), so the
 download is admin-gated and audited (#120), and the audit event names the admin who

@@ -49,7 +49,7 @@ func seededWriters() []SectionWriter {
 	}
 
 	return []SectionWriter{
-		NewOwnerIdentificationWriter(orgs, fakeRepresentations{}),
+		NewOwnerIdentificationWriter(orgs, fakeRepresentations{}, noTables{}),
 	}
 }
 

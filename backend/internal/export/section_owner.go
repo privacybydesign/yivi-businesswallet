@@ -29,16 +29,22 @@ type representationReader interface {
 	ListRepresentations(ctx context.Context, orgID uuid.UUID) ([]wallet.Representation, error)
 }
 
+// sectionPart writes part of a section's files.
+type sectionPart interface {
+	Write(ctx context.Context, orgID uuid.UUID, s *SectionBundle) error
+}
+
 // OwnerIdentificationWriter fills the owner-identification section: the
 // organization's identity root, its departments, everyone in it, and who may
 // act for it.
 type OwnerIdentificationWriter struct {
-	orgs organizationReader
-	reps representationReader
+	orgs   organizationReader
+	reps   representationReader
+	tables sectionPart
 }
 
-func NewOwnerIdentificationWriter(orgs organizationReader, reps representationReader) *OwnerIdentificationWriter {
-	return &OwnerIdentificationWriter{orgs: orgs, reps: reps}
+func NewOwnerIdentificationWriter(orgs organizationReader, reps representationReader, tables sectionPart) *OwnerIdentificationWriter {
+	return &OwnerIdentificationWriter{orgs: orgs, reps: reps, tables: tables}
 }
 
 func (w *OwnerIdentificationWriter) Key() string { return SectionOwnerIdentification }
@@ -96,7 +102,10 @@ func (w *OwnerIdentificationWriter) Write(ctx context.Context, orgID uuid.UUID, 
 		mandateRecords = append(mandateRecords, mandateRecordOf(m))
 	}
 	s.Count("mandates", len(mandateRecords))
-	return s.AddJSON("mandates.json", mandateRecords)
+	if err := s.AddJSON("mandates.json", mandateRecords); err != nil {
+		return err
+	}
+	return w.tables.Write(ctx, orgID, s)
 }
 
 func (w *OwnerIdentificationWriter) readMembers(ctx context.Context, orgID uuid.UUID) ([]memberRecord, error) {
