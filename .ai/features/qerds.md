@@ -151,8 +151,10 @@ A QERDS digital address is a legally significant (eIDAS / QERDS) routing identit
 must not let one org claim a local part that belongs to another. The check lives in the handler
 (`namespacedLocalPart`, `handler.go`), which has the resolved org from context:
 
-- An org's **verified claim** is its `slug` — KVK-validated at bootstrap (`wallet.OpenWallet` →
-  `registry.Consult`) and unique per deployment (`organizations.slug`).
+- The namespace is the org's `slug`: chosen by the requester at bootstrap, checked only for its
+  form and reserved names (`organization.ValidateSlug`), and unique per deployment
+  (`organizations.slug`). No register checks it, so a slug address says nothing about which
+  company it is: the registered ebcore address does (§4.2).
 - The org owns the local part **equal to its slug** plus any **subdivision beneath it**: `acme`,
   `acme.sales`, `acme.sales.eu`. The auto-provisioned bootstrap address (`slug@domain`) is the bare
   slug, so it fits the same rule.
@@ -167,6 +169,30 @@ must not let one org claim a local part that belongs to another. The check lives
 
 Verifying control of a fully free-form local part (out-of-band proof) is deliberately out of scope
 for now; the slug namespace is the identity the deployment already validates.
+
+### 4.2 The registered ebcore address (WE BUILD)
+
+WE BUILD (CS-15) addresses a business wallet by its company number as an ebcore party id,
+`ebcore:iso6523:<ICD>:<id>`: `ebcore:iso6523:0106:<KVK number>` for a Dutch company (0106 is
+the KVK Handelsregister's ISO 6523 code, `euid.icds`; `qerds.EbcoreAddress`).
+
+- Only a company the register confirmed holds it: `organizations.kvk_confirmed`, set at
+  bootstrap (`!RegistrationAttestation.Declared`). A declared company (prod's `declared`
+  register, which accepts any 8-digit number) gets none until KVK confirms it (YIV-622).
+- It is the org's default address; the slug address stays beside it. Bootstrap deposits the KVK
+  attestation to it. The seed gives the demo companies one (`ensureEbcoreAddress`).
+- Migration `20261130160000` marks an existing org confirmed when the register's decision on
+  its number was audited as `kvk.registration_validated`, and gives it the address as default.
+- WE BUILD (CS-15 §6.3) allows an org no other id, so an org holding it sends from it alone
+  (`ErrSenderNotRegistered`, `400 sender_not_registered`) and it stays the default
+  (`ErrDefaultRegistered`, `409 default_registered`). The slug addresses stay, as labels. The
+  list marks each address `registered` and `canSend` (`withSenders`), which compose and the
+  addresses page show; neither decides it itself.
+- It is never deleted (`ErrAddressRegistered`, `409 address_registered`), and it is no local
+  part a client can provision: the namespace rule refuses the `:`.
+- Compose and a credential request take it as a recipient (`isPlausibleAddress`, which takes
+  an e-mail-like address or an ebcore id); delivery within the deployment finds the org by the
+  address (`OrgByAddress`).
 
 ### Delivery state machine (`status.go`)
 
@@ -412,7 +438,7 @@ identities on an inbound message are not equally trustworthy:
 | Env | Matched against | Who controls it |
 |---|---|---|
 | `QERDS_TRUSTED_OFFER_PARTIES` | ebMS3 `From` PartyId (e.g. `verid-qerds`) | the receiving gateway: it only accepts a message whose party is in its PMode and whose signature chains to that party's certificate |
-| `QERDS_TRUSTED_OFFER_SENDERS` | the `originalSender` property (`addr@domain`, `*@domain`, `*`) | the **sending** side — any party the PMode admits can claim any address |
+| `QERDS_TRUSTED_OFFER_SENDERS` | the `originalSender` property (`addr@domain`, `*@domain`, `ebcore:iso6523:<icd>:*`, `*`) | the **sending** side — any party the PMode admits can claim any address |
 
 So `QERDS_TRUSTED_OFFER_PARTIES` is the one that bounds who may put an acceptable
 offer in front of an org admin; `QERDS_TRUSTED_OFFER_SENDERS` refines the decision within a party but
