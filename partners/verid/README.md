@@ -122,9 +122,10 @@ leg, security policy and property set.
 
 ### 4. Learn each recipient's digital address
 
-Offers are addressed to an organization's **QERDS digital address**, not to a
-company name or KVK number. It looks like an email address —
-`acme@qerds.example` — and derives from the organization's wallet slug.
+Offers are addressed to an organization's **QERDS digital address**: its KVK
+number as a WE BUILD ebcore party id, `ebcore:iso6523:0106:<KVK number>` (0106
+is the KVK Handelsregister's ISO 6523 code), e.g.
+`ebcore:iso6523:0106:12345678`. Put it in `finalRecipient` as is.
 
 There is no directory lookup yet: the European Digital Directory (COM(2025) 838
 Art 10, resolved via SMP/SML) does not exist yet, so addresses are exchanged out
@@ -207,7 +208,7 @@ so what it sends cannot drift from what the wallet parses.
 cd backend
 go run ./cmd/as4offer \
   -endpoint http://localhost:8091/domibus/services/backend \
-  -recipient acme@qerds.localhost \
+  -recipient ebcore:iso6523:0106:12345678 \
   -name 'Bewijs van inschrijving' \
   -offer 'openid-credential-offer://?credential_offer=%7B...%7D'
 ```
