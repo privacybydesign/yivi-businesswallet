@@ -3118,9 +3118,6 @@ export const en = {
     qerdsMessageSent: "Message sent",
     qerdsInboxChecked_one: "{{count}} new message received",
     qerdsInboxChecked_other: "{{count}} new messages received",
-    qerdsAddressAdded: "Digital address added",
-    qerdsAddressDefaultChanged: "Default address updated",
-    qerdsAddressDeleted: "Digital address deleted",
     qerdsContactAdded: "Contact added",
     qerdsContactDeleted: "Contact deleted",
     postguardKeySaved: "API key saved",
@@ -4990,8 +4987,6 @@ export const en = {
       recipientRequired: "Enter a recipient address.",
       recipientInvalid: "Enter a valid recipient address.",
       subjectRequired: "Enter a subject.",
-      senderNotRegistered:
-        "Your organization sends from the address of its KVK number alone.",
       noSenderAddress:
         "Your organization has no default digital address. Provision one first.",
       error: "Could not send message: {{message}}",
@@ -5002,36 +4997,14 @@ export const en = {
       downloadError: "Could not download the attachment. Please try again.",
     },
     addresses: {
-      title: "Digital addresses",
-      subtitle:
-        "The registered-delivery addresses assigned to your organization",
-      heading: "Digital addresses",
+      title: "Digital address",
+      subtitle: "Your organization's address for registered delivery",
+      heading: "Digital address",
       description:
-        "Each organization is assigned at least one unique digital address for registered delivery. New addresses must sit within your organization's namespace (its slug).",
-      localPartPlaceholder: "e.g. {{slug}}.legal (defaults to {{slug}})",
-      add: "Add address",
-      adding: "Adding…",
-      empty: "No digital addresses provisioned yet.",
+        "Other organizations reach yours at this address for registered delivery. It is your KVK number as WE BUILD writes it, the one id other business wallets know your company by.",
+      empty: "No digital address provisioned yet.",
       default: "Default",
-      setDefault: "Set as default",
-      loadError: "Could not load addresses: {{message}}",
-      taken: "That digital address is already taken.",
-      outsideNamespace:
-        "A digital address must be within your organization's namespace (its slug).",
-      delete: "Delete",
-      deleteTitle: "Delete digital address",
-      deleteConfirm:
-        "Delete “{{address}}”? Message history keeps this address, but nothing addressed to it will route here anymore.",
-      isDefault:
-        "This is your organization's default address. Make another address the default first.",
-      lastRemaining:
-        "This is your organization's only digital address. Provision another one first.",
-      ebcore: "KVK address",
-      registered:
-        "This is the address of your KVK number. Your organization always keeps it.",
-      defaultRegistered:
-        "The address of your KVK number stays the default: other business wallets know you by it alone.",
-      error: "Something went wrong: {{message}}",
+      loadError: "Could not load the address: {{message}}",
     },
     contacts: {
       title: "Contacts",

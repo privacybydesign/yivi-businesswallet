@@ -79,10 +79,6 @@ export const qerdsAddressSchema = z.object({
   organizationId: z.string(),
   address: z.string(),
   isDefault: z.boolean(),
-  // The org's ebcore address, which it keeps; and whether it may send from
-  // this address, as the backend decides it (WE BUILD: the ebcore one alone).
-  registered: z.boolean().optional(),
-  canSend: z.boolean().optional(),
   providerRef: z.string().optional(),
   createdAt: z.string(),
 });
@@ -237,49 +233,6 @@ export function getQerdsAddresses(
     schema: qerdsAddressListSchema,
     signal,
   });
-}
-
-export function createQerdsAddress(
-  slug: string,
-  input: { localPart?: string; default?: boolean },
-  signal?: AbortSignal,
-): Promise<QerdsAddress> {
-  return request(`/api/v1/orgs/${encodeURIComponent(slug)}/qerds/addresses`, {
-    schema: qerdsAddressSchema,
-    method: "POST",
-    body: input,
-    signal,
-  });
-}
-
-export function setDefaultQerdsAddress(
-  slug: string,
-  addressId: string,
-  signal?: AbortSignal,
-): Promise<QerdsAddress> {
-  return request(
-    `/api/v1/orgs/${encodeURIComponent(slug)}/qerds/addresses/${encodeURIComponent(addressId)}/default`,
-    {
-      schema: qerdsAddressSchema,
-      method: "POST",
-      signal,
-    },
-  );
-}
-
-export function deleteQerdsAddress(
-  slug: string,
-  addressId: string,
-  signal?: AbortSignal,
-): Promise<void> {
-  return request(
-    `/api/v1/orgs/${encodeURIComponent(slug)}/qerds/addresses/${encodeURIComponent(addressId)}`,
-    {
-      schema: z.void(),
-      method: "DELETE",
-      signal,
-    },
-  );
 }
 
 export function getQerdsContacts(

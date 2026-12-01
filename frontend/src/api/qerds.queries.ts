@@ -2,9 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { UseMutationResult, UseQueryResult } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import {
-  createQerdsAddress,
   createQerdsContact,
-  deleteQerdsAddress,
   deleteQerdsContact,
   getQerdsAddresses,
   getQerdsContacts,
@@ -14,7 +12,6 @@ import {
   markQerdsMessageRead,
   pollQerdsInbox,
   sendQerdsMessage,
-  setDefaultQerdsAddress,
 } from "./qerds";
 import type {
   QerdsAddress,
@@ -154,61 +151,6 @@ export function usePollQerdsInboxMutation(
       toast.success(t("toasts.qerdsInboxChecked", { count: result.received }));
       void queryClient.invalidateQueries({
         queryKey: qerdsMessagesQueryKey(slug),
-      });
-    },
-  });
-}
-
-export function useCreateQerdsAddressMutation(
-  slug: string,
-): UseMutationResult<
-  QerdsAddress,
-  Error,
-  { localPart?: string; default?: boolean }
-> {
-  const queryClient = useQueryClient();
-  const { t } = useTranslation();
-  return useMutation({
-    mutationFn: (input) => createQerdsAddress(slug, input),
-    meta: { suppressErrorToast: true },
-    onSuccess: () => {
-      toast.success(t("toasts.qerdsAddressAdded"));
-      void queryClient.invalidateQueries({
-        queryKey: qerdsAddressesQueryKey(slug),
-      });
-    },
-  });
-}
-
-export function useSetDefaultQerdsAddressMutation(
-  slug: string,
-): UseMutationResult<QerdsAddress, Error, { addressId: string }> {
-  const queryClient = useQueryClient();
-  const { t } = useTranslation();
-  return useMutation({
-    mutationFn: ({ addressId }) => setDefaultQerdsAddress(slug, addressId),
-    meta: { suppressErrorToast: true },
-    onSuccess: () => {
-      toast.success(t("toasts.qerdsAddressDefaultChanged"));
-      void queryClient.invalidateQueries({
-        queryKey: qerdsAddressesQueryKey(slug),
-      });
-    },
-  });
-}
-
-export function useDeleteQerdsAddressMutation(
-  slug: string,
-): UseMutationResult<void, Error, { addressId: string }> {
-  const queryClient = useQueryClient();
-  const { t } = useTranslation();
-  return useMutation({
-    mutationFn: ({ addressId }) => deleteQerdsAddress(slug, addressId),
-    meta: { suppressErrorToast: true },
-    onSuccess: () => {
-      toast.success(t("toasts.qerdsAddressDeleted"));
-      void queryClient.invalidateQueries({
-        queryKey: qerdsAddressesQueryKey(slug),
       });
     },
   });

@@ -15,7 +15,6 @@ import { Button, Card, Icon, Select, TopBar } from "../ui";
 import * as React from "react";
 
 const FORM_ID = "qerds-compose-form";
-const BAD_REQUEST_STATUS = 400;
 const CONFLICT_STATUS = 409;
 
 // Client-side attachment limits, mirroring the backend handler. The server
@@ -78,13 +77,6 @@ function errorMessage(error: Error, t: TFunction): string {
     errorCode(error) === "no_sender_address"
   ) {
     return t("qerds.compose.noSenderAddress");
-  }
-  if (
-    error instanceof ApiError &&
-    error.status === BAD_REQUEST_STATUS &&
-    errorCode(error) === "sender_not_registered"
-  ) {
-    return t("qerds.compose.senderNotRegistered");
   }
   return t("qerds.compose.error", { message: error.message });
 }
@@ -152,10 +144,7 @@ export default function QerdsCompose(): React.JSX.Element {
   const [attempted, setAttempted] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  // The addresses the org may send from, as the backend marks them.
-  const addressOptions = (addresses.data ?? []).filter(
-    (address) => address.canSend !== false,
-  );
+  const addressOptions = addresses.data ?? [];
   const defaultAddress = addressOptions.find((address) => address.isDefault);
   // The chosen "from"; falls back to the org default until the user picks one.
   const selectedFrom = sender || defaultAddress?.address || "";
