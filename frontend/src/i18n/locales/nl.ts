@@ -4059,7 +4059,7 @@ export const nl: Translation<typeof en> = {
       intro:
         "Eén ZIP-bestand met alles wat deze organisatie in de wallet heeft: de organisatie en haar leden, attestaties, berichten met hun bewijs, ondertekende documenten, identiteitscontroles waarvan de gegevens nog bewaard worden, instellingen en het auditlog. Wachtwoorden, sleutels en gegevens die al verwijderd zijn, zitten er niet in.",
       audit:
-        "De download komt in het auditlog. Andere beheerders kunnen er een e-mail over krijgen onder Communicatie › Meldingen.",
+        "De download komt in het auditlog. Andere beheerders kunnen er een e-mail over krijgen onder Communicatie › Notificaties.",
       button: "ZIP downloaden",
       error: "Het downloaden is mislukt. Probeer het opnieuw.",
     },
