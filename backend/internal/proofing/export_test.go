@@ -65,6 +65,17 @@ func TestExportRequests(t *testing.T) {
 		t.Errorf("request diplomas = %v, want the one it holds", got[0].request["diplomas"])
 	}
 
+	// What the org supplied is held sealed; the export opens it while it is kept.
+	f.requests.stored.expectedBirthDate = "1990-01-02"
+	f.requests.created[len(f.requests.created)-1].ReferencePhoto = &proofingprovider.Image{MimeType: "image/jpeg", Base64: "cGhvdG8="}
+	f.requests.registeredAddress = &Address{Street: "Kerkstraat", HouseNumber: "1", PostalCode: "1234 AB", City: "Nijmegen", Country: "NL"}
+	got = run()
+	photo, _ := got[0].request["referencePhoto"].(map[string]any)
+	address, _ := got[0].request["registeredAddress"].(map[string]any)
+	if got[0].request["expectedBirthDate"] != "1990-01-02" || photo["base64"] != "cGhvdG8=" || address["street"] != "Kerkstraat" {
+		t.Errorf("request = %v, want the expected birth date, reference photo and registered address", got[0].request)
+	}
+
 	// The engine away for one result fails that result, not the whole export.
 	f.ips.resultErr = errors.New("ips down")
 	got = run()
@@ -74,8 +85,9 @@ func TestExportRequests(t *testing.T) {
 	f.ips.resultErr = nil
 
 	f.requests.stored.SubjectKind = SubjectMember
+	reads := f.requests.resultReads
 	got = run()
-	if len(got) != 1 || got[0].result != nil || f.requests.resultReads != 1 {
+	if len(got) != 1 || got[0].result != nil || f.requests.resultReads != reads {
 		t.Errorf("member export = %+v (%d reads), want the request without a result, nothing read", got, f.requests.resultReads)
 	}
 }

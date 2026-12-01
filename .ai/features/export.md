@@ -94,7 +94,7 @@ owner-identification/
   mandates.json              the mandate register, revoked and expired included
   wallet-units.json, wallet-unit-attestations.json, screenings.json, provisioned-*.json
   representations-history.json  every representation the register listed, revoked ones too
-  member-details.json, avatars.json, organization-, department-, invitation-dates.json
+  member-details.json, avatars.json, organization-, department-, invitation-, mandate-dates.json
 attestations/
   issued.json                the Art 5(1)(m) issuance ledger
   held.json                  held index, incl. sourceMessageId cross-link; the EBWOID is
@@ -103,7 +103,7 @@ attestations/
   templates.json             referenced templates
   keys.json                  key references only, never key material
   credentials/<ref>.sdjwt    held credential material, native serialization
-  issued-links.json, key-certificates.json, template-links.json, schema-logos.json
+  issued-links.json, key-certificates.json, template-links.json, held-, offer-, onboarding-dates.json, schema-logos.json
 qerds/
   messages.json              metadata + status timeline
   addresses.json

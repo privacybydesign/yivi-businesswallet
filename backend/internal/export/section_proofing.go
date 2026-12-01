@@ -62,6 +62,7 @@ func (w *IdentityProofingWriter) Write(ctx context.Context, orgID uuid.UUID, s *
 // state does too, the result carries the identity.
 func NewIdentityProofingTables(db database.DB) *TablesWriter {
 	return &TablesWriter{key: SectionIdentityProofing, db: db, tables: orgTables(`
+request-details.json     | identity_proofing_requests                    | created_at       | id, subject_kind, language, redirect_url, retention_override_seconds, cancelled_at, cancelled_by, checked_at, document_scanned_at, address_added_at, employment_added_at, data_matches_kept, data_matches_held, data_held_until, updated_at
 sessions.json            | identity_proofing_sessions                    | created_at       | id, status, expires_at, completed_at, retention_override_seconds, created_at, updated_at
 review-items.json        | identity_proofing_review_items                | created_at       | id, request_id, kind, state, due_at, decided_by, decided_at, reason, error_code, created_at
 diplomas.json            | identity_proofing_request_diplomas            | created_at       | id, request_id, document_type, qualification, profiles, institution, place_of_issue, date_awarded, nlqf_level, eqf_level, document_number, signed_at, created_at

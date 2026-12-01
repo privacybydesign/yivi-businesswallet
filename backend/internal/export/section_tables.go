@@ -117,6 +117,9 @@ func NewAttestationTables(db database.DB) *TablesWriter {
 issued-links.json     | issued_attestations   | created_at | id, linked_attestation_id, qualified_timestamp
 key-certificates.json | attestation_keys      | created_at | id, certificate_pem, valid_from, valid_until
 template-links.json   | attestation_templates | created_at | id, linked_schema_ids
+held-dates.json       | held_attestations     | created_at | id, created_at, updated_at
+offer-dates.json      | credential_offers     | created_at | id, created_at, updated_at
+onboarding-dates.json | org_onboarding_attestations | created_at | id, template_id, created_at
 schema-logos.json     | attestation_schemas   | created_at | id, logo_content_type, translate(encode(logo_bytes, 'base64'), E'\n', '') AS logo_base64
 `)}
 }
@@ -127,7 +130,7 @@ func NewQerdsTables(db database.DB) *TablesWriter {
 	return &TablesWriter{key: SectionQerds, db: db, tables: append([]tableRead{{
 		file: "evidence-verification.json", count: "evidenceVerification",
 		from: "qerds_evidence e JOIN qerds_messages m ON m.id = e.message_id", where: "m.organization_id = $1", orderBy: "e.created_at",
-		columns: "e.id, e.message_id, e.verified_at",
+		columns: "e.id, e.message_id, e.verified_at, e.created_at",
 	}}, orgTables(`
 address-provisioning.json | qerds_addresses | created_at | id, provisioned_at
 `)...)}
@@ -266,7 +269,7 @@ screenings.json              | member_screenings       | checked_at | id, user_i
 provisioned-members.json     | provisioned_members     | created_at | source, external_id, email, created_at
 provisioned-departments.json | provisioned_departments | created_at | source, external_id, department_id, created_at
 representations-history.json | wallet_representations  | created_at | id, kind, given_names, family_name, date_of_birth, authority, valid_from, valid_until, claimed_by_user_id, claimed_at, revoked_at, source_message_id, created_at, updated_at
-member-details.json          | memberships             | created_at | user_id, date_of_birth, identity_requested_by, created_at AS member_since
+mandate-dates.json           | mandates                | created_at | id, updated_at
 department-dates.json        | departments             | created_at | id, created_at, updated_at
 invitation-dates.json        | invitations             | created_at | id, email, created_at
 `),
@@ -274,6 +277,11 @@ invitation-dates.json        | invitations             | created_at | id, email,
 			file: "wallet-unit-attestations.json", count: "walletUnitAttestations",
 			from: "wallet_unit_attestations a JOIN wallet_units u ON u.id = a.wallet_unit_id", where: "u.organization_id = $1", orderBy: "a.issued_at",
 			columns: "a.id, a.wallet_unit_id, a.kind, a.status_index, a.issued_at, a.expires_at, a.status_expires_at",
+		},
+		tableRead{
+			file: "member-details.json", count: "memberDetails",
+			from: "memberships m JOIN users u ON u.id = m.user_id", where: "m.organization_id = $1", orderBy: "m.created_at",
+			columns: "m.user_id, m.date_of_birth, m.identity_requested_by, m.identity_last_reminder_at, m.identity_reminder_count, m.vog_last_reminder_at, m.vog_reminder_count, m.created_at AS member_since, u.created_at AS account_created_at, u.updated_at AS account_updated_at",
 		},
 		tableRead{
 			file: "organization-dates.json", count: "organizationDates", from: "organizations", where: "id = $1", orderBy: "id",

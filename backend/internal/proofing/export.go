@@ -49,9 +49,34 @@ func (s *Service) ExportRequests(ctx context.Context, orgID uuid.UUID, fn func(i
 	}
 }
 
+// exportedRequest is the admin view plus what the org supplied, held sealed
+// until the session uses it.
+type exportedRequest struct {
+	requestResponse
+	ExpectedBirthDate string         `json:"expectedBirthDate,omitempty"`
+	ReferencePhoto    *exportedPhoto `json:"referencePhoto,omitempty"`
+	RegisteredAddress *Address       `json:"registeredAddress,omitempty"`
+}
+
+type exportedPhoto struct {
+	MimeType string `json:"mimeType"`
+	Base64   string `json:"base64"`
+}
+
 func (s *Service) exportRequest(ctx context.Context, req Request, diplomas []Diploma, fn func(id uuid.UUID, request, result []byte, unavailable bool) error) error {
 	now := s.now()
-	request, err := json.Marshal(newRequestResponse(req, now).withDiplomas(diplomas))
+	exported := exportedRequest{requestResponse: newRequestResponse(req, now).withDiplomas(diplomas), ExpectedBirthDate: req.expectedBirthDate}
+	photo, err := s.requests.ReferencePhoto(ctx, req)
+	if err != nil {
+		return fmt.Errorf("proofing: export reference photo %s: %w", req.ID, err)
+	}
+	if photo != nil {
+		exported.ReferencePhoto = &exportedPhoto{MimeType: photo.MimeType, Base64: photo.Base64}
+	}
+	if exported.RegisteredAddress, err = s.requests.RegisteredAddress(ctx, req.ID); err != nil {
+		return fmt.Errorf("proofing: export registered address %s: %w", req.ID, err)
+	}
+	request, err := json.Marshal(exported)
 	if err != nil {
 		return fmt.Errorf("proofing: export request %s: %w", req.ID, err)
 	}
