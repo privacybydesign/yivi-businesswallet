@@ -122,9 +122,7 @@ func (w *QerdsWriter) message(ctx context.Context, orgID uuid.UUID, m qerds.Mess
 	return record, counts, nil
 }
 
-// evidence packages the message's chain as ASiC-E. The container is always
-// carried whatever the budget: raw evidence is what gives a message legal
-// effect, so dropping it to save space is not a trade this export makes.
+// evidence packages the message's chain as ASiC-E.
 func (w *QerdsWriter) evidence(detail qerds.MessageWithEvidence, s *SectionBundle) (string, error) {
 	blobs := make([]evidenceBlob, 0, len(detail.Evidence))
 	for _, e := range detail.Evidence {
@@ -142,7 +140,7 @@ func (w *QerdsWriter) evidence(detail qerds.MessageWithEvidence, s *SectionBundl
 		return "", err
 	}
 	name := "evidence/" + detail.ID.String() + asiceExtension
-	if err := s.writeUnbudgeted(name, asiceMediaType, container); err != nil {
+	if err := s.AddBytes(name, asiceMediaType, container); err != nil {
 		return "", err
 	}
 	return s.path(name), nil
@@ -165,14 +163,8 @@ func (w *QerdsWriter) attachment(ctx context.Context, orgID, messageID uuid.UUID
 		return attachmentRecord{}, false, fmt.Errorf("export: reading qerds attachment %s: %w", att.ID, err)
 	}
 
-	before := len(s.omitted)
 	if err := s.AddBytes(name, defaultMediaType, content.Content); err != nil {
 		return attachmentRecord{}, false, err
-	}
-	if len(s.omitted) > before {
-		// Over budget: the record still describes the payload, and the manifest
-		// says why the bytes are absent.
-		return record, false, nil
 	}
 
 	record.Path = s.path(name)

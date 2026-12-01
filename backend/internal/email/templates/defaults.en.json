@@ -55,6 +55,7 @@
     "wallet.representation_claimed": "Claimed representation",
     "wallet.representation_revoked": "Revoked representation",
     "wallet.unit_activated": "Activated wallet unit",
+    "organization.export_requested": "Exported all organization data",
     "wallet.unit_revoked": "Revoked wallet unit",
 
     "qerds.message_sent": "Sent secure message",

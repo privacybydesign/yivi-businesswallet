@@ -58,7 +58,7 @@ func (w stubWriter) Write(_ context.Context, _ uuid.UUID, s *SectionBundle) erro
 }
 
 // allWriters registers every section, standing in for the point at which all
-// four are built. DefaultWriters registers only the ones that exist.
+// four are built. main.go registers only the ones that exist.
 func allWriters() []SectionWriter {
 	writers := make([]SectionWriter, 0, len(SectionOrder))
 	for _, key := range SectionOrder {

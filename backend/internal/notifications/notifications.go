@@ -136,6 +136,9 @@ var catalog = []CatalogEntry{
 	{audit.RepresentationRevoked, GroupWallet},
 	{audit.WalletUnitActivated, GroupWallet},
 	{audit.WalletUnitRevoked, GroupWallet},
+	// An admin downloaded all of the org's data; its metadata is the bundle id
+	// and the sections, so the other admins can see a download they did not make.
+	{audit.ExportRequested, GroupWallet},
 
 	{audit.QerdsMessageSent, GroupQerds},
 	{audit.QerdsMessageReceived, GroupQerds},

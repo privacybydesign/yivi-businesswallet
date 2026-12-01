@@ -72,6 +72,9 @@ type auditRecord struct {
 	TargetID   string          `json:"targetId"`
 	Metadata   json.RawMessage `json:"metadata"`
 	Actor      *auditActor     `json:"actor"`
+	// ActorLabel names an actor that is not a user, such as an API key.
+	ActorLabel *string `json:"actorLabel"`
+	Test       bool    `json:"test,omitempty"`
 }
 
 type auditActor struct {
@@ -91,7 +94,9 @@ func auditRecordOf(event audit.Event) auditRecord {
 		// The {before, after} envelope travels verbatim: it is the event's own
 		// record of what changed, and re-encoding it would drop fields this
 		// package does not know about.
-		Metadata: event.Metadata,
+		Metadata:   event.Metadata,
+		ActorLabel: event.ActorLabel,
+		Test:       event.Test,
 	}
 	if len(record.Metadata) == 0 {
 		record.Metadata = json.RawMessage("null")

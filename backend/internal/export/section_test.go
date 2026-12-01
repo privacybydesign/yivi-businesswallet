@@ -17,6 +17,7 @@ import (
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/audit"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/eudiholder"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/organization"
+	"github.com/privacybydesign/yivi-businesswallet/backend/internal/wallet"
 )
 
 // runSection stages one writer and returns what it produced: the manifest
@@ -24,7 +25,7 @@ import (
 func runSection(t *testing.T, w SectionWriter) (Section, map[string][]byte) {
 	t.Helper()
 	dir := t.TempDir()
-	section := newBundle(dir, unlimitedBudget).section(w.Key(), sectionDirs[w.Key()])
+	section := newBundle(dir).section(w.Key(), sectionDirs[w.Key()])
 	if err := w.Write(context.Background(), testOrg().ID, section); err != nil {
 		t.Fatalf("Write() = %v, want nil", err)
 	}
@@ -59,6 +60,7 @@ type fakeOrgs struct {
 	org         organization.Organization
 	departments []organization.Department
 	entries     []organization.MemberEntry
+	mandates    []organization.Mandate
 	pages       int
 	err         error
 }
@@ -69,6 +71,16 @@ func (f *fakeOrgs) GetByID(context.Context, uuid.UUID) (organization.Organizatio
 
 func (f *fakeOrgs) ListDepartments(context.Context, uuid.UUID) ([]organization.Department, error) {
 	return f.departments, f.err
+}
+
+func (f *fakeOrgs) ListMandates(context.Context, uuid.UUID) ([]organization.Mandate, error) {
+	return f.mandates, f.err
+}
+
+type fakeRepresentations []wallet.Representation
+
+func (f fakeRepresentations) ListRepresentations(context.Context, uuid.UUID) ([]wallet.Representation, error) {
+	return f, nil
 }
 
 func (f *fakeOrgs) ListMemberEntries(_ context.Context, _ uuid.UUID, p organization.MemberListParams) ([]organization.MemberEntry, int, error) {
@@ -85,6 +97,7 @@ func (f *fakeOrgs) ListMemberEntries(_ context.Context, _ uuid.UUID, p organizat
 
 func TestOwnerIdentificationWriterExportsTheOrgAndItsPeople(t *testing.T) {
 	expires := time.Date(2026, 9, 1, 12, 0, 0, 0, time.UTC)
+	externalOrg := "Accountants B.V."
 	orgs := &fakeOrgs{
 		org: organization.Organization{
 			ID: testOrg().ID, Name: "Caesar Groep B.V.", Slug: "caesar",
@@ -92,15 +105,19 @@ func TestOwnerIdentificationWriterExportsTheOrgAndItsPeople(t *testing.T) {
 			DigitalAddress: "qerds:nl:caesar", Status: "active",
 			BootstrappedAt: time.Date(2026, 1, 8, 11, 22, 31, 0, time.UTC),
 			LogoURI:        "/api/v1/orgs/caesar/theme/logo",
+			TestMode:       true,
 		},
 		departments: []organization.Department{{ID: uuid.New(), Name: "Legal"}},
 		entries: []organization.MemberEntry{
-			{Status: "active", Email: "sam@example.org", GivenNames: "Sam", LastName: "Smith", Role: "admin", Verified: true},
+			{
+				Status: "active", Email: "sam@example.org", GivenNames: "Sam", LastName: "Smith", Role: "admin", Verified: true,
+				CanReview: true, MemberType: "external", ExternalOrganisation: &externalOrg, IdentityDueAt: &expires, VogStatus: "valid",
+			},
 			{Status: "invited", Email: "kim@example.org", Role: "member", ExpiresAt: &expires},
 		},
 	}
 
-	entry, files := runSection(t, NewOwnerIdentificationWriter(orgs))
+	entry, files := runSection(t, NewOwnerIdentificationWriter(orgs, fakeRepresentations{}))
 
 	if entry.Counts["departments"] != 1 || entry.Counts["members"] != 2 {
 		t.Errorf("counts = %v, want 1 department and 2 members", entry.Counts)
@@ -110,6 +127,9 @@ func TestOwnerIdentificationWriterExportsTheOrgAndItsPeople(t *testing.T) {
 	decodeInto(t, files["owner-identification/organization.json"], &profile)
 	if profile.KVKNumber != "12345678" || profile.EUID != "NLKVK.12345678" {
 		t.Errorf("profile = %+v, want the register identity", profile)
+	}
+	if !profile.TestMode {
+		t.Errorf("testMode = false, want the org's test mode carried")
 	}
 	if profile.BootstrappedAt != "2026-01-08T11:22:31Z" {
 		t.Errorf("bootstrappedAt = %q, want RFC 3339 UTC", profile.BootstrappedAt)
@@ -124,8 +144,43 @@ func TestOwnerIdentificationWriterExportsTheOrgAndItsPeople(t *testing.T) {
 	if len(members) != 2 {
 		t.Fatalf("members = %d, want 2", len(members))
 	}
+	if m := members[0]; !m.CanReview || m.MemberType != "external" || m.ExternalOrganisation == nil ||
+		m.IdentityDueAt == nil || *m.IdentityDueAt != "2026-09-01T12:00:00Z" || m.VogStatus != "valid" {
+		t.Errorf("member = %+v, want the reviewer right, member type, external organisation, identity due date and VOG status", m)
+	}
 	if members[1].Status != "invited" || members[1].ExpiresAt == nil {
 		t.Errorf("invited entry = %+v, want status invited with an expiry", members[1])
+	}
+}
+
+// Who may act for the organization is owner identification data too: the
+// representation the register lists, and the mandates granted inside the wallet.
+func TestOwnerIdentificationWriterExportsRepresentationAndMandates(t *testing.T) {
+	validFrom := time.Date(2026, 3, 1, 9, 0, 0, 0, time.UTC)
+	orgs := &fakeOrgs{mandates: []organization.Mandate{{
+		ID: uuid.New(), Type: "volmacht", Status: "active",
+		GranteeUserID: uuid.New(), GranteeName: "Kim Jansen",
+		Scope: "organization", ValidFrom: validFrom,
+	}}}
+	reps := fakeRepresentations{{
+		ID: uuid.New(), Kind: "bestuurder", GivenNames: "Sam", FamilyName: "Smith",
+		Authority: "sole", Claimed: true, CreatedAt: validFrom,
+	}}
+
+	entry, files := runSection(t, NewOwnerIdentificationWriter(orgs, reps))
+
+	if entry.Counts["representations"] != 1 || entry.Counts["mandates"] != 1 {
+		t.Errorf("counts = %v, want 1 representation and 1 mandate", entry.Counts)
+	}
+	var gotReps []representationRecord
+	decodeInto(t, files["owner-identification/representations.json"], &gotReps)
+	if len(gotReps) != 1 || gotReps[0].Kind != "bestuurder" || gotReps[0].Authority != "sole" {
+		t.Errorf("representations = %+v, want the bestuurder with sole authority", gotReps)
+	}
+	var gotMandates []mandateRecord
+	decodeInto(t, files["owner-identification/mandates.json"], &gotMandates)
+	if len(gotMandates) != 1 || gotMandates[0].GranteeName != "Kim Jansen" || gotMandates[0].ValidFrom != "2026-03-01T09:00:00Z" {
+		t.Errorf("mandates = %+v, want Kim's mandate with an RFC 3339 start", gotMandates)
 	}
 }
 
@@ -139,7 +194,7 @@ func TestOwnerIdentificationWriterOmitsInvitationHandles(t *testing.T) {
 		},
 	}
 
-	_, files := runSection(t, NewOwnerIdentificationWriter(orgs))
+	_, files := runSection(t, NewOwnerIdentificationWriter(orgs, fakeRepresentations{}))
 
 	if body := string(files["owner-identification/members.json"]); strings.Contains(body, invitationID.String()) {
 		t.Errorf("members.json carries the invitation id: %s", body)
@@ -157,7 +212,7 @@ func TestOwnerIdentificationWriterPagesTheWholeDirectory(t *testing.T) {
 	}
 	orgs := &fakeOrgs{entries: entries}
 
-	entry, files := runSection(t, NewOwnerIdentificationWriter(orgs))
+	entry, files := runSection(t, NewOwnerIdentificationWriter(orgs, fakeRepresentations{}))
 
 	if entry.Counts["members"] != len(entries) {
 		t.Errorf("members count = %d, want %d", entry.Counts["members"], len(entries))
@@ -173,7 +228,6 @@ func TestOwnerIdentificationWriterPagesTheWholeDirectory(t *testing.T) {
 }
 
 // --- audit records ---
-
 type fakeAuditReader struct {
 	pages []audit.Page
 	calls int
@@ -267,6 +321,16 @@ type fakeAttestations struct {
 	schemas   []attestation.Schema
 	templates []attestation.Template
 	keys      []attestation.Key
+	offers    []attestation.CredentialOffer
+	onboard   []attestation.OnboardingAttestation
+}
+
+func (f *fakeAttestations) ListOffers(context.Context, uuid.UUID) ([]attestation.CredentialOffer, error) {
+	return f.offers, nil
+}
+
+func (f *fakeAttestations) ListOnboardingAttestations(context.Context, uuid.UUID) ([]attestation.OnboardingAttestation, error) {
+	return f.onboard, nil
 }
 
 func (f *fakeAttestations) ListIssued(context.Context, uuid.UUID) ([]attestation.Issued, error) {
@@ -375,7 +439,7 @@ func TestAttestationsWriterOmitsIssuanceHandles(t *testing.T) {
 		issued: []attestation.Issued{{
 			ID: uuid.New(), SchemaVCT: "nl.kvk.registration",
 			RecipientKind: "email", RecipientRef: "kim@example.org",
-			Attributes: map[string]string{"company_name": "Caesar Groep B.V."},
+			Attributes: map[string]any{"company_name": "Caesar Groep B.V."},
 			Status:     "claimed", Delivery: "email",
 			IssuanceID: "issuance_2f8b41c6e07d", CredentialUUID: "cred_9931ab",
 			CreatedAt: time.Now(), UpdatedAt: time.Now(),
@@ -403,12 +467,12 @@ func TestAttestationsWriterOmitsIssuanceHandles(t *testing.T) {
 func TestAttestationsWriterWritesEveryIndex(t *testing.T) {
 	entry, files := runSection(t, NewAttestationsWriter(&fakeAttestations{}, fakeHolder{}))
 
-	for _, name := range []string{"issued.json", "held.json", "schemas.json", "templates.json", "keys.json"} {
+	for _, name := range []string{"issued.json", "held.json", "schemas.json", "templates.json", "keys.json", "offers.json", "onboarding.json"} {
 		if _, ok := files["attestations/"+name]; !ok {
 			t.Errorf("%s is missing from the section", name)
 		}
 	}
-	for _, key := range []string{"issued", "held", "schemas", "templates", "keys"} {
+	for _, key := range []string{"issued", "held", "schemas", "templates", "keys", "offers", "onboarding"} {
 		if entry.Counts[key] != 0 {
 			t.Errorf("%s count = %d, want 0", key, entry.Counts[key])
 		}
@@ -429,5 +493,78 @@ func TestAttestationsWriterExportsKeyReferencesOnly(t *testing.T) {
 	decodeInto(t, files["attestations/keys.json"], &keys)
 	if len(keys) != 1 || keys[0].ProviderRef != "kms://qtsp/key/17" {
 		t.Fatalf("keys = %+v, want the provider reference", keys)
+	}
+}
+
+// What main added since the first export draft: why a credential was revoked,
+// the rulebook a schema came from, the wallet unit behind a key, and the offers
+// the org received, a declined one included, without the offer link.
+func TestAttestationsWriterCarriesRevocationRulebookOffersAndWalletUnit(t *testing.T) {
+	now := time.Date(2026, 11, 2, 10, 0, 0, 0, time.UTC)
+	store := &fakeAttestations{
+		issued: []attestation.Issued{{
+			ID: uuid.New(), SchemaVCT: "eu.europa.ec.eudi.ebwoid", Status: "revoked",
+			Attributes: map[string]any{"legal_name": "Caesar Groep B.V.", "employees": 12.0},
+			RevokedAt:  &now, RevocationReason: "Uitgeschreven uit het Handelsregister",
+			CreatedAt: now, UpdatedAt: now,
+		}},
+		schemas:   []attestation.Schema{{ID: uuid.New(), VCT: "eu.europa.ec.eudi.ebwoid", Rulebook: "webuild-ebwoid", CreatedAt: now, UpdatedAt: now}},
+		templates: []attestation.Template{{ID: uuid.New(), Name: "EBWOID", Rulebook: "webuild-ebwoid", CreatedAt: now, UpdatedAt: now}},
+		keys: []attestation.Key{{
+			ID: uuid.New(), Kind: "wallet_managed", Status: "active",
+			WalletUnitAttestation: []byte(`{"walletUnitId":"wu-1"}`), CreatedAt: now, UpdatedAt: now,
+		}},
+		offers: []attestation.CredentialOffer{{
+			ID: uuid.New(), SourceMessageID: uuid.New(), SenderOrgName: "KVK", CredentialName: "Uittreksel",
+			Offer:  "openid-credential-offer://?credential_offer_uri=https%3A%2F%2Fissuer%2Fs3cr3t",
+			Status: attestation.OfferDeclined, DecidedAt: &now, ReceivedAt: now, CreatedAt: now,
+		}},
+		onboard: []attestation.OnboardingAttestation{{TemplateID: uuid.New(), Name: "Werknemer", VCT: "nl.caesar.employee", Position: 1}},
+	}
+
+	entry, files := runSection(t, NewAttestationsWriter(store, fakeHolder{}))
+
+	var issued []issuedRecord
+	decodeInto(t, files["attestations/issued.json"], &issued)
+	if len(issued) != 1 || issued[0].RevocationReason != "Uitgeschreven uit het Handelsregister" || issued[0].Attributes["legal_name"] != "Caesar Groep B.V." {
+		t.Errorf("issued = %+v, want the revocation reason and the attributes", issued)
+	}
+	var schemas []schemaRecord
+	decodeInto(t, files["attestations/schemas.json"], &schemas)
+	var templates []templateRecord
+	decodeInto(t, files["attestations/templates.json"], &templates)
+	if schemas[0].Rulebook != "webuild-ebwoid" || templates[0].Rulebook != "webuild-ebwoid" {
+		t.Errorf("rulebook = %q / %q, want it on schema and template", schemas[0].Rulebook, templates[0].Rulebook)
+	}
+	var keys []keyRecord
+	decodeInto(t, files["attestations/keys.json"], &keys)
+	if string(keys[0].WalletUnitAttestation) != `{"walletUnitId":"wu-1"}` {
+		t.Errorf("walletUnitAttestation = %s, want the wallet unit", keys[0].WalletUnitAttestation)
+	}
+	if entry.Counts["offers"] != 1 || entry.Counts["onboarding"] != 1 {
+		t.Errorf("counts = %v, want 1 offer and 1 onboarding attestation", entry.Counts)
+	}
+	body := string(files["attestations/offers.json"])
+	if !strings.Contains(body, `"status":"declined"`) || strings.Contains(body, "s3cr3t") {
+		t.Errorf("offers.json = %s, want the declined offer without its link", body)
+	}
+}
+
+// An action taken with an API key has no user behind it: only the label says
+// who acted, so the export must carry it, as it carries the test-session flag.
+func TestAuditRecordsWriterKeepsActorLabelAndTestFlag(t *testing.T) {
+	label := "api_key:yp_live_3f9a"
+	reader := &fakeAuditReader{pages: []audit.Page{{Events: []audit.Event{{
+		ID: uuid.New(), OccurredAt: time.Date(2026, 11, 3, 8, 0, 0, 0, time.UTC),
+		Action: "identity_proofing.session_created", TargetType: "identity_proofing_request",
+		ActorLabel: &label, Test: true,
+	}}}}}
+
+	_, files := runSection(t, NewAuditRecordsWriter(reader))
+
+	var events []auditRecord
+	decodeInto(t, files["audit-records/events.json"], &events)
+	if len(events) != 1 || events[0].ActorLabel == nil || *events[0].ActorLabel != label || !events[0].Test {
+		t.Errorf("events = %+v, want the API key label and the test flag", events)
 	}
 }

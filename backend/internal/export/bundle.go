@@ -12,8 +12,6 @@ import (
 	"strings"
 )
 
-const unlimitedBudget int64 = 0
-
 const jsonMediaType = "application/json"
 
 // Bundle stages a bundle's files on disk. Staging rather than streaming is
@@ -21,13 +19,11 @@ const jsonMediaType = "application/json"
 // checksum of every entry after it, so nothing can be written until everything
 // is known.
 type Bundle struct {
-	dir      string
-	budget   int64
-	consumed int64
+	dir string
 }
 
-func newBundle(dir string, budget int64) *Bundle {
-	return &Bundle{dir: dir, budget: budget}
+func newBundle(dir string) *Bundle {
+	return &Bundle{dir: dir}
 }
 
 func (b *Bundle) section(key, subdir string) *SectionBundle {
@@ -37,18 +33,6 @@ func (b *Bundle) section(key, subdir string) *SectionBundle {
 		subdir: subdir,
 		counts: make(map[string]int),
 	}
-}
-
-func (b *Bundle) admits(size int64) bool {
-	if b.budget == unlimitedBudget {
-		b.consumed += size
-		return true
-	}
-	if b.consumed+size > b.budget {
-		return false
-	}
-	b.consumed += size
-	return true
 }
 
 // SectionBundle is the handle a section writer writes through. Paths are
@@ -62,9 +46,7 @@ type SectionBundle struct {
 	omitted []Omission
 }
 
-// AddJSON writes a section index. An index is always carried, whatever the
-// budget: it is the record, and the payloads it references are what become
-// omissions.
+// AddJSON writes a section index.
 func (s *SectionBundle) AddJSON(name string, v any) error {
 	data, err := json.Marshal(v)
 	if err != nil {
@@ -73,25 +55,9 @@ func (s *SectionBundle) AddJSON(name string, v any) error {
 	return s.write(name, jsonMediaType, append(data, '\n'))
 }
 
-// AddBytes carries a payload verbatim. Over budget it becomes a reference-only
-// record instead.
+// AddBytes carries a payload verbatim. The export is complete by design, so
+// nothing is dropped for its size.
 func (s *SectionBundle) AddBytes(name, mediaType string, data []byte) error {
-	if err := validPath(s.path(name)); err != nil {
-		return err
-	}
-	if !s.bundle.admits(int64(len(data))) {
-		checksum := checksumOf(data)
-		s.Omit(name, ReasonSizeLimit, int64(len(data)), &checksum)
-		return nil
-	}
-	return s.write(name, mediaType, data)
-}
-
-// writeUnbudgeted carries a payload the bundle must never drop, whatever the
-// budget. Raw ERDS evidence is the only such payload: it is what gives a message
-// legal effect, and it is bounded in practice (receipts, not the payloads they
-// attest to).
-func (s *SectionBundle) writeUnbudgeted(name, mediaType string, data []byte) error {
 	return s.write(name, mediaType, data)
 }
 
@@ -172,7 +138,7 @@ func validPath(p string) error {
 	case p != path.Clean(p):
 		return fmt.Errorf("export: unclean bundle path %q", p)
 	}
-	for _, segment := range strings.Split(p, "/") {
+	for segment := range strings.SplitSeq(p, "/") {
 		if segment == "" || segment == "." || segment == ".." {
 			return fmt.Errorf("export: invalid segment in bundle path %q", p)
 		}

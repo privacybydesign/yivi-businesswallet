@@ -33,6 +33,7 @@ import (
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/employment"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/eudiholder"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/events"
+	"github.com/privacybydesign/yivi-businesswallet/backend/internal/export"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/idscan"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/issuersettings"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/issuerstatus"
@@ -755,6 +756,7 @@ func run() error {
 		w.buildNotifications,
 		w.buildIntegrations,
 		w.buildProofing,
+		w.buildExport,
 	} {
 		if err := build(ctx); err != nil {
 			return err
@@ -790,6 +792,9 @@ type wiring struct {
 	themeSettingsStore *themesettings.Store
 	qerdsStore         *qerds.Store
 	qerdsService       *qerds.Service
+	attestationStore   *attestation.Store
+	attHolder          eudiholder.Holder
+	walletStore        *wallet.Store
 	proofingEngine     *proofingengine.Engine
 	selfReview         auth.SelfReview
 
@@ -823,6 +828,7 @@ type wiring struct {
 	yiviCSCHandler  *yivicsc.Handler
 	proofingHandler *proofing.Handler
 	proofingApp     server.Registerer
+	exportHandler   *export.Handler
 }
 
 func (w *wiring) close() {
@@ -964,6 +970,21 @@ func (w *wiring) buildOrganizations(ctx context.Context) error {
 	return nil
 }
 
+// buildExport wires data portability (Art 5(1)(l)): one admin-gated download of
+// the org's data. A section is registered only once it can be written: an
+// unregistered one is refused by name rather than exported empty.
+func (w *wiring) buildExport(context.Context) error {
+	w.exportHandler = export.NewHandler(
+		export.NewService(export.NewStore(w.pool, w.recorder), []export.SectionWriter{
+			export.NewOwnerIdentificationWriter(w.orgStore, w.walletStore),
+			export.NewAttestationsWriter(w.attestationStore, w.attHolder),
+			export.NewQerdsWriter(w.qerdsStore),
+			export.NewAuditRecordsWriter(audit.NewReader(w.pool)),
+		}),
+		w.requireUser, w.orgHandler.Authorize)
+	return nil
+}
+
 // newScreeningService builds member screening / VOG (#242): validatie.nl
 // real-time PDF check.
 func (w *wiring) newScreeningService(ctx context.Context) (*organization.ScreeningService, error) {
@@ -1047,6 +1068,7 @@ func (w *wiring) buildMessaging(ctx context.Context) error {
 // Only the seeded register's stub issuer exists until KVK's issuer (YIV-622).
 func (w *wiring) buildWallet(holder eudiholder.Holder, ebwoidStatus *registryprovider.EBWOIDStatusList) *wallet.Service {
 	walletStore := wallet.NewStore(w.pool, w.recorder, walletunit.NewStore(w.pool, w.recorder))
+	w.walletStore = walletStore
 	ownerID := wallet.OwnerID{Issuer: registryprovider.StubEBWOIDIssuer{Status: ebwoidStatus}, Holder: holder}
 	walletService := wallet.NewService(walletStore, w.walletRegistry, ownerID, w.authService, w.userStore, w.qerdsStore, w.cfg.QerdsDefaultAddressDomain)
 	w.walletHandler = wallet.NewHandler(walletService, w.sessionIssuer, w.requireUser, w.orgHandler.Authorize)
@@ -1148,6 +1170,7 @@ func (w *wiring) buildAttestations(ctx context.Context) error {
 	w.requestTemplates = openid4vprequester.NewTemplateHandler(requesterStore, w.requireUser, w.orgHandler.Authorize)
 
 	attestationStore := attestation.NewStore(w.pool, w.recorder)
+	w.attestationStore, w.attHolder = attestationStore, attHolder
 	// The QERDS message screen renders a credential-offer body as a parsed
 	// attestation summary instead of raw envelope JSON; wired via a setter (like
 	// the inbound consumer below) because qerds.Handler is constructed before
@@ -1606,6 +1629,7 @@ func (w *wiring) httpServer() *http.Server {
 		w.signingAPIHandler,
 		w.proofingHandler,
 		w.proofingApp,
+		w.exportHandler,
 		events.NewHandler(w.events, w.requireUser, w.orgHandler.Authorize),
 	}
 	if w.yiviCSCHandler != nil {

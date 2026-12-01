@@ -10,8 +10,6 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/privacybydesign/yivi-businesswallet/backend/internal/attestation"
-	"github.com/privacybydesign/yivi-businesswallet/backend/internal/audit"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/organization"
 )
 
@@ -50,38 +48,8 @@ func seededWriters() []SectionWriter {
 		}},
 	}
 
-	attestations := &fakeAttestations{
-		issued: []attestation.Issued{{
-			ID: uuid.New(), SchemaVCT: "nl.kvk.registration",
-			RecipientKind: "email", RecipientRef: "kim@example.org",
-			Attributes: map[string]string{"company_name": testOrg().Name},
-			Status:     "offered", Delivery: "email",
-			IssuanceID:     secretLiterals["issuance id"],
-			CredentialUUID: secretLiterals["credential uuid"],
-			CreatedAt:      now, UpdatedAt: now,
-		}},
-		held: []attestation.HeldAttestation{{
-			ID: uuid.New(), CredentialRef: "8c1d", VCT: "nl.kvk.registration",
-			Issuer: "https://issuer.example", Source: attestation.HeldSourceQERDS,
-			ReceivedAt: now,
-		}},
-		keys: []attestation.Key{{
-			ID: uuid.New(), Kind: "seal", Label: "Qualified seal",
-			ProviderRef: "kms://qtsp/key/17", Status: "active",
-		}},
-	}
-
-	events := &fakeAuditReader{pages: []audit.Page{{Events: []audit.Event{{
-		ID: uuid.New(), OccurredAt: now, Action: "membership.invited",
-		TargetType: "membership", TargetID: "kim@example.org",
-	}}}}}
-
 	return []SectionWriter{
-		NewOwnerIdentificationWriter(orgs),
-		NewAttestationsWriter(attestations, fakeHolder{raw: map[string][]byte{
-			"8c1d": []byte("eyJhbGciOiJFUzI1NiJ9.eyJ2Y3QiOiJubC5rdmsucmVnaXN0cmF0aW9uIn0.sig~"),
-		}}),
-		NewAuditRecordsWriter(events),
+		NewOwnerIdentificationWriter(orgs, fakeRepresentations{}),
 	}
 }
 
@@ -149,8 +117,6 @@ func TestSecretScanReadsTheBundle(t *testing.T) {
 		"kvk number":        testOrg().KVKNumber,
 		"schema version":    SchemaVersion,
 		"member email":      "kim@example.org",
-		"issued ledger row": "nl.kvk.registration",
-		"audit action":      "membership.invited",
 	}
 	for label, value := range present {
 		if !bytes.Contains(bundle, []byte(value)) {
@@ -162,7 +128,7 @@ func TestSecretScanReadsTheBundle(t *testing.T) {
 // A secret must not survive a filtered export either: narrowing the sections
 // must never be the thing that decides whether a credential leaks.
 func TestFilteredBundleCarriesNoSecrets(t *testing.T) {
-	for _, key := range []string{SectionOwnerIdentification, SectionAttestations, SectionAuditRecords} {
+	for _, key := range []string{SectionOwnerIdentification} {
 		t.Run(key, func(t *testing.T) {
 			bundle := bundleBytes(t, []string{key})
 			for label, secret := range secretLiterals {

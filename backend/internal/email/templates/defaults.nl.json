@@ -55,6 +55,7 @@
     "wallet.representation_claimed": "Vertegenwoordiging geclaimd",
     "wallet.representation_revoked": "Vertegenwoordiging ingetrokken",
     "wallet.unit_activated": "Wallet-unit geactiveerd",
+    "organization.export_requested": "Alle organisatiegegevens geëxporteerd",
     "wallet.unit_revoked": "Wallet-unit ingetrokken",
 
     "qerds.message_sent": "Beveiligd bericht verstuurd",

@@ -421,3 +421,32 @@ func TestFailOfferClosesTheOffer(t *testing.T) {
 		t.Fatalf("ReleaseOffer on a failed offer = %v, want ErrOfferNotFound", err)
 	}
 }
+
+// ListOffers is the whole offer history, decided offers included: the export
+// carries it, and a declined offer appears nowhere else but the audit log.
+func TestListOffersIncludesDecidedOffers(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	declined, _, err := e.store.RecordOffer(ctx, e.orgID, offerInput(inboundMessage(t, ctx, e, "ref-list-declined")))
+	if err != nil {
+		t.Fatalf("RecordOffer: %v", err)
+	}
+	if _, err := e.store.DeclineOffer(ctx, e.orgID, declined.ID); err != nil {
+		t.Fatalf("DeclineOffer: %v", err)
+	}
+	if _, _, err := e.store.RecordOffer(ctx, e.orgID, offerInput(inboundMessage(t, ctx, e, "ref-list-pending"))); err != nil {
+		t.Fatalf("RecordOffer: %v", err)
+	}
+
+	offers, err := e.store.ListOffers(ctx, e.orgID)
+	if err != nil {
+		t.Fatalf("ListOffers: %v", err)
+	}
+	statuses := map[string]int{}
+	for _, o := range offers {
+		statuses[o.Status]++
+	}
+	if len(offers) != 2 || statuses[attestation.OfferPending] != 1 || statuses[attestation.OfferDeclined] != 1 {
+		t.Errorf("offers = %v, want one pending and one declined", statuses)
+	}
+}

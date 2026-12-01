@@ -26,11 +26,11 @@ func (f *fakeQerds) List(context.Context, uuid.UUID) ([]qerds.Message, error) {
 	return f.messages, nil
 }
 
-func (f *fakeQerds) GetWithEvidence(_ context.Context, _ uuid.UUID, id uuid.UUID) (qerds.MessageWithEvidence, error) {
+func (f *fakeQerds) GetWithEvidence(_ context.Context, _, id uuid.UUID) (qerds.MessageWithEvidence, error) {
 	return f.details[id], nil
 }
 
-func (f *fakeQerds) GetAttachmentContent(_ context.Context, _, _ uuid.UUID, attachmentID uuid.UUID) (qerds.AttachmentContent, error) {
+func (f *fakeQerds) GetAttachmentContent(_ context.Context, _, _, attachmentID uuid.UUID) (qerds.AttachmentContent, error) {
 	content, ok := f.content[attachmentID]
 	if !ok {
 		return qerds.AttachmentContent{}, qerds.ErrAttachmentNotFound
@@ -101,6 +101,22 @@ func TestQerdsWriterPackagesEvidenceAsASiCE(t *testing.T) {
 		t.Errorf("counts = %v, want one message and one evidence record", entry.Counts)
 	}
 
+	assertASiCEContainer(t, container, messageID, evidenceID)
+
+	var messages []messageRecord
+	decodeInto(t, files["qerds/messages.json"], &messages)
+	if messages[0].EvidencePath != path {
+		t.Errorf("evidencePath = %q, want %q", messages[0].EvidencePath, path)
+	}
+	if messages[0].ProviderRef != "qtsp-msg-8817" {
+		t.Errorf("providerRef = %q, want the QTSP's message handle", messages[0].ProviderRef)
+	}
+}
+
+// assertASiCEContainer checks container is an ASiC-E carrying the message's raw
+// evidence verbatim and an index of it.
+func assertASiCEContainer(t *testing.T, container []byte, messageID, evidenceID uuid.UUID) {
+	t.Helper()
 	zr, err := zip.NewReader(bytes.NewReader(container), int64(len(container)))
 	if err != nil {
 		t.Fatalf("container is not a readable zip: %v", err)
@@ -140,15 +156,6 @@ func TestQerdsWriterPackagesEvidenceAsASiCE(t *testing.T) {
 	}
 	if record.Checksum != checksumOf([]byte(evidenceXML)) {
 		t.Errorf("checksum = %+v, want a sha-256 over the raw bytes", record.Checksum)
-	}
-
-	var messages []messageRecord
-	decodeInto(t, files["qerds/messages.json"], &messages)
-	if messages[0].EvidencePath != path {
-		t.Errorf("evidencePath = %q, want %q", messages[0].EvidencePath, path)
-	}
-	if messages[0].ProviderRef != "qtsp-msg-8817" {
-		t.Errorf("providerRef = %q, want the QTSP's message handle", messages[0].ProviderRef)
 	}
 }
 
@@ -265,35 +272,6 @@ func TestQerdsWriterOmitsUnavailableAttachments(t *testing.T) {
 	decodeInto(t, files["qerds/messages.json"], &messages)
 	if messages[0].Attachments[0].Path != "" {
 		t.Errorf("path = %q, want none when nothing was carried", messages[0].Attachments[0].Path)
-	}
-}
-
-// Evidence is carried whatever the budget: it is what gives a message legal
-// effect, and dropping it to save space is not a trade this export makes.
-func TestQerdsWriterCarriesEvidenceOverBudget(t *testing.T) {
-	store, messageID, _ := messageWithEvidence(t)
-	dir := t.TempDir()
-	section := newBundle(dir, 1).section(SectionQerds, sectionDirs[SectionQerds])
-
-	if err := qerdsWriter(store).Write(context.Background(), testOrg().ID, section); err != nil {
-		t.Fatalf("Write() = %v, want nil", err)
-	}
-
-	entry := section.manifest()
-	want := "qerds/evidence/" + messageID.String() + ".asice"
-	var found bool
-	for _, f := range entry.Files {
-		if f.Path == want {
-			found = true
-		}
-	}
-	if !found {
-		t.Errorf("the evidence container was dropped over budget: %+v", entry.Files)
-	}
-	for _, o := range entry.Omitted {
-		if o.Path == want {
-			t.Errorf("the evidence container was omitted: %+v", o)
-		}
 	}
 }
 

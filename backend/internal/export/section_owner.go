@@ -7,6 +7,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/organization"
+	"github.com/privacybydesign/yivi-businesswallet/backend/internal/wallet"
 )
 
 // memberPageSize is how many member entries are read at a time. The store's
@@ -18,16 +19,23 @@ type organizationReader interface {
 	GetByID(ctx context.Context, id uuid.UUID) (organization.Organization, error)
 	ListDepartments(ctx context.Context, orgID uuid.UUID) ([]organization.Department, error)
 	ListMemberEntries(ctx context.Context, orgID uuid.UUID, p organization.MemberListParams) ([]organization.MemberEntry, int, error)
+	ListMandates(ctx context.Context, orgID uuid.UUID) ([]organization.Mandate, error)
+}
+
+type representationReader interface {
+	ListRepresentations(ctx context.Context, orgID uuid.UUID) ([]wallet.Representation, error)
 }
 
 // OwnerIdentificationWriter fills the owner-identification section: the
-// organization's identity root, its departments, and everyone in it.
+// organization's identity root, its departments, everyone in it, and who may
+// act for it.
 type OwnerIdentificationWriter struct {
 	orgs organizationReader
+	reps representationReader
 }
 
-func NewOwnerIdentificationWriter(orgs organizationReader) *OwnerIdentificationWriter {
-	return &OwnerIdentificationWriter{orgs: orgs}
+func NewOwnerIdentificationWriter(orgs organizationReader, reps representationReader) *OwnerIdentificationWriter {
+	return &OwnerIdentificationWriter{orgs: orgs, reps: reps}
 }
 
 func (w *OwnerIdentificationWriter) Key() string { return SectionOwnerIdentification }
@@ -59,7 +67,33 @@ func (w *OwnerIdentificationWriter) Write(ctx context.Context, orgID uuid.UUID, 
 		return err
 	}
 	s.Count("members", len(members))
-	return s.AddJSON("members.json", members)
+	if err := s.AddJSON("members.json", members); err != nil {
+		return err
+	}
+
+	reps, err := w.reps.ListRepresentations(ctx, orgID)
+	if err != nil {
+		return fmt.Errorf("export: reading representations: %w", err)
+	}
+	repRecords := make([]representationRecord, 0, len(reps))
+	for _, r := range reps {
+		repRecords = append(repRecords, representationRecordOf(r))
+	}
+	s.Count("representations", len(repRecords))
+	if err := s.AddJSON("representations.json", repRecords); err != nil {
+		return err
+	}
+
+	mandates, err := w.orgs.ListMandates(ctx, orgID)
+	if err != nil {
+		return fmt.Errorf("export: reading mandates: %w", err)
+	}
+	mandateRecords := make([]mandateRecord, 0, len(mandates))
+	for _, m := range mandates {
+		mandateRecords = append(mandateRecords, mandateRecordOf(m))
+	}
+	s.Count("mandates", len(mandateRecords))
+	return s.AddJSON("mandates.json", mandateRecords)
 }
 
 func (w *OwnerIdentificationWriter) readMembers(ctx context.Context, orgID uuid.UUID) ([]memberRecord, error) {
@@ -92,6 +126,7 @@ type orgProfile struct {
 	DigitalAddress string    `json:"digitalAddress"`
 	Status         string    `json:"status"`
 	BootstrappedAt string    `json:"bootstrappedAt"`
+	TestMode       bool      `json:"testMode"`
 }
 
 func orgProfileOf(org organization.Organization) orgProfile {
@@ -104,6 +139,7 @@ func orgProfileOf(org organization.Organization) orgProfile {
 		DigitalAddress: org.DigitalAddress,
 		Status:         org.Status,
 		BootstrappedAt: timestamp(org.BootstrappedAt),
+		TestMode:       org.TestMode,
 	}
 }
 
@@ -130,6 +166,18 @@ type memberRecord struct {
 	Verified       bool       `json:"verified"`
 	ExpiresAt      *string    `json:"expiresAt"`
 	InvitedBy      *uuid.UUID `json:"invitedBy"`
+
+	CanReview            bool       `json:"canReview"`
+	MemberType           string     `json:"memberType"`
+	ExternalOrganisation *string    `json:"externalOrganisation"`
+	IdentityStatus       string     `json:"identityStatus"`
+	IdentityVerifiedAt   *string    `json:"identityVerifiedAt"`
+	IdentityDueAt        *string    `json:"identityDueAt"`
+	IdentityRequestedAt  *string    `json:"identityRequestedAt"`
+	VogStatus            string     `json:"vogStatus"`
+	VogValidUntil        *string    `json:"vogValidUntil"`
+	VogRequestedAt       *string    `json:"vogRequestedAt"`
+	VogRequestedBy       *uuid.UUID `json:"vogRequestedBy"`
 }
 
 func memberRecordOf(e organization.MemberEntry) memberRecord {
@@ -147,10 +195,78 @@ func memberRecordOf(e organization.MemberEntry) memberRecord {
 		Phone:          e.Phone,
 		Verified:       e.Verified,
 		InvitedBy:      e.InvitedBy,
+
+		CanReview:            e.CanReview,
+		MemberType:           e.MemberType,
+		ExternalOrganisation: e.ExternalOrganisation,
+		IdentityStatus:       e.IdentityStatus,
+		IdentityVerifiedAt:   optionalTimestamp(e.IdentityVerifiedAt),
+		IdentityDueAt:        optionalTimestamp(e.IdentityDueAt),
+		IdentityRequestedAt:  optionalTimestamp(e.IdentityRequestedAt),
+		VogStatus:            e.VogStatus,
+		VogValidUntil:        optionalTimestamp(e.VogValidUntil),
+		VogRequestedAt:       optionalTimestamp(e.VogRequestedAt),
+		VogRequestedBy:       e.VogRequestedBy,
 	}
 	if e.ExpiresAt != nil {
 		expires := timestamp(*e.ExpiresAt)
 		record.ExpiresAt = &expires
 	}
 	return record
+}
+
+// representationRecord is one person the register lists as able to act for the
+// organization. Only current representations are kept by the wallet.
+type representationRecord struct {
+	ID         uuid.UUID `json:"id"`
+	Kind       string    `json:"kind"`
+	GivenNames string    `json:"givenNames"`
+	FamilyName string    `json:"familyName"`
+	Authority  string    `json:"authority"`
+	Claimed    bool      `json:"claimed"`
+	ClaimedAt  *string   `json:"claimedAt"`
+	CreatedAt  string    `json:"createdAt"`
+}
+
+func representationRecordOf(r wallet.Representation) representationRecord {
+	return representationRecord{
+		ID: r.ID, Kind: r.Kind, GivenNames: r.GivenNames, FamilyName: r.FamilyName,
+		Authority: r.Authority, Claimed: r.Claimed,
+		ClaimedAt: optionalTimestamp(r.ClaimedAt), CreatedAt: timestamp(r.CreatedAt),
+	}
+}
+
+// mandateRecord is one mandate in the register, revoked and expired ones
+// included: a revocation is part of who could act for the organization.
+type mandateRecord struct {
+	ID                  uuid.UUID  `json:"id"`
+	Type                string     `json:"type"`
+	Status              string     `json:"status"`
+	GrantorUserID       *uuid.UUID `json:"grantorUserId"`
+	GrantorName         *string    `json:"grantorName"`
+	GranteeUserID       uuid.UUID  `json:"granteeUserId"`
+	GranteeName         string     `json:"granteeName"`
+	Scope               string     `json:"scope"`
+	ScopeDepartmentID   *uuid.UUID `json:"scopeDepartmentId"`
+	ScopeDepartmentName *string    `json:"scopeDepartmentName"`
+	ParentMandateID     *uuid.UUID `json:"parentMandateId"`
+	ValidFrom           string     `json:"validFrom"`
+	ValidUntil          *string    `json:"validUntil"`
+	RevokedAt           *string    `json:"revokedAt"`
+	RevokedByUserID     *uuid.UUID `json:"revokedByUserId"`
+	RevocationReason    *string    `json:"revocationReason"`
+	CreatedAt           string     `json:"createdAt"`
+}
+
+func mandateRecordOf(m organization.Mandate) mandateRecord {
+	return mandateRecord{
+		ID: m.ID, Type: m.Type, Status: m.Status,
+		GrantorUserID: m.GrantorUserID, GrantorName: m.GrantorName,
+		GranteeUserID: m.GranteeUserID, GranteeName: m.GranteeName,
+		Scope: m.Scope, ScopeDepartmentID: m.ScopeDepartmentID, ScopeDepartmentName: m.ScopeDepartmentName,
+		ParentMandateID: m.ParentMandateID,
+		ValidFrom:       timestamp(m.ValidFrom), ValidUntil: optionalTimestamp(m.ValidUntil),
+		RevokedAt: optionalTimestamp(m.RevokedAt), RevokedByUserID: m.RevokedByUserID,
+		RevocationReason: m.RevocationReason, CreatedAt: timestamp(m.CreatedAt),
+	}
 }

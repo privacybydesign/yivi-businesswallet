@@ -3364,6 +3364,7 @@ export const nl: Translation<typeof en> = {
     },
     targets: {
       organization: "Organisatie",
+      export: "Gegevensexport",
       member: "Lid",
       department: "Afdeling",
       mandate: "Mandaat",
@@ -3416,6 +3417,7 @@ export const nl: Translation<typeof en> = {
       orgCreated: "Organisatie aangemaakt",
       orgUpdated: "Organisatie bijgewerkt",
       orgDeleted: "Organisatie verwijderd",
+      exportRequested: "Organisatiegegevens geëxporteerd",
       orgTestModeChanged: "Testmodus gewijzigd",
       memberInvited: "Lid uitgenodigd",
       inviteResent: "Uitnodiging opnieuw verstuurd",

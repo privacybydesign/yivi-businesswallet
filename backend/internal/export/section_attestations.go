@@ -2,6 +2,7 @@ package export
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 
@@ -26,6 +27,8 @@ type attestationReader interface {
 	ListSchemas(ctx context.Context, orgID uuid.UUID) ([]attestation.Schema, error)
 	ListTemplates(ctx context.Context, orgID uuid.UUID) ([]attestation.Template, error)
 	ListKeys(ctx context.Context, orgID uuid.UUID) ([]attestation.Key, error)
+	ListOffers(ctx context.Context, orgID uuid.UUID) ([]attestation.CredentialOffer, error)
+	ListOnboardingAttestations(ctx context.Context, orgID uuid.UUID) ([]attestation.OnboardingAttestation, error)
 }
 
 type credentialReader interface {
@@ -116,7 +119,29 @@ func (w *AttestationsWriter) Write(ctx context.Context, orgID uuid.UUID, s *Sect
 		keyRecords = append(keyRecords, keyRecordOf(k))
 	}
 	s.Count("keys", len(keyRecords))
-	return s.AddJSON("keys.json", keyRecords)
+	if err := s.AddJSON("keys.json", keyRecords); err != nil {
+		return err
+	}
+
+	offers, err := w.store.ListOffers(ctx, orgID)
+	if err != nil {
+		return fmt.Errorf("export: reading credential offers: %w", err)
+	}
+	offerRecords := make([]offerRecord, 0, len(offers))
+	for _, o := range offers {
+		offerRecords = append(offerRecords, offerRecordOf(o))
+	}
+	s.Count("offers", len(offerRecords))
+	if err := s.AddJSON("offers.json", offerRecords); err != nil {
+		return err
+	}
+
+	onboarding, err := w.store.ListOnboardingAttestations(ctx, orgID)
+	if err != nil {
+		return fmt.Errorf("export: reading onboarding attestations: %w", err)
+	}
+	s.Count("onboarding", len(onboarding))
+	return s.AddJSON("onboarding.json", onboarding)
 }
 
 // credential carries one held credential's material and returns the index row
@@ -155,44 +180,46 @@ func (w *AttestationsWriter) credential(ctx context.Context, orgID uuid.UUID, h 
 // left out: each is a live handle on this deployment or its issuer, not the
 // org's data.
 type issuedRecord struct {
-	ID              uuid.UUID         `json:"id"`
-	TemplateID      *uuid.UUID        `json:"templateId,omitempty"`
-	SchemaVCT       string            `json:"schemaVct"`
-	RecipientKind   string            `json:"recipientKind"`
-	RecipientUserID *uuid.UUID        `json:"recipientUserId,omitempty"`
-	RecipientRef    string            `json:"recipientRef"`
-	Attributes      map[string]string `json:"attributes"`
-	Qualified       bool              `json:"qualified"`
-	Status          string            `json:"status"`
-	Delivery        string            `json:"delivery"`
-	IssuedByUserID  *uuid.UUID        `json:"issuedByUserId,omitempty"`
-	ClaimedAt       *string           `json:"claimedAt,omitempty"`
-	ExpiresAt       *string           `json:"expiresAt,omitempty"`
-	RevokedAt       *string           `json:"revokedAt,omitempty"`
-	CancelledAt     *string           `json:"cancelledAt,omitempty"`
-	CreatedAt       string            `json:"createdAt"`
-	UpdatedAt       string            `json:"updatedAt"`
+	ID               uuid.UUID      `json:"id"`
+	TemplateID       *uuid.UUID     `json:"templateId,omitempty"`
+	SchemaVCT        string         `json:"schemaVct"`
+	RecipientKind    string         `json:"recipientKind"`
+	RecipientUserID  *uuid.UUID     `json:"recipientUserId,omitempty"`
+	RecipientRef     string         `json:"recipientRef"`
+	Attributes       map[string]any `json:"attributes"`
+	Qualified        bool           `json:"qualified"`
+	Status           string         `json:"status"`
+	Delivery         string         `json:"delivery"`
+	IssuedByUserID   *uuid.UUID     `json:"issuedByUserId,omitempty"`
+	ClaimedAt        *string        `json:"claimedAt,omitempty"`
+	ExpiresAt        *string        `json:"expiresAt,omitempty"`
+	RevokedAt        *string        `json:"revokedAt,omitempty"`
+	RevocationReason string         `json:"revocationReason,omitempty"`
+	CancelledAt      *string        `json:"cancelledAt,omitempty"`
+	CreatedAt        string         `json:"createdAt"`
+	UpdatedAt        string         `json:"updatedAt"`
 }
 
 func issuedRecordOf(i attestation.Issued) issuedRecord {
 	return issuedRecord{
-		ID:              i.ID,
-		TemplateID:      i.TemplateID,
-		SchemaVCT:       i.SchemaVCT,
-		RecipientKind:   i.RecipientKind,
-		RecipientUserID: i.RecipientUserID,
-		RecipientRef:    i.RecipientRef,
-		Attributes:      i.Attributes,
-		Qualified:       i.Qualified,
-		Status:          i.Status,
-		Delivery:        i.Delivery,
-		IssuedByUserID:  i.IssuedByUserID,
-		ClaimedAt:       optionalTimestamp(i.ClaimedAt),
-		ExpiresAt:       optionalTimestamp(i.ExpiresAt),
-		RevokedAt:       optionalTimestamp(i.RevokedAt),
-		CancelledAt:     optionalTimestamp(i.CancelledAt),
-		CreatedAt:       timestamp(i.CreatedAt),
-		UpdatedAt:       timestamp(i.UpdatedAt),
+		ID:               i.ID,
+		TemplateID:       i.TemplateID,
+		SchemaVCT:        i.SchemaVCT,
+		RecipientKind:    i.RecipientKind,
+		RecipientUserID:  i.RecipientUserID,
+		RecipientRef:     i.RecipientRef,
+		Attributes:       i.Attributes,
+		Qualified:        i.Qualified,
+		Status:           i.Status,
+		Delivery:         i.Delivery,
+		IssuedByUserID:   i.IssuedByUserID,
+		ClaimedAt:        optionalTimestamp(i.ClaimedAt),
+		ExpiresAt:        optionalTimestamp(i.ExpiresAt),
+		RevokedAt:        optionalTimestamp(i.RevokedAt),
+		RevocationReason: i.RevocationReason,
+		CancelledAt:      optionalTimestamp(i.CancelledAt),
+		CreatedAt:        timestamp(i.CreatedAt),
+		UpdatedAt:        timestamp(i.UpdatedAt),
 	}
 }
 
@@ -238,6 +265,7 @@ type schemaRecord struct {
 	Display            []attestation.LocalizedName `json:"display,omitempty"`
 	Qualified          bool                        `json:"qualified"`
 	Status             string                      `json:"status"`
+	Rulebook           string                      `json:"rulebook,omitempty"`
 	CreatedAt          string                      `json:"createdAt"`
 	UpdatedAt          string                      `json:"updatedAt"`
 }
@@ -253,6 +281,7 @@ func schemaRecordOf(s attestation.Schema) schemaRecord {
 		Display:            s.Display,
 		Qualified:          s.Qualified,
 		Status:             s.Status,
+		Rulebook:           s.Rulebook,
 		CreatedAt:          timestamp(s.CreatedAt),
 		UpdatedAt:          timestamp(s.UpdatedAt),
 	}
@@ -270,6 +299,7 @@ type templateRecord struct {
 	KeyMaterialID     *uuid.UUID        `json:"keyMaterialId,omitempty"`
 	Status            string            `json:"status"`
 	VCT               string            `json:"vct"`
+	Rulebook          string            `json:"rulebook,omitempty"`
 	CreatedAt         string            `json:"createdAt"`
 	UpdatedAt         string            `json:"updatedAt"`
 }
@@ -285,6 +315,7 @@ func templateRecordOf(t attestation.Template) templateRecord {
 		KeyMaterialID:     t.KeyMaterialID,
 		Status:            t.Status,
 		VCT:               t.VCT,
+		Rulebook:          t.Rulebook,
 		CreatedAt:         timestamp(t.CreatedAt),
 		UpdatedAt:         timestamp(t.UpdatedAt),
 	}
@@ -300,18 +331,44 @@ type keyRecord struct {
 	Label       string    `json:"label"`
 	ProviderRef string    `json:"providerRef,omitempty"`
 	Status      string    `json:"status"`
-	CreatedAt   string    `json:"createdAt"`
-	UpdatedAt   string    `json:"updatedAt"`
+	// WalletUnitAttestation names the wallet unit attesting a wallet-managed key.
+	WalletUnitAttestation json.RawMessage `json:"walletUnitAttestation,omitempty"`
+	CreatedAt             string          `json:"createdAt"`
+	UpdatedAt             string          `json:"updatedAt"`
 }
 
 func keyRecordOf(k attestation.Key) keyRecord {
 	return keyRecord{
-		ID:          k.ID,
-		Kind:        k.Kind,
-		Label:       k.Label,
-		ProviderRef: k.ProviderRef,
-		Status:      k.Status,
-		CreatedAt:   timestamp(k.CreatedAt),
-		UpdatedAt:   timestamp(k.UpdatedAt),
+		ID:                    k.ID,
+		Kind:                  k.Kind,
+		Label:                 k.Label,
+		ProviderRef:           k.ProviderRef,
+		Status:                k.Status,
+		WalletUnitAttestation: k.WalletUnitAttestation,
+		CreatedAt:             timestamp(k.CreatedAt),
+		UpdatedAt:             timestamp(k.UpdatedAt),
+	}
+}
+
+// offerRecord is one credential offer the org received over QERDS, decided or
+// not. The offer link is left out: it redeems the credential, so it is a bearer
+// handle rather than the org's record.
+type offerRecord struct {
+	ID              uuid.UUID `json:"id"`
+	SourceMessageID uuid.UUID `json:"sourceMessageId"`
+	SenderOrgName   string    `json:"senderOrgName"`
+	SenderAddress   string    `json:"senderAddress"`
+	FromParty       string    `json:"fromParty"`
+	CredentialName  string    `json:"credentialName"`
+	Status          string    `json:"status"`
+	DecidedAt       *string   `json:"decidedAt,omitempty"`
+	ReceivedAt      string    `json:"receivedAt"`
+}
+
+func offerRecordOf(o attestation.CredentialOffer) offerRecord {
+	return offerRecord{
+		ID: o.ID, SourceMessageID: o.SourceMessageID, SenderOrgName: o.SenderOrgName,
+		SenderAddress: o.SenderAddress, FromParty: o.FromParty, CredentialName: o.CredentialName,
+		Status: o.Status, DecidedAt: optionalTimestamp(o.DecidedAt), ReceivedAt: timestamp(o.ReceivedAt),
 	}
 }

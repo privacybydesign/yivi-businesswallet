@@ -1,15 +1,12 @@
 # Feature: Export (data portability bundle, Art 5(1)(l))
 
-**Status:** All four sections built. `internal/export` assembles the ZIP, the manifest
-and the audit event behind `GET /orgs/{slug}/export`, and registers writers for owner
-identification, attestations, QERDS logs and evidence, and audit records. A section
-with no registered writer is refused `section_unavailable` rather than shipped empty,
-which is what an unbuilt section looked like while the series was landing. This file
-is the contract the export series built to: #119 (this doc), #120 (`internal/export`
-service + admin-gated endpoint), #121 (owner identification data), #122 (EAAs, issued +
-held), #123 (QERDS logs + evidence), #124 (interaction / audit records), #125
-(service-termination trigger), #126 (frontend request + download) and #127 (async job +
-large bundles) — all landed. Parent issue: #30.
+**Status:** Built. `GET /orgs/{slug}/export` returns the whole bundle, synchronously,
+to an org admin, from Settings › Data and privacy. It carries the four data points of
+Art 5(1)(l): owner identification data, attestations, QERDS logs and evidence, and
+the audit trail. On termination the org
+downloads it the same way: a revoked or suspended wallet stays readable
+(`organization/middleware.go`), and the provider's notice mails say so. Parent issue:
+#30.
 **Regulation:** COM(2025) 838 Art 5(1)(l) (export owner identification data, EAAs,
 communication logs and interaction records in a structured, commonly used,
 machine-readable format, on owner request or on termination of service / revocation of
@@ -86,25 +83,18 @@ index, so evidence and its qualified timestamps travel bound together instead of
 loose files. The ASiC-E is a *packaging* profile here. We add no signature of our own;
 the qualified timestamps inside are the QTSP's.
 
-The container's layout is `mimetype` (first entry, **stored** uncompressed, so a reader
-identifies it from the leading bytes without inflating anything — the format's one hard
-rule, and why `asice.go` writes that ZIP by hand rather than reusing `Bundle`), then
-`evidence/<evidenceId>` per raw blob, then `evidence-index.json` binding each blob to
-its type, provider reference, qualified timestamp and digest. A blob is named by its id
-with no extension for the same reason an attachment is: the type is data, not a path.
-The QTSP declares no media type with the bytes, so the index sniffs one (`application/xml`
-for what looks like XML, else opaque) rather than asserting a type it was not told.
-
 ```
 manifest.json
 owner-identification/
   organization.json          org profile (Art 8 identity root)
   departments.json
   members.json               active + invited entries, no invitation tokens
-  credentials/<ref>.sdjwt    owner-ID credentials, native serialization
+  representations.json       who the register lists as acting for the org (current only)
+  mandates.json              the mandate register, revoked and expired included
 attestations/
   issued.json                the Art 5(1)(m) issuance ledger
-  held.json                  held index, incl. sourceMessageId cross-link
+  held.json                  held index, incl. sourceMessageId cross-link; the EBWOID is
+                             the held row with source "bootstrap"
   schemas.json               referenced schema definitions
   templates.json             referenced templates
   keys.json                  key references only, never key material
@@ -123,10 +113,10 @@ Section keys, directories and their sources:
 
 | Section key | Directory | Sources | Filled by |
 |---|---|---|---|
-| `ownerIdentification` | `owner-identification/` | `organization.Store.GetByID`, `ListDepartments`, `ListMemberEntries` (paged to the end) | #121, landed |
-| `attestations` | `attestations/` | `attestation.Store.ListIssued`, `ListHeld`, `ListSchemas`, `ListTemplates`, `ListKeys`, plus `eudiholder.Holder.Raw` for credential bytes | #122, landed |
-| `qerds` | `qerds/` | `qerds.Store.List`, `GetWithEvidence`, `GetAttachmentContent`, `ListAddresses`, `ListContacts` | #123, landed |
-| `auditRecords` | `audit-records/` | `audit.Reader.ListForOrganization` (cursor loop; limits clamp to 200) | #124, landed |
+| `ownerIdentification` | `owner-identification/` | `organization.Store.GetBySlug`, `ListDepartments`, `ListMemberEntries` | #121 |
+| `attestations` | `attestations/` | `attestation.Store.ListIssued`, `ListHeld`, `ListSchemas`, `ListTemplates`, `ListKeys`, plus the holder engine for credential bytes | #122 |
+| `qerds` | `qerds/` | `qerds.Store.List`, `GetWithEvidence`, `GetAttachmentContent`, `ListAddresses`, `ListContacts` | #123 |
+| `auditRecords` | `audit-records/` | `audit.Reader.ListForOrganization` (cursor loop; limits clamp to 200) | #124 |
 
 **A section appears in the manifest only when the export produced it.** Presence means
 "we looked"; zero counts then mean the org holds none of that data. Absence means we
@@ -204,7 +194,7 @@ when, what is inside each section, and the digest of every file.
       "omitted": [
         {
           "path": "qerds/attachments/0b9c…/a7f2…",
-          "reason": "size_limit",
+          "reason": "unavailable",
           "sizeBytes": 734003200,
           "checksum": { "algorithm": "sha-256", "value": "e0b1…" }
         }
@@ -228,7 +218,7 @@ Field rules:
 | `sections[].counts` | object | Per-collection row counts as exported, after exclusions. Keys are per section and additive. All-zero means the org holds none |
 | `sections[].files[]` | array | Every file the section wrote. Sorted by `path` |
 | `files[].checksum` | object | `{algorithm, value}`; `sha-256` with a lowercase hex digest over the extracted (uncompressed) bytes |
-| `sections[].omitted[]` | array | Payloads a section record references but the bundle does not carry (§6). `reason` is `size_limit` or `unavailable`; `checksum`/`sizeBytes` come from the stored integrity metadata when known, else omitted |
+| `sections[].omitted[]` | array | Payloads a section record references but the bundle does not carry (§6). `reason` is `unavailable`; `checksum`/`sizeBytes` come from the stored integrity metadata when known, else omitted |
 
 Determinism: sections are in fixed order and files are path-sorted, so two exports of
 unchanged data differ only in `bundleId`, `generatedAt` and `producer.version`.
@@ -256,49 +246,6 @@ members.
 A key this deployment cannot write yet is refused the same way an unknown key is —
 `section_unavailable`, naming the section. Section writers are registered as they land,
 so before a section is built it is neither offered nor silently shipped empty.
-
-### 3.2 Background jobs
-
-`GET /orgs/{slug}/export` assembles the bundle inside the request, which is fine
-until an organisation's evidence and attachments outgrow one. `POST
-/orgs/{slug}/export/jobs` queues the same assembly instead and returns immediately;
-`GET .../export/jobs/{id}` reports `queued` / `running` / `ready` / `failed`, and
-carries a `downloadPath` while the bundle is actually fetchable.
-
-The section filter is validated at enqueue, not at assembly: a typo must be refused
-while someone is still looking at it, rather than producing a job that fails minutes
-later in a worker.
-
-**Queueing is the audited act.** `organization.export_requested` is written when the
-job is created, so the trail records who asked before any bundle exists, and the
-worker deliberately does not record it again (`Service.build` skips the audit that
-`Service.Export` writes).
-
-**A finished bundle is stored inline and expires.** It is held in an `export_jobs`
-row like every other payload this codebase keeps, lives for `DefaultBundleTTL`, and
-is dropped by a pruner once spent or expired — the job row stays, because the export
-is part of the org's history and only the bundle is transient.
-
-**There are two ways to download, for two different callers.** An admin uses
-`GET .../export/jobs/{id}/download`, which is session-authenticated and spends
-nothing, so the bundle stays fetchable while it lives. `GET /export/download/{token}`
-takes no session at all: the token is the credential, because a termination-triggered
-export (§8 q5) has to reach an owner who can no longer sign in. That one is
-single-use, and unknown, spent and expired are one indistinguishable 404 — the caller
-is unauthenticated, so telling them apart would confirm a token exists. A download
-whose body never reached the client puts the token back rather than spending it on a
-dropped connection.
-
-### 3.3 The screen
-
-Settings → **Data export** (`?tab=export`, org-admin only — a member sees why rather
-than an empty panel). It queues a background job, polls only while one is in flight,
-and offers a download link exactly when the bundle is fetchable. Section checkboxes
-default to none selected, which means the whole bundle: that is what portability asks
-for, and the filter is there for an admin who wants one data point.
-
-The same screen carries the owner's **termination instruction** (§8 q5), because the
-question only makes sense beside the export it governs.
 
 ## 4. Bundle versioning
 
@@ -359,12 +306,11 @@ gap is in the credential rows:
   out of v1. So v1 exports `dc+sd-jwt` credentials plus the JSON profile record, and
   the mdoc / VCDM rows stay as the contract for when those formats land. Adding one is
   a MINOR bump: a new `format` token and a new file extension, no layout change.
-- `eudiholder.Holder.Raw(ctx, orgID, ref)` is the read that makes native serialization
-  possible: it returns `IssuedCredentialInstance.RawCredential` rather than re-encoding
-  what `Claims` decoded, which would break the issuer's signature. Unlike `Claims` it
-  has no vct fallback — a sibling credential's bytes are not an acceptable substitute
-  the way a display view is — and reports `ErrCredentialNotFound` otherwise, which the
-  section records as an `unavailable` omission rather than failing the export.
+- `eudiholder.Holder` exposes `Claims` and `Displays` (decoded, localized views) but no
+  read of the raw credential bytes. Exporting native serialization therefore needs a
+  new holder read (a `Raw(ctx, orgID, ref)`-shaped method returning
+  `IssuedCredentialInstance.RawCredential`) rather than a re-encode from `Claims`,
+  which would break the issuer's signature. That seam is #122's first task.
 - The issued ledger (`attestation.Issued`) holds attribute *values*, not a signed
   credential: the recipient's wallet holds the signed EAA, we hold the ledger row. The
   `attestations/issued.json` index is therefore JSON only, with no credential file.
@@ -394,16 +340,8 @@ The rule, in order of precedence:
    and duplicate-name class instead of sanitising a provider-supplied string.
 4. **Held credential material is carried as files** under the section's `credentials/`
    directory, named by `credential_ref` (§5).
-5. **Over the bundle budget, a payload becomes a reference-only record.** When
-   carrying a payload would push the bundle past its byte budget, the exporter still
-   writes the full JSON record and lists the payload under the section's `omitted[]`
-   with `reason: "size_limit"`, keeping its stored hash and size so the receiver can
-   still verify it if fetched another way. The budget is `EXPORT_MAX_BUNDLE_BYTES`,
-   defaulting to 1 GiB — a ceiling on the pathological case, not a target, since a
-   background job holds the finished bundle whole in memory to store it. Raw evidence
-   is exempt (rule 2). **A cap is never applied in silence**: an omission always names
-   the payload and why, because a bundle that quietly lost an attachment reads as
-   "everything was exported" when it was not.
+5. **Nothing is dropped for its size.** The export is complete by design; a large
+   bundle takes longer, it does not lose payloads.
 6. **A payload the store cannot return is also reference-only**, with
    `reason: "unavailable"`. One missing attachment never fails an export: the manifest
    and the audit event tell the truth about what shipped.
@@ -441,23 +379,11 @@ Enforcement, so this survives contact with new fields:
   explicitly. Never `json.Marshal` a store struct straight into the bundle: a
   `json:"-"` tag is one edit away from disappearing, and the next field added to
   `Issued` would ship silently.
-- `internal/export` carries a test that runs the **real** section writers over stores
-  seeded with those literals in the fields that carry them, and asserts none appears
-  anywhere in the bundle bytes, manifest included. The assertion is byte-level so a
-  leak through a nested JSONB envelope is caught too, and it carries a positive control
-  asserting the scan does find values the bundle genuinely holds — without one, a
-  bundle that stopped carrying anything would still pass.
-- **`audit-records/events.json` copies each event's `metadata` verbatim**, because the
-  `{before, after}` envelope is the event's own record of what changed and this package
-  cannot know which keys a future action adds. The exclusion there is therefore
-  upstream, in the auditing convention that says not to record token hashes or session
-  material (`.ai/conventions/BACKEND.md`) — the byte scan only catches the literals it
-  is told about. An action that puts a credential in its metadata leaks it into the
-  bundle, and the fix belongs at the `audit.Record` call.
-- Org settings (SMTP, theme, issuer instance) are out of the bundle's scope for `1.0`.
-  Art 5(1)(l) names identification data, EAAs, communication logs and interaction
-  records; deployment configuration is none of those. If a later version adds them, the
-  password stays excluded.
+- `internal/export` carries a test that seeds an org with a known invitation token, a
+  known claim token and a known SMTP password, exports it, and asserts none of those
+  literal values appears anywhere in the bundle bytes, manifest included. A byte-level
+  assertion catches a leak through a nested JSONB `metadata` envelope that a
+  field-by-field test would miss.
 
 The bundle contains members' personal data (names, e-mail addresses, roles), so the
 download is admin-gated and audited (#120), and the audit event names the admin who
@@ -482,24 +408,9 @@ requested it.
    the EBWOID as SD-JWT VC (`wallet-bootstrap.md`). Whether that
    satisfies Art 8(3)'s Annex II reference, or whether an mdoc profile is required
    alongside it, is a regulatory reading we have not confirmed.
-5. ~~**Termination bundles.**~~ **Resolved in #125: mailed, one-time link.**
-   `POST /organizations/{id}/terminate` (platform admin — this is the provider acting,
-   not the owner) revokes the organisation and queues the export in the same
-   transaction, so a termination cannot be recorded without the handover it owes. The
-   finished bundle is mailed to the org's admins as an `export_ready` message carrying
-   `/export/download/{token}`, which takes no session precisely because by then nobody
-   there can necessarily sign in. Delivery is best-effort: the bundle stays downloadable
-   until it expires whether or not the mail landed. QERDS delivery to the org's own
-   digital address was not built — the address may be part of what is being wound down.
-
-   **The owner's instruction is captured in advance**, on `organizations.data_instruction`
-   (`transfer` | `delete`), because termination is exactly the moment nobody can be
-   asked. A `delete` instruction is *marked* (`erasure_pending_at`), never carried out
-   by the trigger: erasure is irreversible and destroys the very trail that proves the
-   handover happened, so destruction stays a deliberate operator step. Art 7(6)(f) says
-   "transfer or delete in accordance with the owner's instructions" — this records and
-   honours the instruction up to the point where honouring it means destroying evidence
-   unattended.
+5. ~~**Termination bundles.**~~ **Resolved: no separate delivery.** A revoked or
+   suspended wallet stays readable, so its admins download the bundle as before; the
+   ceased and delisted notices tell them they can.
 
 ## Harvest
 

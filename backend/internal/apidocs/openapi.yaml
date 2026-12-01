@@ -387,6 +387,8 @@ tags:
       organisation's, 422 `flow_not_found` for a flow that is not, 409 and 422 for a call the
       session or flow does not allow (each route lists its codes), and 429 when you call too
       often. Act on `code`; `error` is for people and may change.
+  - name: export
+    description: Data portability — the organisation's export bundle (Art 5(1)(l)).
   - name: identity-proofing-internal
     description: >-
       The wallet's own identity proofing routes (flows, settings, API keys, webhook,
@@ -3564,6 +3566,54 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+  /api/v1/orgs/{slug}/export:
+    parameters:
+      - name: slug
+        in: path
+        required: true
+        schema:
+          type: string
+        description: Organisation slug.
+    get:
+      tags: [export]
+      summary: Download the organisation's data-portability bundle
+      description: >-
+        Requires organisation admin. Returns a ZIP whose first entry is
+        `manifest.json`: a versioned index naming the organisation, what each
+        section carries, and a SHA-256 over every file. It carries the data
+        points of COM(2025) 838 Art 5(1)(l): owner identification data,
+        electronic attestations of attributes, QERDS communication logs and
+        evidence, and the audit trail. Signed credentials and qualified evidence are copied
+        byte for byte, never re-encoded, so they still verify outside this
+        deployment. Secrets (passwords, client secrets, API keys, tokens, webhook
+        URLs and secrets), the provider's own records and data already erased are
+        left out. The download is audited.
+      parameters:
+        - name: sections
+          in: query
+          required: false
+          schema:
+            type: string
+          description: >-
+            Comma-separated subset of `ownerIdentification`, `attestations`,
+            `qerds`, `auditRecords`. Omit for the whole bundle. Only the sections
+            the export produced appear in the manifest, so zero counts always mean
+            the organisation holds none of that data. An unknown key, or one this
+            deployment cannot write yet, is rejected rather than returned empty.
+      responses:
+        '2XX':
+          description: The bundle.
+          content:
+            application/zip:
+              schema:
+                type: string
+                format: binary
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
   /api/v1/orgs/{slug}/invitations/{id}:
     parameters:
       - name: slug

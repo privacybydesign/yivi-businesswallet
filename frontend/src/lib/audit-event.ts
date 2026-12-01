@@ -21,6 +21,7 @@ const ACTION_VISUAL: Record<string, { icon: IconName; tone: AuditTone }> = {
   "organization.created": { icon: "add", tone: "green" },
   "organization.updated": { icon: "edit", tone: "blue" },
   "organization.test_mode_changed": { icon: "edit", tone: "amber" },
+  "organization.export_requested": { icon: "arrow_front", tone: "amber" },
   "membership.invited": { icon: "email", tone: "amber" },
   "membership.invite_resent": { icon: "email", tone: "amber" },
   "membership.invite_revoked": { icon: "close", tone: "red" },
@@ -92,9 +93,6 @@ const ACTION_VISUAL: Record<string, { icon: IconName; tone: AuditTone }> = {
   "signing.completed": { icon: "valid", tone: "green" },
   "signing.delivered": { icon: "email", tone: "green" },
   "signing.failed": { icon: "warning", tone: "red" },
-  "organization.export_requested": { icon: "arrow_front", tone: "amber" },
-  "organization.terminated": { icon: "close", tone: "red" },
-  "organization.data_instruction_updated": { icon: "settings", tone: "blue" },
   "signing.declined": { icon: "close", tone: "slate" },
   "presentation.requested": { icon: "scan_qrcode", tone: "amber" },
   "presentation.org_selected": { icon: "personal", tone: "blue" },
@@ -253,6 +251,8 @@ export function auditActionLabel(action: string, t: TFunction): string {
       return t("auditLog.actions.orgDeleted");
     case "organization.test_mode_changed":
       return t("auditLog.actions.orgTestModeChanged");
+    case "organization.export_requested":
+      return t("auditLog.actions.exportRequested");
     case "membership.invited":
       return t("auditLog.actions.memberInvited");
     case "membership.invite_resent":
@@ -459,12 +459,6 @@ export function auditActionLabel(action: string, t: TFunction): string {
       return t("auditLog.actions.signingDelivered");
     case "signing.failed":
       return t("auditLog.actions.signingFailed");
-    case "organization.export_requested":
-      return t("auditLog.actions.exportRequested");
-    case "organization.terminated":
-      return t("auditLog.actions.organizationTerminated");
-    case "organization.data_instruction_updated":
-      return t("auditLog.actions.dataInstructionUpdated");
     case "signing.declined":
       return t("auditLog.actions.signingDeclined");
     case "presentation.requested":
@@ -610,6 +604,8 @@ export function auditTargetLabel(targetType: string, t: TFunction): string {
   switch (targetType) {
     case "organization":
       return t("auditLog.targets.organization");
+    case "export":
+      return t("auditLog.targets.export");
     case "membership":
       return t("auditLog.targets.member");
     case "department":
@@ -682,8 +678,6 @@ export function auditTargetLabel(targetType: string, t: TFunction): string {
       return t("auditLog.targets.signingCredentials");
     case "signing_requests":
       return t("auditLog.targets.signingRequests");
-    case "export":
-      return t("auditLog.targets.export");
     case "presentation_transaction":
       return t("auditLog.targets.presentationTransaction");
     case "outbound_presentation_request":

@@ -3301,6 +3301,7 @@ export const en = {
     },
     targets: {
       organization: "Organization",
+      export: "Data export",
       member: "Member",
       department: "Department",
       mandate: "Mandate",
@@ -3352,6 +3353,7 @@ export const en = {
       orgCreated: "Created organization",
       orgUpdated: "Updated organization",
       orgDeleted: "Deleted organization",
+      exportRequested: "Exported organization data",
       orgTestModeChanged: "Changed test mode",
       memberInvited: "Invited member",
       inviteResent: "Resent invitation",

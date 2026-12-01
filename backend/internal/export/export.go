@@ -35,7 +35,6 @@ var SectionOrder = []string{
 
 // Omission reasons.
 const (
-	ReasonSizeLimit   = "size_limit"
 	ReasonUnavailable = "unavailable"
 )
 

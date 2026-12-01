@@ -495,10 +495,9 @@ Two things there constrain this slice. Each message's evidence is packaged as an
 **ASiC-E** container (ETSI EN 319 162) holding the raw blobs **byte-for-byte** plus an
 index binding each to its qualified timestamp — re-encoding evidence destroys the
 timestamps' effect, so `Evidence.Raw` must stay exactly what the QTSP returned, all the
-way from `insertEvidence` to the container. Evidence is also the one payload the export
-carries regardless of any size budget, for the same reason. `ProviderRef` on messages,
-addresses and evidence is exported deliberately: it is what lets a receiving system
-correlate with the QTSP's own records.
+way from `insertEvidence` to the container. Nothing in the export is dropped for its
+size, evidence included. `ProviderRef` on messages, addresses and evidence is exported
+deliberately: it is what lets a receiving system correlate with the QTSP's own records.
 
 ## 11. Open questions / follow-ups
 

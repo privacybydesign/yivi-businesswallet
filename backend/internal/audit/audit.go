@@ -19,6 +19,8 @@ const (
 	// OrganizationTestModeChanged is a platform admin moving an org into or out of test mode.
 	OrganizationTestModeChanged = "organization.test_mode_changed"
 
+	ExportRequested = "organization.export_requested"
+
 	MembershipInvited        = "membership.invited"
 	MembershipInviteResent   = "membership.invite_resent"
 	MembershipInviteRevoked  = "membership.invite_revoked"
@@ -159,14 +161,6 @@ const (
 	SigningDelivered        = "signing.delivered"
 	SigningFailed           = "signing.failed"
 	SigningDeclined         = "signing.declined"
-
-	ExportRequested = "organization.export_requested"
-	// OrganizationTerminated records the provider ending service for an
-	// organisation (Art 7(6)(f)), which is what fires the export it owes.
-	OrganizationTerminated = "organization.terminated"
-	// DataInstructionUpdated records the owner's standing instruction for their
-	// data on termination: transfer, or transfer then erase.
-	DataInstructionUpdated = "organization.data_instruction_updated"
 
 	// Inbound OpenID4VP presentations (#188): the business wallet acting as the
 	// holder toward an external verifier. Requested is written pre-auth (no actor,
@@ -353,8 +347,6 @@ const (
 	TargetSigningCredential = "signing_credentials"
 	TargetSigningRequest    = "signing_requests"
 
-	TargetExport = "export"
-
 	TargetPresentationTransaction     = "presentation_transaction"
 	TargetOutboundPresentationRequest = "outbound_presentation_request"
 	TargetPresentationRequestTemplate = "presentation_request_template"
@@ -363,6 +355,8 @@ const (
 	TargetIdentityProofingFlow     = "identity_proofing_flow"
 	TargetIdentityProofingRequest  = "identity_proofing_request"
 	TargetIdentityProofingBrand    = "identity_proofing_brand"
+
+	TargetExport = "export"
 )
 
 // Actor is who a request acts for: a user, or a non-user caller named by Label
