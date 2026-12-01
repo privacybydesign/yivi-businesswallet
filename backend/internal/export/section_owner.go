@@ -3,6 +3,7 @@ package export
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -20,6 +21,8 @@ type organizationReader interface {
 	ListDepartments(ctx context.Context, orgID uuid.UUID) ([]organization.Department, error)
 	ListMemberEntries(ctx context.Context, orgID uuid.UUID, p organization.MemberListParams) ([]organization.MemberEntry, int, error)
 	ListMandates(ctx context.Context, orgID uuid.UUID) ([]organization.Mandate, error)
+	GetIdentitySettings(ctx context.Context, orgID uuid.UUID) (organization.IdentitySettings, error)
+	GetScreeningSettings(ctx context.Context, orgID uuid.UUID) (organization.ScreeningSettings, error)
 }
 
 type representationReader interface {
@@ -97,6 +100,15 @@ func (w *OwnerIdentificationWriter) Write(ctx context.Context, orgID uuid.UUID, 
 }
 
 func (w *OwnerIdentificationWriter) readMembers(ctx context.Context, orgID uuid.UUID) ([]memberRecord, error) {
+	identity, err := w.orgs.GetIdentitySettings(ctx, orgID)
+	if err != nil {
+		return nil, fmt.Errorf("export: reading identity settings: %w", err)
+	}
+	screening, err := w.orgs.GetScreeningSettings(ctx, orgID)
+	if err != nil {
+		return nil, fmt.Errorf("export: reading screening settings: %w", err)
+	}
+	now := time.Now()
 	records := []memberRecord{}
 	for offset := 0; ; offset += memberPageSize {
 		entries, total, err := w.orgs.ListMemberEntries(ctx, orgID, organization.MemberListParams{
@@ -107,7 +119,7 @@ func (w *OwnerIdentificationWriter) readMembers(ctx context.Context, orgID uuid.
 			return nil, fmt.Errorf("export: reading members: %w", err)
 		}
 		for _, e := range entries {
-			records = append(records, memberRecordOf(e))
+			records = append(records, memberRecordOf(e.WithStatuses(identity, screening, now)))
 		}
 		if len(entries) == 0 || len(records) >= total {
 			return records, nil

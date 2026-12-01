@@ -104,3 +104,9 @@ func (e MemberEntry) withVogStatus(settings ScreeningSettings, now time.Time) Me
 		settings.RequiredCodes, now, settings.LookaheadDays())
 	return e
 }
+
+// WithStatuses derives the entry's IdentityStatus and VogStatus, as the member
+// list shows them, for readers outside the HTTP handler.
+func (e MemberEntry) WithStatuses(identity IdentitySettings, screening ScreeningSettings, now time.Time) MemberEntry {
+	return e.withIdentityStatus(now, identity.LookaheadDays()).withVogStatus(screening, now)
+}

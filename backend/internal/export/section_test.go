@@ -61,8 +61,17 @@ type fakeOrgs struct {
 	departments []organization.Department
 	entries     []organization.MemberEntry
 	mandates    []organization.Mandate
+	screening   organization.ScreeningSettings
 	pages       int
 	err         error
+}
+
+func (f *fakeOrgs) GetIdentitySettings(context.Context, uuid.UUID) (organization.IdentitySettings, error) {
+	return organization.IdentitySettings{}, f.err
+}
+
+func (f *fakeOrgs) GetScreeningSettings(context.Context, uuid.UUID) (organization.ScreeningSettings, error) {
+	return f.screening, f.err
 }
 
 func (f *fakeOrgs) GetByID(context.Context, uuid.UUID) (organization.Organization, error) {
@@ -108,10 +117,11 @@ func TestOwnerIdentificationWriterExportsTheOrgAndItsPeople(t *testing.T) {
 			TestMode:       true,
 		},
 		departments: []organization.Department{{ID: uuid.New(), Name: "Legal"}},
+		screening:   organization.ScreeningSettings{RequiredFor: organization.ScreeningRequiredForExternals},
 		entries: []organization.MemberEntry{
 			{
 				Status: "active", Email: "sam@example.org", GivenNames: "Sam", LastName: "Smith", Role: "admin", Verified: true,
-				CanReview: true, MemberType: "external", ExternalOrganisation: &externalOrg, IdentityDueAt: &expires, VogStatus: "valid",
+				CanReview: true, MemberType: "external", ExternalOrganisation: &externalOrg, IdentityDueAt: &expires, VogRequestedAt: &expires,
 			},
 			{Status: "invited", Email: "kim@example.org", Role: "member", ExpiresAt: &expires},
 		},
@@ -145,8 +155,12 @@ func TestOwnerIdentificationWriterExportsTheOrgAndItsPeople(t *testing.T) {
 		t.Fatalf("members = %d, want 2", len(members))
 	}
 	if m := members[0]; !m.CanReview || m.MemberType != "external" || m.ExternalOrganisation == nil ||
-		m.IdentityDueAt == nil || *m.IdentityDueAt != "2026-09-01T12:00:00Z" || m.VogStatus != "valid" {
-		t.Errorf("member = %+v, want the reviewer right, member type, external organisation, identity due date and VOG status", m)
+		m.IdentityDueAt == nil || *m.IdentityDueAt != "2026-09-01T12:00:00Z" {
+		t.Errorf("member = %+v, want the reviewer right, member type, external organisation and identity due date", m)
+	}
+	// The store leaves both statuses empty; the export derives them as the member list does.
+	if m := members[0]; m.IdentityStatus != organization.IdentityStatusOverdue || m.VogStatus != organization.ScreeningStatusRequested {
+		t.Errorf("statuses = %q, %q, want overdue and requested", m.IdentityStatus, m.VogStatus)
 	}
 	if members[1].Status != "invited" || members[1].ExpiresAt == nil {
 		t.Errorf("invited entry = %+v, want status invited with an expiry", members[1])
