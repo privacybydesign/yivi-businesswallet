@@ -40,8 +40,11 @@ func TestTableWritersReadTheRealSchema(t *testing.T) {
 		export.NewSettingsWriter(pool),
 		export.NewOwnerTables(pool),
 		export.NewIdentityProofingTables(pool),
+		export.NewAttestationTables(pool),
+		export.NewQerdsTables(pool),
+		export.NewAuditTables(pool),
 	}
-	sections := []string{export.SectionIdentityProofing, export.SectionOwnerIdentification, export.SectionPresentations, export.SectionSigning, export.SectionPostGuard, export.SectionSettings}
+	sections := []string{export.SectionIdentityProofing, export.SectionOwnerIdentification, export.SectionPresentations, export.SectionSigning, export.SectionPostGuard, export.SectionSettings, export.SectionAttestations, export.SectionQerds, export.SectionAuditRecords}
 	archive, err := export.NewService(export.NewStore(pool, audit.NewDBRecorder()), writers).
 		Export(ctx, export.Organization{ID: orgID, Slug: "caesar"}, sections)
 	if err != nil {
@@ -68,6 +71,16 @@ func TestTableWritersReadTheRealSchema(t *testing.T) {
 	if theme[0]["primary_color"] != "#123456" || theme[0]["logo_base64"] != base64.StdEncoding.EncodeToString(logo) {
 		t.Errorf("theme = %v, want this org's colour and its logo in one base64 line", theme[0])
 	}
+	var reps []map[string]any
+	if err := json.Unmarshal(files["owner-identification/representations-history.json"], &reps); err != nil || len(reps) != 1 ||
+		reps[0]["revoked_at"] == nil || reps[0]["date_of_birth"] != "1970-01-02" {
+		t.Errorf("representations = %v (%v), want this org's revoked representation with its date of birth", reps, err)
+	}
+	var avatars []map[string]any
+	if err := json.Unmarshal(files["owner-identification/avatars.json"], &avatars); err != nil || len(avatars) != 1 ||
+		avatars[0]["avatar_base64"] != base64.StdEncoding.EncodeToString(logo) {
+		t.Errorf("avatars = %v (%v), want this org's member's photo", avatars, err)
+	}
 	if created, _ := theme[0]["created_at"].(string); !strings.HasSuffix(created, "+00:00") && !strings.HasSuffix(created, "Z") {
 		t.Errorf("created_at = %q, want UTC", created)
 	}
@@ -89,6 +102,16 @@ func assertNoLeaks(t *testing.T, files map[string][]byte, leaks ...string) {
 func seedTables(t *testing.T, pool *pgxpool.Pool, orgID uuid.UUID, marker string, logo []byte) {
 	t.Helper()
 	ctx := context.Background()
+	avatar := logo
+	if marker != "caesar" {
+		avatar = []byte(marker)
+	}
+	if _, err := pool.Exec(ctx, `WITH u AS (INSERT INTO users (email, given_names, last_name, avatar_bytes, avatar_content_type)
+		VALUES ($2, 'Sam', 'Smith', $3, 'image/png') RETURNING id)
+		INSERT INTO memberships (user_id, organization_id, role, date_of_birth) SELECT id, $1, 'member', '1980-05-06' FROM u`,
+		orgID, marker+"@example.org", avatar); err != nil {
+		t.Fatalf("seed member: %v", err)
+	}
 	if _, err := pool.Exec(ctx, `INSERT INTO org_theme_settings (organization_id, primary_color, logo_bytes, logo_content_type) VALUES ($1, '#123456', $2, 'image/png')`, orgID, logo); err != nil {
 		t.Fatalf("seed theme: %v", err)
 	}
@@ -100,6 +123,8 @@ func seedTables(t *testing.T, pool *pgxpool.Pool, orgID uuid.UUID, marker string
 		`INSERT INTO org_email_settings (organization_id, host, port, from_address, password_ciphertext)
 			VALUES ($1, 'smtp.` + marker + `.example', 587, 'noreply@` + marker + `.example', 'smtp-password-secret'::bytea)`,
 		`INSERT INTO org_slack_settings (organization_id, webhook_url_ciphertext, enabled) VALUES ($1, 'slack-webhook-secret'::bytea, true)`,
+		`INSERT INTO wallet_representations (organization_id, kind, given_names, family_name, date_of_birth, authority, revoked_at)
+			VALUES ($1, 'bestuurder', '` + marker + `', 'Rep', '1970-01-02', 'sole', now())`,
 		`INSERT INTO postguard_sent_files (organization_id, file_name, size_bytes, recipients, cryptify_uuid)
 			VALUES ($1, 'contract-` + marker + `.pdf', 10, '{a@example.org}', 'cryptify-handle-secret')`,
 	} {

@@ -90,6 +90,56 @@ func countKey(file string) string {
 	return strings.Join(parts, "")
 }
 
+// extended runs a section's own writer, then table reads that add to the same
+// section: columns the domain reads leave out.
+type extended struct {
+	SectionWriter
+	tables *TablesWriter
+}
+
+func (e extended) Write(ctx context.Context, orgID uuid.UUID, s *SectionBundle) error {
+	if err := e.SectionWriter.Write(ctx, orgID, s); err != nil {
+		return err
+	}
+	return e.tables.Write(ctx, orgID, s)
+}
+
+// WithTables adds tables to w's section.
+func WithTables(w SectionWriter, tables *TablesWriter) SectionWriter {
+	return extended{SectionWriter: w, tables: tables}
+}
+
+// NewAttestationTables adds what the attestation reads leave out: chained EAAs,
+// the qualified timestamp, the keys' public certificates, template links and
+// schema logos.
+func NewAttestationTables(db database.DB) *TablesWriter {
+	return &TablesWriter{key: SectionAttestations, db: db, tables: orgTables(`
+issued-links.json     | issued_attestations   | created_at | id, linked_attestation_id, qualified_timestamp
+key-certificates.json | attestation_keys      | created_at | id, certificate_pem, valid_from, valid_until
+template-links.json   | attestation_templates | created_at | id, linked_schema_ids
+schema-logos.json     | attestation_schemas   | created_at | id, logo_content_type, translate(encode(logo_bytes, 'base64'), E'\n', '') AS logo_base64
+`)}
+}
+
+// NewQerdsTables adds when each piece of evidence was verified and when each
+// address was provisioned.
+func NewQerdsTables(db database.DB) *TablesWriter {
+	return &TablesWriter{key: SectionQerds, db: db, tables: append([]tableRead{{
+		file: "evidence-verification.json", count: "evidenceVerification",
+		from: "qerds_evidence e JOIN qerds_messages m ON m.id = e.message_id", where: "m.organization_id = $1", orderBy: "e.created_at",
+		columns: "e.id, e.message_id, e.verified_at",
+	}}, orgTables(`
+address-provisioning.json | qerds_addresses | created_at | id, provisioned_at
+`)...)}
+}
+
+// NewAuditTables adds the request id each event was written under.
+func NewAuditTables(db database.DB) *TablesWriter {
+	return &TablesWriter{key: SectionAuditRecords, db: db, tables: orgTables(`
+event-requests.json | audit_events | occurred_at, id | id, request_id
+`)}
+}
+
 // NewPresentationsWriter exports the wallet's OpenID4VP interactions: what
 // verifiers asked of the org, what the org asked of others and what it got.
 // Nonces, state and the signed request objects are protocol handles, left out.
@@ -143,7 +193,7 @@ func NewSigningWriter(db database.DB) *SigningWriter {
 		{
 			file: "signers.json", count: "signers", from: "signing_request_signers s JOIN signing_requests r ON r.id = s.request_id",
 			where: "r.organization_id = $1", orderBy: "s.request_id, s.sign_order",
-			columns: "s.id, s.request_id, s.user_id, s.external_email, s.external_name, s.sign_order, s.status, s.signed_at, s.declined_at, s.decline_reason",
+			columns: "s.id, s.request_id, s.user_id, s.external_email, s.external_name, s.sign_order, s.status, s.invite_expires_at, s.signed_at, s.declined_at, s.decline_reason",
 		},
 		{
 			file: "placements.json", count: "placements", from: "signing_signer_placements p JOIN signing_request_signers s ON s.id = p.signer_id JOIN signing_requests r ON r.id = s.request_id",
@@ -206,29 +256,33 @@ func (w *SigningWriter) Write(ctx context.Context, orgID uuid.UUID, s *SectionBu
 
 // NewOwnerTables reads the owner data that has no domain read returning all of
 // it: the wallet unit and its attestations, the members' VOG checks (the result
-// and dates; the wallet never stores the PDF) and the HR-sync links.
+// and dates; the wallet never stores the PDF), the HR-sync links, every
+// representation the register listed (revoked ones too), members' details,
+// profile photos and when records were created.
 func NewOwnerTables(db database.DB) *TablesWriter {
-	return &TablesWriter{key: SectionOwnerIdentification, db: db, tables: []tableRead{
-		{
-			file: "wallet-units.json", count: "walletUnits", from: "wallet_units", where: byOrg, orderBy: "created_at",
-			columns: "id, status, revoked_reason, revoked_at, created_at",
-		},
-		{
+	return &TablesWriter{key: SectionOwnerIdentification, db: db, tables: append(orgTables(`
+wallet-units.json            | wallet_units            | created_at | id, status, revoked_reason, revoked_at, created_at
+screenings.json              | member_screenings       | checked_at | id, user_id, method, result, checked_at, vog_issue_date, valid_until, covered_codes, missing_codes, checked_by, checked_by_user_id, gaav_response_code
+provisioned-members.json     | provisioned_members     | created_at | source, external_id, email, created_at
+provisioned-departments.json | provisioned_departments | created_at | source, external_id, department_id, created_at
+representations-history.json | wallet_representations  | created_at | id, kind, given_names, family_name, date_of_birth, authority, valid_from, valid_until, claimed_by_user_id, claimed_at, revoked_at, source_message_id, created_at, updated_at
+member-details.json          | memberships             | created_at | user_id, date_of_birth, identity_requested_by, created_at AS member_since
+department-dates.json        | departments             | created_at | id, created_at, updated_at
+invitation-dates.json        | invitations             | created_at | id, email, created_at
+`),
+		tableRead{
 			file: "wallet-unit-attestations.json", count: "walletUnitAttestations",
 			from: "wallet_unit_attestations a JOIN wallet_units u ON u.id = a.wallet_unit_id", where: "u.organization_id = $1", orderBy: "a.issued_at",
 			columns: "a.id, a.wallet_unit_id, a.kind, a.status_index, a.issued_at, a.expires_at, a.status_expires_at",
 		},
-		{
-			file: "screenings.json", count: "screenings", from: "member_screenings", where: byOrg, orderBy: "checked_at",
-			columns: "id, user_id, method, result, checked_at, vog_issue_date, valid_until, covered_codes, missing_codes, checked_by, checked_by_user_id, gaav_response_code",
+		tableRead{
+			file: "organization-dates.json", count: "organizationDates", from: "organizations", where: "id = $1", orderBy: "id",
+			columns: "id, created_at, updated_at",
 		},
-		{
-			file: "provisioned-members.json", count: "provisionedMembers", from: "provisioned_members", where: byOrg, orderBy: "created_at",
-			columns: "source, external_id, email, created_at",
+		tableRead{
+			file: "avatars.json", count: "avatars",
+			from: "users u JOIN memberships m ON m.user_id = u.id", where: "m.organization_id = $1 AND u.avatar_bytes IS NOT NULL", orderBy: "u.id",
+			columns: "u.id AS user_id, u.avatar_content_type, translate(encode(u.avatar_bytes, 'base64'), E'\\n', '') AS avatar_base64, u.avatar_updated_at",
 		},
-		{
-			file: "provisioned-departments.json", count: "provisionedDepartments", from: "provisioned_departments", where: byOrg, orderBy: "created_at",
-			columns: "source, external_id, department_id, created_at",
-		},
-	}}
+	)}
 }

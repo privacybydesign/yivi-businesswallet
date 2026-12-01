@@ -978,9 +978,9 @@ func (w *wiring) buildExport(context.Context) error {
 	w.exportHandler = export.NewHandler(
 		export.NewService(export.NewStore(w.pool, w.recorder), []export.SectionWriter{
 			export.NewOwnerIdentificationWriter(w.orgStore, w.walletStore, export.NewOwnerTables(w.pool)),
-			export.NewAttestationsWriter(w.attestationStore, w.attHolder),
-			export.NewQerdsWriter(w.qerdsStore),
-			export.NewAuditRecordsWriter(audit.NewReader(w.pool)),
+			export.WithTables(export.NewAttestationsWriter(w.attestationStore, w.attHolder), export.NewAttestationTables(w.pool)),
+			export.WithTables(export.NewQerdsWriter(w.qerdsStore), export.NewQerdsTables(w.pool)),
+			export.WithTables(export.NewAuditRecordsWriter(audit.NewReader(w.pool)), export.NewAuditTables(w.pool)),
 			export.NewPresentationsWriter(w.pool),
 			export.NewSigningWriter(w.pool),
 			export.NewPostGuardWriter(w.pool),

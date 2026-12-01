@@ -93,6 +93,8 @@ owner-identification/
   representations.json       who the register lists as acting for the org (current only)
   mandates.json              the mandate register, revoked and expired included
   wallet-units.json, wallet-unit-attestations.json, screenings.json, provisioned-*.json
+  representations-history.json  every representation the register listed, revoked ones too
+  member-details.json, avatars.json, organization-, department-, invitation-dates.json
 attestations/
   issued.json                the Art 5(1)(m) issuance ledger
   held.json                  held index, incl. sourceMessageId cross-link; the EBWOID is
@@ -101,14 +103,17 @@ attestations/
   templates.json             referenced templates
   keys.json                  key references only, never key material
   credentials/<ref>.sdjwt    held credential material, native serialization
+  issued-links.json, key-certificates.json, template-links.json, schema-logos.json
 qerds/
   messages.json              metadata + status timeline
   addresses.json
   contacts.json
   attachments/<messageId>/<attachmentId>
   evidence/<messageId>.asice ASiC-E: raw evidence + qualified timestamps
+  evidence-verification.json, address-provisioning.json
 audit-records/
   events.json                or events.ndjson (§5)
+  event-requests.json        the request id each event was written under
 presentations/
   inbound.json               what verifiers asked of the org (OpenID4VP)
   outbound.json              what the org asked of others, and what it got
@@ -346,7 +351,7 @@ The rule, in order of precedence:
 1. **No bytes inside JSON**, with two exceptions. A JSON record references a file in
    the bundle by relative `path`, with `mediaType`, `sizeBytes` and `checksum`. This
    keeps the JSON streamable and keeps signed material byte-exact. The exceptions: a
-   logo in a settings row (`logo_base64`, small), and an identity proofing result,
+   logo or profile photo in a row (`logo_base64`, `avatar_base64`, small), and an identity proofing result,
    carried in the proofing API's own result format with its images in base64, so a
    receiver reads it as integrators already do.
 2. **`Evidence.Raw` is always carried, verbatim.** The bytes go into the message's
