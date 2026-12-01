@@ -20,7 +20,8 @@ import (
 // the full argument and the deployment guidance.
 //
 // Address matching mirrors the QERDS address shape: an exact address, "*@domain"
-// for a whole address domain, or "*" for any sender. Party ids are opaque, so
+// for a whole address domain, "ebcore:iso6523:<icd>:*" for a whole register, or
+// "*" for any sender. Party ids are opaque, so
 // they match exactly (case-folded), with "*" for any party.
 type TrustedOfferSenders struct {
 	// patterns is nil when no address allowlist is configured, which means "any
@@ -95,6 +96,12 @@ func (t TrustedOfferSenders) Trusts(fromParty, sender string) bool {
 		// "a@trusted.example@evil.test" slip through.
 		if domain, ok := strings.CutPrefix(p, "*@"); ok {
 			if _, got, found := strings.Cut(sender, "@"); found && got == domain {
+				return true
+			}
+		}
+		// "ebcore:iso6523:<icd>:*" is every id in one register.
+		if register, ok := strings.CutSuffix(p, ":*"); ok && strings.HasPrefix(register, "ebcore:") {
+			if id, found := strings.CutPrefix(sender, register+":"); found && id != "" && !strings.ContainsAny(id, ":@") {
 				return true
 			}
 		}
