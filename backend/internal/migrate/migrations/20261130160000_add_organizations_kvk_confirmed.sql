@@ -28,7 +28,7 @@ FROM organizations WHERE kvk_confirmed AND euid LIKE 'NLNHR.%';
 -- instead, unless the book holds that id already (qerds.RepointContacts).
 UPDATE qerds_contacts c SET address = e.address
 FROM qerds_addresses e JOIN organizations o ON o.id = e.organization_id
-WHERE e.address LIKE 'ebcore:iso6523:%' AND c.address NOT LIKE 'ebcore:iso6523:%'
+WHERE e.address LIKE 'ebcore:iso6523:%'
   AND (lower(c.address) = lower(o.digital_address) OR EXISTS (
       SELECT 1 FROM qerds_addresses a WHERE a.organization_id = o.id AND lower(a.address) = lower(c.address)))
   AND NOT EXISTS (

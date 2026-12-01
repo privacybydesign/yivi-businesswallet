@@ -1,6 +1,7 @@
 package attestation
 
 import (
+	"slices"
 	"strings"
 )
 
@@ -87,24 +88,24 @@ func (t TrustedOfferSenders) Trusts(fromParty, sender string) bool {
 		// matched against an allowlist that is deliberately in force.
 		return false
 	}
-	for _, p := range t.patterns {
-		if p == "*" || p == sender {
-			return true
-		}
-		// "*@domain" compares the domain part specifically. Matching a bare
-		// suffix would let a crafted local part such as
-		// "a@trusted.example@evil.test" slip through.
-		if domain, ok := strings.CutPrefix(p, "*@"); ok {
-			if _, got, found := strings.Cut(sender, "@"); found && got == domain {
-				return true
-			}
-		}
-		// "ebcore:iso6523:<icd>:*" is every id in one register.
-		if register, ok := strings.CutSuffix(p, ":*"); ok && strings.HasPrefix(register, "ebcore:") {
-			if id, found := strings.CutPrefix(sender, register+":"); found && id != "" && !strings.ContainsAny(id, ":@") {
-				return true
-			}
-		}
+	return slices.ContainsFunc(t.patterns, func(p string) bool { return senderMatches(p, sender) })
+}
+
+func senderMatches(pattern, sender string) bool {
+	if pattern == "*" || pattern == sender {
+		return true
+	}
+	// "*@domain" compares the domain part specifically. Matching a bare
+	// suffix would let a crafted local part such as
+	// "a@trusted.example@evil.test" slip through.
+	if domain, ok := strings.CutPrefix(pattern, "*@"); ok {
+		_, got, found := strings.Cut(sender, "@")
+		return found && got == domain
+	}
+	// "ebcore:iso6523:<icd>:*" is every id in one register.
+	if register, ok := strings.CutSuffix(pattern, ":*"); ok && strings.HasPrefix(register, "ebcore:") {
+		id, found := strings.CutPrefix(sender, register+":")
+		return found && id != "" && !strings.ContainsAny(id, ":@")
 	}
 	return false
 }

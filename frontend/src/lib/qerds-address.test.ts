@@ -9,6 +9,10 @@ describe("isPlausibleAddress", () => {
 
   it("refuses what is neither", () => {
     expect(isPlausibleAddress("acme")).toBe(false);
+    expect(isPlausibleAddress("a@b@qerds.test")).toBe(false);
+    expect(isPlausibleAddress("a b@qerds.test")).toBe(false);
+    expect(isPlausibleAddress("acme@qerds.")).toBe(false);
+    expect(isPlausibleAddress("acme@.test")).toBe(false);
     expect(isPlausibleAddress("ebcore:iso6523:106:12345678")).toBe(false);
     expect(isPlausibleAddress("ebcore:iso6523:0106:")).toBe(false);
   });
