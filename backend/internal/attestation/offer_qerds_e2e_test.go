@@ -3,6 +3,7 @@ package attestation_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sync"
 	"testing"
 
@@ -260,13 +261,10 @@ func TestCredentialOfferQueuedOnceOnRedelivery(t *testing.T) {
 	}
 }
 
-// An offer whose redemption fails at the moment of acceptance must stay pending,
-// so the admin can accept again once the issuer is back or the org's wallet is
-// activated — the offer is never spent on a failed attempt.
-func TestAcceptOfferRetriableAfterRedeemFailure(t *testing.T) {
-	ctx := context.Background()
-	ruOrg := uuid.New()
-
+// queuedOffer delivers one credential offer from Yivi to ruOrg and returns the
+// queue holding it.
+func queuedOffer(t *testing.T, ctx context.Context, ruOrg uuid.UUID) (*fakeOfferQueue, uuid.UUID) {
+	t.Helper()
 	queue := newFakeOfferQueue()
 	rec := attestation.NewOfferReceiver(queue, attestation.NewTrustedOfferSenders(nil, nil))
 	body, err := attestation.MarshalCredentialOfferEnvelope("Yivi", "Approved supplier", "openid-credential-offer://?x=1")
@@ -277,6 +275,17 @@ func TestAcceptOfferRetriableAfterRedeemFailure(t *testing.T) {
 		t.Fatalf("OnInboundMessage: %v", err)
 	}
 	offerID := queue.queued()[0].ID
+	return queue, offerID
+}
+
+// An offer whose redemption fails at the moment of acceptance must stay pending,
+// so the admin can accept again once the issuer is back or the org's wallet is
+// activated — the offer is never spent on a failed attempt.
+func TestAcceptOfferRetriableAfterRedeemFailure(t *testing.T) {
+	ctx := context.Background()
+	ruOrg := uuid.New()
+
+	queue, offerID := queuedOffer(t, ctx, ruOrg)
 
 	holder := &flakyHolder{StubHolder: eudiholder.NewStubHolder(), failuresLeft: 1}
 	service := attestation.NewService(nil, nil, nil, nil, nil, nil, queue, holder, "http://app.test")
@@ -307,28 +316,87 @@ func TestAcceptOfferRetriableAfterRedeemFailure(t *testing.T) {
 	}
 }
 
+// usedOfferHolder is a holder engine whose issuer refuses every offer's code.
+type usedOfferHolder struct {
+	*eudiholder.StubHolder
+}
+
+func (usedOfferHolder) Redeem(context.Context, uuid.UUID, string) (eudiholder.Redeemed, error) {
+	return eudiholder.Redeemed{}, fmt.Errorf("%w: invalid_grant", eudiholder.ErrOfferUsed)
+}
+
+// An offer whose code the issuer refuses can never be redeemed, so it closes as
+// failed instead of going back to pending for retries that cannot succeed.
+func TestAcceptOfferClosesAnOfferTheIssuerRefuses(t *testing.T) {
+	ctx := context.Background()
+	ruOrg := uuid.New()
+
+	queue, offerID := queuedOffer(t, ctx, ruOrg)
+
+	service := attestation.NewService(nil, nil, nil, nil, nil, nil, queue, usedOfferHolder{eudiholder.NewStubHolder()}, "http://app.test")
+
+	if _, err := service.AcceptOffer(ctx, ruOrg, offerID); !errors.Is(err, attestation.ErrOfferUsed) {
+		t.Fatalf("accept = %v, want ErrOfferUsed", err)
+	}
+	if got := queue.queued()[0].Status; got != attestation.OfferFailed {
+		t.Fatalf("offer status = %q, want %q", got, attestation.OfferFailed)
+	}
+	pending, err := service.ListOffers(ctx, ruOrg)
+	if err != nil {
+		t.Fatalf("ListOffers: %v", err)
+	}
+	if len(pending) != 0 {
+		t.Fatalf("a failed offer is still listed (%d pending)", len(pending))
+	}
+	if _, err := service.AcceptOffer(ctx, ruOrg, offerID); !errors.Is(err, attestation.ErrOfferNotFound) {
+		t.Fatalf("re-accepting a failed offer = %v, want ErrOfferNotFound", err)
+	}
+}
+
+// localDirectory knows which digital addresses belong to organizations in this
+// wallet.
+type localDirectory map[string]uuid.UUID
+
+func (d localDirectory) OrgByAddress(_ context.Context, address string) (uuid.UUID, error) {
+	if id, ok := d[address]; ok {
+		return id, nil
+	}
+	return uuid.Nil, qerds.ErrAddressNotFound
+}
+
+func (localDirectory) DefaultAddress(context.Context, uuid.UUID) (qerds.Address, error) {
+	return qerds.Address{Address: "ru@qerds.localhost"}, nil
+}
+
+// declineMarks records the declines marked at an issuer in this wallet.
+type declineMarks struct{ marked []string }
+
+func (m *declineMarks) MarkDeclined(_ context.Context, orgID uuid.UUID, offerHash, _ string) (attestation.Issued, error) {
+	m.marked = append(m.marked, orgID.String()+" "+offerHash)
+	return attestation.Issued{}, nil
+}
+
 // Declining is the other half of the acceptance requirement: the credential must
 // never reach the wallet, and the decision must be final.
 func TestDeclineOfferNeverLoadsTheCredential(t *testing.T) {
 	ctx := context.Background()
 	ruOrg := uuid.New()
 
-	queue := newFakeOfferQueue()
-	rec := attestation.NewOfferReceiver(queue, attestation.NewTrustedOfferSenders(nil, nil))
-	body, err := attestation.MarshalCredentialOfferEnvelope("Yivi", "Approved supplier", "openid-credential-offer://?x=1")
-	if err != nil {
-		t.Fatalf("marshal offer: %v", err)
-	}
-	if err := rec.OnInboundMessage(ctx, inbound(ruOrg, uuid.New(), "blue_gw", yiviAddress, body)); err != nil {
-		t.Fatalf("OnInboundMessage: %v", err)
-	}
-	offerID := queue.queued()[0].ID
+	queue, offerID := queuedOffer(t, ctx, ruOrg)
 
 	holder := &flakyHolder{StubHolder: eudiholder.NewStubHolder()}
 	service := attestation.NewService(nil, nil, nil, nil, nil, nil, queue, holder, "http://app.test")
+	issuerOrg := uuid.New()
+	marks := &declineMarks{}
+	service.SetLocalIssuers(localDirectory{yiviAddress: issuerOrg}, marks)
 
 	if err := service.DeclineOffer(ctx, ruOrg, offerID); err != nil {
 		t.Fatalf("decline offer: %v", err)
+	}
+	// The issuer is in this wallet, so the decline reaches it without a message.
+	want := issuerOrg.String() + " " + attestation.OfferHash("openid-credential-offer://?x=1")
+	if len(marks.marked) != 1 || marks.marked[0] != want {
+		t.Fatalf("the issuer's offer was not marked declined: %v", marks.marked)
 	}
 	if queue.heldCount() != 0 {
 		t.Fatalf("declining loaded %d credentials into the wallet", queue.heldCount())
@@ -388,9 +456,7 @@ func TestConcurrentAcceptsRedeemTheOfferOnce(t *testing.T) {
 		errs     []error
 	)
 	for range accepts {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			_, err := service.AcceptOffer(ctx, ruOrg, offerID)
 			mu.Lock()
 			defer mu.Unlock()
@@ -399,7 +465,7 @@ func TestConcurrentAcceptsRedeemTheOfferOnce(t *testing.T) {
 				return
 			}
 			accepted++
-		}()
+		})
 	}
 	wg.Wait()
 
@@ -467,4 +533,35 @@ type cancellingHolder struct {
 func (h *cancellingHolder) Redeem(ctx context.Context, _ uuid.UUID, _ string) (eudiholder.Redeemed, error) {
 	h.cancel()
 	return eudiholder.Redeemed{}, ctx.Err()
+}
+
+// An issuer outside this wallet is not told of a decline: OpenID4VCI has no
+// decline, so its offer expires there. The decline is still recorded here.
+func TestDeclineOfferTellsNoIssuerElsewhere(t *testing.T) {
+	ctx := context.Background()
+	ruOrg := uuid.New()
+
+	queue := newFakeOfferQueue()
+	rec := attestation.NewOfferReceiver(queue, attestation.NewTrustedOfferSenders(nil, nil))
+	body, err := attestation.MarshalCredentialOfferEnvelope("Partner", "Approved supplier", "openid-credential-offer://?x=1")
+	if err != nil {
+		t.Fatalf("marshal offer: %v", err)
+	}
+	if err := rec.OnInboundMessage(ctx, inbound(ruOrg, uuid.New(), "blue_gw", "partner@qerds.elsewhere", body)); err != nil {
+		t.Fatalf("OnInboundMessage: %v", err)
+	}
+
+	service := attestation.NewService(nil, nil, nil, nil, nil, nil, queue, eudiholder.NewStubHolder(), "http://app.test")
+	marks := &declineMarks{}
+	service.SetLocalIssuers(localDirectory{}, marks)
+
+	if err := service.DeclineOffer(ctx, ruOrg, queue.queued()[0].ID); err != nil {
+		t.Fatalf("decline offer: %v", err)
+	}
+	if len(marks.marked) != 0 {
+		t.Fatalf("an issuer outside this wallet was marked: %v", marks.marked)
+	}
+	if got := queue.queued()[0].Status; got != attestation.OfferDeclined {
+		t.Fatalf("offer status = %q, want declined", got)
+	}
 }

@@ -11,7 +11,12 @@ type Translation<T> = {
 
 export const nl: Translation<typeof en> = {
   common: {
+    pages: "Pagina's",
+    pageRange: "{{from}}–{{to}} van {{total}}",
+    previousPage: "Vorige",
+    nextPage: "Volgende",
     cancel: "Annuleren",
+    canReview: "Mag beoordelen",
     close: "Sluiten",
     comingSoon: "Binnenkort beschikbaar",
     copy: "Kopiëren",
@@ -20,6 +25,12 @@ export const nl: Translation<typeof en> = {
     department: "Afdeling",
     edit: "Bewerken",
     jobTitle: "Functie",
+    colorScheme: "Weergave",
+    colorSchemeName: {
+      system: "Auto",
+      light: "Licht",
+      dark: "Donker",
+    },
     language: "Taal",
     languageName: {
       en: "English",
@@ -41,6 +52,13 @@ export const nl: Translation<typeof en> = {
   nav: {
     dashboard: "Dashboard",
     members: "Leden",
+    identityProofing: "Identiteitsverificatie",
+    identityProofingOverview: "Overzicht",
+    flows: "Flows",
+    reviews: "Beoordelingen",
+    reviewsWaiting: "wachtend",
+    messagesUnread: "ongelezen",
+    developers: "Ontwikkelaars",
     qerds: "Veilige bezorging",
     attestations: "Attestaties",
     postguard: "PostGuard-bestanden",
@@ -69,14 +87,13 @@ export const nl: Translation<typeof en> = {
   },
   enroll: {
     title: "Business wallet registreren",
-    subtitle:
-      "Registreer de wallet van je organisatie via de Kamer van Koophandel.",
+    subtitle: "Registreer de wallet van je organisatie met het KVK-nummer.",
     intro:
-      "Voer het KVK-nummer van je organisatie in. We raadplegen de KVK (Kamer van Koophandel) veilig om het bedrijf te bevestigen en te controleren of je als bevoegd vertegenwoordiger geregistreerd staat. Pas dan wordt de wallet aangemaakt en word je eigenaar.",
+      "Voer het KVK-nummer en de naam van je organisatie in. De wallet wordt voor dat bedrijf aangemaakt en je wordt eigenaar.",
     kvkNumber: "KVK-nummer",
     kvkPlaceholder: "bijv. 94861412",
-    submit: "KVK raadplegen & registreren",
-    consulting: "KVK raadplegen…",
+    submit: "Registreren",
+    consulting: "Registreren…",
     registeredAt: "Wallet geregistreerd voor {{org}}",
     yourRole: "De KVK vermeldt je als: {{role}}",
     continue: "Ga naar {{org}}",
@@ -84,6 +101,8 @@ export const nl: Translation<typeof en> = {
       "De KVK vermeldt je niet als vertegenwoordiger van dit bedrijf, dus je kunt de wallet niet registreren.",
     alreadyRegistered:
       "Dit bedrijf heeft al een business wallet. Vraag een eigenaar om je uit te nodigen.",
+    ebwoidMismatch:
+      "De identificatiegegevens van de eigenaar (EBWOID) horen bij een ander bedrijf dan dit KVK-nummer.",
     error: "Registreren van de wallet mislukt: {{message}}",
     kind: {
       bestuurder: "Bestuurder",
@@ -278,9 +297,18 @@ export const nl: Translation<typeof en> = {
     title: "Business wallet registreren",
     subtitle: "Nieuw hier? Registreer je bedrijf — nog geen account nodig.",
     intro:
-      "Voer het KVK-nummer van je organisatie in. Je bevestigt je identiteit met je wallet, en we raadplegen de KVK (Kamer van Koophandel) veilig om te controleren of je een geregistreerde vertegenwoordiger bent. Zo ja, dan maken we de wallet aan en loggen we je in als eigenaar.",
+      "Voer het KVK-nummer en de naam van je organisatie in. Je bevestigt je identiteit met je wallet, en we maken de wallet aan en loggen je in als eigenaar.",
     kvkNumber: "KVK-nummer",
     kvkPlaceholder: "bijv. 94861412",
+    companyName: "Bedrijfsnaam",
+    companyNamePlaceholder: "bijv. Yivi B.V.",
+    companyNameHint:
+      "De naam waaronder je bedrijf bij de KVK staat ingeschreven.",
+    companyNameRequired: "Vul de naam van je bedrijf in, maximaal 200 tekens.",
+    unknownKvk:
+      "Dit KVK-nummer is niet geaccepteerd. Controleer of het de 8 cijfers van het KVK-nummer van je bedrijf zijn.",
+    startsInTestMode:
+      "Je wallet start in testmodus. Yivi zet hem op live zodra je bedrijf is bevestigd.",
     slug: "Wallet-handle (slug)",
     slugPlaceholder: "bijv. yivi",
     slugHint:
@@ -298,18 +326,18 @@ export const nl: Translation<typeof en> = {
     identityIntro:
       "Bevestig je identiteit met je EU Digital Identity-wallet. Dit is precies wat je deelt:",
     disclosure: {
-      identityLabel: "Paspoort of identiteitskaart",
+      identityLabel: "Paspoort, identiteitskaart of verblijfsvergunning",
       identityDetail:
-        "Bevestigt je naam, geboortedatum en nationaliteit, zodat we je kunnen koppelen aan de bij de KVK geregistreerde vertegenwoordigers van het bedrijf.",
+        "Bevestigt je naam, geboortedatum en nationaliteit, zodat bekend is wie dit bedrijf heeft geregistreerd.",
       emailLabel: "E-mailadres",
       emailDetail: "Wordt het adres waarmee je inlogt.",
       phoneLabel: "Telefoonnummer",
       phoneDetail: "Wordt toegevoegd aan je geverifieerde profiel.",
     },
     disclosureFootnote:
-      "Er wordt niets opgeslagen behalve wat nodig is om je wallet aan te maken en je te koppelen bij de Kamer van Koophandel.",
+      "Er wordt niets opgeslagen behalve wat nodig is om je wallet aan te maken en vast te leggen wie hem heeft geregistreerd.",
     onboardTitle: "Je wallet instellen",
-    registering: "KVK raadplegen…",
+    registering: "Je wallet aanmaken…",
     registeredAt: "Wallet geregistreerd voor {{org}}",
     yourRole: "De KVK vermeldt je als: {{role}}",
     enter: "Doorgaan naar {{org}}",
@@ -317,6 +345,8 @@ export const nl: Translation<typeof en> = {
       "De KVK vermeldt je niet als vertegenwoordiger van dit bedrijf, dus je kunt de wallet niet registreren.",
     alreadyRegistered:
       "Dit bedrijf heeft al een business wallet. Vraag een eigenaar om je uit te nodigen.",
+    ebwoidMismatch:
+      "De identificatiegegevens van de eigenaar (EBWOID) horen bij een ander bedrijf dan dit KVK-nummer.",
     error: "Registratie kon niet worden voltooid. Probeer het opnieuw.",
     back: "Terug",
     haveAccount: "Heb je al een account? Inloggen",
@@ -421,6 +451,2582 @@ export const nl: Translation<typeof en> = {
       error: "Heridentificatie starten mislukt: {{message}}",
     },
   },
+  identityProofing: {
+    title: "Identiteitsverificatie",
+    pause: {
+      pausedTitle: "Identiteitsverificatie is gepauzeerd",
+      byPlatform:
+        "De platformbeheerder heeft identiteitsverificatie voor deze organisatie gepauzeerd. Neem contact met hen op om het te hervatten.",
+      whatStops:
+        "Zolang het gepauzeerd is, start er niets nieuws: geen verzoeken, geen API-aanroepen en geen gehoste links. Sessies die op beoordeling wachten worden afgewezen, met het verzoek het later opnieuw te proberen. Sessies die al lopen worden afgerond en hun webhooks gaan nog uit.",
+      platformColumn: "Identiteitsverificatie",
+      active: "Actief",
+      unknown: "Onbekend",
+      pausedByPlatform: "Gepauzeerd door {{name}}",
+      pausedByPlatformAdmin: "Gepauzeerd door een platformbeheerder",
+      platformConfirmTitle: "Identiteitsverificatie pauzeren voor {{name}}?",
+      byPlatformAdmin:
+        "{{name}}, platformbeheerder, heeft identiteitsverificatie voor deze organisatie gepauzeerd. Neem contact op om het te hervatten.",
+      platformPause: "Pauzeren",
+      platformResume: "Hervatten",
+    },
+    overview: {
+      apiDocs: "API-documentatie",
+      title: "Overzicht",
+      subtitle: "Wat jouw aandacht vraagt, en op wie je wacht.",
+      decision: {
+        title: "Wacht op jouw besluit",
+        open: "Beoordelingen openen",
+        empty:
+          "Niets te beoordelen. Als een controle zelf niet kan beslissen, staat die hier.",
+      },
+      waiting: {
+        title: "Wacht op de persoon",
+        hint: "Verstuurd, maar nog niet afgerond.",
+        empty: "Geen enkele controle wacht op een persoon.",
+        forAdmin: "Wacht op een beheerder",
+      },
+      finished: {
+        title: "Recent afgerond",
+        empty:
+          "Nog geen controle afgerond. Geverifieerde, mislukte en verlopen controles staan hier.",
+      },
+      allPeople: "Alle personen",
+      summary_one:
+        "Laatste 30 dagen: {{count}} controle verstuurd, {{verified}} geverifieerd, {{failed}} mislukt.",
+      summary_other:
+        "Laatste 30 dagen: {{count}} controles verstuurd, {{verified}} geverifieerd, {{failed}} mislukt.",
+      webhookAlertNoAnswer_one:
+        "Het webhook-endpoint antwoordt niet sinds {{since}}. {{count}} resultaat wacht op een nieuwe poging.",
+      webhookAlertNoAnswer_other:
+        "Het webhook-endpoint antwoordt niet sinds {{since}}. {{count}} resultaten wachten op een nieuwe poging.",
+      webhookAlert_one:
+        "Het webhook-endpoint geeft {{code}} sinds {{since}}. {{count}} resultaat wacht op een nieuwe poging.",
+      webhookAlert_other:
+        "Het webhook-endpoint geeft {{code}} sinds {{since}}. {{count}} resultaten wachten op een nieuwe poging.",
+      webhookAlertLink: "Webhook openen",
+    },
+    requests: {
+      empty: "Nog geen verzoeken.",
+      subject: "Persoon",
+      noName: "Geen naam opgegeven",
+      atLeast: "{{count}}+",
+      flow: "Flow",
+      requestedBy: "Aangevraagd door",
+      assurance: "Betrouwbaarheid",
+      verifiedAs: "Geverifieerd als {{name}}",
+    },
+    methods: {
+      idemApp: "Idem-app",
+      yiviApp: "Yivi-app",
+      browser: "Browser",
+    },
+    status: {
+      pending: "Link verstuurd",
+      inProgress: "Bezig",
+      approved: "Geverifieerd",
+      rejected: "Mislukt",
+      needsReview: "Wordt beoordeeld",
+      expired: "Verlopen",
+      cancelled: "Geannuleerd",
+    },
+    rejectionReasons: {
+      documentTypeNotAccepted: "documenttype niet toegestaan in de flow",
+      documentCountryNotAccepted:
+        "land van uitgifte niet toegestaan in de flow",
+      faceStepNotCompleted: "gezichtsverificatie niet afgerond",
+      faceNoMatch: "gezicht komt niet overeen met het document",
+      ageNotDisclosed:
+        "de Yivi-app heeft niet gedeeld of de persoon oud genoeg is",
+      livenessFailed: "levendheidscontrole mislukt",
+      docTampered: "chipgegevens van het document zijn gemanipuleerd",
+      chipCloneDetected: "gekloonde documentchip gedetecteerd",
+      docExpired: "document verlopen",
+      docNotAuthentic: "het gefotografeerde document is niet echt",
+      docFieldsInvalid: "de gedrukte gegevens van het document zijn afgekeurd",
+      docScanFailed:
+        "de foto van het document is niet gelukt, ook niet na alle pogingen",
+      documentMismatch:
+        "het gefotografeerde document is niet het gelezen document",
+      assuranceNotMet: "onder het vereiste betrouwbaarheidsniveau van de flow",
+      assuranceNotMetReached:
+        "onder het vereiste niveau van de flow: die vraagt eIDAS {{required}}, deze controle haalde eIDAS {{reached}}",
+      assuranceNotMetNone:
+        "onder het vereiste niveau van de flow: die vraagt eIDAS {{required}}, deze controle haalde geen eIDAS-niveau",
+      manualReviewRejected: "geweigerd door een beoordelaar",
+      reviewNotHolder:
+        "een beoordelaar vond dat wat is aangeleverd van iemand anders is",
+      reviewAltered:
+        "een beoordelaar vond dat wat is aangeleverd bewerkt lijkt",
+      reviewLapsed: "niet op tijd beoordeeld",
+      legalRetention:
+        "de organisatie moet deze gegevens volgens de wet bewaren",
+      orgPaused:
+        "identiteitsverificatie werd gepauzeerd terwijl de sessie op beoordeling wachtte; probeer het later opnieuw",
+      employmentNotProvided:
+        "er is na de identiteitscontrole niet op tijd een Verzekeringsbericht toegevoegd",
+      identityMismatch:
+        "een andere persoon: de naam of geboortedatum op het document is niet die waarvoor het verzoek was",
+      unknown: "de controle is niet geslaagd ({{code}})",
+      evidenceNotAsRequested:
+        "een beoordelaar vond dat wat is aangeleverd niet is wat gevraagd was",
+    },
+    errors: {
+      noEncryptionKey:
+        "Deze server heeft geen versleutelingssleutel voor identiteitsverificatie. Vraag je beheerder IDENTITY_PROOFING_ENCRYPTION_KEY in te stellen.",
+      flowNotFound: "Die flow bestaat niet meer. Kies een andere.",
+      flowNotCompletable:
+        "Die flow legt het gezicht vast in een browser, en daar kan de persoon nog niet bij. Kies een flow die in de app werkt.",
+      flowNotAllowed:
+        "Die flow is niet meer beschikbaar voor leden. Kies een andere.",
+      memberNotFound: "Die persoon is geen lid van deze organisatie.",
+      noDefaultFlow:
+        "Je organisatie heeft geen standaardflow. Kies een flow, of stel een standaard in op de pagina Flows.",
+      proofingPaused:
+        "Identiteitsverificatie is gepauzeerd voor deze organisatie.",
+      apiKeyNotFound: "Dat API-token bestaat niet meer.",
+      apiKeyNotRevealable:
+        "Dit token is gemaakt voordat tokens opnieuw getoond konden worden. Maak een nieuw token aan.",
+      sessionNotFound: "Die sessie bestaat niet meer.",
+      notUnderReview:
+        "Deze sessie wacht niet meer op beoordeling: misschien heeft iemand haar al beoordeeld.",
+      ownReview:
+        "Je hebt deze controle zelf verstuurd, of ze gaat over jou, dus een andere beoordelaar beslist erover.",
+      addressNotUnderReview:
+        "Dit adres wacht niet meer op beoordeling: misschien heeft iemand het al beoordeeld.",
+      referencePhotoRequired:
+        "Deze flow vergelijkt het gezicht met je eigen foto van de persoon, die alleen via de API kan worden meegestuurd. Kies een andere flow.",
+      organizationNotFound: "Die organisatie bestaat niet.",
+      webhookNotFound:
+        "Het webhook-endpoint bestaat niet meer: misschien heeft iemand het verwijderd. Laad de pagina opnieuw.",
+      linkStarted: "Deze link is al ergens anders geopend. Ga daar verder.",
+      sessionOver: "Deze sessie is afgelopen. Start een nieuwe.",
+      deviceActive:
+        "De Idem-app heeft deze sessie nog open: ga daar verder, of sluit hem eerst.",
+      appFinished:
+        "De Idem-app heeft zijn deel al gedaan: ga verder op deze pagina.",
+      hostedDisabled:
+        "De gehoste pagina van deze flow staat uit. Zet hem aan onder Gehoste pagina bij de flow, of verstuur het verzoek op een andere manier.",
+      redirectNotAllowed:
+        "Deze pagina staat niet op een van je terugstuur-origins. Voeg eerst de origin toe onder Instellingen › Gegevens en privacy.",
+      redirectOriginInUse:
+        "De terugkeerpagina van een flow staat op een origin die je verwijdert. Wijzig eerst de terugkeerpagina op het tabblad Gehoste pagina van die flow.",
+      dataRequestFlow:
+        "Mijn gegevens inzien en Mijn gegevens verwijderen zijn vaste flows van de wallet: ze kunnen niet worden gewijzigd.",
+      diplomasNeedPage:
+        "Deze flow vraagt om diploma's, die worden geüpload op de pagina waar de controle loopt. Toon hem op dit scherm of stuur een gehoste link.",
+      diplomasClosed:
+        "Diploma's kunnen alleen kort na de identiteitscontrole worden toegevoegd.",
+      diplomasNotAsked: "Deze controle vraagt niet om diploma's.",
+      addressNeedsPage:
+        "Deze flow vraagt om het adres, dat wordt ingevuld op de pagina waar de controle loopt. Toon hem op dit scherm of stuur een gehoste link.",
+      addressClosed:
+        "Het adres kan maar één keer worden ingevuld, kort na de identiteitscontrole.",
+      addressNotAsked: "Deze controle vraagt niet om een adres.",
+      addressNotFound:
+        "Dit adres staat niet in de Nederlandse adresregistratie. Controleer postcode, huisnummer en straat.",
+      documentScanNeedsPage:
+        "Deze flow fotografeert het document, wat gebeurt op de pagina waar de controle loopt. Toon hem op dit scherm of stuur een gehoste link.",
+      documentScanFailed:
+        "De foto's van het document zijn niet bruikbaar. Probeer het opnieuw.",
+      documentScanMismatch:
+        "Deze foto's horen bij een andere controle. Fotografeer het document opnieuw.",
+      documentScanUnavailable:
+        "De scanservice kon het resultaat van deze scan niet doorgeven. Fotografeer het document opnieuw.",
+      documentScanDone: "Het document is al gefotografeerd.",
+      documentScanPending:
+        "Fotografeer eerst het document en deel daarna je gegevens vanuit de Yivi-app.",
+      noDocumentScanner:
+        "Deze server fotografeert geen documenten. Vraag je beheerder ID_SCAN_KEY_ID en ID_SCAN_SECRET in te stellen.",
+      employmentNeedsPage:
+        "Deze flow vraagt om het Verzekeringsbericht van UWV, dat wordt geüpload op de pagina waar de controle loopt. Toon hem op dit scherm of stuur een gehoste link.",
+      employmentClosed:
+        "Het Verzekeringsbericht kan maar één keer worden geüpload, kort na de identiteitscontrole.",
+      employmentNotAsked:
+        "Deze controle vraagt niet om een Verzekeringsbericht.",
+      noEmploymentChecker:
+        "Deze server controleert geen Verzekeringsbericht. Vraag je beheerder EMPLOYMENT_VALIDATOR_PROVIDER in te stellen.",
+      noDiplomaChecker:
+        "Deze server controleert geen diploma's. Vraag je beheerder DIPLOMA_VALIDATOR_PROVIDER in te stellen.",
+      flowNoIdentity:
+        "Een flow voor gegevensverzoeken moet naam en geboortedatum uitlezen: daarmee worden de sessies van de persoon gevonden.",
+      dataFlowForMember:
+        "Een flow voor gegevensverzoeken is voor externe personen. Haal hem eerst uit de flows voor leden.",
+      exportUnavailable: "Deze gegevens kunnen niet meer worden gedownload.",
+      reasonsMissing:
+        "Elk onderdeel dat deze flow verzamelt heeft een reden nodig in elke taal die de gehoste pagina aanbiedt. Vul ze eerst in op het tabblad Controle.",
+      mandateWithdrawn:
+        "Je mandaat voor deze organisatie is niet meer actief, daarom zijn de beheerinstellingen voor jou gesloten. Een wettelijk vertegenwoordiger kan je een nieuw mandaat geven.",
+      legalRetention:
+        "Een sessie die je volgens de wet moet bewaren kan nog niet verwijderd worden. Vink die uit.",
+      tooLarge: "Het bestand is te groot.",
+      sealCheckUnavailable:
+        "Het zegel op het bestand kan nu niet worden gecontroleerd. Probeer het over een paar minuten opnieuw.",
+      sealUnchecked:
+        "Een document van deze stap heeft een zegel dat nooit is gecontroleerd. Controleer het zegel opnieuw voordat je het accepteert.",
+      generic: "Er ging iets mis. Probeer het opnieuw.",
+    },
+    address: {
+      overview: {
+        label: "Adres",
+        detail: "Je postadres, dat je na de controle zelf invult",
+        detailYivi: "Je woonadres uit de BRP, dat de Yivi-app deelt",
+      },
+      identityDone: "Je identiteit is geverifieerd.",
+      heading: "Vul nu je adres in",
+      intro:
+        "Vul het adres in waar je woont. In Nederland vullen je postcode en huisnummer de straat en plaats in uit de Nederlandse adresregistratie. Het wordt bij je geverifieerde identiteit bewaard.",
+      lookup: {
+        choose: "Welk van deze adressen is van jou?",
+        none: "Deze postcode en dit huisnummer staan niet in de Nederlandse adresregistratie. Controleer ze.",
+        unavailable:
+          "Je adres kan nu niet worden opgezocht. Vul straat en plaats zelf in.",
+      },
+      netherlands: "Nederland",
+      fields: {
+        street: "Straat",
+        houseNumber: "Huisnummer",
+        postalCode: "Postcode",
+        city: "Plaats",
+        country: "Land",
+      },
+      required: "Vul dit in.",
+      save: "Adres opslaan",
+      closed: "De tijd om je adres in te vullen is voorbij.",
+      continue: "Verder",
+    },
+    diplomas: {
+      overview: {
+        label: "Diploma's",
+        detail:
+          "Je diploma-uittreksels van DUO, die je na de controle uploadt. We controleren de handtekening van DUO en of ze op jouw naam en geboortedatum staan.",
+      },
+      how: {
+        login: "Log in bij Mijn DUO met DigiD.",
+        openDuo: "Open Mijn DUO",
+        download:
+          "Download bij ‘Mijn diploma's’ het uittreksel van elk diploma als pdf.",
+      },
+      level: "niveau {{level}}",
+      reasons: {
+        notADiploma:
+          "Dit is geen diploma-uittreksel van DUO. Download de originele pdf via Mijn DUO.",
+        signatureInvalid:
+          "De handtekening van DUO klopt niet: het bestand is gewijzigd of niet door DUO gemaakt. Download de originele pdf opnieuw.",
+        holderMismatch: "Dit diploma staat niet op jouw naam en geboortedatum.",
+        duplicate: "Dit diploma is al toegevoegd.",
+      },
+    },
+    employment: {
+      overview: {
+        label: "Verzekeringsbericht",
+        detail:
+          "Je Verzekeringsbericht van UWV, dat je na de controle uploadt. We controleren het zegel van UWV en of het op jouw naam en geboortedatum staat.",
+      },
+      how: {
+        login: "Log in bij Mijn UWV met DigiD.",
+        openUwv: "Open Mijn UWV",
+        download:
+          "Open bij ‘Persoonlijke gegevens’ je ‘Arbeidsverleden’ en download het als pdf.",
+      },
+      kept: "Verzekeringsbericht van {{date}} geaccepteerd",
+      keptChecks:
+        "Het zegel van UWV is geldig, het bestand is niet gewijzigd en het staat op jouw naam.",
+      noRelations: "Er staat geen huidig dienstverband in.",
+      period: "sinds {{from}}, laatst aangegeven {{to}}",
+      benefit: "(uitkering)",
+      otherIncome: "(ander inkomen)",
+      review:
+        "Er staat geen huidige baan in. De organisatie beoordeelt je Verzekeringsbericht. Je identiteitscontrole blijft geverifieerd.",
+      reviewBenefit:
+        "Er staat een lopende uitkering in. De organisatie beoordeelt je Verzekeringsbericht. Je identiteitscontrole blijft geverifieerd.",
+      reviewOtherIncome:
+        "Er staat ander lopend inkomen in, betaald zonder gewerkte uren. De organisatie beoordeelt je Verzekeringsbericht. Je identiteitscontrole blijft geverifieerd.",
+      reasons: {
+        notAStatement:
+          "Dit is geen Verzekeringsbericht van UWV. Download het via Mijn UWV.",
+        signatureInvalid:
+          "Het zegel van UWV klopt niet: het bestand is gewijzigd of niet door UWV gemaakt. Download het opnieuw en upload het originele bestand.",
+        holderMismatch:
+          "Dit Verzekeringsbericht staat op naam van iemand anders.",
+        stale:
+          "Dit Verzekeringsbericht is ouder dan 30 dagen. Download een nieuw exemplaar.",
+        duplicate: "Er is al een Verzekeringsbericht toegevoegd.",
+      },
+    },
+    documents: {
+      identityDone: "Je identiteit is geverifieerd.",
+      heading: "Voeg nu je documenten toe",
+      intro:
+        "Upload de documenten hieronder als pdf, als je wilt allemaal tegelijk. We controleren wie elk document heeft uitgegeven en of het op jouw naam staat.",
+      kinds: {
+        diplomas: "Diploma-uittreksel van DUO",
+        employment: "Verzekeringsbericht van UWV",
+      },
+      needed: "Nog nodig",
+      added: "Toegevoegd",
+      choose: "Pdf's kiezen",
+      chooseAnother: "Nog een pdf toevoegen",
+      checking: "Bezig met controleren…",
+      unchanged:
+        "Upload elke pdf precies zoals je hem downloadde. Een scan, een foto of een opnieuw afgedrukte pdf werkt niet.",
+      closed: "De tijd om documenten toe te voegen is voorbij.",
+      continue: "Verder",
+      needAll: "Voeg elk document hierboven toe om verder te gaan.",
+      verdictsAnnounced: "Geaccepteerd: {{accepted}}. Geweigerd: {{refused}}.",
+      sealPending_one:
+        "We hebben {{count}} document ontvangen, maar konden het zegel nu niet controleren. Een beoordelaar controleert het later. Je hoeft niets te doen.",
+      sealPending_other:
+        "We hebben {{count}} documenten ontvangen, maar konden de zegels nu niet controleren. Een beoordelaar controleert ze later. Je hoeft niets te doen.",
+      reasons: {
+        notSupported:
+          "Dit is geen document dat we kunnen controleren. Upload de originele pdf, zoals je hem downloadde.",
+        notAsked: "Dit document wordt hier niet gevraagd.",
+        tooMany:
+          "Je hebt het maximale aantal diploma's voor een controle toegevoegd.",
+        checkFailed:
+          "We konden dit bestand nu niet controleren. Upload dit bestand opnieuw.",
+      },
+    },
+    flows: {
+      eidas: "eIDAS {{level}}",
+      noAssurance: "Geen minimumniveau",
+    },
+    send: {
+      brand: "Merk",
+      brandOrg: "Je eigen huisstijl",
+      brandFlow: "Merk van de flow: {{name}}",
+      brandHint: "De naam, het logo en de kleuren die de persoon ziet.",
+      title: "Een persoon verifiëren",
+      what: {
+        legend: "Wat verstuur je?",
+        identity: {
+          title: "Een identiteitscontrole",
+          hint: "De persoon bewijst wie hij of zij is, met de stappen van een flow die je kiest.",
+        },
+        data_access: {
+          title: "Mijn gegevens inzien",
+          hint: "De persoon vraagt wat je over hem of haar bewaart. Eerst bewijst die wie hij of zij is; de gegevens zijn te zien zodra een beoordelaar het goedkeurt.",
+        },
+        data_erasure: {
+          title: "Mijn gegevens verwijderen",
+          hint: "De persoon vraagt je te verwijderen wat je over hem of haar bewaart. Eerst bewijst die wie hij of zij is.",
+        },
+      },
+      channel: "Hoe krijgt de persoon de QR-code?",
+      channels: {
+        email: {
+          title: "Per e-mail versturen",
+          hint: "Een mail met de QR-code en een link.",
+        },
+        onScreen: {
+          title: "Op dit scherm tonen",
+          hint: "Voor iemand die bij je is.",
+        },
+        link: {
+          title: "Link kopiëren",
+          hint: "Je stuurt de link zelf. Hij kan één keer worden gestart, binnen 72 uur.",
+        },
+      },
+      linkReturn: {
+        title: "Terugsturen na de controle",
+        hint: "Naar {{url}}",
+      },
+      mailLifetime: "Werkt {{minutes}} minuten na het versturen.",
+      submitOnScreen: "Pagina openen",
+      submitLink: "Link maken",
+      linkTitle: "Link gemaakt",
+      linkHint:
+        "Stuur deze link naar de persoon, bijvoorbeeld via chat. Hij kan één keer worden gestart, binnen 72 uur; de uitkomst verschijnt op het tabblad Personen.",
+      linkOpen: {
+        label: "Openen in nieuw tabblad",
+        newTab: "(opent een nieuw tabblad)",
+      },
+      linkDone: "Klaar",
+      email: "E-mailadres",
+      emailPlaceholder: "naam@example.nl",
+      emailRequired: "Vul een geldig e-mailadres in.",
+      diplomasOnScreen:
+        "Deze flow vraagt om een adres, diploma's of een Verzekeringsbericht, die worden opgegeven op de pagina waar de controle loopt, dus hij loopt op dit scherm of als link.",
+      notLinkable:
+        "Deze flow wordt niet per e-mail of als link verstuurd, dus de persoon doorloopt hem op dit scherm.",
+      addName: {
+        title: "Naam van de persoon toevoegen",
+        hint: "Staat in je lijst tot de controle klaar is; daarna de naam van hun document.",
+        passNote: "Nodig om de naam op hun document te vergelijken.",
+      },
+      onlyThisPerson: {
+        title: "Alleen deze persoon laten slagen",
+        hint: "De naam en geboortedatum op hun document moeten kloppen, anders wordt de controle afgewezen.",
+      },
+      name: "Naam",
+      birthDate: "Geboortedatum",
+      required: "(verplicht)",
+      nameRequired: "Vul de naam van de persoon in.",
+      birthDateRequired: "Vul de geboortedatum in.",
+      flow: "Flow",
+      submit: "Verzoek versturen",
+      cancel: "Annuleren",
+      noFlowsAdmin: "Maak eerst een flow aan, op de pagina Flows.",
+      noFlowsMember:
+        "Een beheerder moet eerst een flow beschikbaar maken voor leden voordat je een verzoek kunt versturen.",
+      referencePhotoFlows:
+        "Flows die het gezicht vergelijken met je eigen foto van de persoon staan hier niet: jouw systeem verstuurt die via de API, met de foto.",
+    },
+    onScreen: {
+      title: "Een persoon verifiëren",
+      missingFlow:
+        "Deze flow bestaat niet meer of kan hier niet worden verstuurd. Ga terug en kies een andere.",
+      identityInReview:
+        "Je identiteitscontrole is klaar. Iemand beoordeelt hem nadat je hier klaar bent.",
+      steps: {
+        overview: "Wat er wordt verzameld",
+        document: "Je document fotograferen",
+        method: "Kies een app",
+        session: "Scan de QR-code",
+        address: "Adres",
+        documents: "Documenten",
+      },
+      overview: {
+        heading: "{{name}} wil je identiteit verifiëren",
+        headingEmbedded: "Bevestig je identiteit",
+        headingFollowUp: "Nog één stap",
+        introFollowUp: "Nu met {{sources}}. {{name}} ontvangt daarbij:",
+        intro: "Je bevestigt je identiteit met {{sources}}. {{name}} ontvangt:",
+        noData: "Alleen de uitkomst: of je identiteit is geverifieerd.",
+        why: "Waarom:",
+        retention_one:
+          "Deze gegevens worden uiterlijk {{count}} dag na afloop van de controle verwijderd.",
+        retention_other:
+          "Deze gegevens worden uiterlijk {{count}} dagen na afloop van de controle verwijderd.",
+        support: "Vragen? {{contact}}",
+        privacy: "Privacyverklaring",
+        cancel: "Annuleren",
+        continue: "Verder",
+      },
+      consent: {
+        sources: {
+          personal_data: "je persoonsgegevens uit de BRP",
+          passport: "je paspoort",
+          identity_card: "je identiteitskaart",
+          residence_permit: "je verblijfsdocument",
+          drivers_license: "je rijbewijs",
+        },
+        documents: {
+          passport: "paspoort",
+          identity_card: "identiteitskaart",
+          residence_permit: "verblijfsdocument",
+          drivers_license: "rijbewijs",
+        },
+        labels: {
+          registeredData: "Naam en persoonsgegevens",
+          bsn: "Burgerservicenummer (BSN)",
+        },
+        dg1: {
+          registered:
+            "Je naam en geboortedatum uit de BRP, en of je de Nederlandse nationaliteit hebt.",
+          document:
+            "Je naam, geboortedatum en nationaliteit, en het nummer en de vervaldatum van je {{documents}}.",
+          licence:
+            "Je naam en geboortedatum, en het nummer en de vervaldatum van je rijbewijs.",
+          mixed:
+            "Je naam, geboortedatum en nationaliteit. Met je {{documents}} ook het nummer en de vervaldatum daarvan.",
+        },
+        dg1WithoutBirthDate: {
+          registered:
+            "Je naam uit de BRP, en of je de Nederlandse nationaliteit hebt.",
+          document:
+            "Je naam en nationaliteit, en het nummer en de vervaldatum van je {{documents}}.",
+          licence: "Je naam, en het nummer en de vervaldatum van je rijbewijs.",
+          mixed:
+            "Je naam en nationaliteit. Met je {{documents}} ook het nummer en de vervaldatum daarvan.",
+        },
+        dg11: {
+          registered: "Je burgerservicenummer (BSN) uit de BRP.",
+          document:
+            "Je geboorteplaats en persoonsnummer (BSN), als je {{documents}} die op de chip heeft staan.",
+          mixed:
+            "Je BSN uit de BRP. Met je {{documents}} je geboorteplaats en BSN, als de chip die heeft staan.",
+          mixedBsnOnly: "Je BSN, als je je persoonsgegevens uit de BRP deelt.",
+        },
+        ageOver: {
+          registered:
+            "Alleen of je oud genoeg bent, bepaald uit de BRP: niet je geboortedatum.",
+          document:
+            "Alleen of je oud genoeg bent, bepaald uit je {{documents}}: niet je geboortedatum.",
+          mixed:
+            "Alleen of je oud genoeg bent, bepaald uit de BRP of je {{documents}}: niet je geboortedatum.",
+        },
+        photos: {
+          sides: "Foto's van de voor- en achterkant van je {{documents}}.",
+          sidesWithPassport:
+            "Foto's van de voor- en achterkant van je {{documents}}. Bij een paspoort is de achterkant de pagina met je BSN.",
+          sidesPassportFront:
+            "Foto's van de voor- en achterkant van je {{documents}}. Van een paspoort alleen de voorkant.",
+          passportFront: "Een foto van de voorkant van je paspoort.",
+        },
+      },
+      attributeDetails: {
+        dg2: "Je pasfoto op de chip van je {{documents}}.",
+        chip_checks: "Of de chip echt en onveranderd is.",
+        selfie: "Een foto van je gezicht tijdens de controle.",
+        biometrics:
+          "Hoe goed je gezicht overeenkomt met de foto op je {{documents}}.",
+      },
+      method: {
+        heading: "Hoe wil je je verifiëren?",
+        only: "Je verifieert met de {{app}}: deze controle werkt met geen andere app. Zorg dat die op je telefoon staat.",
+        yivi: {
+          title: "Yivi-app",
+          detail:
+            "Deel het paspoort, de identiteitskaart of de verblijfsvergunning die al in je Yivi-app staat.",
+          detailPersonalData:
+            "Deel een document of je persoonsgegevens (geladen met DigiD) die deze controle accepteert, uit je Yivi-app.",
+        },
+        idem: {
+          title: "Idem-app",
+          detail:
+            "Scan je paspoort of identiteitskaart met de Idem-app en houd het tegen je telefoon om de chip te lezen.",
+        },
+        back: "Terug",
+      },
+      documentScan: {
+        heading: "Fotografeer je identiteitsbewijs",
+        headings: {
+          passport: "Fotografeer je paspoort",
+          identity_card: "Fotografeer je ID-kaart",
+          residence_permit: "Fotografeer je verblijfsdocument",
+          drivers_license: "Fotografeer je rijbewijs",
+        },
+        hint: "Maak hieronder in de beveiligde scan een foto van {{documents}}.",
+        sides: {
+          passport: "de voor- en achterkant van je paspoort",
+          identity_card: "de voor- en achterkant van je ID-kaart",
+          residence_permit: "de voor- en achterkant van je verblijfsdocument",
+          drivers_license: "de voor- en achterkant van je rijbewijs",
+        },
+        passportHint: "Bij een paspoort is de achterkant de pagina met je BSN.",
+        passportFront: "de voorkant van je paspoort",
+        frameTitle: "ID-scan",
+        start: "Document fotograferen",
+        finishing: "Foto's toevoegen…",
+        loading: "De beveiligde scan wordt geladen…",
+        cancelled: "De foto's zijn niet gemaakt. Probeer het opnieuw.",
+        retry: "Opnieuw proberen",
+      },
+      scan: {
+        yiviHeading: "Scan met de Yivi-app",
+        yiviHint:
+          "Open de Yivi-app en scan deze code, of tik op de knop als deze pagina op je telefoon staat.",
+        openYivi: "Openen in de Yivi-app",
+        getYivi: "Nog geen Yivi-app? Download hem via de",
+        appStore: "App Store",
+        playStore: "Google Play",
+        yiviPrivacy: "Yivi's privacyregels",
+        yiviPrivacyUrl: "https://www.yivi.app/privacy",
+        idemHeading: "Scan met de Idem-app",
+        idemHint: "Open de Idem-app en scan deze code vanuit de app.",
+        openIdem: "Openen in de Idem-app",
+        starting: "De sessie wordt gestart…",
+        expiresIn: "Geldig voor {{time}}",
+        expired: "Deze code is verlopen.",
+        restart: "Opnieuw beginnen",
+        startedElsewhere:
+          "Deze controle is in een ander venster gestart: ga daar verder in de app.",
+        inProgress: "De sessie is geopend op de telefoon.",
+        newCode: "Nieuwe code tonen",
+        connectedHeading: "Verder in de Idem-app",
+        connectedHint:
+          "De sessie is geopend op de telefoon. Wordt de app gesloten, dan verschijnt hier een code om verder te gaan.",
+        finishedHeading: "De Idem-app is klaar",
+        finishedHint:
+          "De telefoon heeft zijn deel gedaan. De controle wordt op deze pagina afgerond.",
+        awayHeading: "De Idem-app is gesloten",
+        awayHint:
+          "Scan deze code met de Idem-app om verder te gaan waar de sessie was, op dezelfde of een andere telefoon.",
+        newCodeLoading: "Nieuwe code ophalen…",
+        newCodeHint:
+          "App gesloten of een andere telefoon? Met een nieuwe code ga je verder waar de sessie was.",
+      },
+      yiviEnded: "De sessie in de Yivi-app is beëindigd: {{reason}}",
+      yiviShared: "Gedeeld vanuit de Yivi-app. De verificatie wordt afgerond…",
+      yiviCodes: {
+        documentNotAccepted: "deze flow accepteert het gedeelde document niet.",
+        ageNotDisclosed:
+          "het gedeelde document gaf niet aan of je oud genoeg bent.",
+        faceNotVerified: "de gezichtscontrole in de ID-scan is niet gelukt.",
+      },
+      ended: {
+        title: "Deze controle is beëindigd",
+        message:
+          "De controle is niet op tijd afgerond, dus er is niets gedeeld.",
+      },
+      outcome: {
+        steps: {
+          kinds: {
+            address: "Adres",
+            diplomas: "Diploma",
+            employment: "Verzekeringsbericht",
+          },
+          state: {
+            received: "Ontvangen",
+            checking: "Wordt gecontroleerd",
+            rejected: "Niet geaccepteerd",
+            missing: "Niet ontvangen",
+            open: "Nog te doen",
+          },
+        },
+        approved: {
+          title: "Identiteit geverifieerd",
+          message: "De controle is afgerond.",
+        },
+        rejected: {
+          title: "Niet geverifieerd",
+          message: "De controle is niet gelukt.",
+        },
+        refused: {
+          title: "Verzoek geweigerd",
+          message:
+            "Je hebt bewezen wie je bent, maar je verzoek is niet ingewilligd.",
+        },
+        legalRetention: {
+          title: "Je gegevens kunnen nog niet verwijderd worden",
+          until: "Al je gegevens kunnen vanaf {{date}} verwijderd worden.",
+        },
+        expired: {
+          title: "Sessie beëindigd",
+          message: "De controle is niet op tijd afgerond.",
+        },
+        review: {
+          title: "Wacht op beoordeling",
+          message:
+            "De controle is klaar en wordt handmatig beoordeeld voordat er een besluit is.",
+        },
+        cancelled: {
+          title: "Controle gestopt",
+          message:
+            "Er is geen identiteitscontrole gedaan en er is niets gedeeld.",
+        },
+        back: "Terug naar het overzicht",
+        again: "Opnieuw verifiëren",
+      },
+    },
+    people: {
+      title: "Alle personen",
+      subtitle: "Iedereen naar wie je een controle stuurde, op elke flow.",
+      allFlows: "Alle flows",
+      details: "Details",
+    },
+    sessions: {
+      sealCheckedAgain: "Nadat een beoordelaar het zegel opnieuw controleerde",
+      review: {
+        reasonRequired: "Geef een reden: die wordt bewaard in het auditlog.",
+        reasonTooLong: "Houd de reden op maximaal {{max}} tekens.",
+      },
+      dataRequest: {
+        download: "Gegevens downloaden",
+        downloadUntil: "Beschikbaar tot {{date}}",
+        downloadClosed: "De download was beschikbaar tot {{date}}.",
+      },
+      method: "App",
+      timeline: "Tijdlijn",
+      noEvents: "Nog niets vastgelegd.",
+      identity: {
+        audited:
+          "Het openen van een afgeronde sessie wordt vastgelegd in het auditlog.",
+        reveal: "Tonen",
+        revealPhoto: "{{name}} tonen",
+        conceal: "Verbergen",
+        photo: "Documentfoto",
+        referencePhoto: "Foto die met het verzoek is meegestuurd",
+        noDocument:
+          "Geen: het gezicht is vergeleken met de foto die met het verzoek is meegestuurd",
+        selfie: "Selfie",
+        documentImage: "Voorkant van het document",
+        documentImageBack: "Achterkant van het document",
+        none: "Geen identiteit: de controle is niet goedgekeurd.",
+        name: "Naam",
+        birthDate: "Geboortedatum",
+        nationality: "Nationaliteit",
+        dutch: "Nederlands",
+        notDutch: "Niet Nederlands",
+        bsn: "BSN",
+        ageOver: "{{age}} jaar of ouder",
+        ageOverYes: "Ja",
+        ageOverNo: "Nee",
+        document: "Document",
+        passiveAuth: "Echtheid chip",
+        faceMatch: "Gezichtsvergelijking",
+        liveness: "Echtheid persoon",
+        documentCheck: "Documentcontrole",
+        documentVerdicts: {
+          authentic: "Echt",
+          doubtful: "Twijfelachtig",
+          fake: "Niet echt",
+        },
+        documentFields: "Gedrukte gegevens",
+        documentZones: "MRZ gelijk aan gedrukte tekst",
+        zonesDiffer: "verschil in: {{fields}}",
+        zoneValues: "MRZ: {{mrz}} · gedrukt: {{printed}}",
+        zoneFields: {
+          surname: "achternaam",
+          given_names: "voornamen",
+          document_number: "documentnummer",
+          date_of_birth: "geboortedatum",
+          date_of_expiry: "vervaldatum",
+          sex: "geslacht",
+          nationality_code: "nationaliteit",
+          issuing_state_code: "land van uitgifte",
+          personal_number: "BSN",
+        },
+        checks: {
+          valid: "Geldig",
+          invalid: "Ongeldig",
+          not_performed: "Niet uitgevoerd",
+          passed: "Geslaagd",
+          failed: "Mislukt",
+        },
+      },
+      filters: {
+        all: "Alle ({{number}})",
+        in_progress: "Bezig ({{number}})",
+        review: "Te beoordelen ({{number}})",
+        verified: "Geverifieerd ({{number}})",
+        failed: "Mislukt ({{number}})",
+        expired: "Verlopen ({{number}})",
+      },
+      retention_one:
+        "Persoonsgegevens worden {{count}} dag na afloop van een controle gewist. Het resultaat en het auditspoor blijven.",
+      retention_other:
+        "Persoonsgegevens worden {{count}} dagen na afloop van een controle gewist. Het resultaat en het auditspoor blijven.",
+      retentionLegal:
+        "Persoonsgegevens van identiteitscontroles worden minstens {{period}} na afloop bewaard, zoals de wet vereist. Het resultaat en het auditspoor blijven.",
+      retentionOwnLegal:
+        "Je ziet de controles die jij verstuurde. Persoonsgegevens van identiteitscontroles worden minstens {{period}} na afloop bewaard.",
+      retentionOwn_one:
+        "Je ziet de controles die jij verstuurde. Persoonsgegevens worden {{count}} dag na afloop van een controle gewist.",
+      retentionOwn_other:
+        "Je ziet de controles die jij verstuurde. Persoonsgegevens worden {{count}} dagen na afloop van een controle gewist.",
+      viaApiKey: "API-token · {{name}}",
+      result: "Resultaat",
+      started: "Gestart",
+      duration: "Duur",
+      details: "Details van controle {{id}}",
+      flowVersion: "Flowversie",
+      fullId: "Referentie",
+      reason: "Reden",
+      completed: "Afgerond",
+      purgeAt: "Persoonsgegevens gewist op",
+      expectedSubject: "Verwachte persoon",
+      expectedSubjectValue:
+        "Naam en geboortedatum gecontroleerd tegen het document",
+      address: {
+        title: "Adres",
+        none: "Geen adres ingevuld.",
+        declared:
+          "Zelf opgegeven: zoals de persoon het invulde, niet gecontroleerd tegen een document.",
+        verified:
+          "Zelf opgegeven: het adres bestaat in de Nederlandse adresregistratie (BAG), maar is niet bevestigd als woonadres van de persoon.",
+        unchecked:
+          "Zelf opgegeven: de Nederlandse adresregistratie was niet bereikbaar om het te controleren.",
+        unsupported:
+          "Zelf opgegeven: alleen Nederlandse adressen worden gecontroleerd in een register.",
+        registered:
+          "Bevestigd: gelijk aan het woonadres uit de BRP dat de persoon deelde vanuit de Yivi-app.",
+        registeredMismatch:
+          "Wijkt af van het woonadres uit de BRP dat de persoon deelde vanuit de Yivi-app.",
+        registeredTitle: "Woonadres (BRP)",
+        review: {
+          pending:
+            "Wacht op een beoordelaar die het adres bevestigt. De identiteitscontrole verandert niet.",
+          confirmed: "Een beoordelaar heeft het adres bevestigd.",
+          rejected:
+            "Een beoordelaar heeft het adres afgewezen. De identiteitscontrole verandert niet.",
+          lapsed:
+            "Niemand heeft het adres op tijd beoordeeld. De identiteitscontrole verandert niet.",
+        },
+        openReview: "Open de beoordeling",
+        tag: {
+          pending: "Adres in beoordeling",
+          confirmed: "Adres bevestigd",
+          rejected: "Adres afgewezen",
+          lapsed: "Adresbeoordeling verlopen",
+        },
+        toReview: "Gaat naar een beoordelaar",
+      },
+      diplomas: {
+        title: "Diploma's",
+        none: "Geen diploma toegevoegd.",
+        number: "DUO-nummer {{number}}",
+        review: {
+          pending:
+            "Wacht op een beoordelaar die over de diploma's beslist. De identiteitscontrole verandert niet.",
+          confirmed: "Een beoordelaar heeft de diploma's geaccepteerd.",
+          rejected:
+            "Een beoordelaar heeft de diploma's afgewezen. De identiteitscontrole verandert niet.",
+          lapsed:
+            "Niemand heeft de diploma's op tijd beoordeeld. De identiteitscontrole verandert niet.",
+        },
+      },
+      employment: {
+        title: "Verzekeringsbericht",
+        none: "Geen Verzekeringsbericht geüpload.",
+        statementDate: "Verzekeringsbericht van {{date}}",
+        noRelations: "Geen huidig dienstverband of uitkering bekend bij UWV",
+        employed: "Heeft nu werk: ja",
+        notEmployed: "Heeft nu werk: nee",
+        benefit: "Uitkering",
+        otherIncome: "Ander inkomen",
+        payrollTaxNumber: "Loonheffingennummer {{number}}",
+        period: "sinds {{from}}, laatst aangegeven {{to}}",
+        source:
+          "Uit het Verzekeringsbericht van UWV, gecontroleerd op het zegel van UWV en op de geverifieerde naam en geboortedatum. Alleen het dienstverband dat op de datum van het bericht loopt wordt bewaard.",
+        review: {
+          pending:
+            "Wacht op een beoordelaar die over het Verzekeringsbericht beslist. De identiteitscontrole verandert niet.",
+          confirmed:
+            "Een beoordelaar heeft het Verzekeringsbericht geaccepteerd.",
+          rejected:
+            "Een beoordelaar heeft het Verzekeringsbericht afgewezen. De identiteitscontrole verandert niet.",
+          lapsed:
+            "Niemand heeft het Verzekeringsbericht op tijd beoordeeld. De identiteitscontrole verandert niet.",
+        },
+      },
+      parts: {
+        identity: "Identiteit",
+        kinds: {
+          address: "Adres",
+          diplomas: "Diploma",
+          employment: "Verzekeringsbericht",
+        },
+        state: {
+          not_started: "Niet gestart",
+          open: "Wacht op de persoon",
+          to_review: "Te beoordelen",
+          done: "Klaar",
+          accepted: "Geaccepteerd",
+          rejected: "Afgewezen",
+          lapsed: "Beoordeling verlopen",
+          not_provided: "Niet aangeleverd",
+        },
+        summary: {
+          needs_review: "Beoordeling nodig",
+          in_progress: "Bezig",
+          incomplete: "Onvolledig",
+          complete: "Compleet",
+        },
+      },
+      purged: "Persoonsgegevens gewist",
+      purgedSubject: "Gewist",
+      failedBecause: "{{status}} · {{reason}}",
+    },
+    settings: {
+      days_one: "{{count}} dag",
+      days_other: "{{count}} dagen",
+    },
+    webhookState: {
+      delivering: "Levert af",
+      deliveringCode: "Levert af · {{code}}",
+      failing: "Faalt · {{code}} sinds {{since}}",
+      failingNoAnswer: "Faalt · geen antwoord sinds {{since}}",
+      notConfigured: "Niet ingesteld",
+    },
+    secret: {
+      copy: "Kopiëren",
+      copied: "Gekopieerd",
+      done: "Ik heb het bewaard",
+    },
+    brands: {
+      sections: "Huisstijl",
+      sectionOrg: "Je organisatie",
+      sectionBrands: "Merken voor klanten ({{count}})",
+      title: "Merken",
+      hint: "Eén merk per klant voor wie je mensen controleert. Een sessie met een merk toont de naam, het logo en de kleuren van dat merk op de gehoste pagina, in de mail en in de Idem-app. Kies een merk als je een sessie verstuurt, of geef het id mee als brandId via de API.",
+      add: "Merk toevoegen",
+      none: "Nog geen merken.",
+      edit: "Bewerken",
+      remove: "Verwijderen",
+      removeConfirm: {
+        title: "{{name}} verwijderen?",
+        message: "Sessies met dit merk tonen vanaf dan je eigen huisstijl.",
+        confirm: "Merk verwijderen",
+      },
+      newTitle: "Nieuw merk",
+      editTitle: "{{name}} bewerken",
+      editHint:
+        "Wat iemand ziet in een sessie met dit merk. Een leeg veld gebruikt dat van je organisatie.",
+      namePlaceholder: "De naam van de klant",
+      nameRequired: "Een merk heeft een naam nodig.",
+      look: "Uiterlijk",
+      lookHint:
+        "Wat de persoon ziet in de mail, op de gehoste pagina en in de Idem-app. Leeg gebruikt het thema van je organisatie.",
+      font: "Lettertype",
+      orgFont: "Dat van je organisatie",
+      colors: {
+        primary: "Hoofdkleur",
+        header: "Kopkleur",
+        headerHint:
+          "De bovenkant van de gehoste pagina als link (niet in een iframe) en van de schermen van de Idem-app. Kies een donkere kleur: een lichte negeert de app.",
+        text: "Tekst",
+        surface: "Achtergrond",
+        link: "Links",
+      },
+      back: "Terug",
+      save: "Merk opslaan",
+    },
+    branding: {
+      title: "Jouw huisstijl",
+      hint: "Gebruikt in de verificatiemail, op de gehoste pagina en in de Idem-app, voor elke flow. Een flow kan een eigen huisstijl hebben, op het tabblad Huisstijl van die flow.",
+      displayName: "Weergavenaam",
+      displayNameHint:
+        "Ondertekent de mail en het onderwerp. Leeg gebruikt de naam van de organisatie.",
+      logo: "Logo",
+      logoSet: "Huidig logo",
+      noLogo: "Geen logo: de weergavenaam staat er in plaats daarvan",
+      logoHint: "PNG, JPEG, GIF of WebP, hooguit 512 KB.",
+      upload: "Uploaden",
+      replace: "Vervangen",
+      removeLogo: "Verwijderen",
+      primaryColor: "Primaire kleur",
+      hexColor: "Hexkleur",
+      orgColor: "Standaard",
+      swatches: {
+        green: "Groen",
+        blue: "Blauw",
+        red: "Rood",
+        black: "Zwart",
+      },
+      colorInvalid: "Vul een hexkleur in zoals #1F5B4A.",
+      primaryColorHint:
+        "Voor knoppen en het merkteken. De tekst erop wordt aangepast voor contrast.",
+      secondaryColor: "Secundaire kleur",
+      secondaryColorHint:
+        "Gebruikt voor staplabels en badges in de Idem-app en op de gehoste pagina.",
+      themeTitle: "Huisstijl",
+      themeHint:
+        "De rest van de uitstraling van de organisatie in de Idem-app en op de gehoste pagina: dezelfde opties als het thema van de organisatie. Leeg houdt het standaardontwerp.",
+      supportContact: "Supportcontact",
+      supportPlaceholder: "klantenservice@example.nl",
+      privacyUrl: "URL van de privacyverklaring",
+      privacyPlaceholder: "https://example.nl/privacy",
+      hidePoweredBy:
+        "Laat de regel “Mogelijk gemaakt door Yivi” weg op de gehoste pagina",
+      showTheme: "Toon deze uitstraling in de Idem-app en op de gehoste pagina",
+      showThemeHint:
+        "Uit: zij houden hun eigen uitstraling. De verificatiemail gebruikt haar altijd.",
+      discard: "Verwerpen",
+      save: "Huisstijl opslaan",
+    },
+    legalRetention: {
+      title: "Wettelijke bewaartermijn",
+      hint_one:
+        "Zonder wettelijke termijn worden persoonsgegevens {{count}} dag na afloop van een controle gewist.",
+      hint_other:
+        "Zonder wettelijke termijn worden persoonsgegevens {{count}} dagen na afloop van een controle gewist.",
+      switch:
+        "We moeten deze gegevens volgens de wet een bepaalde tijd bewaren",
+      switchHint:
+        "Bijvoorbeeld wanneer een sectorwet je verplicht een identiteitsbewijs te bewaren.",
+      keepFor: "Bewaren gedurende",
+      unit: "Eenheid",
+      units: {
+        years: "jaar",
+        months: "maanden",
+      },
+      period: {
+        years_one: "{{count}} jaar",
+        years_other: "{{count}} jaar",
+        months_one: "{{count}} maand",
+        months_other: "{{count}} maanden",
+      },
+      countedFrom: "Geteld vanaf het einde van elke controle.",
+      amountInvalid:
+        "Vul een geheel getal in van minstens 1, en hooguit 50 jaar.",
+      reason: "Reden, getoond aan de persoon",
+      reasonEn: "English",
+      reasonNl: "Nederlands",
+      reasonRequired:
+        "Geef de reden in beide talen, elk hooguit {{max}} tekens.",
+      changes: {
+        title: "Wat dit verandert",
+        keep: "Elke flow bewaart persoonsgegevens minstens {{period}}. Een flow mag ze langer bewaren, niet korter.",
+        erase:
+          "Mijn gegevens verwijderen wordt geweigerd gedurende de {{period}} na afloop van een controle. De persoon ziet de reden en de datum waarop de gegevens verwijderd kunnen worden.",
+        access: "Mijn gegevens inzien blijft werken.",
+      },
+      removeConfirm: {
+        title: "Wettelijke bewaartermijn verwijderen?",
+        message_one:
+          "Identiteitscontroles worden dan alleen nog bewaard zo lang hun flow zegt, of {{count}} dag na afloop voor een flow zonder eigen bewaartermijn. Elke controle die langer geleden is afgelopen, verliest binnen het uur haar persoonsgegevens, in de wallet en in de verificatiedienst, en Mijn gegevens verwijderen wordt niet meer geweigerd. Dit kan niet ongedaan worden gemaakt.",
+        message_other:
+          "Identiteitscontroles worden dan alleen nog bewaard zo lang hun flow zegt, of {{count}} dagen na afloop voor een flow zonder eigen bewaartermijn. Elke controle die langer geleden is afgelopen, verliest binnen het uur haar persoonsgegevens, in de wallet en in de verificatiedienst, en Mijn gegevens verwijderen wordt niet meer geweigerd. Dit kan niet ongedaan worden gemaakt.",
+        confirm: "Bewaartermijn verwijderen",
+      },
+      shortenConfirm: {
+        title: "Wettelijke bewaartermijn verkorten tot {{period}}?",
+        message:
+          "Elke identiteitscontrole die meer dan {{period}} geleden is afgelopen en voorbij de eigen bewaartermijn van haar flow is, verliest binnen het uur haar persoonsgegevens, in de wallet en in de verificatiedienst. Dit kan niet ongedaan worden gemaakt.",
+        confirm: "Bewaartermijn verkorten",
+      },
+      discard: "Verwerpen",
+      save: "Opslaan",
+    },
+    dataRequests: {
+      title: "Gegevensverzoeken van personen",
+      intro:
+        "Elke organisatie biedt deze twee aan, zoals de AVG vereist. De persoon bewijst eerst wie hij of zij is: Document scannen, Chip van het document lezen, Gezichtscontrole (eIDAS Substantieel).",
+      access: {
+        title: "Mijn gegevens inzien",
+        hint: "De persoon ziet wat je van hem of haar bewaart, zodra een beoordelaar het goedkeurt.",
+        state: "Altijd aan",
+      },
+      erasure: {
+        title: "Mijn gegevens verwijderen",
+        hint: "Beschikbaar zodra de wettelijke termijn hieronder voor de gegevens van die persoon voorbij is.",
+        after: "Na {{period}}",
+        anyTime: "Meteen",
+      },
+      whoDecides: {
+        legend: "Wie beslist",
+        review: {
+          label: "Een beoordelaar beslist over elk verzoek",
+          hint: "Er wordt niets verwijderd totdat iemand het in Beoordelingen goedkeurt.",
+        },
+        automatic: {
+          label: "Automatisch verwijderen als het zeker is",
+          hint: "Controles die met hetzelfde document zijn bewezen, worden meteen verwijderd. Een beoordelaar beslist over controles die alleen op naam of e-mailadres overeenkomen.",
+        },
+      },
+    },
+    redirectOrigins: {
+      title: "Terugstuur-origins",
+      hint: "Eén per regel, zoals https://portal.example.com, of https://*.example.com voor elk subdomein. Een gehoste pagina mag de persoon naar deze origins terugsturen en daarop worden ingesloten.",
+      save: "Opslaan",
+    },
+    reviews: {
+      title: "Beoordelingen",
+      subtitle:
+        "Controles en gegevensverzoeken die op het besluit van een persoon wachten. Oudste eerst.",
+      notAllowed:
+        "Alleen beheerders en leden met het recht om te beoordelen kunnen beoordelen.",
+      tabsLabel: "Toon",
+      alsoDecided: "Al beoordeeld in deze sessie",
+      decidedAutomatically:
+        "Automatisch beslist door de controle, zonder beoordelaar.",
+      nextPart: "Volgende: {{part}}",
+      tabs: {
+        all: "Alles",
+        checks: "Identiteitscontroles",
+        steps: "Extra stappen",
+        data: "Gegevensverzoeken",
+        closed: "Afgehandeld",
+      },
+      columns: {
+        person: "Persoon",
+        what: "Wat",
+        why: "Waarom het wacht",
+        since: "Wacht sinds",
+        outcome: "Uitkomst",
+        closed: "Afgehandeld",
+        action: "Actie",
+      },
+      review: "Beoordeel",
+      view: "Bekijk",
+      reviewOf: "Beoordeel {{name}}",
+      viewOf: "Bekijk {{name}}",
+      empty: "Er wacht niets op een besluit.",
+      emptyClosed: "Er is nog niets afgehandeld.",
+      identityCheck: "Identiteitscontrole",
+      addressCheck: "Adres",
+      employmentCheck: "Verzekeringsbericht",
+      diplomasCheck: "Diploma's",
+      seal: {
+        why: "Het zegel kon bij het uploaden niet worden gecontroleerd, omdat de EU-vertrouwenslijsten of de intrekkingsserver van de uitgever niet bereikbaar waren. Controleer het opnieuw voordat je beslist.",
+        unchecked_one:
+          "{{count}} bestand heeft nog een ongecontroleerd zegel. Je kunt deze stap pas accepteren als het zegel is gecontroleerd.",
+        unchecked_other:
+          "{{count}} bestanden hebben nog een ongecontroleerd zegel. Je kunt deze stap pas accepteren als elk zegel is gecontroleerd.",
+        checkAgain: "Zegel opnieuw controleren",
+        checked:
+          "De zegels zijn gecontroleerd. Het resultaat staat per bestand.",
+        files_one:
+          "{{count}} bestand ging naar beoordeling omdat het zegel bij het uploaden niet gecontroleerd kon worden",
+        files_other:
+          "{{count}} bestanden gingen naar beoordeling omdat het zegel bij het uploaden niet gecontroleerd kon worden",
+        states: {
+          waiting: "Zegel nog niet gecontroleerd",
+          kept: "Zegel gecontroleerd, bewaard",
+          refused: "Geweigerd",
+          notChecked: "Nooit gecontroleerd",
+        },
+        reasons: {
+          signatureInvalid:
+            "Het zegel klopt niet. Het bestand is na het verzegelen gewijzigd, of het komt niet van de uitgever.",
+          holderMismatch: "Het document staat op naam van een ander.",
+          notADocument: "Dit is geen leesbaar document van de uitgever.",
+          stale: "Het Verzekeringsbericht is ouder dan 30 dagen.",
+          duplicate:
+            "Hetzelfde document was al toegevoegd, dus deze kopie is niet bewaard.",
+        },
+      },
+      diplomas: {
+        title: "Diploma's beoordelen",
+        whyTitle: "Waarom dit op jou wacht",
+        whyAlways:
+          "Deze flow laat de diploma's door een beoordelaar goedkeuren. Het zegel van DUO op elk uittreksel klopt, en elk uittreksel staat op naam van de persoon.",
+        decisionTitle: "Besluit",
+        confirm: "Diploma's accepteren",
+        reject: "Diploma's afwijzen",
+        confirmed: "De diploma's zijn geaccepteerd.",
+        rejected: "De diploma's zijn afgewezen.",
+        lapsed: "Niemand heeft de diploma's op tijd beoordeeld.",
+      },
+      employment: {
+        title: "Verzekeringsbericht beoordelen",
+        whyTitle: "Waarom dit op jou wacht",
+        whyAlways:
+          "Deze flow laat elk Verzekeringsbericht door een beoordelaar goedkeuren. In dit bericht staat een huidige baan en geen uitkering of ander inkomen.",
+        decisionTitle: "Besluit",
+        confirm: "Verzekeringsbericht accepteren",
+        reject: "Verzekeringsbericht afwijzen",
+        confirmed: "Het Verzekeringsbericht is geaccepteerd.",
+        rejected: "Het Verzekeringsbericht is afgewezen.",
+        lapsed: "Niemand heeft het Verzekeringsbericht op tijd beoordeeld.",
+      },
+      address: {
+        title: "Adres beoordelen",
+        whyTitle: "Waarom dit op jou wacht",
+        why: "De persoon heeft dit adres zelf ingevuld. Geen register bevestigt dat diegene daar woont, dus een beoordelaar beslist.",
+        whyMismatch:
+          "Dit adres wijkt af van het woonadres uit de BRP dat de persoon deelde vanuit de Yivi-app. Misschien is diegene net verhuisd, dus een beoordelaar beslist.",
+        whyAlways:
+          "Deze flow laat elk adres door een beoordelaar goedkeuren. Het woonadres uit de BRP dat de persoon deelde, bevestigt dit adres.",
+        method: "Gecontroleerd met",
+        level: "Betrouwbaarheidsniveau",
+        decisionTitle: "Besluit",
+        confirm: "Adres bevestigen",
+        reject: "Adres afwijzen",
+        confirmed: "Het adres is bevestigd.",
+        rejected: "Het adres is afgewezen.",
+        lapsed: "Niemand heeft het adres op tijd beoordeeld.",
+      },
+      requestedBy: "Aangevraagd door {{name}}",
+      provenWith: {
+        idem_app: "Bewezen met de Idem-app",
+        yivi_app: "Bewezen met de Yivi-app",
+        browser: "Bewezen in de browser",
+        unknown: "Bewezen",
+      },
+      why: {
+        identity: "Een deel is niet ondertekend of uit een bron gehaald",
+        address: "Zelf opgegeven adres, geen register bevestigt het",
+        addressMismatch: "Wijkt af van het woonadres (BRP)",
+        data_access:
+          "Een beoordelaar keurt elk verzoek om gegevens in te zien goed",
+        data_erasure:
+          "Een beoordelaar keurt elk verzoek om gegevens te verwijderen goed",
+        no_current_employment:
+          "In het Verzekeringsbericht staat geen huidige baan",
+        current_benefit:
+          "In het Verzekeringsbericht staat een lopende uitkering van UWV",
+        alwaysReview: "De flow laat elk identiteitsbewijs beoordelen",
+        addressAlways: "De flow laat elk adres beoordelen",
+        employmentAlways: "De flow laat elk Verzekeringsbericht beoordelen",
+        diplomasAlways: "De flow laat de diploma's beoordelen",
+        current_other_income:
+          "In het Verzekeringsbericht staat ander lopend inkomen zonder gewerkte uren",
+      },
+      answerBy: "Antwoord voor {{date}}",
+      outcome: {
+        approved: "Goedgekeurd",
+        rejected: "Afgewezen",
+        confirmed: "Adres bevestigd",
+        addressRejected: "Adres afgewezen",
+        addressLapsed: "Adresbeoordeling verlopen",
+        employmentConfirmed: "Verzekeringsbericht geaccepteerd",
+        employmentRejected: "Verzekeringsbericht afgewezen",
+        employmentLapsed: "Beoordeling Verzekeringsbericht verlopen",
+        diplomasConfirmed: "Diploma's geaccepteerd",
+        diplomasRejected: "Diploma's afgewezen",
+        diplomasLapsed: "Beoordeling diploma's verlopen",
+      },
+      footer:
+        "Beheerders en leden met het recht om te beoordelen zien deze pagina.",
+      footerWho: "Wie dat heeft: <members>Leden</members>.",
+      back: "Terug naar beoordelingen",
+      decided: {
+        by: "Besloten door {{name}} · {{when}}",
+        at: "Besloten · {{when}}",
+        reason: "Reden: {{reason}}",
+      },
+      notWaiting: {
+        approved:
+          "Dit verzoek wacht niet meer op een besluit. Het is goedgekeurd.",
+        rejected:
+          "Dit verzoek wacht niet meer op een besluit. Het is afgewezen.",
+        other: "Dit verzoek wacht niet meer op een besluit.",
+      },
+      check: {
+        photosTitle: "Foto's",
+        title: "Een identiteitscontrole beoordelen",
+        why: {
+          title: "Waarom dit op jou wacht",
+          alwaysReview:
+            "Deze flow laat elk identiteitsbewijs door een beoordelaar goedkeuren. Bekijk de automatische controles hieronder voordat je beslist.",
+          body: "Geen handtekening of register staat in voor een deel van deze controle, dus een persoon moet het nakijken.",
+          no_current_employment:
+            "De identiteit is geverifieerd, maar in het Verzekeringsbericht staat geen huidige baan. Bekijk het dienstverband hieronder.",
+          current_benefit:
+            "De identiteit is geverifieerd, maar in het Verzekeringsbericht staat een lopende uitkering van UWV. Bekijk het dienstverband hieronder.",
+          current_other_income:
+            "De identiteit is geverifieerd, maar in het Verzekeringsbericht staat ander lopend inkomen zonder gewerkte uren: een pensioen, AOW, bijstand of een laatste betaling. Bekijk het dienstverband hieronder.",
+        },
+        auto: {
+          title: "Automatisch gecontroleerd",
+          none: "Er is geen automatische controle gemeld.",
+          chipGenuine: "De gegevens op de chip zijn echt en ongewijzigd",
+          chipNotCopy: "De chip is geen kopie",
+          livePerson: "Een echte persoon, geen foto of video",
+          faceMatch: "Het gezicht komt overeen met de documentfoto",
+          passed: "Geslaagd",
+          failed: "Mislukt",
+          notPerformed: "Niet uitgevoerd",
+        },
+        data: {
+          title: "Gegevens van de chip",
+          expires: "Verloopt",
+          level: "Bereikt niveau",
+          levelOnceApproved: "{{level}}, na goedkeuring",
+        },
+        decision: {
+          title: "Jouw besluit",
+          question:
+            "Is wat {{name}} heeft gestuurd echt, en is het van die persoon?",
+          approve: "Ja, keur de controle goed",
+          reject: "Nee, wijs de controle af",
+          wrong: "Wat klopt er niet",
+          wrongOptions: {
+            someoneElse: "Het is van iemand anders",
+            altered: "Het lijkt aangepast",
+            notAsked: "Het is niet wat gevraagd was",
+            other: "Iets anders",
+          },
+          reason: "Reden",
+          reasonHint:
+            "Verplicht. Wordt met jouw naam in het auditlogboek bewaard; de persoon ziet het niet.",
+          choiceRequired: "Kies of je de controle goedkeurt of afwijst.",
+          submit: "Beslis",
+          approveSubmit: "Controle goedkeuren",
+          rejectSubmit: "Controle afwijzen",
+          approved: "De controle is goedgekeurd.",
+          rejected: "De controle is afgewezen.",
+        },
+        own: {
+          sent: "Je hebt deze controle zelf verstuurd, dus een andere beoordelaar beslist erover.",
+          subject:
+            "Deze controle gaat over jou, dus een andere beoordelaar beslist erover.",
+        },
+      },
+      dataRequest: {
+        asked: "Gevraagd door {{name}} op {{date}}.",
+        askedPurged: "Gevraagd op {{date}}.",
+        answerBy: "Antwoord voor {{date}} (de AVG geeft één maand).",
+        who: {
+          title: "Wie vraagt het",
+          provenWith: "Bewezen met",
+          chip: "chip",
+          faceMatch: "live gezichtsvergelijking",
+          level: "Bereikt niveau",
+        },
+        found: {
+          title: "Gevonden gegevens van deze persoon",
+          data_access:
+            "Vink aan wat je deelt. Controles die met hetzelfde document zijn bewezen staan aangevinkt; de andere zijn mogelijk van iemand anders.",
+          data_erasure:
+            "Vink aan wat je verwijdert. Controles waarvan naam en geboortedatum van een geverifieerde chip zijn gelezen staan aangevinkt, met hetzelfde document of een ander: ze zijn van deze persoon. Haal het vinkje weg bij wat bewaard moet blijven.",
+          closed: "Wat er per controle is besloten.",
+          none: "Er is in je organisatie geen andere controle van deze persoon gevonden.",
+          unfinished:
+            "Een controle die nooit is afgerond heeft geen bewezen identiteit om mee te vergelijken: alleen het e-mailadres of de ingetypte naam komt overeen. Vink hem alleen aan als hij van deze persoon is.",
+          unfinishedErasure:
+            "Een controle die nooit is afgerond heeft geen bewezen identiteit om mee te vergelijken: alleen het e-mailadres of de ingetypte naam komt overeen. Vink hem aan als hij van deze persoon is om hem ook te verwijderen; de rest wordt verwijderd als de bewaartermijn van je organisatie afloopt.",
+          heldUntil: "Wettelijk bewaard tot {{date}}",
+          held: "Een controle die je wettelijk moet bewaren kan nog niet worden verwijderd, dus je kunt hem niet aanvinken. Het verzoek om hem te verwijderen wordt afgewezen tot de getoonde datum.",
+          levels: {
+            strong: "Hetzelfde document",
+            probable: "Dezelfde naam en geboortedatum",
+            email: "Hetzelfde e-mailadres",
+            name: "Dezelfde naam",
+          },
+          erased: "Verwijderd",
+          approved: "Goedgekeurd",
+          kept: "Bewaard",
+        },
+        decision: {
+          title: "Jouw besluit",
+          data_erasure_one: "Verwijder {{count}} controle.",
+          data_erasure_other: "Verwijder {{count}} controles.",
+          data_access_one:
+            "Open de gegevens van {{count}} controle om te downloaden.",
+          data_access_other:
+            "Open de gegevens van {{count}} controles om te downloaden.",
+          kept_one: "De andere {{count}} blijft.",
+          kept_other: "De andere {{count}} blijven.",
+          erasedAlready_one:
+            "{{count}} controle is al automatisch verwijderd. Wijs je af, dan blijft de rest bewaard.",
+          erasedAlready_other:
+            "{{count}} controles zijn al automatisch verwijderd. Wijs je af, dan blijft de rest bewaard.",
+          reason: "Reden",
+          reasonHint:
+            "Verplicht. Wordt met jouw naam in het auditlogboek bewaard.",
+          approve_data_erasure_one: "Verwijder {{count}} controle",
+          approve_data_erasure_other: "Verwijder {{count}} controles",
+          approve_data_access_one: "Open {{count}} controle",
+          approve_data_access_other: "Open {{count}} controles",
+          refuse: "Wijs het verzoek af",
+          confirmTitle_one: "{{count}} controle verwijderen?",
+          confirmTitle_other: "{{count}} controles verwijderen?",
+          confirmMessage:
+            "De persoonsgegevens in de controles die je hebt aangevinkt, en in dit verzoek, worden direct verwijderd en kunnen niet worden hersteld. De controles blijven als vastlegging zonder die gegevens.",
+          approved: "Het verzoek is goedgekeurd.",
+          rejected: "Het verzoek is afgewezen.",
+          restKept: "De rest blijft bewaard.",
+        },
+      },
+    },
+    developers: {
+      title: "Ontwikkelaars",
+      subtitle:
+        "Alles in de Business Wallet werkt zonder installatie. Kom hier alleen om hetzelfde vanuit je eigen software te doen: maak een token om de API aan te roepen en voeg een endpoint toe dat de resultaten ontvangt.",
+      adminOnly: "Alleen een beheerder kan deze pagina zien.",
+      signingApi: {
+        title: "Onderteken-API",
+        note: "Dezelfde API-tokens openen ook de onderteken-API op {{path}}: maak een ondertekenverzoek met een pdf en de ondertekenaars, haal de ondertekenlink van elke ondertekenaar op, lees de status en download de ondertekende pdf.",
+      },
+    },
+    apiKeys: {
+      title: "API-tokens",
+      nameRequired: "Vul een naam in.",
+      intro:
+        "Met een token start je software controles op elke flow en leest ze de resultaten. Je kunt het hier altijd opnieuw tonen.",
+      create: "Token aanmaken",
+      name: "Naam",
+      nameHint:
+        "Zodat je je tokens uit elkaar kunt houden, bijvoorbeeld het systeem dat het gebruikt.",
+      created: "Aangemaakt",
+      lastUsed: "Laatst gebruikt",
+      neverUsed: "Nooit",
+      empty: "Nog geen tokens.",
+      actions: "Acties",
+      revoke: "Intrekken",
+      revokeNamed: "{{name}} intrekken",
+      show: "Tonen",
+      showNamed: "{{name}} tonen",
+      shownTitle: "Token “{{name}}”",
+      shownHint:
+        "Bewaar het veilig, bijvoorbeeld in de geheimenopslag van je backend. Het tonen van een token komt in het auditlog.",
+      notRevealable: "Kan niet getoond worden",
+      notRevealableHint:
+        "Dit token is gemaakt voordat tokens opnieuw getoond konden worden. Maak een nieuw token aan en trek dit in om het te vervangen.",
+      revokeConfirm: {
+        title: "{{name}} intrekken?",
+        message:
+          "Alles wat dit token gebruikt, werkt meteen niet meer. Dit kan niet ongedaan worden gemaakt.",
+      },
+      createdTitle: "Kopieer je token nu",
+      createdHint:
+        "Bewaar het token “{{name}}” veilig, bijvoorbeeld in de geheimenopslag van je backend.",
+      createdNote:
+        "Je kunt het later opnieuw tonen met Tonen, naast het token.",
+    },
+    webhooks: {
+      endpoint: "Webhook-endpoint",
+      formHint:
+        "De wallet stuurt een ondertekend bericht naar deze URL als een sessie geverifieerd is, mislukt, verloopt of als de persoonsgegevens gewist zijn.",
+      url: "URL",
+      urlPlaceholder: "https://api.example.nl/hooks/yivi-proofing",
+      events: "Gebeurtenissen",
+      save: "Endpoint opslaan",
+      delivering: "Levert af",
+      failing: "Faalt",
+      secret: "Ondertekeningsgeheim",
+      retries: "Herhalingen",
+      retriesValue_one:
+        "Exponentieel uitstel, tot {{count}} poging binnen 24 uur",
+      retriesValue_other:
+        "Exponentieel uitstel, tot {{count}} pogingen binnen 24 uur",
+      queued_one: "{{count}} resultaat wacht op een nieuwe poging",
+      queued_other: "{{count}} resultaten wachten op een nieuwe poging",
+      test: "Testbericht sturen",
+      rotate: "Geheim vernieuwen",
+      edit: "Bewerken",
+      remove: "Verwijderen",
+      rotateConfirm: {
+        title: "Ondertekeningsgeheim vernieuwen?",
+        message:
+          "Berichten worden vanaf nu met het nieuwe geheim ondertekend, ook de berichten die op een nieuwe poging wachten. Nog 24 uur dragen ze ook een handtekening met het oude geheim, zodat je ontvanger blijft werken terwijl je hem op het nieuwe geheim instelt.",
+      },
+      removeConfirm: {
+        title: "Webhook-endpoint verwijderen?",
+        message:
+          "Er worden geen berichten meer naartoe gestuurd, en de berichten die op een nieuwe poging wachten vervallen.",
+      },
+      secretTitle: "Je ondertekeningsgeheim",
+      secretHint:
+        "Kopieer het nu en bewaar het bij je ontvanger: het wordt niet opnieuw getoond. Controleer er de Yivi-Signature-header mee.",
+      recent: "Recente afleveringen",
+      columns: {
+        event: "Gebeurtenis",
+        session: "Sessie",
+        response: "Antwoord",
+        sent: "Verstuurd",
+      },
+      defaultBody:
+        "Er worden geen berichten verstuurd. Resultaten staan op het tabblad Personen van elke flow, zijn op te vragen via de API en staan in de auditlog.",
+      defaultHint:
+        "Host je een eigen ontvanger? Voeg de URL toe en elk ondertekend bericht wordt daarheen gepost, voor alle flows.",
+      useOwn: "Endpoint toevoegen",
+      noDeliveries: "Nog geen berichten verstuurd.",
+      queuedTag: "In de wachtrij",
+      noAnswer: "Geen antwoord",
+      retrying_one: "poging {{count}} mislukt, opnieuw",
+      retrying_other: "{{count}} pogingen mislukt, opnieuw",
+      gaveUp: "opgegeven",
+    },
+  },
+  identityProofingFlows: {
+    title: "Flows",
+    subtitle:
+      "Een flow bepaalt welke gegevens worden gevraagd en het minimale betrouwbaarheidsniveau. Open een flow om te zien welke personen hij heeft geïdentificeerd.",
+    adminOnly:
+      "Alleen een beheerder van deze organisatie kan verificatieflows beheren.",
+    notCompletable: "Kan niet vanuit de wallet verstuurd worden",
+    referencePhoto: "Eigen foto, via API",
+    versionShort: "v{{version}}",
+    versionLong: "Versie {{version}}",
+    edit: "Flow bewerken",
+    columns: {
+      flow: "Flow",
+      assurance: "Betrouwbaarheid",
+      people: "Personen, 30 dagen",
+      preselected: "Voorgeselecteerd",
+      members: "Leden mogen gebruiken",
+      open: "Openen",
+    },
+    open: "{{name}} openen",
+    selection: {
+      empty: "Nog geen flows. Maak er een aan met Nieuwe flow.",
+      default: "Standaard",
+      members: "Leden",
+      save: "Beschikbare flows opslaan",
+    },
+    page: {
+      notFound: "Deze flow bestaat niet.",
+      backToFlows: "Terug naar de flows",
+      defaultFlow: "Standaardflow",
+      tabsLabel: "Flow",
+      people: "Personen",
+    },
+    editTabs: {
+      check: "Controle",
+      branding: "Huisstijl",
+      hosted: "Gehoste pagina",
+    },
+    brand: {
+      title: "Merk voor deze flow",
+      hint: "Sessies op deze flow tonen dit merk in de mail, op de gehoste pagina en in de Idem-app. Een sessie die je met een ander merk verstuurt, toont dat merk.",
+      label: "Merk",
+      org: "Zelfde als de organisatie",
+      none: "Je hebt nog geen merken.",
+      override:
+        "Bij het versturen van een sessie kun je nog een ander merk kiezen.",
+      manage: "Merken beheren onder Instellingen › Huisstijl",
+    },
+    branding: {
+      title: "Huisstijl voor deze flow",
+      hint: "Gebruikt in de verificatiemail, op de gehoste pagina en in de Idem-app van deze flow, voor iemand buiten de organisatie.",
+      which: "Welke huisstijl",
+      same: {
+        title: "Zelfde als de organisatie",
+        noLogo: "geen logo",
+        change: "Wijzigen onder Instellingen › Huisstijl",
+      },
+      custom: {
+        title: "Eigen huisstijl voor deze flow",
+        hint: "Voor een product met een eigen naam of uiterlijk. Velden die je leeg laat gebruiken die van de organisatie.",
+      },
+      orgEmpty: "Organisatie: leeg",
+      logoInherited: "Het logo van de organisatie",
+      preview: {
+        wallet: "Business wallet",
+        caption: "Voorbeeld",
+        mail: "Verificatiemail",
+        app: "Idem-app",
+        hosted: "Gehoste pagina",
+        appNote:
+          "Het eerste scherm van de Idem-app als de persoon het verzoek opent.",
+        idem: {
+          title: "Verzoek",
+          heading: "{{party}} wil je identiteit verifiëren",
+          requestedBy: "Aangevraagd door {{org}}",
+          expiresIn_one: "Dit verzoek verloopt over {{count}} minuut.",
+          expiresIn_other: "Dit verzoek verloopt over {{count}} minuten.",
+          theyWillReceive: "Zij ontvangen",
+          stepByStep:
+            "Je gegevens gaan stap voor stap naar de verificatiedienst, zodat je op een ander apparaat verder kunt. {{party}} ontvangt ze pas als je afrondt. Stop je, dan worden ze verwijderd zodra dit verzoek verloopt.",
+          continue: "Doorgaan",
+          decline: "Weigeren",
+          items: {
+            documentIdentity:
+              "Documentidentiteit (naam, geboortedatum, documentnummer, vervaldatum)",
+            additionalDetails:
+              "Aanvullende persoonsgegevens (persoonsnummer, geboorteplaats)",
+            facePhoto: "Je pasfoto uit de chip van het document",
+            chipChecks: "Controles op de echtheid van het document",
+            biometrics: "Resultaat van de gezichtsverificatie",
+            ageOver: "Of je {{age}} jaar of ouder bent",
+            ageCheck: "Of je oud genoeg bent",
+            everything: "Alles wat de app uit je document leest",
+          },
+        },
+      },
+      dropConfirm: {
+        title: "De huisstijl van de organisatie gebruiken?",
+        message:
+          "De eigen weergavenaam, het logo, de kleur, het supportcontact en de URL van de privacyverklaring van deze flow worden verwijderd. De mail, de gehoste pagina en de Idem-app tonen daarna de huisstijl van de organisatie.",
+        confirm: "Die van de organisatie gebruiken",
+      },
+    },
+    hosted: {
+      title: "Gehoste pagina",
+      hint: "De pagina die iemand opent via een link of e-mail voor deze flow.",
+      enabled: "Toestaan dat deze flow als link wordt verstuurd",
+      enabledHint:
+        "Leden kunnen dan “Link kopiëren” of e-mail kiezen als ze iemand verifiëren.",
+      followUp: "Volgt op een andere flow",
+      followUpHint:
+        "Voor een tweede flow voor dezelfde persoon, direct na een eerste. Het toestemmingsscherm heet dan “Nog één stap”, slaat de introductie en het contact over, en toont alleen wat deze flow verzamelt.",
+      locales: "Talen",
+      localesHint:
+        "De pagina opent in de taal van het verzoek, anders in de browsertaal van de persoon.",
+      localesRequired: "Houd minstens één taal aan.",
+      reasonsMissing:
+        "Vul eerst op het tabblad Controle de redenen in voor {{languages}}: elk onderdeel dat de flow verzamelt heeft er een nodig in elke taal die de pagina aanbiedt.",
+      openCheck: "Naar het tabblad Controle",
+      completion: "Als de controle klaar is",
+      returnUrl: {
+        label: "Terugkeerpagina",
+        hint: "Optioneel. Links voor deze flow sturen de persoon hierheen, tenzij het verzoek een eigen pagina noemt. Hij moet op een van de terugstuur-origins staan onder Instellingen › Gegevens en privacy.",
+        placeholder: "https://portal.example.com/geverifieerd",
+      },
+      completions: {
+        redirect: {
+          title: "Terug naar je website",
+          hint: "Naar het adres dat bij het verzoek hoort, anders naar de terugkeerpagina hieronder. Zonder een van beide een bedankpagina.",
+        },
+        done: {
+          title: "Altijd een bedankpagina tonen",
+          hint: "Verzoeken kunnen geen terugkeeradres meegeven.",
+        },
+      },
+      save: "Opslaan",
+      preview: "Voorbeeld · eerste stap",
+      previewNote: "Gebruikt de huisstijl van deze flow.",
+    },
+    versions: {
+      title: "Versies",
+      hint: "Verzoeken die al verstuurd zijn houden de versie waarmee ze begonnen. Activeer een eerdere versie om terug te gaan.",
+      active: "Actief",
+      activate: "Activeren",
+    },
+    steps: {
+      document_capture: "Document scannen",
+      nfc_read: "Chip van het document lezen",
+      document_photo: "Document fotograferen",
+      face_verification: "Gezichtscontrole",
+      address: "Adres invullen",
+      documents: "Documenten uploaden ({{documents}})",
+    },
+    documents: {
+      diploma: "DUO-diploma",
+      employment: "UWV-Verzekeringsbericht",
+    },
+    bsnPolicies: {
+      retrieve: "Het volledige BSN bewaren",
+      mask: "De laatste 3 cijfers bewaren",
+      omit: "Weglaten",
+    },
+    assuranceLevels: {
+      low: "Laag",
+      substantial: "Substantieel",
+    },
+    checks: {
+      passiveAuth: "De gegevens op de chip zijn echt en ongewijzigd",
+      chipAuth: "De chip is geen kopie",
+      faceMatch: "Het gezicht komt overeen met de documentfoto",
+      liveness: "Een levend persoon, geen foto of video",
+    },
+    attributes: {
+      dg1: "Naam en documentgegevens",
+      age_over: "Leeftijdscontrole",
+      dg11: "Geboorteplaats en persoonsnummer (BSN)",
+      dg2: "Pasfoto van de chip",
+      chip_checks: "Uitkomst chipcontroles",
+      document_image: "Foto's van het document",
+      selfie: "Selfie",
+      biometrics: "Scores gezichtscontrole",
+    },
+    attributeHints: {
+      dg1: "Naam, geboortedatum, nationaliteit, en het type, nummer en de vervaldatum van het document.",
+      age_over:
+        "Alleen of de persoon de minimumleeftijd of ouder is, bepaald uit de geboortedatum op de chip of de documentfoto. Nooit de datum zelf: aangevinkt met Naam en documentgegevens komen die zonder geboortedatum.",
+      dg11: "Alleen als de chip ze bevat; veel chips niet.",
+      dg2: "De pasfoto van de houder op de chip, getoond naast de selfie.",
+      chip_checks: "Of de chip echt bleek en geen kopie.",
+      document_image:
+        "De voor- en achterkant van een ID-kaart of rijbewijs, en van een paspoort de voorkant, plus de pagina met het BSN als de flow het BSN bewaart.",
+      selfie:
+        "De foto van het gezicht die tijdens de gezichtscontrole is gemaakt.",
+      biometrics:
+        "Hoe goed het gezicht overeenkwam met de documentfoto, en of het een levend persoon was.",
+    },
+    kinds: {
+      identity: { title: "Identiteitscontrole" },
+      data_access: { title: "Mijn gegevens inzien" },
+      data_erasure: { title: "Mijn gegevens verwijderen" },
+    },
+    dataRequests: {
+      title:
+        "Mijn gegevens inzien en Mijn gegevens verwijderen zijn altijd beschikbaar",
+      hint: "Elke organisatie biedt deze twee AVG-verzoeken. Het zijn geen flows die je bewerkt.",
+      link: "Instellingen › Gegevens en privacy",
+    },
+    new: {
+      title: "Nieuwe flow",
+    },
+    wizard: {
+      title: {
+        new: "Nieuwe flow",
+        edit: "Flow bewerken",
+      },
+      editing: {
+        title: "Je bewerkt de flow “{{name}}”, versie {{version}}",
+        hint: "Opslaan maakt versie {{next}}, die elk nieuw verzoek gebruikt. Verzoeken die al verstuurd zijn houden versie {{version}}.",
+      },
+      stepsLabel: "Stappen",
+      stepNames: {
+        start: "Start",
+        level: "Sterkte",
+        needs: "Wat je nodig hebt",
+        explain: "Uitleg aan de persoon",
+        create: "Controleren en aanmaken",
+        save: "Controleren en opslaan",
+      },
+      continue: "Verder",
+      back: "Terug",
+      create: "Flow aanmaken",
+      save: "Opslaan als versie {{version}}",
+      name: "Naam van de flow",
+      nameHint:
+        "De naam van deze flow, zodat jij en je collega's hem terugvinden. Het voorbeeld stelt er een voor. De persoon ziet hem nooit.",
+      info: "Meer over {{item}}",
+      start: {
+        title: "Waarvoor is deze flow?",
+        hint: "Kies het voorbeeld dat het meest lijkt op wat je klant vroeg. Het vult alleen de volgende stappen in: daar kun je elke keuze nog aanpassen.",
+        templates: {
+          age: {
+            title: "Leeftijdscheck",
+            hint: "Tickets, alcohol, kansspelen. Je leert alleen dat de persoon oud genoeg is. Zonder selfie kan iemand het document van een ander gebruiken.",
+            name: "Leeftijdscheck 18+",
+            tag: "Idem- of Yivi-app",
+          },
+          kyc: {
+            title: "Ken je klant",
+            hint: "Een rekening of contract openen. Naam, documentgegevens en een controle dat de persoon de houder is.",
+            name: "Klant aanmelden",
+            tag: "Idem-app",
+          },
+          employee: {
+            title: "Nieuwe medewerker",
+            hint: "Identiteit plus een diploma en een werkgeversverklaring, elk gecontroleerd bij de uitgever.",
+            name: "Medewerker aanmelden",
+            tag: "Idem-app · browser",
+          },
+          address: {
+            title: "Identiteit en adres",
+            hint: "Naam en een adres, een Nederlands adres gecontroleerd in de BAG. Het document wordt als echt gecontroleerd.",
+            name: "Lid worden",
+            tag: "Idem- of Yivi-app · browser",
+          },
+          browser: {
+            title: "Geen app nodig",
+            hint: "Foto van het document en selfie in de browser. Geen eis aan de sterkte.",
+            name: "Snelle identiteitscheck",
+            tag: "Browser",
+          },
+          empty: {
+            title: "Vanaf nul beginnen",
+            hint: "Alleen de uitkomst. Voeg toe wat je nodig hebt.",
+            name: "Nieuwe flow",
+            tag: "",
+          },
+        },
+      },
+      notices: {
+        substantialYivi:
+          "De Yivi-app staat uit: eIDAS Substantieel vraagt de Idem-app.",
+        substantialYiviAction: "Kies eIDAS Laag",
+        ageYivi:
+          "De Yivi-app staat uit: die beantwoordt alleen 12, 16, 18, 21 en 65.",
+        ageYiviAction: "Gebruik 18",
+        appStepYivi:
+          "De Yivi-app staat uit: die doet zijn eigen chip- en gezichtscontroles maar deelt ze niet, dus je zou van die controles geen bewijs zien.",
+        appStepYiviAction: "Selfie in de browser maken",
+        ageNoSelfie:
+          "Iedereen met een echt document van iemand die oud genoeg is komt erdoor, ook met dat van een ander.",
+        ageNoSelfieAction: "Selfie toevoegen",
+        noMailPhoto:
+          "Deze flow kan niet per e-mail: de foto van het document gebeurt op de pagina die de persoon opent.",
+        noMailStep:
+          "Deze flow kan niet per e-mail: de adres- of uploadstap gebeurt op de pagina die de persoon opent.",
+      },
+      needs: {
+        title: "Wat moet je weten over de persoon?",
+        hint: "Vink alleen aan wat je nodig hebt. In de volgende stap leg je elk onderdeel uit aan de persoon.",
+        outcome: {
+          title: "De uitkomst",
+          hint: "Geslaagd of niet, en welke controles slaagden. Altijd inbegrepen.",
+        },
+        groups: {
+          person: "Over de persoon",
+          records: "Bewijs voor je administratie",
+        },
+        tags: {
+          browser: "Browser · geen e-mail",
+          chip: "Vraagt de chip",
+          selfie: "Voegt een selfie toe",
+        },
+        items: {
+          age: {
+            title: "Dat ze oud genoeg zijn",
+            hint: "Alleen ja of nee, berekend uit de geboortedatum. Nooit de datum zelf.",
+            example: "Om te controleren dat je 18 of ouder bent.",
+          },
+          details: {
+            title: "Hun naam en documentgegevens",
+            hint: "Naam, geboortedatum, nationaliteit, en het soort document, het nummer en de vervaldatum.",
+            example: "Om je naam op het contract te zetten.",
+          },
+          holder: {
+            title: "Dat ze de houder van het document zijn",
+            hint: "Een selfie, gecontroleerd op een levend persoon en vergeleken met de foto in het document. Je krijgt de uitkomst, niet de selfie.",
+            example: "",
+          },
+          bsn: {
+            title: "Geboorteplaats en BSN",
+            hint: "Alleen als de chip ze bevat; veel chips doen dat niet.",
+            example: "Om je aan te melden bij de Belastingdienst.",
+          },
+          address: {
+            title: "Hun adres",
+            hint: "Ingevuld door de persoon na de identiteitscontrole. Een Nederlands adres wordt gecontroleerd in de BAG.",
+            example: "Om je bestelling naar het juiste adres te sturen.",
+          },
+          diploma: {
+            title: "Hun diploma",
+            hint: "Na de identiteitscontrole geüpload als pdf, gecontroleerd op het zegel en op de naam en geboortedatum van de persoon.",
+            example: "Om het diploma te controleren dat de functie vraagt.",
+          },
+          employment: {
+            title: "Een werkgeversverklaring",
+            hint: "Na de identiteitscontrole geüpload als pdf, gecontroleerd op het zegel en op de naam en geboortedatum van de persoon.",
+            example: "Om je inkomen voor het contract te controleren.",
+          },
+          chipChecks: {
+            title: "Uitkomsten van de chipcontrole",
+            hint: "Of de chip echt bleek en niet gekopieerd.",
+            example: "Om te laten zien dat het document is gecontroleerd.",
+          },
+          faceScores: {
+            title: "Scores van de gezichtscontrole",
+            hint: "Hoe goed het gezicht overeenkwam, en of het een levend persoon was.",
+            example: "Om te laten zien dat jij het echt was.",
+          },
+          chipPhoto: {
+            title: "Pasfoto uit de chip",
+            hint: "De foto die in de chip staat.",
+            example: "Om je aan de balie te herkennen.",
+          },
+          selfie: {
+            title: "De selfie",
+            hint: "De foto die tijdens de gezichtscontrole is gemaakt.",
+            example: "Om hem aan de balie te vergelijken.",
+          },
+          docImages: {
+            title: "Foto's van het document",
+            hint: "Voor- en achterkant, zoals gefotografeerd. Het BSN is zwart gemaakt tenzij je het bewaart.",
+            example: "Om een kopie te bewaren voor de wet.",
+          },
+        },
+        notes: {
+          detailsAdded:
+            "Voor je toegevoegd: een diploma of verklaring wordt vergeleken met de naam en geboortedatum.",
+          ageOff:
+            "Uit: een leeftijdscheck houdt de geboortedatum achter waarmee een diploma of verklaring wordt vergeleken.",
+          holderSubstantial: "Nodig voor de sterkte die je koos.",
+          ageWithDetails:
+            "Met beide aangevinkt komen de naam en documentgegevens zonder geboortedatum.",
+          browserStep:
+            "Gebeurt in de browser na de identiteitscontrole: de flow kan op het scherm of als link, niet per e-mail.",
+        },
+        changeStrength: "Sterkte wijzigen",
+        records: {
+          title: "Bewaar ook bewijs voor je administratie",
+          none: "Uitkomsten van de chipcontrole, gezichtsscores, de chipfoto, de selfie, foto's van het document. Uit tenzij je ze nodig hebt.",
+        },
+        decides: {
+          legend: "Wie beslist of de controle slaagt?",
+          auto: {
+            title: "De controles beslissen",
+            hint: "Een geslaagde controle telt meteen. Een mislukte controle wordt afgewezen.",
+          },
+          colleague: {
+            title: "Een collega keurt elke identiteitscontrole goed",
+            hint: "Ook een geslaagde controle wacht in Beoordelingen tot een collega hem goedkeurt. De persoon wacht ook. Een mislukte controle wordt nog steeds afgewezen.",
+          },
+          alsoApprove: "Keur ook elk van deze met de hand goed",
+        },
+        age: "Minstens",
+        ageOption: "{{age}} jaar",
+        ageKept:
+          "Een leeftijd die deze flow al had. Een nieuwe leeftijd kan alleen 12, 16, 18, 21 of 65 zijn, en de Yivi-app beantwoordt alleen die.",
+        bsn: "Hoeveel van het BSN je bewaart",
+      },
+      level: {
+        title: "Sterkte: hoe zeker moet je zijn dat het echt deze persoon is?",
+        hint: "Elke optie is een eIDAS-niveau. Je voorbeeld koos al het gebruikelijke. Klik op ⓘ voor wat eIDAS vraagt en wat wij controleren.",
+        asks: "eIDAS vraagt:",
+        does: "Wij controleren:",
+        whyNot: "Waarom nog niet:",
+        notYet: "Nog niet beschikbaar",
+        recommended: "Aanbevolen voor {{example}}",
+        items: {
+          none: {
+            title: "Geen eis",
+            ref: "Geen eIDAS-niveau",
+            plain:
+              "Alleen de stappen die je kiest lopen. Over het document wordt niets bewezen.",
+            apps: "Elke app, of de browser",
+            asks: "",
+            does: "alleen de stappen die je koos.",
+          },
+          low: {
+            title: "Het document is echt",
+            ref: "eIDAS Laag",
+            plain:
+              "Het document is echt en ongewijzigd. Het bewijst niet dat wie het vasthoudt de eigenaar is.",
+            apps: "Idem-app of Yivi-app",
+            asks: "een echt document.",
+            does: "chip gelezen, handtekening van de uitgever gecontroleerd.",
+          },
+          substantial: {
+            title: "Het document is echt, en de persoon is de houder",
+            ref: "eIDAS Substantieel",
+            plain:
+              "Het document is echt, en een live selfie bewijst dat de persoon de eigenaar is.",
+            apps: "Alleen de Idem-app",
+            asks: "Laag, plus bewijs dat de persoon het document in handen heeft, en maatregelen tegen iemand die een document gebruikt dat niet van hem is.",
+            does: "chip gelezen, kopiecontrole, live selfie vergeleken met de chipfoto ({{min}} of hoger), verlopen documenten geweigerd.",
+          },
+          high: {
+            title: "De uitgever bevestigt dat het document nog geldig is",
+            ref: "eIDAS Hoog",
+            plain:
+              "De uitgever bevestigt ook dat het document nog geldig is. Nog niet beschikbaar.",
+            apps: "",
+            asks: "Substantieel, plus het document als geldig bevestigd door het register van de uitgever, en het gezicht vergeleken met een officiële bron.",
+            does: "het gezicht wordt al vergeleken met de chipfoto die de uitgever ondertekende, maar controleren dat het document nog geldig is vraagt het register van de uitgever, waar we geen toegang toe hebben.",
+          },
+        },
+        names: {
+          none: "Geen eIDAS-niveau",
+          low: "eIDAS Laag · Het document is echt",
+          substantial:
+            "eIDAS Substantieel · Het document is echt, en de persoon is de houder",
+        },
+      },
+      explain: {
+        title: "Uitleg aan de persoon",
+        hint: "Voordat ze beginnen ziet de persoon elk onderdeel dat je vraagt en waarom. Schrijf het voor hen, in elke taal die je pagina aanbiedt.",
+        preview: "Voorbeeld",
+        reads: "Wat de persoon ziet voordat die begint",
+        mockTitle: "{{org}} wil controleren wie je bent",
+        mockHint: "Je deelt de onderdelen hieronder. Bij elk staat waarom.",
+        noReason: "Nog geen reden",
+        nothing:
+          "Je ontvangt alleen de uitkomst, dus er valt niets uit te leggen.",
+        reason: "Waarom je het nodig hebt · {{language}}",
+        reasonOptional: "Waarom je het nodig hebt · {{language}} (optioneel)",
+        reasonMissing: "Vul de reden ook in voor {{language}}.",
+      },
+      edit: {
+        overview: "Overzicht",
+        changing: "Je wijzigt:",
+        done: "Klaar",
+        changes: {
+          title: "Wat er verandert in versie {{version}}",
+          none: "Nog geen wijzigingen",
+          noneHint:
+            "Nog niets gewijzigd. Klik op Wijzigen bij een onderdeel om alleen dat onderdeel te bewerken.",
+          keep: "Verzoeken die al verstuurd zijn houden versie {{version}}.",
+          other: "Andere instellingen gewijzigd.",
+          name: "Naam: {{from}} → {{to}}",
+          receiveAdded: "Je ontvangt ook: {{item}}",
+          receiveRemoved: "Je ontvangt niet meer: {{item}}",
+          level: "Sterkte: {{from}} → {{to}}",
+          stepAdded: "De persoon doet ook: {{step}}",
+          stepRemoved: "De persoon doet niet meer: {{step}}",
+          apps: "Mensen gebruiken: {{from}} → {{to}}",
+          addonOn: "Aangezet: {{addon}}",
+          addonOff: "Uitgezet: {{addon}}",
+          docAdded: "Ook geaccepteerd: {{document}}",
+          docRemoved: "Niet meer geaccepteerd: {{document}}",
+          countries: "Uitgegeven door: {{from}} → {{to}}",
+          reasons: "De redenen die je geeft zijn gewijzigd.",
+          now: "Nu: {{text}}",
+        },
+      },
+      how: {
+        docFork: {
+          legend: "Hoe laat de persoon zijn document zien?",
+          chip: {
+            title: "De chip lezen met de telefoon",
+            hint: "Scan het document en houd het tegen de telefoon. Het sterkste bewijs; vraagt een app.",
+          },
+          photo: {
+            title: "Fotograferen in de browser",
+            hint: "Voor- en achterkant, geen app nodig. Ook voor documenten zonder chip.",
+          },
+          both: {
+            title: "Allebei",
+            hint: "Chip lezen in de app, plus foto's van het document in de browser.",
+          },
+          none: {
+            title: "Niet: een selfie vergelijken met een foto die jij stuurt",
+            hint: "Voor mensen van wie je al een foto hebt. Je stuurt hem mee met elk verzoek via de API; alleen de Idem-app; geen documentgegevens.",
+          },
+          notPossible: "Hier niet mogelijk: {{reason}}",
+          reasons: {
+            level: "Nodig voor de sterkte die je koos.",
+            items: "Nodig voor wat je uit de chip aanvinkte.",
+            chosen: "Je koos ervoor de chip te lezen.",
+            photos: "Je vroeg om foto's van het document.",
+            data: "Je vroeg om gegevens uit het document.",
+          },
+        },
+        faceFork: {
+          legend: "Waar wordt de selfie gemaakt?",
+          app: {
+            title: "In de app",
+            hint: "Vergeleken met de foto in de chip.",
+          },
+          browser: {
+            title: "In de browser",
+            hint: "Vergeleken met het gefotografeerde document.",
+          },
+          appReference: {
+            title: "In de Idem-app, met een foto die jij stuurt",
+            hint: "Vergeleken met de foto die je bij elk verzoek via de API meestuurt, niet met het gefotografeerde document.",
+          },
+        },
+        apps: {
+          legend: "Welke apps mag de persoon gebruiken?",
+          yivi: {
+            title: "Yivi-app",
+            hint: "De persoon deelt zijn gegevens vanuit de Yivi-app.",
+          },
+          idem: {
+            title: "Idem-app",
+            hint: "De persoon scant zijn document met de Idem-app.",
+          },
+          both: "Beide aangevinkt: de persoon kiest. Er blijft er minstens één aangevinkt.",
+          notPossible: "Hier niet mogelijk: {{reason}}",
+          yiviBlocks: {
+            level:
+              "Deelt zijn eigen chip- en gezichtscontroles niet met de flow, dus deze controles kunnen niet lopen.",
+            reference:
+              "Kan een selfie niet vergelijken met een foto die jij stuurt.",
+            age: "Beantwoordt alleen de leeftijden 12, 16, 18, 21 en 65.",
+            appStep:
+              "Doet zijn eigen chip- en gezichtscontroles maar deelt ze niet, dus je zou van die controles geen bewijs zien.",
+          },
+          idemBlocks: {
+            noStep:
+              "Doet geen stap van deze flow: daarvoor is het lezen van de chip of een selfie in de app nodig.",
+            personalData:
+              "Kan geen BRP-gegevens delen, het enige wat je accepteert.",
+          },
+        },
+        worksIn: {
+          both: "Mensen kiezen de Yivi-app of de Idem-app.",
+          browser: "In de browser. Geen app nodig.",
+          idemLevel:
+            "Mensen hebben de Idem-app nodig. Kies eIDAS Laag om de Yivi-app ook toe te staan.",
+          idemReference:
+            "Mensen hebben de Idem-app nodig: alleen die vergelijkt een selfie met jouw foto.",
+          idemAge:
+            "Mensen hebben de Idem-app nodig. Kies 12, 16, 18, 21 of 65 als leeftijd om de Yivi-app ook toe te staan.",
+          idemAppStep:
+            "Mensen hebben de Idem-app nodig: de Yivi-app deelt zijn eigen chip- en gezichtscontroles niet.",
+          idemOff: "Mensen hebben de Idem-app nodig. Je zette de Yivi-app uit.",
+          yiviOff: "Mensen hebben de Yivi-app nodig. Je zette de Idem-app uit.",
+          yiviOnly:
+            "Mensen hebben de Yivi-app nodig: geen stap van deze flow gebruikt de Idem-app.",
+        },
+        addons: {
+          costLabel: "Dan:",
+          photoToo: {
+            title: "Het document ook fotograferen",
+            hint: "Voor- en achterkant in de browser, naast het lezen van de chip.",
+            cost: "de flow kan niet meer per e-mail.",
+          },
+          chipAuth: {
+            title: "Controleren dat de chip geen kopie is",
+            hint: "Active Authentication: weigert een gekopieerde chip. Optioneel in de chipstandaard, dus niet elk document heeft het.",
+            cost: "een chip zonder deze functie slaagt nog steeds; de controle wordt alleen overgeslagen.",
+          },
+          face: {
+            title: "Een selfiecontrole toevoegen",
+            hintChip:
+              "Een live selfie in de app, vergeleken met de foto in de chip.",
+            hintBrowser:
+              "Een live selfie in de browser, vergeleken met het gefotografeerde document.",
+            cost: "de persoon is iets langer bezig.",
+          },
+          review: {
+            title: "Een collega keurt elke identiteitscontrole goed",
+            hint: "Ook een controle die slaagt wacht in Beoordelingen. Een mislukte controle wordt nog steeds afgewezen.",
+            cost: "de persoon wacht op een collega voordat de controle telt.",
+          },
+          reviewAddress: {
+            title: "Een collega keurt elk adres goed",
+            hint: "Ook als de BAG het bevestigt.",
+          },
+          reviewDiploma: {
+            title: "Een collega keurt elk diploma goed",
+            hint: "Ook als het zegel en de naam kloppen.",
+          },
+          reviewEmployment: {
+            title: "Een collega keurt elke werkgeversverklaring goed",
+            hint: "Ook als het zegel en de naam kloppen.",
+          },
+        },
+        keepFace: {
+          title: "Gezichtsfoto's bewaren na de vergelijking",
+          hint: "Uit: de chipfoto en de selfie worden verwijderd zodra de vergelijking klaar is; de uitkomsten blijven.",
+        },
+        blurBsn:
+          "Het BSN en de handtekening zwart maken op foto's van het document",
+        blurBsnHint:
+          "Op Nederlandse documenten. Foto's uit andere landen blijven zoals ze zijn gemaakt.",
+        retention: "Hoe lang bewaar je deze gegevens?",
+        retentionHint: "Daarna wist de business wallet ze.",
+        retentionDefault: "Standaard van de organisatie ({{days}} dagen)",
+        lifetime: "Hoe lang de QR-code en link geldig blijven",
+        lifetimeHint: "Daarna verloopt het verzoek en stuur je een nieuw.",
+        lifetimeDefault: "Standaard van de organisatie ({{minutes}} minuten)",
+      },
+      documents: {
+        hints: {
+          passport: "Elk land.",
+          identity_card: "Elk land.",
+          residence_permit: "Met een chip.",
+          drivers_license: "Heeft een chip, maar geen nationaliteit.",
+        },
+        personalData: "Persoonsgegevens uit de BRP, met DigiD",
+        personalDataInfo:
+          "BRP: de Basisregistratie Personen. DigiD: de inlog van de Nederlandse overheid.",
+        personalDataHint:
+          "Voor mensen zonder een van de documenten hierboven. Alleen gedeeld door de Yivi-app.",
+        personalDataBlocked:
+          "Niet mogelijk: deze flow loopt niet in de Yivi-app. De Yivi-app {{reason}}",
+        personalDataWithDocuments:
+          "In de Yivi-app mag de persoon dit in plaats daarvan gebruiken. In de Idem-app gebruiken ze een van de documenten hierboven.",
+        personalDataAlone:
+          "Met alleen BRP-gegevens staat de Idem-app uit voor deze flow.",
+        issuedBy: "Uitgegeven door",
+        addPlaceholder: "Een land toevoegen…",
+        addHint:
+          "Het land dat het document uitgaf. Namen in de taal van de lezer.",
+      },
+      journey: {
+        hint: "Elke kolom is één stap, van boven naar beneden: wat de persoon doet, welke externe dienst het ziet, en wat de business wallet bewaart.",
+        rows: {
+          person: "De persoon",
+          service: "Externe dienst",
+          server: "Business wallet",
+        },
+        gets: "Krijgt:",
+        returns: "Geeft terug:",
+        keeps: "Bewaart:",
+        noService: "Geen: direct naar de business wallet",
+        serverName: "Yivi business wallet",
+        you: "Jij",
+        youNote:
+          "Alleen wat je onder Wat je nodig hebt aanvinkte komt bij jou. De business wallet wist alles na {{keep}}.",
+        outputs: {
+          reviews: {
+            title: "Beoordelingen",
+            text: "In de wallet: de uitkomst en wat je vroeg.",
+            textReview:
+              "In de wallet: de uitkomst en wat je vroeg; elke controle wacht op een collega.",
+          },
+          api: {
+            title: "API",
+            text: "De uitkomst en wat je vroeg, op te halen wanneer je wilt.",
+          },
+          webhook: {
+            title: "Webhook",
+            info: "Een bericht aan je eigen systeem.",
+            text: "Elke statuswijziging. Bij goedkeuring ook de uitkomst.",
+          },
+        },
+        actors: {
+          idemOrYivi: "Telefoon: Idem- of Yivi-app",
+          idem: "Telefoon: Idem-app",
+          yivi: "Telefoon: Yivi-app",
+          browser: "Browser",
+        },
+        sealed: "Versleuteld bewaard voor {{keep}}, daarna gewist.",
+        document: {
+          readOrShare:
+            "De Idem-app leest de chip, of de Yivi-app deelt de documentgegevens",
+          readOrShareBrp:
+            "De Idem-app leest de chip, of de Yivi-app deelt de documentgegevens, of BRP-gegevens geladen met DigiD",
+          read: "Scant het document en leest de chip",
+          share: "Deelt de documentgegevens vanuit de Yivi-app",
+          shareBrp:
+            "Deelt de documentgegevens, of BRP-gegevens geladen met DigiD, vanuit de Yivi-app",
+          shortRead: "Chip lezen",
+          shortShare: "Delen vanuit de Yivi-app",
+          yiviInstead:
+            "De Yivi-app neemt de plaats in van het lezen van de chip.",
+          service: "Yivi-verifier",
+          serviceInfo: "Controleert wat de Yivi-app deelt.",
+          gets: "Alleen wat deze flow vraagt.",
+          returns: "De gedeelde gegevens, ondertekend door de uitgever.",
+          checksChip: "Controleert de handtekening van de chip.",
+          checksChipCopy:
+            "Controleert de handtekening van de chip en dat die geen kopie is.",
+          dropsBirthDate:
+            "Berekent de leeftijd en laat de geboortedatum daarna weg.",
+        },
+        photo: {
+          action: "Fotografeert de voor- en achterkant van het document",
+          short: "Document fotograferen",
+          chosen: "Je koos ervoor het document te fotograferen.",
+          asked: "Je vroeg om foto's van het document.",
+          service: "CM.com ID Scan",
+          serviceInfo:
+            "Controleert foto's van een document op tekenen van vervalsing.",
+          gets: "De foto's van het document.",
+          returns: "De gelezen velden en een score voor echtheid.",
+          returnsBlurred:
+            "De gelezen velden en een score voor echtheid; foto's met het BSN zwart gemaakt.",
+          checks: "Controleert de uitkomst.",
+          keepsPhotos: "Bewaart de foto's voor jou.",
+        },
+        face: {
+          action: "Maakt een live selfie",
+          short: "Selfie maken",
+          reasons: {
+            level: "Nodig om te laten zien dat de persoon de houder is.",
+            reference: "Je koos ervoor te vergelijken met je eigen foto.",
+            holder: "Je wilt weten dat ze de houder zijn.",
+            results: "Je vroeg om uitkomsten van de gezichtscontrole.",
+            added: "Je voegde het toe.",
+          },
+          serviceApp: "Regula",
+          serviceAppInfo: "Vergelijkt de selfie met de chipfoto.",
+          serviceBrowser: "CM.com ID Scan",
+          serviceBrowserInfo:
+            "Controleert foto's van een document, en vergelijkt de selfie ermee.",
+          getsChip: "De selfie, en van de business wallet de chipfoto.",
+          getsReference:
+            "De selfie, en van de business wallet de foto die jij stuurde.",
+          getsBrowser: "De selfie, in dezelfde scan als het document.",
+          returns: "Een score voor de overeenkomst, en of de persoon leeft.",
+          keepsApp: "Verwijderd 15 minuten nadat de controle eindigt.",
+          keepsScores: "Bewaart de scores.",
+          keepsPhotos: "Bewaart de gezichtsfoto's, zoals je koos.",
+          dropsPhotos:
+            "Verwijdert de gezichtsfoto's zodra de vergelijking klaar is.",
+        },
+        address: {
+          action: "Vult zijn adres in",
+          short: "Adres invullen",
+          why: "Je vroeg om hun adres.",
+          service: "BAG",
+          serviceInfo: "Het Nederlandse adressenregister.",
+          gets: "Postcode en huisnummer, alleen Nederlandse adressen.",
+          returns: "De adressen op dat nummer.",
+          server: "Bewaart het adres voor {{keep}}, wist het daarna.",
+        },
+        upload: {
+          diploma: {
+            action: "Uploadt zijn diploma als pdf",
+            short: "Diploma uploaden",
+            why: "Je vroeg om hun diploma.",
+          },
+          employment: {
+            action: "Uploadt zijn werkgeversverklaring als pdf",
+            short: "Verklaring uploaden",
+            why: "Je vroeg om een werkgeversverklaring.",
+          },
+          service: "Certificaatdienst van de uitgever",
+          gets: "Alleen het serienummer van het ondertekeningscertificaat.",
+          returns: "Of het certificaat nog geldig is.",
+          server:
+            "Controleert het zegel en de naam. Bewaart het voor {{keep}}, wist het daarna.",
+        },
+      },
+      review: {
+        headingNew: "Je maakt een flow die {{checks}} controleert",
+        headingEdit: "Je bewerkt een flow die {{checks}} controleert",
+        checks: {
+          identity: "de identiteit",
+          age: "de leeftijd",
+          selfie: "een live selfie",
+          address: "het adres",
+          diploma: "het diploma",
+          employment: "het dienstverband",
+          nothing: "nog niets",
+        },
+        story: {
+          label: "Wat deze flow doet",
+          person: "De persoon {{steps}}.",
+          nothing: "De persoon doet niets.",
+          stepJoin: ", daarna ",
+          and: " en ",
+          apps: {
+            both: "Ze gebruiken de Yivi-app of de Idem-app.",
+            browser: "Geen app nodig.",
+            idem: "Ze hebben de Idem-app nodig.",
+            yivi: "Ze hebben de Yivi-app nodig.",
+          },
+          receive: "Je ontvangt de uitkomst, {{items}}.",
+          receiveOnly: "Je ontvangt alleen de uitkomst.",
+          decidesAuto: "De controles beslissen.",
+          decidesColleague: "Een collega keurt elke controle goed.",
+          erased: "Alles wordt gewist na {{keep}}.",
+        },
+        problems: "Los dit eerst op",
+        problemReason: "Geef de persoon een reden voor: {{item}}.",
+        problemCount_one:
+          "1 punt om op te lossen voordat je deze flow kunt aanmaken.",
+        problemCount_other:
+          "{{count}} punten om op te lossen voordat je deze flow kunt aanmaken.",
+        problemCountEdit_one: "1 punt om op te lossen voordat je kunt opslaan.",
+        problemCountEdit_other:
+          "{{count}} punten om op te lossen voordat je kunt opslaan.",
+        change: "Wijzigen",
+        done: "Klaar",
+        changeLabel: "{{part}} wijzigen",
+        receive: {
+          title: "Wat je ontvangt",
+          hint: "De uitkomst van elke controle, in Beoordelingen en via de API.",
+          outcome: "De uitkomst",
+          outcomeDetail:
+            "Goedgekeurd, afgewezen met de reden, of wachtend op een collega. Met elke controle en of die slaagde.",
+          outcomeReview:
+            "Goedgekeurd, afgewezen met de reden, of wachtend op een collega (je vroeg elke controle goed te keuren). Met elke controle en of die slaagde.",
+          levelMust:
+            "Elke controle voor “{{level}}” moet slagen, anders wordt de controle afgewezen.",
+          details: {
+            age: "Ja of nee: of de persoon minstens de leeftijd is die je koos.",
+            details:
+              "Naam, geboortedatum, nationaliteit, en het soort document, het nummer en de vervaldatum.",
+            detailsNoBirthDate:
+              "Naam, nationaliteit, en het soort document, het nummer en de vervaldatum. Zonder geboortedatum, omdat je ook de leeftijdscheck vraagt.",
+            holder:
+              "Of de selfie overeenkwam met het document en een levend persoon was: geslaagd of niet.",
+            bsn: "Geboorteplaats en BSN, als de chip ze heeft. Het BSN zoals je BSN-instelling toestaat.",
+            address:
+              "Het adres dat de persoon invulde, en of de BAG het bevestigde (Nederlandse adressen).",
+            diploma:
+              "Het diploma, en of het zegel en de naam en geboortedatum kloppen.",
+            employment:
+              "De werkgeversverklaring, en of het zegel en de naam en geboortedatum kloppen.",
+            chipChecks: "Elke chipcontrole en de uitkomst: echte gegevens.",
+            chipChecksCopy:
+              "Elke chipcontrole en de uitkomst: echte gegevens, geen kopie.",
+            faceScores:
+              "De score van de gezichtsvergelijking en de uitkomst van de levendheidscontrole.",
+            chipPhoto: "De foto uit de chip.",
+            selfie: "De selfie die tijdens de gezichtscontrole is gemaakt.",
+            docImages:
+              "Voor- en achterkant van het document, het BSN zwart gemaakt tenzij je het bewaart.",
+          },
+          notReceived: "Je ontvangt niet",
+          nothing: "Persoonsgegevens: alleen de uitkomst.",
+          onlyAge: "De naam of de geboortedatum: alleen of ze oud genoeg zijn.",
+          selfie:
+            "De selfie zelf (zet aan onder Bewijs voor je administratie).",
+          photos:
+            "De foto's van het document (zet aan onder Bewijs voor je administratie).",
+          chipPhoto:
+            "De foto uit de chip (zet aan onder Bewijs voor je administratie).",
+        },
+        strength: {
+          title: "Sterkte",
+          required: "Vereist door de sterkte",
+          passiveAuth: "De gegevens van de chip zijn echt en ongewijzigd",
+          expired: "Verlopen documenten worden geweigerd",
+          chipAuth: "De chip is geen kopie",
+          faceMatch:
+            "Het gezicht komt overeen met de foto in het document ({{threshold}})",
+          liveness: "Een levend persoon, geen foto of video",
+        },
+        threshold: {
+          looser: "ruimer · {{value}}",
+          standard: "standaard · {{value}}",
+          stricter: "strenger · {{value}}",
+        },
+        person: {
+          title: "Wat de persoon doet, en waar de gegevens heen gaan",
+        },
+        extra: {
+          title: "Extra controles",
+          hint: "Niet elke organisatie heeft deze nodig. Alleen wat bij je keuzes past wordt getoond.",
+        },
+        decides: {
+          title: "Wie beslist of de controle slaagt",
+          auto: "De controles beslissen",
+          colleague: "Een collega keurt elke identiteitscontrole goed",
+          alsoApproved: "Ook met de hand goedgekeurd: {{items}}",
+          items: {
+            reviewAddress: "het adres",
+            reviewDiploma: "het diploma",
+            reviewEmployment: "de werkgeversverklaring",
+          },
+        },
+        documents: {
+          title: "Documenten die de persoon mag gebruiken",
+          none: "Nog geen",
+          issuedBy: "Uitgegeven door: {{countries}}",
+        },
+        privacy: {
+          title: "Privacy",
+          retention: "Persoonsgegevens bewaard voor {{keep}}, daarna gewist.",
+          bsn: {
+            omit: "BSN weggelaten.",
+            mask: "Alleen de laatste 3 cijfers van het BSN bewaard.",
+            retrieve: "Het volledige BSN bewaard.",
+          },
+          blurOn:
+            "BSN en handtekening zwart gemaakt op foto's van Nederlandse documenten.",
+          blurOff:
+            "Foto's van het document bewaard zoals gemaakt, BSN zichtbaar.",
+          keepFace: "Gezichtsfoto's bewaard na de vergelijking.",
+          dropFace: "Gezichtsfoto's verwijderd na de vergelijking.",
+        },
+        sending: {
+          title: "Versturen",
+          api: "Alleen via de API, naar een externe persoon: het verzoek moet de foto bevatten om mee te vergelijken.",
+          pagePhoto:
+            "Op het scherm of als link. Niet per e-mail: de foto van het document gebeurt op de pagina die de persoon opent.",
+          pageStep:
+            "Op het scherm of als link. Niet per e-mail: de adres- of uploadstap gebeurt op de pagina die de persoon opent.",
+          any: "Op het scherm, als link, of per e-mail.",
+          qr: "De QR-code en link blijven {{time}} geldig.",
+          qrDefault:
+            "De QR-code en link blijven geldig volgens de standaard van de organisatie ({{time}}).",
+        },
+        explain: {
+          title: "Uitleg aan de persoon",
+          none: "Niets uit te leggen: je ontvangt alleen de uitkomst.",
+        },
+      },
+      summary: {
+        title: "Je flow tot nu toe",
+        hint: "Werkt bij terwijl je kiest.",
+        journey: "De flow, en waar gegevens heen gaan",
+        server: "Business wallet",
+        you: "Jij",
+        youNote: "Beoordelingen, API en webhook. Gewist na {{keep}}.",
+        receive: "Je ontvangt",
+        outcome: "De uitkomst, en welke controles slaagden",
+        worksIn: "Werkt in",
+        strength: "Sterkte",
+      },
+      apps: {
+        browser: "de browser",
+        yivi: "de Yivi-app",
+        idem: "de Idem-app",
+        or: " of ",
+      },
+      orgDefaultTime: "de standaard van de organisatie",
+      errors: {
+        name: "Geef de flow een naam.",
+        steps:
+          "De flow heeft geen stap: vink iets aan onder Wat je nodig hebt, of kies hoe de persoon zijn document laat zien.",
+        identity:
+          "Een diploma of werkgeversverklaring vraagt de naam en geboortedatum: vink Hun naam en documentgegevens aan.",
+        assuranceLevel:
+          "Deze flow haalt de sterkte die je koos niet: kies een andere onder Sterkte.",
+        documentTypes: "Accepteer minstens één document.",
+        issuingCountries: "Voeg minstens één land toe, of accepteer elk land.",
+        faceMatchThreshold:
+          "Kies een drempel voor de gezichtsvergelijking die de sterkte toestaat.",
+        ageOver: "Vul een heel aantal jaren in van 1 tot 120.",
+        apps: "De Idem-app heeft niets te doen in deze flow: vink hem uit onder Wat de persoon doet.",
+        appsNeeded:
+          "De chip lezen en een selfie in de app vragen een app: vink de Yivi-app, de Idem-app of allebei aan.",
+        personalDataYivi:
+          "BRP-gegevens deelt alleen de Yivi-app: laat de flow erin lopen, of vink BRP-gegevens uit.",
+        personalDataDocument:
+          "De Idem-app deelt geen BRP-gegevens: accepteer ook een document, of vink de Idem-app uit.",
+        personalDataAge:
+          "Met BRP-gegevens en een foto van het document werkt de leeftijdscheck niet: de foto wordt aan de persoon gekoppeld via de geboortedatum, die een leeftijdscheck niet bewaart.",
+        noApp:
+          "Geen app kan deze flow doen: de chip- en gezichtscontroles vragen de Idem-app, en de Idem-app deelt geen BRP-gegevens. Accepteer ook een document.",
+        reasons:
+          "Geef voor elk onderdeel dat je nodig hebt een reden, in elke taal.",
+      },
+    },
+    editor: {
+      orgDefault: "Standaard van de organisatie",
+      steps: {
+        minutes_one: "{{count}} minuut",
+        minutes_other: "{{count}} minuten",
+      },
+      documents: {
+        title: "Welke documenten",
+        hint: "Een document dat niet is aangevinkt wordt geweigerd.",
+        types: "Documenttypen",
+        passport: "Paspoort",
+        identity_card: "Identiteitskaart",
+        residence_permit: "Verblijfsvergunning",
+        drivers_license: "Nederlands rijbewijs",
+        personal_data: "Persoonsgegevens (BRP, met DigiD)",
+        personalDataHint:
+          "Werkt alleen in de Yivi-app: naam en geboortedatum uit de BRP, geladen met DigiD. Een foto van het document wordt daarmee vergeleken. Met de Idem-app laat de persoon een van de documenttypes hierboven lezen.",
+        personalDataLock: "Alleen als onder Apps de Yivi-app is aangevinkt.",
+        countries: "Landen van uitgifte",
+        any: "Elk land",
+        only: "Alleen deze landen",
+        add: "Een land toevoegen",
+        addPlaceholder: "Een land toevoegen",
+        addHint: "Kies uit de lijst van landen die documenten uitgeven.",
+        remove: "{{country}} verwijderen",
+        removeLabel: "Verwijderen",
+      },
+      checks: {
+        threshold: {
+          label: "Drempel voor de gezichtsvergelijking",
+          hint: "Hoe goed de selfie moet overeenkomen met de foto op de chip. Een hogere drempel wijst meer look-alikes af, en ook meer echte houders.",
+          floor: "Minstens {{min}} voor {{level}}",
+          recommended: "De markering bij {{min}} is het aanbevolen minimum.",
+          warningLabel: "Onder {{min}} wordt afgeraden",
+          warning:
+            "Onder {{min}} wordt afgeraden: meer mensen die niet de houder van het document zijn komen erdoor.",
+        },
+      },
+      privacy: {
+        retentionSeconds_one: "{{count}} seconde",
+        retentionSeconds_other: "{{count}} seconden",
+      },
+      countries: {
+        EUE: "Europese Unie (laissez-passer)",
+        GBD: "Burger van een Brits overzees gebiedsdeel",
+        GBN: "Brits staatsburger (overzee)",
+        GBO: "Brits overzees burger",
+        GBP: "Brits beschermd persoon",
+        GBS: "Brits onderdaan",
+        UNA: "Gespecialiseerd agentschap van de Verenigde Naties",
+        UNK: "VN-missie in Kosovo (UNMIK)",
+        UNO: "Verenigde Naties",
+        XCC: "Caribische Gemeenschap (CARICOM)",
+        XES: "Organisatie van Oost-Caribische Staten",
+        XMP: "Mercosur",
+        XOM: "Soevereine Militaire Orde van Malta",
+        XPO: "Interpol",
+      },
+    },
+  },
+  reviewLink: {
+    reviewingAs: "Je beoordeelt als {{name}} · link geldig tot {{until}}",
+    done: "Niets van deze sessie wacht nog op jou. Je kunt deze pagina sluiten.",
+    invalid:
+      "Deze beoordelingslink is onbekend of verlopen. Vraag een nieuwe aan in je eigen systeem.",
+    error: "De beoordeling kon niet worden geladen. Probeer het zo opnieuw.",
+  },
+  proofLink: {
+    notFound: "Deze link bestaat niet, of is verwijderd.",
+    decline: "Weigeren",
+    declineConfirm: {
+      title: "Dit verzoek weigeren?",
+      message:
+        "{{organization}} krijgt je gegevens niet, en deze link werkt daarna niet meer. Wil je later toch verifiëren, vraag {{organization}} dan om een nieuwe link.",
+      confirm: "Weigeren",
+      back: "Ga terug",
+    },
+    errors: {
+      unavailable:
+        "Deze link werkt nu niet. Neem contact op met de organisatie die hem stuurde.",
+      sessionOver:
+        "Deze sessie is afgelopen. Vraag de organisatie die je deze link stuurde om een nieuwe.",
+    },
+    redirecting: "Je wordt teruggestuurd…",
+    poweredBy: "Mogelijk gemaakt door Yivi",
+    ended: {
+      started_one:
+        "De controle is niet binnen {{count}} minuut afgerond, dus er is niets gedeeld met {{name}}.",
+      started_other:
+        "De controle is niet binnen {{count}} minuten afgerond, dus er is niets gedeeld met {{name}}.",
+      timedOut:
+        "De controle is niet op tijd afgerond, dus er is niets gedeeld met {{name}}.",
+      notStarted:
+        "De controle is niet op tijd gestart, dus er is niets gedeeld met {{name}}.",
+      retryTitle: "Opnieuw proberen?",
+      retryHint: "Vraag {{name}} om een nieuwe link.",
+    },
+    dataRequest: {
+      data_access: {
+        intro:
+          "Je vraagt {{organization}} welke gegevens er van je zijn. Bevestig eerst wie je bent.",
+        inReview:
+          "Je verzoek is ter beoordeling naar {{organization}} gestuurd. Open deze link later opnieuw om de uitkomst te zien.",
+      },
+      data_erasure: {
+        intro:
+          "Je vraagt {{organization}} om je gegevens te verwijderen. Bevestig eerst wie je bent.",
+        inReview:
+          "Je verzoek is ter beoordeling naar {{organization}} gestuurd. Open deze link later opnieuw om de uitkomst te zien.",
+      },
+      erased: "Je gegevens zijn verwijderd.",
+      erasedPartly_one:
+        "We hebben de gegevens verwijderd die we met zekerheid aan jou konden koppelen. {{count}} eerder verzoek konden we niet met zekerheid aan jou koppelen. Dat is bewaard en wordt verwijderd zodra de bewaartermijn van {{organization}} verloopt.",
+      erasedPartly_other:
+        "We hebben de gegevens verwijderd die we met zekerheid aan jou konden koppelen. {{count}} eerdere verzoeken konden we niet met zekerheid aan jou koppelen. Die zijn bewaard en worden verwijderd zodra de bewaartermijn van {{organization}} verloopt.",
+      keptByLaw_one:
+        "{{count}} identiteitscontrole wordt bewaard tot {{date}}, omdat {{organization}} die volgens de wet moet bewaren. Daarna wordt ze verwijderd.",
+      keptByLaw_other:
+        "{{count}} identiteitscontroles worden bewaard tot {{date}}, omdat {{organization}} die volgens de wet moet bewaren. Daarna worden ze verwijderd.",
+      refused: {
+        reviewer:
+          "{{organization}} heeft je verzoek geweigerd. Neem contact met hen op als je wilt weten waarom.",
+        lapsed:
+          "{{organization}} heeft je verzoek niet binnen een maand beantwoord. Vraag hen om een nieuwe link.",
+        paused:
+          "{{organization}} kon je verzoek nu niet behandelen. Vraag hen later om een nieuwe link.",
+        law: "{{organization}} moet je gegevens volgens de wet bewaren, daarom zijn ze niet verwijderd.",
+      },
+      download: "Mijn gegevens downloaden",
+      downloadUntil: "Beschikbaar tot {{date}}.",
+      downloadExpired: "De download is niet meer beschikbaar.",
+    },
+  },
   vog: {
     title: "Dien je VOG in",
     subtitle:
@@ -485,37 +3091,40 @@ export const nl: Translation<typeof en> = {
       afternoon: "Goedemiddag, {{name}}",
       evening: "Goedenavond, {{name}}",
     },
-    role: "Je rol: {{role}}",
-    stats: {
-      attestations: "Uitgegeven attestaties",
-      documents: "Te ondertekenen documenten",
-    },
-    insights: {
-      title: "Ledenoverzicht",
-      members: "Leden",
-      notIdentified: "Niet geïdentificeerd",
-      notIdentifiedHint: "Nooit geïdentificeerd, verlopen of gevraagd",
-      vogAttention: "VOG vraagt aandacht",
-      vogAttentionHint:
-        "Ontbreekt, gevraagd, afgewezen, verlopen of opnieuw nodig",
-      vogNotRequired: "Je beleid vereist geen VOG",
-      identityBar: "Identiteitsstatus",
-      screeningBar: "VOG-status",
-      empty: "Nog geen leden.",
-      error: "Kon ledeninzichten niet laden: {{message}}",
-    },
-    details: "Details",
-    id: "ID",
     viewMembers: "Leden bekijken",
-    wallet: {
-      title: "Business wallet",
-      legalName: "Wettelijke naam",
-      kvkNumber: "KVK-nummer",
-      euid: "EUID",
-      address: "Digitaal adres",
-      noAddress: "Geen standaard digitaal adres",
-      status: "Status",
+    todo: {
+      title: "Te doen",
+      hint: "Wat in de Business Wallet jouw aandacht vraagt.",
+      empty: "Er is nu niets dat jouw aandacht vraagt.",
+      error: "Kon ledeninzichten niet laden: {{message}}",
+      reviews_one: "{{number}} verzoek wacht op jouw besluit",
+      reviews_other: "{{number}} verzoeken wachten op jouw besluit",
+      reviewsDetail:
+        "Identiteitscontroles en gegevensverzoeken waarover een persoon moet beslissen.",
+      openReviews: "Beoordelingen openen",
+      notIdentified_one: "{{count}} lid heeft zich niet geïdentificeerd",
+      notIdentified_other: "{{count}} leden hebben zich niet geïdentificeerd",
+      notIdentifiedDetail:
+        "Leden moeten zich identificeren voordat ze namens {{org}} kunnen handelen.",
+      vogAttention_one: "{{count}} lid heeft een VOG die aandacht vraagt",
+      vogAttention_other: "{{count}} leden hebben een VOG die aandacht vraagt",
+      vogAttentionDetail:
+        "Ontbreekt, gevraagd, afgewezen, verlopen of opnieuw nodig.",
     },
+    waiting: {
+      title: "Wachten op anderen",
+      hint: "Er is nog niets dat jij hoeft te doen.",
+      empty: "Je wacht op niemand.",
+      unfinished_one: "{{number}} identiteitscontrole niet afgerond",
+      unfinished_other: "{{number}} identiteitscontroles niet afgerond",
+      unfinishedDetail: "De mensen hebben ze nog niet afgerond.",
+      forAdmin_one: "{{number}} verzoek wacht op een beheerder",
+      forAdmin_other: "{{number}} verzoeken wachten op een beheerder",
+      forAdminDetail: "Een beheerder moet erover beslissen.",
+      openOverview: "Overzicht openen",
+    },
+    orgDetails:
+      "Organisatiegegevens, KVK-nummer en digitaal adres staan bij <settings>Instellingen › Organisatie</settings>.",
   },
   access: {
     notMember: "Je bent geen lid van deze organisatie.",
@@ -534,10 +3143,14 @@ export const nl: Translation<typeof en> = {
     home: "Terug naar home",
   },
   toasts: {
-    exportQueued: "Uw export wordt voorbereid. U kunt deze pagina verlaten.",
-    dataInstructionSaved: "Opgeslagen wat er met uw gegevens gebeurt.",
+    attestationHeldRecheckedSame:
+      "Status opnieuw gecontroleerd: deze credential is ongewijzigd",
+    attestationHeldRechecked:
+      "Status opnieuw gecontroleerd: deze credential is veranderd",
     dismiss: "Sluiten",
     error: "Er is iets misgegaan. Probeer het opnieuw.",
+    walletNotActive:
+      "Deze wallet is geschorst of ingetrokken. Je kunt alles nog lezen en exporteren, maar er kan niets worden gewijzigd.",
     invitationSent: "Uitnodiging verstuurd",
     invitationResent: "Uitnodiging opnieuw verstuurd",
     invitationRevoked: "Uitnodiging ingetrokken",
@@ -552,6 +3165,8 @@ export const nl: Translation<typeof en> = {
     vogRequested_other: "VOG aangevraagd bij {{count}} leden",
     organizationUpdated: "Organisatie bijgewerkt",
     organizationDeleted: "Organisatie verwijderd",
+    testModeOn: "{{name}} staat nu in testmodus",
+    testModeOff: "{{name}} is nu live",
     departmentAdded: "Afdeling toegevoegd",
     departmentRenamed: "Afdeling hernoemd",
     departmentDeleted: "Afdeling verwijderd",
@@ -576,6 +3191,7 @@ export const nl: Translation<typeof en> = {
     postguardFileSent: "Versleuteld bestand verstuurd",
     postguardNotificationsSaved: "Notificatie-instellingen opgeslagen",
     attestationSchemaCreated: "Schema aangemaakt",
+    attestationRulebookImported: "Rulebook geïmporteerd",
     attestationSchemaUpdated: "Schema bijgewerkt",
     attestationSchemaDeleted: "Schema verwijderd",
     attestationTemplateCreated: "Sjabloon aangemaakt",
@@ -590,7 +3206,11 @@ export const nl: Translation<typeof en> = {
     attestationOfferCancelled: "Aanbod geannuleerd",
     credentialOfferAccepted: "Credential toegevoegd aan de wallet",
     credentialOfferDeclined: "Aanbod geweigerd",
+    credentialOfferUsed:
+      "Dit aanbod kan niet meer worden geaccepteerd. Vraag de afzender om een nieuw aanbod.",
     credentialRequestSent: "Gegevensverzoek verstuurd",
+    requestTemplateSaved: "Sjabloon opgeslagen",
+    requestTemplateDeleted: "Sjabloon verwijderd",
     credentialRequestApproved: "Gegevens gedeeld",
     credentialRequestDeclined: "Verzoek geweigerd",
     emailSettingsSaved: "E-mailinstellingen opgeslagen",
@@ -600,6 +3220,23 @@ export const nl: Translation<typeof en> = {
     teamsSettingsSaved: "Microsoft Teams-instellingen opgeslagen",
     teamsTestSent: "Testnotificatie verstuurd",
     cscSettingsSaved: "Instellingen ondertekenprovider opgeslagen",
+    identityProofingFlowCreated: "Flow aangemaakt",
+    identityProofingFlowsSaved: "Beschikbare flows opgeslagen",
+    identityProofingFlowVersionSaved: "Versie {{version}} opgeslagen en actief",
+    identityProofingFlowVersionActivated: "Versie {{version}} is actief",
+    identityProofingMailNotSent:
+      "Verzoek aangemaakt, maar de mail kon niet verstuurd worden. Controleer de mailinstellingen van deze organisatie.",
+    identityProofingRequestSent: "Verzoek verstuurd",
+    identityProofingSettingsSaved: "Instellingen opgeslagen",
+    identityProofingBrandingSaved: "Huisstijl opgeslagen",
+    identityProofingBrandSaved: "Merk opgeslagen",
+    identityProofingBrandRemoved: "Merk verwijderd",
+    identityProofingHostedSettingsSaved:
+      "Instellingen van de gehoste pagina opgeslagen",
+    identityProofingApiKeyRevoked: "API-token ingetrokken",
+    identityProofingWebhookSaved: "Webhook opgeslagen",
+    identityProofingWebhookRemoved: "Webhook verwijderd",
+    identityProofingWebhookTestQueued: "Testbericht in de wachtrij",
     notificationSettingsSaved: "Notificatie-instellingen opgeslagen",
     provisioningSettingsSaved:
       "Instellingen voor directorysynchronisatie opgeslagen",
@@ -610,7 +3247,9 @@ export const nl: Translation<typeof en> = {
     onboardingAttestationsUpdated: "Onboarding-attestaties bijgewerkt",
     wscaActivated: "Houder-wallet geactiveerd",
     wscaRotated: "Wallet-geheim geroteerd",
-    themeSaved: "Branding bijgewerkt",
+    walletUnitRevoked: "Wallet-unit ingetrokken",
+    walletUnitActivated: "Nieuwe wallet-unit geactiveerd",
+    themeSaved: "Wallet-thema bijgewerkt",
     avatarSaved: "Profielfoto opgeslagen",
     avatarRemoved: "Profielfoto verwijderd",
   },
@@ -694,19 +3333,35 @@ export const nl: Translation<typeof en> = {
       "Elke uitgifte, vrijgave, ondertekening en configuratiewijziging wordt vastgelegd.",
     filter: "Filteren",
     export: "Exporteren",
-    adminOnly: "Alleen organisatiebeheerders kunnen het auditlogboek bekijken.",
+    detailHidden:
+      "Je ziet wijzigingen in de instellingen van de organisatie. Wie iets deed, wat er veranderde en alles over personen zien alleen beheerders.",
+    hiddenActor: "Verborgen",
     loadError: "Auditlogboek laden mislukt: {{message}}",
     loadMore: "Meer laden",
     empty: "Er is nog geen activiteit vastgelegd.",
     system: "Systeem",
+    apiKeyActor: "API-token {{prefix}}…",
+    hostedLinkActor: "Persoon, via een gehoste link",
+    reviewLinkActor: "Beoordelingslink van API-token {{prefix}}…",
+    adminActor: "Een beheerder",
     columns: {
       when: "Wanneer",
       actor: "Actor",
       action: "Actie",
       target: "Doel",
       subject: "Onderwerp",
+      details: "Details",
     },
     noSubject: "—",
+    detailsToggle: "Details van {{action}} op {{when}}",
+    noDetails: "Er zijn geen verdere details vastgelegd.",
+    fields: {
+      method: "Methode",
+      assuranceLevel: "Betrouwbaarheid",
+      eidasLevel: "eIDAS-niveau",
+      errorCode: "Reden",
+      ipsStatus: "Status bij verificatiedienst",
+    },
     targets: {
       organization: "Organisatie",
       member: "Lid",
@@ -717,6 +3372,8 @@ export const nl: Translation<typeof en> = {
       qerdsAddress: "Digitaal adres",
       qerdsContact: "Contact",
       walletInstance: "Wallet",
+      walletUnit: "Wallet-unit",
+      wscaAccount: "Houder-wallet",
       walletRepresentation: "Vertegenwoordiging",
       kvkRegistration: "KVK-registratie",
       postguardKey: "PostGuard API-sleutel",
@@ -743,14 +3400,23 @@ export const nl: Translation<typeof en> = {
       orgCscSettings: "Instellingen ondertekenprovider",
       signingCredentials: "Ondertekencredential",
       signingRequests: "Ondertekenverzoek",
-      export: "Gegevensexport",
       presentationTransaction: "Presentatieverzoek",
       outboundPresentationRequest: "Gegevensverzoek",
+      presentationRequestTemplate: "Sjabloon voor gegevensverzoek",
+      orgIdentityProofingSettings: "Instellingen identiteitsverificatie",
+      identityProofingFlow: "Identiteitsverificatieflow",
+      identityProofingBrand: "Merk voor identiteitsverificatie",
+      identityProofingRequest: "Identiteitsverificatieverzoek",
+      identityProofingCustomer: "Identiteitsverificatieklant",
     },
     actions: {
+      attestationHeldReceived: "Credential ontvangen",
+      attestationHeldStatusChanged:
+        "Status van credential gewijzigd bij de uitgever",
       orgCreated: "Organisatie aangemaakt",
       orgUpdated: "Organisatie bijgewerkt",
       orgDeleted: "Organisatie verwijderd",
+      orgTestModeChanged: "Testmodus gewijzigd",
       memberInvited: "Lid uitgenodigd",
       inviteResent: "Uitnodiging opnieuw verstuurd",
       inviteRevoked: "Uitnodiging ingetrokken",
@@ -762,6 +3428,7 @@ export const nl: Translation<typeof en> = {
       roleChanged: "Rol gewijzigd",
       inviteExpired: "Uitnodiging verlopen",
       memberTypeChanged: "Type lid gewijzigd",
+      reviewRightChanged: "Recht om te beoordelen gewijzigd",
       identityRequested: "Identificatie aangevraagd",
       identityReverified: "Identiteit opnieuw bevestigd",
       identityReverifyRejected: "Heridentificatiepoging afgewezen",
@@ -788,6 +3455,7 @@ export const nl: Translation<typeof en> = {
       userPurged: "Gebruiker gewist",
       qerdsMessageSent: "Beveiligd bericht verstuurd",
       qerdsMessageReceived: "Beveiligd bericht ontvangen",
+      qerdsMessageRead: "Beveiligd bericht geopend",
       qerdsAddressProvisioned: "Digitaal adres aangemaakt",
       qerdsAddressDefaultChanged: "Standaardadres gewijzigd",
       qerdsAddressDeleted: "Digitaal adres verwijderd",
@@ -803,11 +3471,18 @@ export const nl: Translation<typeof en> = {
       walletOpened: "Wallet geopend",
       walletBootstrapped: "Wallet geïnitialiseerd",
       walletSuspended: "Wallet opgeschort",
+      walletResumed: "Wallet hervat",
       walletRevoked: "Wallet ingetrokken",
       representationClaimed: "Vertegenwoordiging geclaimd",
       representationRevoked: "Vertegenwoordiging ingetrokken",
+      walletUnitActivated: "Wallet-unit geactiveerd",
+      walletUnitRevoked: "Wallet-unit ingetrokken",
+      wscaAccountActivated: "Houder-wallet geactiveerd",
+      wscaAccountRotated: "Wallet-geheim geroteerd",
       kvkRegistrationValidated: "KVK-registratie gevalideerd",
       kvkRegistrationNotValidated: "KVK-registratie afgewezen",
+      kvkRegistrationDeclared:
+        "Bedrijf geregistreerd zoals opgegeven, niet bij KVK gecontroleerd",
       attestationSchemaCreated: "Attestatieschema aangemaakt",
       attestationSchemaUpdated: "Attestatieschema bijgewerkt",
       attestationSchemaDeleted: "Attestatieschema verwijderd",
@@ -818,12 +3493,15 @@ export const nl: Translation<typeof en> = {
       attestationClaimed: "Attestatie geclaimd",
       attestationRevoked: "Attestatie ingetrokken",
       attestationOfferCancelled: "Attestatieaanbod geannuleerd",
+      attestationDeclined: "Ontvanger heeft een attestatieaanbod geweigerd",
       attestationKeyAdded: "Attestatiesleutel toegevoegd",
       attestationKeySuspended: "Attestatiesleutel opgeschort",
       attestationKeyRevoked: "Attestatiesleutel ingetrokken",
       attestationHeldDeleted: "Ontvangen credential verwijderd",
       attestationOfferAccepted: "Binnengekomen credentialaanbod geaccepteerd",
       attestationOfferDeclined: "Binnengekomen credentialaanbod geweigerd",
+      attestationOfferFailed:
+        "Binnengekomen credentialaanbod kon niet meer worden geaccepteerd",
       emailSettingsUpdated: "E-mailinstellingen bijgewerkt",
       emailTemplateUpdated: "E-mailtekst bijgewerkt",
       emailTemplateReset: "E-mailtekst teruggezet naar de standaard",
@@ -849,13 +3527,91 @@ export const nl: Translation<typeof en> = {
       presentationExpired: "Presentatieverzoek verlopen",
       presentationRequestReceived: "Presentatieverzoek via QERDS ontvangen",
       presentationRequestSent: "Gegevens bij een organisatie opgevraagd",
+      presentationRequestTemplateCreated:
+        "Sjabloon voor gegevensverzoek opgeslagen",
+      presentationRequestTemplateDeleted:
+        "Sjabloon voor gegevensverzoek verwijderd",
       presentationResponseReceived: "Antwoord op een gegevensverzoek ontvangen",
       presentationRequestFailed: "Gegevensverzoek mislukt",
+      identityProofingFlowCreated: "Identiteitsverificatieflow aangemaakt",
+      identityProofingFlowsConfigured:
+        "Voor leden beschikbare identiteitsverificatieflows gewijzigd",
+      identityProofingFlowVersionCreated:
+        "Nieuwe versie van een identiteitsverificatieflow opgeslagen",
+      identityProofingFlowVersionActivated:
+        "Versie van een identiteitsverificatieflow geactiveerd",
+      identityProofingRequested: "Identiteitsverificatieverzoek verstuurd",
+      identityProofingSessionCreated: "Identiteitsverificatiesessie aangemaakt",
+      identityProofingSessionStarted: "Identiteitsverificatie gestart",
+      identityProofingSessionHandover:
+        "Nieuwe code voor identiteitsverificatie uitgegeven",
+      identityProofingDocumentScanStarted: "Documentscan gestart",
+      identityProofingDocumentScanFailed: "Documentscan zonder pogingen over",
+      identityProofingSessionEnded:
+        "Identiteitsverificatiesessie onafgerond beëindigd",
+      identityProofingSessionCancelled:
+        "Identiteitsverificatiesessie geannuleerd",
+      identityProofingSessionPurged: "Identiteitsverificatiesessie gewist",
+      identityProofingResultRead: "Resultaat identiteitsverificatie gelezen",
+      identityProofingDeviceClaimed:
+        "Apparaat nam identiteitsverificatie-sessie over",
+      identityProofingDeviceHandedOver:
+        "Identiteitsverificatie-sessie overgedragen aan ander apparaat",
+      identityProofingHandoverIssued:
+        "Overdracht naar ander apparaat aangeboden",
+      identityProofingHandoverClaimFailed:
+        "Overdracht naar ander apparaat geweigerd",
+      identityProofingAccessDenied:
+        "Apparaat geweigerd voor identiteitsverificatie-sessie",
+      identityProofingApproved: "Identiteit geverifieerd",
+      identityProofingRejected: "Identiteitsverificatie afgewezen",
+      identityProofingNeedsReview:
+        "Identiteitsverificatie moet beoordeeld worden",
+      identityProofingReviewDecided:
+        "Beoordeling identiteitsverificatie genomen",
+      identityProofingDataExported: "Gegevens van verzoek gedownload",
+      identityProofingFlowKindConfigured: "Type verificatieflow ingesteld",
+      identityProofingCustomerCreated: "Identiteitsverificatieklant toegevoegd",
+      identityProofingCustomerUpdated: "Identiteitsverificatieklant bijgewerkt",
+      identityProofingCustomerFlowsConfigured:
+        "Aan een klant toegewezen identiteitsverificatieflows gewijzigd",
+      identityProofingCustomerRemoved: "Identiteitsverificatieklant verwijderd",
+      identityProofingSettingsUpdated:
+        "Instellingen voor identiteitsverificatie bijgewerkt",
+      identityProofingApiKeyCreated: "API-token aangemaakt",
+      identityProofingApiKeyRevoked: "API-token ingetrokken",
+      identityProofingApiKeyRevealed: "API-token getoond",
+      identityProofingWebhookConfigured: "Webhook-endpoint ingesteld",
+      identityProofingWebhookSecretRotated: "Webhookgeheim vernieuwd",
+      identityProofingWebhookRemoved: "Webhook-endpoint verwijderd",
+      identityProofingPaused: "Identiteitsverificatie gepauzeerd",
+      identityProofingFlowHostedConfigured:
+        "Gehoste pagina van een flow gewijzigd",
+      identityProofingFlowBrandingConfigured:
+        "Huisstijl van een flow gewijzigd",
+      identityProofingFlowBrandConfigured: "Merk van een flow gewijzigd",
+      identityProofingBrandCreated: "Merk toegevoegd",
+      identityProofingBrandUpdated: "Merk gewijzigd",
+      identityProofingBrandRemoved: "Merk verwijderd",
+      identityProofingFlowDiplomasConfigured:
+        "Gewijzigd of een flow om diploma's vraagt",
+      identityProofingDiplomaAdded: "Diploma toegevoegd",
+      identityProofingDiplomaRejected: "Diploma geweigerd",
+      identityProofingFlowAddressConfigured:
+        "Gewijzigd of een flow om het adres vraagt",
+      identityProofingAddressAdded: "Adres ingevuld",
+      identityProofingAddressReviewed: "Adres beoordeeld",
+      identityProofingReviewItemDecided: "Beoordeling afgerond",
+      identityProofingReviewLinkCreated: "Beoordelingslink gemaakt",
+      identityProofingFlowEmploymentConfigured:
+        "Gewijzigd of een flow om het Verzekeringsbericht vraagt",
+      identityProofingEmploymentAdded: "Verzekeringsbericht toegevoegd",
+      identityProofingEmploymentRejected: "Verzekeringsbericht geweigerd",
+      identityProofingDocumentUnchecked:
+        "Document bewaard waarvan het zegel niet gecontroleerd kon worden",
+      identityProofingResumed: "Identiteitsverificatie hervat",
       provisioningRunCompleted: "Gebruikers gesynchroniseerd uit de directory",
       provisioningRunFailed: "Directorysynchronisatie mislukt",
-      exportRequested: "Organisatiegegevens geëxporteerd",
-      organizationTerminated: "Dienstverlening voor de organisatie beëindigd",
-      dataInstructionUpdated: "Gegevensinstructie bij beëindiging bijgewerkt",
     },
   },
   memberInvite: {
@@ -927,7 +3683,6 @@ export const nl: Translation<typeof en> = {
       loadMore: "Meer laden",
     },
     active: "Actief lid",
-    verified: "Geverifieerd",
     identifiedOn: "Geïdentificeerd op",
     never: "Nooit",
     identityDueOn: "Heridentificeren vóór",
@@ -984,16 +3739,18 @@ export const nl: Translation<typeof en> = {
       "Voor externen kun je een kortere heridentificatietermijn instellen dan voor medewerkers.",
     externalOrganisation: "Werkt voor",
     externalOrganisationPlaceholder: "bijv. Contractors BV",
+    canReviewHint:
+      "Beslist over identiteitscontroles en gegevensverzoeken bij Beoordelingen. Beheerders mogen dit altijd.",
     lastAdmin:
       "Dit is de enige beheerder van de organisatie. Maak eerst een ander lid beheerder.",
   },
   signing: {
     title: "Documenten ondertekenen",
     subtitle:
-      "Gekwalificeerde elektronische handtekeningen via je CSC-ondertekenprovider",
+      "Elektronische handtekeningen via de ondertekenprovider van je organisatie",
     credentialTitle: "Ondertekencertificaat",
     credentialDescription:
-      "Je gekwalificeerde ondertekencertificaat wordt eenmalig opgehaald en voor elke handtekening hergebruikt. Bij het koppelen opent je wallet om het te autoriseren.",
+      "Je ondertekencertificaat wordt eenmalig opgehaald en voor elke handtekening hergebruikt. Om het te koppelen identificeer je je met je wallet-app.",
     credentialIdLabel: "Certificaat-ID",
     keyAlgoLabel: "Sleutelalgoritme",
     notLinked: "Er is nog geen ondertekencertificaat gekoppeld.",
@@ -1004,12 +3761,22 @@ export const nl: Translation<typeof en> = {
       "Het koppelen van het ondertekencertificaat is niet voltooid.",
     credentialLoadError: "Kon je ondertekencertificaat niet laden.",
     walletHint:
-      "Je wordt doorgestuurd naar de ondertekenprovider om te autoriseren met je wallet en daarna teruggebracht.",
+      "Je wordt doorgestuurd naar de ondertekenprovider om je te identificeren met je wallet-app en daarna teruggebracht.",
     signTitle: "Een document ondertekenen",
     signDescription:
       "Upload een PDF. De hash wordt met je wallet geautoriseerd, door de provider ondertekend en de ondertekende PDF wordt aan je teruggegeven.",
     signNeedsCredential: "Koppel eerst een ondertekencertificaat.",
     signButton: "Document ondertekenen",
+    reviewButton: "Bekijken en ondertekenen",
+    viewer: {
+      label: "Document {{filename}}",
+      loading: "Het document wordt geladen…",
+      error:
+        "Het document kan niet worden getoond. Laad de pagina opnieuw voordat je ondertekent.",
+      page: "Pagina {{page}} van {{total}}",
+      previous: "Vorige pagina",
+      next: "Volgende pagina",
+    },
     requestTitle: "Ondertekenverzoek",
     requestPending: "Wachten tot je de handtekening in je wallet autoriseert…",
     requestCompleted: "{{filename}} is ondertekend.",
@@ -1062,6 +3829,7 @@ export const nl: Translation<typeof en> = {
     recipientQerdsPlaceholder: "QERDS-adres",
     recipientNamePlaceholder: "Naam ontvanger (optioneel)",
     messagePlaceholder: "Bericht aan de ontvanger (optioneel)",
+    messageSignersPlaceholder: "Bericht aan de ondertekenaars (optioneel)",
     createdToast: "Ondertekenverzoek aangemaakt.",
     documentStepHint: "Upload de PDF die iedereen gaat ondertekenen.",
     documentMeta_one: "{{count}} ondertekenaar",
@@ -1079,6 +3847,8 @@ export const nl: Translation<typeof en> = {
     deliveryStepHint:
       "Dit gebeurt zodra iedereen heeft ondertekend. Je kunt het altijd downloaden bij Geschiedenis.",
     deliveryNoneDesc: "Er wordt niets verstuurd. Op te halen bij Geschiedenis.",
+    deliverySignersDesc:
+      "Iedereen die heeft ondertekend krijgt de pdf per e-mail.",
     deliveryEmailDesc: "Gewone bijlage aan de ontvanger.",
     deliveryQerdsDesc: "Aangetekende bezorging aan de genoemde ontvanger.",
     summaryTitle: "Klaar om te versturen",
@@ -1125,6 +3895,7 @@ export const nl: Translation<typeof en> = {
     toSignError:
       "Kon de documenten die op jouw handtekening wachten niet laden.",
     requestedBy: "Aangevraagd door {{name}}",
+    requestedViaApi: "Aangevraagd via de API",
     alreadySigned: "Je hebt dit document al ondertekend.",
     notYourTurn: "Een eerdere ondertekenaar moet eerst tekenen.",
     signInProgress:
@@ -1135,7 +3906,8 @@ export const nl: Translation<typeof en> = {
     },
     channel: {
       none: "Niet versturen (alleen downloaden)",
-      email: "E-mail",
+      signers: "E-mail naar de ondertekenaars",
+      email: "E-mail naar iemand anders",
       qerds: "QERDS (aangetekende bezorging)",
     },
     signerStatus: {
@@ -1176,9 +3948,9 @@ export const nl: Translation<typeof en> = {
       youLabel: "Je ondertekent als",
       progressLabel: "Handtekeningen",
       progress: "{{signed}} van {{total}}",
-      reviewDocument: "Het document openen",
+      reviewDocument: "Openen in een nieuw tabblad",
       needsCredential:
-        "Koppel eerst een ondertekencertificaat. Daarvoor opent je wallet één keer; daarna kun je ondertekenen.",
+        "Koppel eerst je ondertekencertificaat. Daarvoor identificeer je je één keer met je wallet-app; daarna kun je ondertekenen.",
       linkButton: "Ondertekencertificaat koppelen",
       signButton: "Document ondertekenen",
       declineButton: "Weigeren",
@@ -1209,7 +3981,49 @@ export const nl: Translation<typeof en> = {
       errorHint:
         "Kon dit ondertekenverzoek niet laden. Probeer het later opnieuw.",
       walletHint:
-        "Je wordt doorgestuurd naar de ondertekenprovider om te autoriseren met je wallet en daarna teruggebracht.",
+        "Je wordt doorgestuurd naar de ondertekenprovider om je te identificeren met je wallet-app en daarna teruggebracht.",
+      returnTo: "Terug naar {{host}}",
+    },
+    authorize: {
+      link: {
+        title: "Identificeer je om je ondertekencertificaat te krijgen",
+        choose:
+          "In de Yivi-app kies je wat je deelt: je paspoort, identiteitskaart of verblijfsvergunning, of je geregistreerde persoonsgegevens (BRP).",
+        name: "De naam die je deelt is de naam bij je handtekening.",
+      },
+      sign: {
+        title: "Keur het ondertekenen van {{document}} goed",
+        titleUnnamed: "Keur het ondertekenen van dit document goed",
+        intro: "Keur deze handtekening goed in de Yivi-app.",
+        sourceMrtd:
+          "Deel je paspoort, identiteitskaart of verblijfsvergunning. Het moet hetzelfde document zijn als waarmee je ondertekencertificaat is uitgegeven.",
+        sourceBrp:
+          "Deel je geregistreerde persoonsgegevens (BRP). Het moeten dezelfde gegevens zijn als waarmee je ondertekencertificaat is uitgegeven.",
+      },
+      scanHint:
+        "Scan de QR-code met de Yivi-app, of open de app op dit apparaat.",
+      openYivi: "Open de Yivi-app",
+      cancelError: "Kon niet annuleren. Probeer het opnieuw.",
+      leaving: "Je wordt teruggebracht…",
+      finishing: "Goedgekeurd. Bezig met afronden…",
+      dialogTitle: "Keur goed in de Yivi-app",
+      denied: {
+        title: "Niet goedgekeurd",
+        identityMismatch:
+          "De identiteit die je deelde is niet die waarvoor je ondertekencertificaat is uitgegeven.",
+        identityIncomplete:
+          "Wat je deelde bevatte geen naam of geboortedatum en kan dus niet worden gebruikt om te ondertekenen.",
+        generic: "Dit is niet goedgekeurd.",
+        continue: "Doorgaan",
+      },
+      expired: {
+        title: "Deze autorisatie is verlopen",
+        message: "Begin opnieuw vanaf de ondertekenpagina.",
+      },
+      error: {
+        title: "Er ging iets mis",
+        message: "Kon deze autorisatie niet laden. Probeer het later opnieuw.",
+      },
     },
   },
   signedDocuments: {
@@ -1236,7 +4050,8 @@ export const nl: Translation<typeof en> = {
     tabMandates: "Mandaten",
     tabIdentity: "Identiteit",
     tabScreening: "Screening (VOG)",
-    tabBranding: "Branding",
+    tabBranding: "Huisstijl",
+    tabPrivacy: "Gegevens en privacy",
     tabCommunication: "Communicatie",
     tabEmail: "E-mail",
     tabMailTemplates: "E-mailteksten",
@@ -1248,10 +4063,40 @@ export const nl: Translation<typeof en> = {
     tabSigning: "Ondertekenen",
     tabPostguard: "PostGuard",
     tabWallets: "Wallets",
-    tabExport: "Gegevensexport",
+    brandingWallet: "Uitstraling",
+    brandingWalletHint:
+      "Eén uitstraling voor de business wallet, de verificatiemail, de gehoste pagina en de Idem-app.",
+    brandingExternal: "Naam en contact",
+    brandingExternalHint:
+      "Wat de verificatiemail, de gehoste pagina en de Idem-app zeggen tegen een persoon buiten de organisatie.",
+    unsaved: {
+      title: "Weggaan zonder op te slaan?",
+      message: "Je wijzigingen in de huisstijl zijn niet opgeslagen.",
+      leave: "Weggaan",
+    },
     adminOnly: "Alleen organisatiebeheerders kunnen instellingen beheren.",
-    orgProfile: "Organisatieprofiel",
     discard: "Verwerpen",
+    organisation: {
+      title: "Organisatie",
+      editName: "Naam wijzigen",
+      name: "Naam",
+      shortName: "Korte naam",
+      wallet: {
+        title: "Business wallet",
+        hint: "Uit je registratie; neem contact op met support om dit te wijzigen.",
+        kvkNumber: "KVK-nummer",
+        euid: "EUID",
+        address: "Digitaal adres",
+        noAddress: "Geen standaard digitaal adres",
+        status: "Status",
+      },
+      statuses: {
+        active: "Actief",
+        suspended: "Geschorst",
+        revoked: "Ingetrokken",
+      },
+      internalId: "Intern ID, voor support:",
+    },
   },
   notifications: {
     heading: "Gebeurtenisnotificaties",
@@ -1280,63 +4125,10 @@ export const nl: Translation<typeof en> = {
     loadError: "Kon notificatie-instellingen niet laden: {{message}}",
     saveError: "Kon notificatie-instellingen niet opslaan: {{message}}",
   },
-  exportSettings: {
-    adminOnly:
-      "De export bevat de persoonsgegevens van alle leden, dus alleen beheerders van de organisatie kunnen deze opvragen.",
-    requestTitle: "Exporteer uw gegevens",
-    requestIntro:
-      "Download alles wat deze wallet voor uw organisatie bewaart, in een open formaat dat een andere aanbieder kan lezen. U heeft dit recht op grond van artikel 5(1)(l) van de verordening voor de Europese zakelijke wallet.",
-    sectionsLabel: "Wat u meeneemt",
-    sectionsHint:
-      "Vink niets aan om alles te exporteren. Dat is wat u wilt als u overstapt naar een andere aanbieder.",
-    sections: {
-      ownerIdentification: "Organisatie en mensen",
-      attestations: "Attestaties",
-      qerds: "Aangetekende bezorging",
-      auditRecords: "Activiteitenlog",
-    },
-    sectionHints: {
-      ownerIdentification:
-        "De registeridentiteit van uw organisatie, afdelingen en iedereen die lid is of is uitgenodigd.",
-      attestations:
-        "Attestaties die u heeft uitgegeven, attestaties die u bewaart en de bijbehorende credentials.",
-      qerds:
-        "Verzonden en ontvangen berichten, hun bijlagen en het gekwalificeerde bewijs van bezorging.",
-      auditRecords: "Alles wat er in deze wallet is gebeurd.",
-    },
-    requestAll: "Alles exporteren",
-    requestSelected_one: "{{count}} onderdeel exporteren",
-    requestSelected_other: "{{count}} onderdelen exporteren",
-    historyTitle: "Recente exports",
-    noExports: "U heeft nog niets geëxporteerd.",
-    download: "Downloaden",
-    originTermination: "Dienst beëindigd",
-    status: {
-      queued: "In de wachtrij",
-      running: "Wordt voorbereid",
-      ready: "Klaar",
-      failed: "Mislukt",
-    },
-    instructionTitle: "Als deze dienst stopt",
-    instructionIntro:
-      "Geef nu aan wat er met uw gegevens moet gebeuren als wij uw organisatie niet langer bedienen. Wij vragen dit vooraf, omdat er op dat moment misschien niemand meer is om het aan te vragen.",
-    instructions: {
-      transfer: "Geef mijn gegevens aan mij over",
-      delete: "Geef mijn gegevens over en wis ze daarna",
-    },
-    instructionHints: {
-      transfer:
-        "Wij maken uw export en sturen die naar uw beheerders. Uw gegevens blijven staan totdat u ons vraagt ze te verwijderen.",
-      delete:
-        "Wij maken uw export, sturen die naar uw beheerders en leggen vast dat uw gegevens gewist moeten worden.",
-    },
-    erasurePending:
-      "De dienstverlening voor deze organisatie is beëindigd en het wissen van uw gegevens is vastgelegd als openstaand.",
-  },
   identitySettings: {
     heading: "Heridentificatie",
     description:
-      "Leden bewijzen hun identiteit met een paspoort of ID-kaart als ze lid worden. Stel in hoe vaak ze dat opnieuw moeten doen, en wat er gebeurt als dat niet gebeurt.",
+      "Leden bewijzen hun identiteit met een paspoort, ID-kaart of verblijfsvergunning als ze lid worden. Stel in hoe vaak ze dat opnieuw moeten doen, en wat er gebeurt als dat niet gebeurt.",
     intervals: "Hoe vaak",
     employeeInterval: "Medewerkers",
     externalInterval: "Externen",
@@ -1364,7 +4156,7 @@ export const nl: Translation<typeof en> = {
     credentialMaxAgeDays: "Accepteer een credential van maximaal",
     credentialMaxAgeOff: "Elke leeftijd",
     credentialMaxAgeHint:
-      "Weigert een heridentificatie waarvan de paspoort- of ID-kaartcredential langer geleden bij de uitgever is opgehaald dan dit. Het lid moet dan eerst een nieuwe in de wallet ophalen. Staat standaard uit.",
+      "Weigert een heridentificatie waarvan de paspoort-, ID-kaart- of verblijfsvergunningcredential langer geleden bij de uitgever is opgehaald dan dit. Het lid moet dan eerst een nieuwe in de wallet ophalen. Staat standaard uit.",
     consequence: "Als een lid over de termijn is",
     consequenceFlag: "Alleen markeren",
     consequenceFlagHint:
@@ -1565,6 +4357,40 @@ export const nl: Translation<typeof en> = {
     bundleMetadata: "conf/metadata/{{instance}}.json",
     bundleVct: "conf/vct/{{name}}.json",
   },
+  walletUnit: {
+    title: "Attestatie van de wallet-unit",
+    intro:
+      "Als walletprovider attesteert deze omgeving de wallet-unit van de organisatie aan uitgevers en andere zakelijke wallets (WE BUILD CS-05). Elke attestatie is kort geldig en wordt één keer gebruikt. Intrekken van de unit maakt elke attestatie die eraan is uitgegeven ongeldig.",
+    states: {
+      notIssued: "Nog niet uitgegeven",
+      active: "Actief",
+      revoked: "Ingetrokken",
+    },
+    reasons: {
+      owner_request: "Verzoek van de organisatie",
+      key_compromise: "Sleutel gecompromitteerd",
+      cessation: "Bedrijf beëindigd (eigenaar-identificatie ingetrokken)",
+      provider_delisted: "Aanbieder staat niet op de vertrouwde lijst",
+    },
+    delistedHint:
+      "De aanbieder van deze business wallet staat niet op de vertrouwde lijst van wallet-aanbieders, dus de geldigheid van elke wallet van deze aanbieder is ingetrokken. Je kunt je gegevens nog bekijken en exporteren. Uitgevers kunnen attestaties van deze wallet intrekken. Zodra de aanbieder weer op de lijst staat, krijgt deze wallet vanzelf een nieuwe wallet-unit.",
+    ceasedHint:
+      "De uitgever heeft de eigenaar-identificatie van deze organisatie ingetrokken omdat het bedrijf is beëindigd. De wallet is ingetrokken en er kan geen nieuwe wallet-unit worden geactiveerd.",
+    loadError: "De wallet-unit kon niet worden geladen: {{message}}",
+    createdAt: "Unit aangemaakt",
+    issuedCount: "Uitgegeven attestaties",
+    lastIssuedAt: "Laatst uitgegeven",
+    revokedAt: "Ingetrokken",
+    reason: "Reden",
+    revoke: "Wallet-unit intrekken",
+    confirmRevoke:
+      "Elke attestatie die aan deze wallet-unit is uitgegeven wordt ongeldig, en er worden geen nieuwe uitgegeven tot je een nieuwe unit activeert. Intrekken?",
+    activateHint:
+      "Activeer een nieuwe wallet-unit om weer attestaties uit te geven. De sleutels mogen niet de gecompromitteerde zijn.",
+    activate: "Nieuwe wallet-unit activeren",
+    keysInHsm: "Sleutels in HSM · {{levels}}",
+    actionError: "De bewerking is mislukt: {{message}}",
+  },
   wscaWallet: {
     title: "Houder-wallet (WSCA)",
     intro:
@@ -1597,7 +4423,7 @@ export const nl: Translation<typeof en> = {
     actionError: "De bewerking is mislukt: {{message}}",
   },
   themeSettings: {
-    title: "Branding",
+    title: "Wallet-thema",
     intro:
       "Geef de wallet van deze organisatie een eigen uiterlijk. Stel de merkkleuren in en eventueel de navigatiekleuren (om de zijbalk en bovenbalk te onderscheiden van het werkoppervlak), het bredere palet en het tekstlettertype; het logo vervangt het Yivi-woordmerk. Kleuren blijven automatisch leesbaar (WCAG AA) in zowel de lichte als donkere modus. Laat een veld leeg om de standaard te behouden.",
     brandGroup: "Merk",
@@ -1631,13 +4457,13 @@ export const nl: Translation<typeof en> = {
     preview: "Voorbeeld",
     previewButton: "Voorbeeldknop",
     logoPreviewAlt: "Logovoorbeeld",
-    loadError: "Branding laden mislukt: {{message}}",
-    saveError: "Branding opslaan mislukt: {{message}}",
+    loadError: "Wallet-thema laden mislukt: {{message}}",
+    saveError: "Wallet-thema opslaan mislukt: {{message}}",
   },
   mailTemplates: {
     title: "E-mailteksten",
     intro:
-      "Stel de e-mail die deze organisatie verstuurt samen uit blokken. Elk bericht heeft een eigen indeling per taal, en een bericht dat je niet hebt aangepast gebruikt de standaardindeling. De huisstijl komt uit het tabblad Huisstijl.",
+      "Stel de e-mail die deze organisatie verstuurt samen uit blokken. Elk bericht heeft een eigen indeling per taal, en een bericht dat je niet hebt aangepast gebruikt de standaardindeling. De huisstijl komt uit het tabblad Wallet-thema. De verificatiemail neemt kleur en logo uit het tabblad Huisstijl, als die zijn ingesteld.",
     language: "Taal",
     message: "Bericht",
     status: "Status",
@@ -1658,6 +4484,7 @@ export const nl: Translation<typeof en> = {
       heading: "Kop",
       paragraph: "Alinea",
       button: "Knop",
+      qr: "QR-code",
       divider: "Scheidingslijn",
       footer: "Voettekst",
     },
@@ -1673,9 +4500,10 @@ export const nl: Translation<typeof en> = {
     },
     kinds: {
       credential_offer: "Credential uitgegeven",
+      credential_revoked: "Credential ingetrokken",
       event_notification: "Melding van een gebeurtenis",
-      export_ready: "Gegevensexport gereed",
       identity_overdue: "Identiteit verlopen",
+      identity_proofing_requested: "Identiteitsverificatie gevraagd",
       identity_reminder: "Herinnering identiteit",
       identity_requested: "Identificatie aangevraagd",
       invitation: "Uitnodiging voor lidmaatschap",
@@ -1691,12 +4519,14 @@ export const nl: Translation<typeof en> = {
     kindDescriptions: {
       credential_offer:
         "Gaat naar een persoon als deze organisatie een credential aan die persoon uitgeeft.",
+      credential_revoked:
+        "Verstuurd naar een persoon wanneer deze organisatie een uitgegeven credential intrekt, met de reden.",
       event_notification:
         "Gaat naar de beheerders van deze organisatie als er iets gebeurt waarop zij zich hebben geabonneerd.",
-      export_ready:
-        "Gaat naar de beheerders van deze organisatie wanneer de dienstverlening eindigt, met een eenmalige link naar hun gegevensexport.",
       identity_overdue:
         "Gaat naar een lid waarvan de heridentificatietermijn is verstreken, volgens het herinneringsritme.",
+      identity_proofing_requested:
+        "Verstuurd naar een persoon als een lid vraagt de identiteit te verifiëren met document en gezicht.",
       identity_reminder:
         "Gaat naar een lid vóór het verstrijken van de heridentificatietermijn.",
       identity_requested:
@@ -1726,6 +4556,12 @@ export const nl: Translation<typeof en> = {
     removeBlock: "Blok {{number}} verwijderen",
     moveBlockUp: "Blok {{number}} omhoog verplaatsen",
     moveBlockDown: "Blok {{number}} omlaag verplaatsen",
+    qrFields: {
+      url: "Link van de QR-code",
+      label: "Onderschrift (optioneel)",
+    },
+    qrHint:
+      "De QR-code bevat één linkvariabele of een volledig https://-adres. Gebruik dezelfde link als een knop, zodat beide dezelfde pagina openen.",
     buttonHint:
       "De knoplink is één linkvariabele of een volledig https://-adres. De introductie is de korte regel boven de kale link onder de knop.",
     preview: "Voorbeeld",
@@ -1878,14 +4714,19 @@ export const nl: Translation<typeof en> = {
       "Kon de instellingen van de ondertekenprovider niet laden: {{message}}",
     heading: "CSC-ondertekenprovider",
     description:
-      "Verbind met een externe QTSP via de Cloud Signature Consortium (CSC) API v2 om gekwalificeerde handtekeningen te maken. Dit stelt de verbinding in; het ondertekenen zelf wordt apart toegevoegd.",
+      "Documenten worden ondertekend via een ondertekenprovider die de Cloud Signature Consortium (CSC) API v2 spreekt. De ingebouwde ondertekendienst werkt zonder instellen; verbind in plaats daarvan met een externe QTSP om gekwalificeerde handtekeningen te maken.",
     providerKind: "Provider",
     kinds: {
+      yivi: "Ingebouwde ondertekendienst (aanbevolen)",
       sample: "Voorbeeld-QTSP (zelf gehost)",
       custom: "Eigen CSC-endpoint",
     },
     sampleHint:
       "De voorbeeldprovider is de meegeleverde referentie-QTSP. Start hem met `docker compose --profile signer up`; hij draait op http://localhost:8085.",
+    builtInHint:
+      "De eigen ondertekendienst van de wallet, en de standaard. Ondertekenaars identificeren zich met de Yivi-app, met hun paspoort, identiteitskaart, verblijfsvergunning of geregistreerde persoonsgegevens (BRP), en ondertekenen met een geavanceerde elektronische handtekening. Er valt niets in te stellen.",
+    builtInUnavailable:
+      "Deze omgeving draait de ingebouwde ondertekendienst niet. Kies een andere provider.",
     baseUrl: "CSC-basis-URL",
     baseUrlPlaceholder: "https://qtsp.example.org",
     clientId: "OAuth-client-ID",
@@ -2032,6 +4873,28 @@ export const nl: Translation<typeof en> = {
     },
     viewAll: "Alle organisaties bekijken",
   },
+  walletReadOnly: {
+    suspended:
+      "Deze wallet is geschorst. Je kunt alles erin lezen en exporteren, maar er kan niets nieuws worden verstuurd, aangevraagd, uitgegeven of ondertekend.",
+    revoked:
+      "Deze wallet is ingetrokken. Je kunt alles erin lezen en exporteren, maar er kan niets nieuws worden verstuurd, aangevraagd, uitgegeven of ondertekend.",
+  },
+  testMode: {
+    banner:
+      "Testmodus: identiteitscontroles in deze organisatie zijn testsessies, gescheiden van de echte.",
+    label: "Test",
+    live: "Live",
+    hostedNotice: "Testsessie: {{organization}} test deze controle.",
+    column: "Modus",
+    switchToTest: "Naar testmodus",
+    switchToLive: "Live zetten",
+    confirmTestTitle: "{{name}} in testmodus zetten?",
+    confirmTestMessage:
+      "Nieuwe identiteitscontroles worden testsessies. De echte sessies zijn verborgen tot de organisatie weer live is; er wordt niets verwijderd.",
+    confirmLiveTitle: "{{name}} live zetten?",
+    confirmLiveMessage:
+      "Nieuwe identiteitscontroles zijn weer echt. De testsessies worden verborgen en komen terug als de organisatie weer in testmodus gaat; de bewaartermijn verwijdert ze nog steeds op tijd.",
+  },
   allOrganizations: {
     title: "Organisaties",
     count_one: "{{count}} organisatie",
@@ -2114,6 +4977,14 @@ export const nl: Translation<typeof en> = {
       claimsPlaceholder: "Gegevens, gescheiden door komma's (optioneel)",
       addCredential: "Attestatie toevoegen",
       removeCredential: "Attestatie verwijderen",
+      template: "Sjabloon",
+      templateNone: "Geen sjabloon",
+      deleteTemplate: "Sjabloon verwijderen",
+      saveAsTemplate: "Opslaan als sjabloon",
+      templateName: "Naam van het sjabloon",
+      templateNamePlaceholder:
+        "Naam van het sjabloon, bijv. Beschikking beschermingsbewind",
+      saveTemplate: "Opslaan",
       send: "Verzoek versturen",
       note: "Het verzoek wordt ondertekend als {{org}} en via veilige bezorging verstuurd. De beheerder van de ontvanger beslist of er wordt gedeeld.",
       errors: {
@@ -2123,6 +4994,9 @@ export const nl: Translation<typeof en> = {
         vctInvalid: "Een type attestatie mag geen spaties bevatten.",
         claimInvalid: "Een gegevensnaam mag geen spaties bevatten.",
         tooManyClaims: "Vraag maximaal 50 gegevens per attestatie.",
+        templateNameRequired: "Geef het sjabloon een naam.",
+        templateNameTooLong: "Gebruik maximaal 120 tekens.",
+        templateNameTaken: "Er bestaat al een sjabloon met deze naam.",
       },
     },
   },
@@ -2171,6 +5045,7 @@ export const nl: Translation<typeof en> = {
         accepting: "Bezig met accepteren…",
         accepted: "Toegevoegd aan de wallet",
         declined: "Geweigerd",
+        failed: "Niet meer geaccepteerd door de uitgever",
       },
       review: "Bekijk bij Attestaties",
       rawEnvelope: "Ruwe envelop",
@@ -2268,6 +5143,8 @@ export const nl: Translation<typeof en> = {
       empty: "Nog geen contacten opgeslagen.",
       loadError: "Contacten laden mislukt: {{message}}",
       taken: "Er bestaat al een contact met dat adres.",
+      invalidEuid:
+        "Dat is geen geldige EUID. Gebruik een vorm als NLNHR.12345678.",
       error: "Er is iets misgegaan: {{message}}",
     },
   },
@@ -2306,6 +5183,13 @@ export const nl: Translation<typeof en> = {
       empty: "Nog geen attestaties uitgegeven.",
       cancel: "Aanbod annuleren",
       revoke: "Intrekken",
+      revokeDialog: {
+        title: "Credential intrekken",
+        hint: "De houder krijgt te horen dat deze credential is ingetrokken, en waarom. Intrekken kan niet ongedaan worden gemaakt.",
+        reasonLabel: "Reden",
+        reasonPlaceholder: "Waarom wordt hij ingetrokken? De houder leest dit.",
+        confirm: "Credential intrekken",
+      },
       columns: {
         recipient: "Ontvanger",
         schema: "Schema",
@@ -2331,6 +5215,73 @@ export const nl: Translation<typeof en> = {
       loadError: "Kan de aanbiedingen niet laden: {{message}}",
     },
     held: {
+      chip: "{{label}}  {{count}}",
+      shown_one: "{{shown}} van {{count}} credential",
+      shown_other: "{{shown}} van {{count}} credentials",
+      noMatchHint: "Probeer een ander filter of wis de zoekopdracht.",
+      credentialCount_one: "{{count}} credential",
+      credentialCount_other: "{{count}} credentials",
+      line: {
+        revoked: "ingetrokken door de uitgever",
+        expired: "verlopen {{date}}",
+        expiring_zero: "verloopt vandaag",
+        expiring_one: "verloopt over {{count}} dag",
+        expiring_other: "verloopt over {{count}} dagen",
+      },
+      reason: {
+        revoked: "Op de statuslijst van de uitgever",
+        revokedChecked: "Ingetrokken gezien {{date}}",
+        expired_zero: "Vandaag verlopen",
+        expired_one: "{{count}} dag geleden verlopen",
+        expired_other: "{{count}} dagen geleden verlopen",
+        expiring: "Vernieuwen voor {{date}}",
+      },
+      banner: {
+        revoked: "Ingetrokken door de uitgever",
+        revokedChecked: "Ingetrokken door de uitgever, gezien {{date}}",
+        revokedBody:
+          "De uitgever heeft deze credential op zijn statuslijst gezet. Hij kan niet meer worden getoond: elke verificateur die de statuslijst controleert, weigert hem.",
+        expired: "Verlopen op {{date}}",
+        expiredBody:
+          "De attributen hieronder zijn nog leesbaar, maar verificateurs weigeren hem totdat je een nieuwe van de uitgever ontvangt.",
+        expiring: "Verloopt op {{date}}",
+        expiringBody:
+          "Vraag de uitgever voor die datum om een nieuwe om onderbreking te voorkomen.",
+        valid: "Geldig tot {{date}}",
+        validForever: "Geldig, verloopt niet",
+        validBody:
+          "De handtekening en de uitgever zijn bij ontvangst gecontroleerd, en de status wordt opnieuw gecontroleerd tegen de statuslijst van de uitgever.",
+        validNoStatusBody:
+          "De handtekening en de uitgever zijn bij ontvangst gecontroleerd. De uitgever publiceert er geen statuslijst voor, dus hij kan niet worden ingetrokken.",
+      },
+      history: {
+        received: "Ontvangen",
+        via: "via {{source}}",
+        from: "van {{sender}}",
+        acceptedBy: "geaccepteerd door {{name}}",
+        revoked: "Ingetrokken door de uitgever",
+        revokedDetail: "gevonden op zijn statuslijst",
+        reinstated: "Weer geldig",
+        reinstatedDetail:
+          "de statuslijst van de uitgever markeert hem niet meer",
+        checked: "Statuslijst gecontroleerd",
+        checkedRevoked: "ingetrokken",
+        checkedValid: "niet ingetrokken",
+      },
+      checks: {
+        signature: "Handtekening geldig",
+        issuerTrusted: "Uitgever vertrouwd",
+        atReceipt: "bij ontvangst, {{date}}",
+        seeded: "Demo-credential uit de seed, niet gecontroleerd",
+        noStatusList: "Geen statuslijst: kan niet worden ingetrokken",
+        revoked: "Ingetrokken op de statuslijst van de uitgever",
+        notRevoked: "Niet op de statuslijst",
+        checked: "gecontroleerd {{when}}",
+        outsideValidity: "Buiten de geldigheidsperiode",
+        expired: "verlopen {{date}}",
+        withinValidity: "Binnen de geldigheidsperiode",
+        lastChecked: "laatst gecontroleerd {{when}}",
+      },
       empty: "Nog geen credentials ontvangen.",
       noMatch: "Geen credentials komen overeen met je zoekopdracht.",
       delete: "Verwijderen",
@@ -2338,14 +5289,11 @@ export const nl: Translation<typeof en> = {
       viewDetail: "Details van {{name}} bekijken",
       search: "Zoek op naam, type of uitgever…",
       reset: "Herstellen",
-      expires: "Verloopt {{date}}",
-      expiredOn: "Verlopen {{date}}",
       fields: {
+        validUntil: "Geldig tot",
         issuer: "Uitgegeven door",
         source: "Ontvangen via",
         received: "Ontvangen",
-        expires: "Verloopt",
-        expired: "Verlopen",
       },
       sections: {
         attention: "Vraagt aandacht",
@@ -2358,9 +5306,8 @@ export const nl: Translation<typeof en> = {
         revoked: "Ingetrokken",
       },
       filters: {
+        all: "Alle",
         status: "Status",
-        allStatuses: "Alle statussen",
-        attention: "Vraagt aandacht",
         source: "Ontvangen via",
         allSources: "Alle bronnen",
       },
@@ -2370,12 +5317,33 @@ export const nl: Translation<typeof en> = {
         bootstrap: "Onboarding",
       },
       detail: {
+        byline:
+          "Uitgegeven door {{issuer}} · ontvangen {{received}} via {{source}}",
+        export: "Exporteren als JSON",
+        recheck: "Status opnieuw controleren",
+        attributeCount_one: "{{count}} attribuut",
+        attributeCount_other: "{{count}} attributen",
+        attributesNote:
+          "Attributen worden alleen op je eigen wallet-infrastructuur opgeslagen. Elke vrijgave wordt vastgelegd in het auditlog.",
+        history: "Geschiedenis",
+        provenance: "Herkomst",
+        checks: "Controles",
+        issuerEndpoint: "Endpoint van de uitgever",
+        format: "Formaat",
+        receivedVia: "{{date}} · via {{source}}",
+        validity: "Geldigheid",
+        validityRevoked: "{{validity}}, ingetrokken",
+        heldBy: "In bezit van",
+        heldByValue: "Business wallet van {{org}}",
         title: "Credential",
         notFound: "Deze credential zit niet in de wallet.",
         type: "Type credential",
         attributes: "Attributen",
         noAttributes: "Deze credential geeft geen attributen vrij.",
         doesNotExpire: "Verloopt niet",
+        rulebookMatch: "Voldoet aan het WE BUILD-rulebook {{rulebook}}.",
+        rulebookMismatch:
+          "Voldoet niet aan het WE BUILD-rulebook {{rulebook}}. Andere WE BUILD-wallets kunnen hem weigeren.",
       },
     },
     schemas: {
@@ -2383,6 +5351,20 @@ export const nl: Translation<typeof en> = {
       newAction: "Nieuw schema",
       delete: "Schema verwijderen",
       confirmDelete: "Schema “{{name}}” verwijderen?",
+    },
+    rulebooks: {
+      openAction: "Importeren uit WE BUILD",
+      title: "Een WE BUILD-rulebook importeren",
+      intro:
+        "Een rulebook-schema volgt het WE BUILD-attestatierulebook precies. Type en attributen liggen vast, en elke uitgegeven credential wordt tegen het rulebook gecontroleerd.",
+      import: "Importeren",
+      imported: "Geïmporteerd",
+      importError: "Het rulebook importeren mislukt: {{message}}",
+      aboutOrganization: "Over een organisatie",
+      aboutPerson: "Over een persoon",
+      attributeCount_one: "{{count}} attribuut",
+      attributeCount_other: "{{count}} attributen",
+      tag: "WE BUILD",
     },
     keys: {
       empty: "Nog geen sleutels.",
@@ -2431,6 +5413,8 @@ export const nl: Translation<typeof en> = {
       status: "Status",
       qualified: "Gekwalificeerd credential",
       attributes: "Attributen",
+      rulebookFixed:
+        "WE BUILD legt de attributen en het onderwerp van dit schema vast. Die zijn hier niet te wijzigen.",
       addAttribute: "Attribuut toevoegen",
       attributesRequired: "Voeg minstens één attribuut toe.",
       attrKey: "Sleutel",
@@ -2477,6 +5461,10 @@ export const nl: Translation<typeof en> = {
       noSource: "Niet overnemen — voer een vaste waarde in",
       sourcePrefill: "Bij uitgifte overgenomen van de ontvanger",
       error: "Het sjabloon opslaan mislukt: {{message}}",
+      statusListRequired:
+        "Een geldigheid van meer dan 24 uur vereist een statuslijst om de credential op in te trekken, en die heeft deze omgeving niet. Vul 86400 seconden of minder in.",
+      rulebookStatusListRequired:
+        "Rulebook-credentials krijgen hun geldigheid van de rulebook-uitgever, en die heeft in deze omgeving geen statuslijst om ze op in te trekken. Rulebook-sjablonen kunnen pas worden opgeslagen als die er is.",
     },
     sources: {
       givenNames: "Ontvanger · voornaam",
@@ -2519,6 +5507,16 @@ export const nl: Translation<typeof en> = {
       recipientRequired: "Kies een ontvanger.",
       noAttributes: "Dit sjabloon heeft geen attributen om in te vullen.",
       attributeRequired: "Dit attribuut is verplicht.",
+      identifierTitle: "Identificatie (WE BUILD)",
+      identifierHint:
+        "WE BUILD vereist minstens één identificatie van de organisatie. De EUID komt uit het adresboek.",
+      identifierRequired: "Vul minstens één identificatie in.",
+      identifierFields: {
+        euid: "EUID",
+        lei: "LEI",
+        tax: "Fiscaal nummer",
+        other: "Andere identificatie",
+      },
       reviewTemplate: "Sjabloon",
       reviewRecipient: "Ontvanger",
       offerHint:
@@ -2539,6 +5537,19 @@ export const nl: Translation<typeof en> = {
       unknownAttribute:
         "Een van de attributen hoort niet bij het schema van dit sjabloon.",
       missingAttribute: "Een verplicht attribuut ontbreekt.",
+      invalidClaims: "De claims voldoen niet aan het rulebook. {{message}}",
+      statusListRequired:
+        "De geldigheid van dit sjabloon is meer dan 24 uur. Dat vereist een statuslijst om de credential op in te trekken, en die heeft deze omgeving niet. Zet de geldigheid van het sjabloon op 24 uur of minder.",
+      rulebookStatusListRequired:
+        "De rulebook-uitgever heeft in deze omgeving geen statuslijst om deze credential op in te trekken, dus rulebook-credentials kunnen pas worden uitgegeven als die er is.",
+      rulebookClaimsIntro:
+        "Dit sjabloon volgt een WE BUILD-rulebook. Bewerk de claims als JSON. Ze beginnen bij het voorbeeld uit het rulebook en worden bij het uitgeven tegen het rulebook gecontroleerd.",
+      rulebookClaimsLabel: "Claims (JSON)",
+      rulebookClaimsReset: "Opnieuw beginnen bij het voorbeeld",
+      claims: {
+        invalidJson: "Dit is geen geldige JSON.",
+        notAnObject: "De claims moeten een JSON-object zijn.",
+      },
     },
   },
   postguard: {

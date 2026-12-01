@@ -224,9 +224,9 @@ settings.
 
 Because inbound delivery is automatic on the backend (poll worker / webhook push), the inbox does
 not depend on the manual "Check inbox" action to surface a new message: the messages query
-re-fetches on an interval (paused while the tab is hidden), and inbound messages that arrived since
-this browser last opened them show an unread count on the Inbox tab plus a marker on the row.
-Unread state is per-browser (localStorage) — an arrival signal, not an org-wide read receipt.
+re-fetches on an interval (paused while the tab is hidden), and inbound messages no member has
+opened yet show an unread count on the Inbox tab, in the sidebar, and as a marker on the row.
+Unread state is org-wide: opening an inbound message moves it from `received` to `read`.
 
 ---
 
@@ -448,7 +448,7 @@ offline marshalling tests pin was a real bug shaken out here. Coverage: `domibus
 envelope construction + response parsing offline (runs in the default `go test`), and
 `domibus_integration_test.go` (`//go:build integration`, gated on `QERDS_TEST_DOMIBUS_URL`) runs the
 real round-trip — upload PMode, `Ping`, `Send`, assert Domibus accepts and returns a provider ref.
-CI's `backend-integration-test` job now runs a Domibus + MySQL service pair so that test executes on
+CI's `go` status check now runs a Domibus + MySQL service pair so that test executes on
 every push; the **stub remains the config default** provider for dev/CI unit runs.
 
 ### What this branch implements
@@ -478,6 +478,8 @@ stays an abstract seam and, in the meantime, the wallet uses:
 
 - **A per-org address book (`qerds_contacts`)** — save recipients (name → digital address) and reuse
   them in Compose via a datalist picker. This is the interim stand-in for the directory.
+  A contact's optional EUID goes through `euid.Parse` and is stored in the written form; a
+  bad one is `400 invalid_euid` (see `.ai/features/wallet-bootstrap.md`).
 - **The partner QTSP's own addressing + REM/eDelivery interoperability** for actual routing.
 
 When the European Digital Directory arrives it becomes one more resolver behind `ResolveAddress`

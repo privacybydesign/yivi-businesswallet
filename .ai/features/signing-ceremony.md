@@ -5,6 +5,12 @@ Status: **implemented** (backend + gated frontend). Builds on the CSC provider s
 **RP-centric Signature Creation Application (SCA)** driving a remote QTSP's CSC API v2 to
 create a qualified electronic signature over a PDF (PAdES).
 
+> **The default provider is now the wallet itself.** An organisation that connected nothing
+> signs with the built-in signing service, whose authorization is a Yivi disclosure
+> (`.ai/features/yivi-signing.md`, which also covers the signing API). This document describes
+> the ceremony as the client of any CSC provider; where it says the wallet step needs an EUDI
+> reference wallet, that is the reference QTSP behind `--profile signer` only.
+
 ## Who does what
 
 The QTSP reference implementation is **backend-only** and owns the wallet ceremony: on
@@ -24,6 +30,15 @@ a ceremony. So signing is split:
 1. **Link credential** (once, `POST /orgs/{slug}/signing/credential/link`): a `scope=service`
    ceremony → `credentials/list` (auto-issues if none) → `credentials/info` → cache the
    credential id + certificate + chain per (org, user) in `signing_credentials`.
+   The row records the provider it was linked at (`provider_base_url`): after the org
+   changes provider the old credential no longer counts and the signer links again.
+
+A signee reads the document on the page they sign it from, not in another tab: the
+external signing page shows it beside the buttons, and a member's "To sign" entry opens
+it in a viewer whose footer holds Sign and Decline (`routes/signing-document-viewer`,
+pdf.js). Members read it from `GET /orgs/{slug}/signing/requests/{id}/preview`, external
+signees from `GET /signing/external/{token}/document`; both serve the document as it
+stands, with the signatures made so far.
 2. **Sign a document** (per doc, `POST /orgs/{slug}/signing/requests`): prepare the PDF against
    the cached cert to get the hash → `scope=credential` `authorize` binding that hash (SCAL2)
    → token → `signHash` → embed. One wallet scan per document.
@@ -172,6 +187,10 @@ co-signing object.
   `mailer` attachment support — `multipart/mixed`); `qerds` reuses `qerds.Service.Send` with the
   PDF as an attachment from the org's default QERDS address. Delivery is best-effort — a failure
   leaves the request `completed` with `delivery_status=failed`, surfaced in the history, not fatal.
+  A fourth channel, `signers`, names no recipient: `deliverToSigners` mails the PDF to every
+  signer, once per address (a member's address comes from the member directory, so one who has
+  left the organisation gets no copy). One failed send fails the delivery as a whole. It is the
+  wizard's default; the API's and the form's default stays `none`.
   The `signing` slice stays decoupled via consumer interfaces (`memberDirectory`,
   `documentDeliverer`) implemented by adapters in `cmd/api` (`signing_adapters.go`).
 - **UI.** The Sign page is tabbed: **To sign** (documents awaiting me → run my ceremony),

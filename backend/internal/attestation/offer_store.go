@@ -26,6 +26,9 @@ const (
 	OfferAccepting = "accepting"
 	OfferAccepted  = "accepted"
 	OfferDeclined  = "declined"
+	// OfferFailed is an offer the issuer refused to redeem: its code was used or
+	// expired. Terminal like declined.
+	OfferFailed = "failed"
 )
 
 // CredentialOffer is an OpenID4VCI credential offer that arrived over QERDS and
@@ -135,7 +138,7 @@ func (s *Store) ListPendingOffers(ctx context.Context, orgID uuid.UUID) ([]Crede
 }
 
 // GetOfferBySourceMessage returns the offer queued from a QERDS message,
-// whatever its status — pending, accepting, accepted or declined. Unlike
+// whatever its status — pending, accepting, accepted, declined or failed. Unlike
 // ListPendingOffers, this is not filtered to pending: it backs the QERDS message
 // screen's "what became of this offer" annotation (see qerds.Handler.offers),
 // which has to say so for a decided offer too, not just link a pending one.
@@ -195,6 +198,29 @@ func (s *Store) ReleaseOffer(ctx context.Context, orgID, id uuid.UUID) error {
 	return nil
 }
 
+// FailOffer closes a claimed offer the issuer will no longer redeem, and audits,
+// in one tx. Like ReleaseOffer it only takes a claim.
+func (s *Store) FailOffer(ctx context.Context, orgID, id uuid.UUID) error {
+	return database.InTx(ctx, s.db, func(q database.Querier) error {
+		const update = `UPDATE credential_offers SET status = $3, decided_at = now(), updated_at = now()
+			WHERE id = $1 AND organization_id = $2 AND status = $4
+			RETURNING ` + offerColumns
+		offer, err := scanOffer(q.QueryRow(ctx, update, id, orgID, OfferFailed, OfferAccepting))
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrOfferNotFound
+		}
+		if err != nil {
+			return fmt.Errorf("attestation: fail offer %s org %s: %w", id, orgID, err)
+		}
+		return s.audit.Record(ctx, q, audit.AttestationOfferFailed,
+			audit.Target{Type: audit.TargetCredentialOffer, ID: offer.ID.String(), OrgID: &orgID},
+			audit.Updated(nil, map[string]any{
+				"status": offer.Status, "sender": offer.SenderOrgName,
+				"credentialName": offer.CredentialName,
+			}))
+	})
+}
+
 // AcceptOffer settles a claimed offer as accepted and indexes the credential the
 // caller redeemed from it, in one tx — so an accepted offer and the held row it
 // produced can never disagree. It guards on accepting, not pending: only the
@@ -224,11 +250,20 @@ func (s *Store) AcceptOffer(ctx context.Context, orgID, id uuid.UUID, in HeldInp
 			return fmt.Errorf("attestation: record held for offer %s org %s: %w", id, orgID, err)
 		}
 
-		return s.audit.Record(ctx, q, audit.AttestationOfferAccepted,
+		if err := s.audit.Record(ctx, q, audit.AttestationOfferAccepted,
 			audit.Target{Type: audit.TargetCredentialOffer, ID: offer.ID.String(), OrgID: &orgID},
 			audit.Updated(nil, map[string]any{
 				"status": offer.Status, "sender": offer.SenderOrgName,
 				"credentialName": offer.CredentialName, "vct": out.VCT,
+			})); err != nil {
+			return err
+		}
+		// The held credential's own trail starts here, so its history reads from
+		// one target.
+		return s.audit.Record(ctx, q, audit.AttestationHeldReceived,
+			audit.Target{Type: audit.TargetHeldAttestation, ID: out.ID.String(), OrgID: &orgID},
+			audit.Created(map[string]any{
+				"vct": out.VCT, "source": out.Source, "sender": offer.SenderOrgName, "offerId": offer.ID.String(),
 			}))
 	})
 	return out, err
@@ -237,12 +272,14 @@ func (s *Store) AcceptOffer(ctx context.Context, orgID, id uuid.UUID, in HeldInp
 // DeclineOffer marks a pending offer declined and audits, in one tx. Nothing is
 // redeemed, so the credential never enters the wallet. Returns ErrOfferNotFound
 // when the offer is absent or already decided.
-func (s *Store) DeclineOffer(ctx context.Context, orgID, id uuid.UUID) error {
-	return database.InTx(ctx, s.db, func(q database.Querier) error {
+func (s *Store) DeclineOffer(ctx context.Context, orgID, id uuid.UUID) (CredentialOffer, error) {
+	var offer CredentialOffer
+	err := database.InTx(ctx, s.db, func(q database.Querier) error {
 		const update = `UPDATE credential_offers SET status = $3, decided_at = now(), updated_at = now()
 			WHERE id = $1 AND organization_id = $2 AND status = $4
 			RETURNING ` + offerColumns
-		offer, err := scanOffer(q.QueryRow(ctx, update, id, orgID, OfferDeclined, OfferPending))
+		var err error
+		offer, err = scanOffer(q.QueryRow(ctx, update, id, orgID, OfferDeclined, OfferPending))
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrOfferNotFound
 		}
@@ -256,4 +293,5 @@ func (s *Store) DeclineOffer(ctx context.Context, orgID, id uuid.UUID) error {
 				"credentialName": offer.CredentialName,
 			}))
 	})
+	return offer, err
 }

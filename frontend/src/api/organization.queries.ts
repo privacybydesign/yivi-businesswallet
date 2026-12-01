@@ -6,9 +6,12 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import type {
+  QueryClient,
+  QueryKey,
   InfiniteData,
   UseInfiniteQueryResult,
   UseMutationResult,
+  UseQueryOptions,
   UseQueryResult,
 } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
@@ -16,6 +19,7 @@ import {
   createDepartment,
   deleteDepartment,
   deleteOrganization,
+  setOrganizationTestMode,
   getIdentitySettings,
   getMemberAuditEvents,
   getMemberInsights,
@@ -38,6 +42,7 @@ import {
   revokeInvitation,
   saveIdentitySettings,
   saveScreeningSettings,
+  setMemberReviewRight,
   updateDepartment,
   updateMemberType,
   updateOrganization,
@@ -63,6 +68,7 @@ import type {
   ScreeningSettingsInput,
   UploadVogResult,
 } from "./organization";
+import { RARELY_CHANGING_STALE_TIME_MS } from "./stale-time";
 import { toast } from "../lib/toast";
 
 export const organizationsQueryKey = ["organizations"] as const;
@@ -72,13 +78,38 @@ export function organizationQueryKey(slug: string): readonly string[] {
   return ["organizations", "detail", slug];
 }
 
+// Position of the resource name in ["organizations", "detail", slug, resource].
+const ORG_RESOURCE_KEY_INDEX = 3;
+
+// Matches the named resources of every org, for a change that is not tied to
+// one slug. Use it instead of invalidating the whole organizations prefix.
+export function orgResourceQueries(
+  ...resources: readonly string[]
+): (query: { queryKey: QueryKey }) => boolean {
+  return ({ queryKey }) =>
+    queryKey[0] === organizationsQueryKey[0] &&
+    typeof queryKey[ORG_RESOURCE_KEY_INDEX] === "string" &&
+    resources.includes(queryKey[ORG_RESOURCE_KEY_INDEX]);
+}
+
+// The org lists (all and mine) without the per-org queries under the prefix.
+export function invalidateOrganizationLists(
+  queryClient: QueryClient,
+): Promise<void[]> {
+  return Promise.all([
+    queryClient.invalidateQueries({
+      queryKey: organizationsQueryKey,
+      exact: true,
+    }),
+    queryClient.invalidateQueries({ queryKey: myOrganizationsQueryKey }),
+  ]);
+}
+
 export function organizationMembersQueryKey(slug: string): readonly string[] {
   return ["organizations", "detail", slug, "members"];
 }
 
-// Nested under organizationQueryKey(slug) on purpose: every mutation that can
-// move a member's identity or VOG status already invalidates that prefix, so
-// the insights refresh with the rest of the org detail.
+// A mutation that moves a member's identity or VOG status invalidates this key.
 export function memberInsightsQueryKey(slug: string): readonly string[] {
   return ["organizations", "detail", slug, "member-insights"];
 }
@@ -164,8 +195,28 @@ export function useDeleteOrganizationMutation(): UseMutationResult<
     meta: { suppressErrorToast: true },
     onSuccess: () => {
       toast.success(t("toasts.organizationDeleted"));
-      void queryClient.invalidateQueries({ queryKey: organizationsQueryKey });
-      void queryClient.invalidateQueries({ queryKey: myOrganizationsQueryKey });
+      void invalidateOrganizationLists(queryClient);
+    },
+  });
+}
+
+export function useSetTestModeMutation(): UseMutationResult<
+  Organization,
+  Error,
+  { id: string; testMode: boolean }
+> {
+  const queryClient = useQueryClient();
+  const { t } = useTranslation();
+  return useMutation({
+    mutationFn: ({ id, testMode }) => setOrganizationTestMode(id, testMode),
+    onSuccess: (org) => {
+      toast.success(
+        t(org.testMode ? "toasts.testModeOn" : "toasts.testModeOff", {
+          name: org.name,
+        }),
+      );
+      // Everything the org shows changes with its mode.
+      void queryClient.invalidateQueries();
     },
   });
 }
@@ -180,10 +231,21 @@ export function useUpdateOrganizationMutation(
     meta: { suppressErrorToast: true },
     onSuccess: () => {
       toast.success(t("toasts.organizationUpdated"));
-      void queryClient.invalidateQueries({ queryKey: organizationsQueryKey });
       void queryClient.invalidateQueries({
         queryKey: organizationAuditEventsQueryKey(slug),
       });
+      // Returned so a caller's onSuccess runs once the new name has loaded.
+      return Promise.all([
+        invalidateOrganizationLists(queryClient),
+        queryClient.invalidateQueries({
+          queryKey: organizationQueryKey(slug),
+          exact: true,
+        }),
+        // The proofing mail preview is rendered with the org's name.
+        queryClient.invalidateQueries({
+          queryKey: [...organizationQueryKey(slug), "identity-proofing"],
+        }),
+      ]).then(() => undefined);
     },
   });
 }
@@ -195,17 +257,24 @@ export function useMyOrganizationsQuery(
     queryKey: myOrganizationsQueryKey,
     queryFn: ({ signal }) => getMyOrganizations(signal),
     enabled,
+    staleTime: RARELY_CHANGING_STALE_TIME_MS,
   });
+}
+
+// Shared by the hook and the route loader, so a prefetch fills the same entry.
+export function organizationQueryOptions(
+  slug: string,
+): UseQueryOptions<OrganizationDetail> {
+  return {
+    queryKey: organizationQueryKey(slug),
+    queryFn: ({ signal }) => getOrganization(slug, signal),
+  };
 }
 
 export function useOrganizationQuery(
   slug: string,
 ): UseQueryResult<OrganizationDetail, Error> {
-  return useQuery({
-    queryKey: organizationQueryKey(slug),
-    queryFn: ({ signal }) => getOrganization(slug, signal),
-    enabled: slug !== "",
-  });
+  return useQuery({ ...organizationQueryOptions(slug), enabled: slug !== "" });
 }
 
 export function useOrganizationMembersQuery(
@@ -512,6 +581,31 @@ export function useRequestIdentificationMutation(
   });
 }
 
+// The save that follows the member's other fields: the form's first mutation
+// already toasts, so this one stays quiet on success.
+export function useSetReviewRightMutation(
+  slug: string,
+): UseMutationResult<Member, Error, { userId: string; canReview: boolean }> {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ userId, canReview }) =>
+      setMemberReviewRight(slug, userId, { canReview }),
+    meta: { suppressErrorToast: true },
+    onSuccess: (member, { userId }) => {
+      queryClient.setQueryData(
+        organizationMemberQueryKey(slug, userId),
+        member,
+      );
+      void queryClient.invalidateQueries({
+        queryKey: organizationMembersQueryKey(slug),
+      });
+      void queryClient.invalidateQueries({
+        queryKey: organizationAuditEventsQueryKey(slug),
+      });
+    },
+  });
+}
+
 export function useUpdateMemberTypeMutation(slug: string): UseMutationResult<
   Member,
   Error,
@@ -646,7 +740,12 @@ export function useUploadVogMutation(
         queryKey: screeningHistoryQueryKey(slug, userId),
       });
       void queryClient.invalidateQueries({
+        queryKey: memberInsightsQueryKey(slug),
+      });
+      // The caller's own VOG state rides on the org detail.
+      void queryClient.invalidateQueries({
         queryKey: organizationQueryKey(slug),
+        exact: true,
       });
       void queryClient.invalidateQueries({
         queryKey: organizationAuditEventsQueryKey(slug),

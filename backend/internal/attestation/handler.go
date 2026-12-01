@@ -5,13 +5,18 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"log/slog"
 	"net/http"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 
+	"github.com/privacybydesign/yivi-businesswallet/backend/internal/attestation/rulebook"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/audit"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/auth"
+	"github.com/privacybydesign/yivi-businesswallet/backend/internal/lifecycle"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/organization"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/respond"
 )
@@ -40,10 +45,6 @@ type keyStore interface {
 	SetKeyStatus(ctx context.Context, orgID, id uuid.UUID, status, action string) (Key, error)
 }
 
-type issuedReader interface {
-	ListIssued(ctx context.Context, orgID uuid.UUID) ([]Issued, error)
-}
-
 // onboardingStore reads and replaces an org's onboarding auto-issue set (the
 // templates issued to a new member on accept). Implemented by the attestation Store.
 type onboardingStore interface {
@@ -51,15 +52,26 @@ type onboardingStore interface {
 	SetOnboardingAttestations(ctx context.Context, orgID uuid.UUID, templateIDs []uuid.UUID) ([]OnboardingAttestation, error)
 }
 
+type handlerStore interface {
+	schemaStore
+	templateStore
+	keyStore
+	onboardingStore
+}
+
 type issuanceService interface {
 	Issue(ctx context.Context, orgID uuid.UUID, issuedBy *uuid.UUID, orgName string, in IssueInput) (IssueResult, error)
+	CheckValidity(validitySeconds *int, rulebook bool) error
 	Status(ctx context.Context, orgID, id uuid.UUID) (Issued, error)
-	Revoke(ctx context.Context, orgID, id uuid.UUID) (Issued, error)
+	ListIssued(ctx context.Context, orgID uuid.UUID) ([]Issued, error)
+	Revoke(ctx context.Context, orgID, id uuid.UUID, in RevokeInput) (Issued, error)
 	Cancel(ctx context.Context, orgID, id uuid.UUID) (Issued, error)
 	ClaimStatus(ctx context.Context, token string) (ClaimView, error)
 	DeleteHeld(ctx context.Context, orgID, id uuid.UUID) error
 	ListHeld(ctx context.Context, orgID uuid.UUID, lang string) ([]HeldListView, error)
 	HeldClaims(ctx context.Context, orgID, id uuid.UUID, lang string) (HeldClaimsView, error)
+	HeldHistory(ctx context.Context, orgID, id uuid.UUID) ([]audit.Event, error)
+	RecheckHeldOne(ctx context.Context, orgID, id uuid.UUID) (bool, error)
 	ListOffers(ctx context.Context, orgID uuid.UUID) ([]CredentialOffer, error)
 	AcceptOffer(ctx context.Context, orgID, id uuid.UUID) (HeldAttestation, error)
 	DeclineOffer(ctx context.Context, orgID, id uuid.UUID) error
@@ -91,7 +103,6 @@ type Handler struct {
 	schemas        schemaStore
 	templates      templateStore
 	keys           keyStore
-	issued         issuedReader
 	service        issuanceService
 	issuerSettings issuerSettingsReader
 	onboarding     onboardingStore
@@ -107,15 +118,14 @@ type Handler struct {
 // issuerSettings resolves an org's issuer instance + branding for the per-org
 // bundle generator (see issuerBundle). identity gates issuance to a member whose
 // re-identification is overdue under a "block" policy (see identityGate).
-func NewHandler(schemas schemaStore, templates templateStore, keys keyStore, issued issuedReader, service issuanceService, issuerSettings issuerSettingsReader, onboarding onboardingStore, identity identityGate, issuerURL string, requireUser, authorize func(http.Handler) http.Handler) *Handler {
+func NewHandler(store handlerStore, service issuanceService, issuerSettings issuerSettingsReader, identity identityGate, issuerURL string, requireUser, authorize func(http.Handler) http.Handler) *Handler {
 	return &Handler{
-		schemas:        schemas,
-		templates:      templates,
-		keys:           keys,
-		issued:         issued,
+		schemas:        store,
+		templates:      store,
+		keys:           store,
 		service:        service,
 		issuerSettings: issuerSettings,
-		onboarding:     onboarding,
+		onboarding:     store,
 		identity:       identity,
 		issuerURL:      issuerURL,
 		requireUser:    requireUser,
@@ -140,6 +150,10 @@ func (h *Handler) Register(mux *http.ServeMux) {
 	mux.Handle("PUT /orgs/{slug}/attestations/schemas/{id}/logo", admin(respond.HandlerFunc(h.putSchemaLogo)))
 	mux.Handle("PATCH /orgs/{slug}/attestations/schemas/{id}", admin(respond.HandlerFunc(h.updateSchema)))
 	mux.Handle("DELETE /orgs/{slug}/attestations/schemas/{id}", admin(respond.HandlerFunc(h.deleteSchema)))
+
+	// WE BUILD rulebook catalogue and import (admin).
+	mux.Handle("GET /orgs/{slug}/attestations/rulebooks", admin(respond.HandlerFunc(h.listRulebooks)))
+	mux.Handle("POST /orgs/{slug}/attestations/rulebooks/{id}/import", admin(respond.HandlerFunc(h.importRulebook)))
 
 	// Per-org issuer GitOps bundle generator (admin).
 	mux.Handle("GET /orgs/{slug}/attestations/issuer-bundle", admin(respond.HandlerFunc(h.issuerBundle)))
@@ -171,7 +185,9 @@ func (h *Handler) Register(mux *http.ServeMux) {
 	// Held credentials (member read; admin delete). Art 5(1)(a) "store, select".
 	mux.Handle("GET /orgs/{slug}/attestations/held", member(respond.HandlerFunc(h.listHeld)))
 	mux.Handle("GET /orgs/{slug}/attestations/held/{id}/claims", member(respond.HandlerFunc(h.heldClaims)))
+	mux.Handle("GET /orgs/{slug}/attestations/held/{id}/history", member(respond.HandlerFunc(h.heldHistory)))
 	mux.Handle("DELETE /orgs/{slug}/attestations/held/{id}", admin(respond.HandlerFunc(h.deleteHeld)))
+	mux.Handle("POST /orgs/{slug}/attestations/held/{id}/recheck", admin(respond.HandlerFunc(h.recheckHeld)))
 
 	// Inbound credential offers awaiting a decision (member read; admin decides).
 	// Accepting is what puts the credential in the wallet — receiving the offer
@@ -247,6 +263,66 @@ func (h *Handler) heldClaims(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
+// heldHistory is a held credential's trail, oldest first: received and each
+// status change the issuer's list reported. A removed credential is not
+// found, so its removal is never in it; at most audit.MaxListLimit events.
+// Like the org audit log, only an admin sees who acted and what changed, but a
+// member sees a status change whole (see hideHeldHistoryDetail).
+func (h *Handler) heldHistory(w http.ResponseWriter, r *http.Request) error {
+	id, err := uuid.Parse(r.PathValue("id"))
+	if err != nil {
+		return badRequest("invalid_id", "invalid held attestation id")
+	}
+	org := organization.OrgFromContext(r.Context())
+	events, err := h.service.HeldHistory(r.Context(), org.ID, id)
+	switch {
+	case errors.Is(err, ErrHeldNotFound):
+		return notFound("held_not_found", "held attestation not found")
+	case err != nil:
+		return fmt.Errorf("reading held attestation history: %w", err)
+	}
+	if !organization.ActsAsAdmin(r.Context()) {
+		hideHeldHistoryDetail(events)
+	}
+	respond.JSON(w, r, http.StatusOK, struct {
+		Events []audit.Event `json:"events"`
+	}{events})
+	return nil
+}
+
+// hideHeldHistoryDetail is the org audit log's member view of a held
+// credential's trail, except that a status change stays whole: the issuer
+// moved it (it is recorded without an actor), so it names no colleague, and
+// which way it moved is what the credential's status already shows a member.
+func hideHeldHistoryDetail(events []audit.Event) {
+	for i := range events {
+		if events[i].Action != audit.AttestationHeldStatusChanged {
+			audit.HideDetail(events[i : i+1])
+		}
+	}
+}
+
+// recheckHeld re-reads the credential's issuer status list now, instead of
+// waiting for the scheduled sweep, and answers whether it changed state.
+func (h *Handler) recheckHeld(w http.ResponseWriter, r *http.Request) error {
+	id, err := uuid.Parse(r.PathValue("id"))
+	if err != nil {
+		return badRequest("invalid_id", "invalid held attestation id")
+	}
+	org := organization.OrgFromContext(r.Context())
+	changed, err := h.service.RecheckHeldOne(r.Context(), org.ID, id)
+	switch {
+	case errors.Is(err, ErrHeldNotFound):
+		return notFound("held_not_found", "held attestation not found")
+	case err != nil:
+		return fmt.Errorf("rechecking held attestation: %w", err)
+	}
+	respond.JSON(w, r, http.StatusOK, struct {
+		Changed bool `json:"changed"`
+	}{changed})
+	return nil
+}
+
 func (h *Handler) deleteHeld(w http.ResponseWriter, r *http.Request) error {
 	id, err := uuid.Parse(r.PathValue("id"))
 	if err != nil {
@@ -285,6 +361,9 @@ func (h *Handler) acceptOffer(w http.ResponseWriter, r *http.Request) error {
 	switch {
 	case errors.Is(err, ErrOfferNotFound):
 		return notFound("offer_not_found", "credential offer not found")
+	case errors.Is(err, ErrOfferUsed):
+		slog.WarnContext(r.Context(), "attestation: issuer refused a credential offer", slog.String("error", err.Error()))
+		return &respond.APIError{Status: http.StatusGone, Code: "offer_used", Message: "the issuer no longer accepts this credential offer; ask the sender for a new one"}
 	case err != nil:
 		return fmt.Errorf("accepting credential offer: %w", err)
 	}
@@ -429,6 +508,13 @@ func (h *Handler) createSchema(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	// A WE BUILD type must follow its rulebook, which only an imported schema enforces.
+	if rb, ok := rulebook.ForVCT(req.VCT); ok {
+		return &respond.APIError{
+			Status: http.StatusConflict, Code: "vct_rulebook",
+			Message: fmt.Sprintf("this credential type belongs to the WE BUILD %s rulebook. Import that rulebook instead", rb.ID),
+		}
+	}
 	org := organization.OrgFromContext(r.Context())
 	sc, err := h.schemas.CreateSchema(r.Context(), org.ID, Schema{
 		VCT: req.VCT, DisplayName: req.DisplayName, CredentialConfigID: req.CredentialConfigID,
@@ -450,15 +536,22 @@ func (h *Handler) updateSchema(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	req, err := decodeSchema(r)
+	org := organization.OrgFromContext(r.Context())
+	existing, err := h.schemas.GetSchema(r.Context(), org.ID, id)
+	if errors.Is(err, ErrSchemaNotFound) {
+		return notFound("schema_not_found", "schema not found")
+	}
+	if err != nil {
+		return fmt.Errorf("getting attestation schema: %w", err)
+	}
+	req, err := decodeSchemaFor(r, existing)
 	if err != nil {
 		return err
 	}
-	org := organization.OrgFromContext(r.Context())
-	sc, err := h.schemas.UpdateSchema(r.Context(), org.ID, id, Schema{
+	sc, err := h.schemas.UpdateSchema(r.Context(), org.ID, id, keepRulebookFields(existing, Schema{
 		DisplayName: req.DisplayName, CredentialConfigID: req.CredentialConfigID,
 		SubjectType: req.SubjectType, Attributes: req.Attributes, Display: req.Display, Qualified: req.Qualified, Status: req.Status,
-	})
+	}))
 	if errors.Is(err, ErrSchemaNotFound) {
 		return notFound("schema_not_found", "schema not found")
 	}
@@ -486,6 +579,12 @@ func (h *Handler) deleteSchema(w http.ResponseWriter, r *http.Request) error {
 }
 
 func decodeSchema(r *http.Request) (schemaRequest, error) {
+	return decodeSchemaFor(r, Schema{})
+}
+
+// decodeSchemaFor decodes a schema write over existing (zero for a create). A
+// rulebook schema's attributes are not checked: the update keeps the stored ones.
+func decodeSchemaFor(r *http.Request, existing Schema) (schemaRequest, error) {
 	var req schemaRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		return schemaRequest{}, badRequest("invalid_body", "invalid request body")
@@ -505,11 +604,13 @@ func decodeSchema(r *http.Request) (schemaRequest, error) {
 	if req.SubjectType != "" && req.SubjectType != SubjectNaturalPerson && req.SubjectType != SubjectOrganization {
 		return schemaRequest{}, badRequest("invalid_input", "invalid subjectType")
 	}
-	attrs, err := normalizeAttributes(req.Attributes)
-	if err != nil {
-		return schemaRequest{}, err
+	if existing.Rulebook == "" {
+		attrs, err := normalizeAttributes(req.Attributes)
+		if err != nil {
+			return schemaRequest{}, err
+		}
+		req.Attributes = attrs
 	}
-	req.Attributes = attrs
 	display, err := normalizeNames(req.Display)
 	if err != nil {
 		return schemaRequest{}, err
@@ -657,6 +758,8 @@ func (h *Handler) putOnboarding(w http.ResponseWriter, r *http.Request) error {
 		return notFound("template_not_found", "template not found")
 	case errors.Is(err, ErrOnboardingSubject):
 		return badRequest("onboarding_subject_mismatch", "onboarding auto-issue is only supported for natural-person templates")
+	case errors.Is(err, ErrOnboardingRulebook):
+		return badRequest("onboarding_rulebook", "onboarding auto-issue does not support WE BUILD rulebook templates")
 	case err != nil:
 		return fmt.Errorf("updating onboarding attestations: %w", err)
 	}
@@ -696,14 +799,17 @@ func (h *Handler) createTemplate(w http.ResponseWriter, r *http.Request) error {
 	}
 
 	org := organization.OrgFromContext(r.Context())
+	sc, err := h.schemas.GetSchema(r.Context(), org.ID, schemaID)
+	if errors.Is(err, ErrSchemaNotFound) {
+		return badRequest("invalid_input", "schema not found")
+	}
+	if err != nil {
+		return fmt.Errorf("resolving schema for template: %w", err)
+	}
+	if err := h.checkValidity(req.ValiditySeconds, sc.Rulebook != ""); err != nil {
+		return err
+	}
 	if len(req.AttributeSources) > 0 {
-		sc, err := h.schemas.GetSchema(r.Context(), org.ID, schemaID)
-		if errors.Is(err, ErrSchemaNotFound) {
-			return badRequest("invalid_input", "schema not found")
-		}
-		if err != nil {
-			return fmt.Errorf("resolving schema for template attribute sources: %w", err)
-		}
 		if err := ValidateAttributeSources(sc.SubjectType, sc.Attributes, req.AttributeSources); err != nil {
 			return badRequest("invalid_input", err.Error())
 		}
@@ -738,14 +844,20 @@ func (h *Handler) updateTemplate(w http.ResponseWriter, r *http.Request) error {
 	}
 
 	org := organization.OrgFromContext(r.Context())
+	existing, err := h.templates.GetTemplate(r.Context(), org.ID, id)
+	if errors.Is(err, ErrTemplateNotFound) {
+		return notFound("template_not_found", "template not found")
+	}
+	if err != nil {
+		return fmt.Errorf("resolving template: %w", err)
+	}
+	// Archiving keeps whatever validity the template already had.
+	if req.Status != TemplateArchived {
+		if err := h.checkValidity(req.ValiditySeconds, existing.Rulebook != ""); err != nil {
+			return err
+		}
+	}
 	if len(req.AttributeSources) > 0 {
-		existing, err := h.templates.GetTemplate(r.Context(), org.ID, id)
-		if errors.Is(err, ErrTemplateNotFound) {
-			return notFound("template_not_found", "template not found")
-		}
-		if err != nil {
-			return fmt.Errorf("resolving template for attribute sources: %w", err)
-		}
 		if err := ValidateAttributeSources(existing.SubjectType, existing.Attributes, req.AttributeSources); err != nil {
 			return badRequest("invalid_input", err.Error())
 		}
@@ -778,6 +890,23 @@ func (h *Handler) deleteTemplate(w http.ResponseWriter, r *http.Request) error {
 	}
 	w.WriteHeader(http.StatusNoContent)
 	return nil
+}
+
+// checkValidity answers a validity the deployment may not issue.
+func (h *Handler) checkValidity(validitySeconds *int, rulebook bool) error {
+	if err := h.service.CheckValidity(validitySeconds, rulebook); errors.Is(err, ErrStatusListRequired) || errors.Is(err, ErrRulebookStatusListRequired) {
+		return statusListError(err)
+	} else if err != nil {
+		return fmt.Errorf("checking template validity: %w", err)
+	}
+	return nil
+}
+
+func statusListError(err error) error {
+	if errors.Is(err, ErrRulebookStatusListRequired) {
+		return badRequest("rulebook_status_list_required", "rulebook credentials need their issuer to publish a status list")
+	}
+	return badRequest("status_list_required", "a validity over 24 hours needs an issuer that publishes a status list")
 }
 
 func decodeTemplate(r *http.Request) (templateRequest, error) {
@@ -854,6 +983,9 @@ func (h *Handler) setKeyStatus(w http.ResponseWriter, r *http.Request, status, a
 	if errors.Is(err, ErrKeyNotFound) {
 		return notFound("key_not_found", "key not found")
 	}
+	if errors.Is(err, lifecycle.ErrTransition) {
+		return &respond.APIError{Status: http.StatusConflict, Code: "status_transition_not_allowed", Message: "the key cannot move to that status from its current one"}
+	}
 	if err != nil {
 		return fmt.Errorf("updating attestation key: %w", err)
 	}
@@ -870,15 +1002,15 @@ type recipientRequest struct {
 }
 
 type issueRequest struct {
-	TemplateID     string            `json:"templateId"`
-	Recipient      recipientRequest  `json:"recipient"`
-	Attributes     map[string]string `json:"attributes"`
-	DeliveryMethod string            `json:"deliveryMethod"`
+	TemplateID     string           `json:"templateId"`
+	Recipient      recipientRequest `json:"recipient"`
+	Attributes     map[string]any   `json:"attributes"`
+	DeliveryMethod string           `json:"deliveryMethod"`
 }
 
 func (h *Handler) listIssued(w http.ResponseWriter, r *http.Request) error {
 	org := organization.OrgFromContext(r.Context())
-	issued, err := h.issued.ListIssued(r.Context(), org.ID)
+	issued, err := h.service.ListIssued(r.Context(), org.ID)
 	if err != nil {
 		return fmt.Errorf("listing issued attestations: %w", err)
 	}
@@ -924,7 +1056,7 @@ func (h *Handler) issue(w http.ResponseWriter, r *http.Request) error {
 		return badRequest("invalid_input", "invalid recipient userId")
 	}
 	if req.Attributes == nil {
-		req.Attributes = map[string]string{}
+		req.Attributes = map[string]any{}
 	}
 	deliveryMethod := strings.TrimSpace(req.DeliveryMethod)
 	if deliveryMethod != "" && deliveryMethod != DeliveryMethodEmail && deliveryMethod != DeliveryMethodQR {
@@ -962,6 +1094,12 @@ func (h *Handler) issue(w http.ResponseWriter, r *http.Request) error {
 		return badRequest("unknown_attribute", err.Error())
 	case errors.Is(err, ErrMissingAttribute):
 		return badRequest("missing_attribute", err.Error())
+	case errors.Is(err, ErrInvalidAttribute):
+		return badRequest("invalid_attribute", err.Error())
+	case errors.Is(err, rulebook.ErrInvalidClaims):
+		return badRequest("invalid_claims", err.Error())
+	case errors.Is(err, ErrStatusListRequired), errors.Is(err, ErrRulebookStatusListRequired):
+		return statusListError(err)
 	case err != nil:
 		return fmt.Errorf("issuing attestation: %w", err)
 	}
@@ -974,8 +1112,12 @@ func (h *Handler) revoke(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	reason, err := decodeRevokeReason(r.Body)
+	if err != nil {
+		return err
+	}
 	org := organization.OrgFromContext(r.Context())
-	issued, err := h.service.Revoke(r.Context(), org.ID, id)
+	issued, err := h.service.Revoke(r.Context(), org.ID, id, RevokeInput{Reason: reason, IssuerName: org.Name})
 	switch {
 	case errors.Is(err, ErrIssuedNotFound):
 		return notFound("attestation_not_found", "attestation not found")
@@ -986,6 +1128,25 @@ func (h *Handler) revoke(w http.ResponseWriter, r *http.Request) error {
 	}
 	respond.JSON(w, r, http.StatusOK, issued)
 	return nil
+}
+
+// decodeRevokeReason reads the reason a revocation must give, which the holder
+// is told (CS-10 ISS-RV-09).
+func decodeRevokeReason(body io.Reader) (string, error) {
+	var req struct {
+		Reason string `json:"reason"`
+	}
+	if err := json.NewDecoder(body).Decode(&req); err != nil {
+		return "", badRequest("invalid_body", "invalid request body")
+	}
+	reason := strings.TrimSpace(req.Reason)
+	switch {
+	case reason == "":
+		return "", badRequest("reason_required", "a revocation needs a reason, which the holder is told")
+	case utf8.RuneCountInString(reason) > MaxRevocationReasonLength:
+		return "", badRequest("reason_too_long", fmt.Sprintf("the reason is at most %d characters", MaxRevocationReasonLength))
+	}
+	return reason, nil
 }
 
 func (h *Handler) cancel(w http.ResponseWriter, r *http.Request) error {

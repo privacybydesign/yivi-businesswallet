@@ -8,6 +8,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -23,17 +24,27 @@ import (
 )
 
 // recEmail / recQerds record the recipients delivery was routed to.
-type recEmail struct{ to []string }
+type recEmail struct{ to, revoked []string }
 
 func (r *recEmail) SendCredentialOffer(_ context.Context, _ uuid.UUID, to, _, _, _, _ string) error {
 	r.to = append(r.to, to)
 	return nil
 }
 
-type recQerds struct{ to []string }
+func (r *recEmail) SendCredentialRevoked(_ context.Context, _ uuid.UUID, to, orgName, credentialName, reason string) error {
+	r.revoked = append(r.revoked, to+" "+orgName+" "+credentialName+": "+reason)
+	return nil
+}
+
+type recQerds struct{ to, revoked []string }
 
 func (r *recQerds) SendCredentialOffer(_ context.Context, _ uuid.UUID, toAddress, _, _, _ string) error {
 	r.to = append(r.to, toAddress)
+	return nil
+}
+
+func (r *recQerds) SendCredentialRevoked(_ context.Context, _ uuid.UUID, toAddress, credentialName, reason string) error {
+	r.revoked = append(r.revoked, toAddress+" "+credentialName+": "+reason)
 	return nil
 }
 
@@ -59,7 +70,7 @@ func setup(t *testing.T) env {
 	ctx := context.Background()
 
 	if _, err := pool.Exec(ctx, `INSERT INTO organizations (name, slug, kvk_number, euid, digital_address)
-		VALUES ('Caesar', 'caesar', 'kvk-caesar', 'NL.KVK.caesar', 'caesar@qerds.localhost')`); err != nil {
+		VALUES ('Caesar', 'caesar', 'kvk-caesar', 'NLNHR.caesar', 'caesar@qerds.localhost')`); err != nil {
 		t.Fatalf("create org: %v", err)
 	}
 	org, err := organization.NewStore(pool, audit.NopRecorder{}).GetBySlug(ctx, "caesar")
@@ -132,7 +143,7 @@ func TestIssuePersonEmailsAndClaims(t *testing.T) {
 	result, err := e.service.Issue(ctx, e.orgID, &e.actorID, "Caesar", attestation.IssueInput{
 		TemplateID: templateID,
 		Recipient:  attestation.Recipient{Kind: attestation.RecipientExternal, Ref: "anna@example.com"},
-		Attributes: map[string]string{"email": "anna@example.com", "department": "Platform"},
+		Attributes: map[string]any{"email": "anna@example.com", "department": "Platform"},
 	})
 	if err != nil {
 		t.Fatalf("Issue: %v", err)
@@ -171,7 +182,7 @@ func TestIssuePersonQrMethodSkipsEmail(t *testing.T) {
 	result, err := e.service.Issue(ctx, e.orgID, &e.actorID, "Caesar", attestation.IssueInput{
 		TemplateID:     templateID,
 		Recipient:      attestation.Recipient{Kind: attestation.RecipientMember, Ref: "anna@example.com"},
-		Attributes:     map[string]string{"email": "anna@example.com"},
+		Attributes:     map[string]any{"email": "anna@example.com"},
 		DeliveryMethod: attestation.DeliveryMethodQR,
 	})
 	if err != nil {
@@ -197,7 +208,7 @@ func TestIssueOrganizationDeliversOverQerds(t *testing.T) {
 	_, err := e.service.Issue(ctx, e.orgID, &e.actorID, "Caesar", attestation.IssueInput{
 		TemplateID: templateID,
 		Recipient:  attestation.Recipient{Kind: attestation.RecipientOrganization, Ref: "supplier@qerds.example"},
-		Attributes: map[string]string{"name": "Supplier B.V."},
+		Attributes: map[string]any{"name": "Supplier B.V.", attestation.IdentifierClaim: map[string]any{"euid": "NLNHR.12345678"}},
 	})
 	if err != nil {
 		t.Fatalf("Issue: %v", err)
@@ -219,7 +230,7 @@ func TestRecipientKindMustMatchSubjectType(t *testing.T) {
 	_, err := e.service.Issue(ctx, e.orgID, &e.actorID, "Caesar", attestation.IssueInput{
 		TemplateID: templateID,
 		Recipient:  attestation.Recipient{Kind: attestation.RecipientExternal, Ref: "a@b.com"},
-		Attributes: map[string]string{"name": "X"},
+		Attributes: map[string]any{"name": "X"},
 	})
 	if !errors.Is(err, attestation.ErrRecipientKindMismatch) {
 		t.Fatalf("expected ErrRecipientKindMismatch, got %v", err)
@@ -366,7 +377,7 @@ func TestDataMinimisationRejectsUndeclaredAttribute(t *testing.T) {
 	_, err := e.service.Issue(ctx, e.orgID, &e.actorID, "Caesar", attestation.IssueInput{
 		TemplateID: templateID,
 		Recipient:  attestation.Recipient{Kind: attestation.RecipientExternal, Ref: "x@example.com"},
-		Attributes: map[string]string{"email": "x@example.com", "salary": "secret"},
+		Attributes: map[string]any{"email": "x@example.com", "salary": "secret"},
 	})
 	if !errors.Is(err, attestation.ErrUnknownAttribute) {
 		t.Fatalf("expected ErrUnknownAttribute, got %v", err)
@@ -391,13 +402,13 @@ func TestRevoke(t *testing.T) {
 	result, err := e.service.Issue(ctx, e.orgID, &e.actorID, "Caesar", attestation.IssueInput{
 		TemplateID: templateID,
 		Recipient:  attestation.Recipient{Kind: attestation.RecipientExternal, Ref: "z@example.com"},
-		Attributes: map[string]string{"email": "z@example.com"},
+		Attributes: map[string]any{"email": "z@example.com"},
 	})
 	if err != nil {
 		t.Fatalf("Issue: %v", err)
 	}
 	// An offer that was never claimed is not revocable.
-	if _, err := e.service.Revoke(ctx, e.orgID, result.ID); !errors.Is(err, attestation.ErrNotOfferable) {
+	if _, err := e.service.Revoke(ctx, e.orgID, result.ID, attestation.RevokeInput{Reason: "Contract ended", IssuerName: "Caesar"}); !errors.Is(err, attestation.ErrNotOfferable) {
 		t.Fatalf("expected ErrNotOfferable revoking an unclaimed offer, got %v", err)
 	}
 
@@ -412,15 +423,47 @@ func TestRevoke(t *testing.T) {
 		t.Fatalf("expected claimed with a captured credential uuid, got %+v", claimed)
 	}
 
-	revoked, err := e.service.Revoke(ctx, e.orgID, result.ID)
+	revoked, err := e.service.Revoke(ctx, e.orgID, result.ID, attestation.RevokeInput{Reason: "Contract ended", IssuerName: "Caesar"})
 	if err != nil {
 		t.Fatalf("Revoke: %v", err)
 	}
-	if revoked.Status != attestation.StatusRevoked || revoked.RevokedAt == nil {
-		t.Fatalf("expected revoked, got %+v", revoked)
+	if revoked.Status != attestation.StatusRevoked || revoked.RevokedAt == nil || revoked.RevocationReason != "Contract ended" {
+		t.Fatalf("expected revoked with its reason, got %+v", revoked)
 	}
-	if _, err := e.service.Revoke(ctx, e.orgID, result.ID); !errors.Is(err, attestation.ErrNotOfferable) {
+	// The holder is told, with the reason (CS-10 ISS-RV-09).
+	if want := []string{"z@example.com Caesar Employee: Contract ended"}; !slices.Equal(e.email.revoked, want) {
+		t.Fatalf("revocation e-mails = %v, want %v", e.email.revoked, want)
+	}
+	if _, err := e.service.Revoke(ctx, e.orgID, result.ID, attestation.RevokeInput{Reason: "Contract ended", IssuerName: "Caesar"}); !errors.Is(err, attestation.ErrNotOfferable) {
 		t.Fatalf("expected ErrNotOfferable on re-revoke, got %v", err)
+	}
+}
+
+// Revoking a credential issued to an organization tells that organization over
+// QERDS, so its wallet re-reads the status list instead of showing it valid.
+func TestRevokeNotifiesHoldingOrganization(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	templateID := orgTemplate(t, ctx, e.store, e.orgID)
+
+	result, err := e.service.Issue(ctx, e.orgID, &e.actorID, "Caesar", attestation.IssueInput{
+		TemplateID: templateID,
+		Recipient:  attestation.Recipient{Kind: attestation.RecipientOrganization, Ref: "supplier@qerds.example"},
+		Attributes: map[string]any{"name": "Supplier B.V.", attestation.IdentifierClaim: map[string]any{"euid": "NLNHR.12345678"}},
+	})
+	if err != nil {
+		t.Fatalf("Issue: %v", err)
+	}
+	openid4vciissuer.MarkStubRedeemed(result.OfferURI)
+	if _, err := e.service.Status(ctx, e.orgID, result.ID); err != nil {
+		t.Fatalf("Status: %v", err)
+	}
+	if _, err := e.service.Revoke(ctx, e.orgID, result.ID, attestation.RevokeInput{Reason: "Contract ended", IssuerName: "Caesar"}); err != nil {
+		t.Fatalf("Revoke: %v", err)
+	}
+	want := []string{"supplier@qerds.example Approved supplier: Contract ended"}
+	if !slices.Equal(e.qerds.revoked, want) {
+		t.Fatalf("revocation notices = %v, want %v", e.qerds.revoked, want)
 	}
 }
 
@@ -434,7 +477,7 @@ func TestCancelOffer(t *testing.T) {
 	result, err := e.service.Issue(ctx, e.orgID, &e.actorID, "Caesar", attestation.IssueInput{
 		TemplateID: templateID,
 		Recipient:  attestation.Recipient{Kind: attestation.RecipientExternal, Ref: "c@example.com"},
-		Attributes: map[string]string{"email": "c@example.com"},
+		Attributes: map[string]any{"email": "c@example.com"},
 	})
 	if err != nil {
 		t.Fatalf("Issue: %v", err)
@@ -457,7 +500,7 @@ func TestCancelOffer(t *testing.T) {
 	claimable, err := e.service.Issue(ctx, e.orgID, &e.actorID, "Caesar", attestation.IssueInput{
 		TemplateID: templateID,
 		Recipient:  attestation.Recipient{Kind: attestation.RecipientExternal, Ref: "d@example.com"},
-		Attributes: map[string]string{"email": "d@example.com"},
+		Attributes: map[string]any{"email": "d@example.com"},
 	})
 	if err != nil {
 		t.Fatalf("Issue: %v", err)

@@ -26,6 +26,7 @@ import {
   screeningStatusTone,
 } from "../lib/screening-status";
 import { fullName, personInitials } from "../lib/name";
+import { showsReviewTag } from "../lib/review-right";
 import { useDebouncedValue } from "../lib/use-debounced-value";
 import { Avatar, Button, Card, Icon, Input, Table, Tag, TopBar } from "../ui";
 import type { SortDir } from "../ui";
@@ -101,7 +102,9 @@ export default function Members(): React.JSX.Element {
 
   const org = useOrganizationQuery(slug);
   const isAdmin = org.data?.role === "admin";
-  const screeningSettings = useScreeningSettingsQuery(slug, isAdmin);
+  // The admin-only reads start with the page instead of after the org read
+  // says who is asking: the backend refuses them for anyone else.
+  const screeningSettings = useScreeningSettingsQuery(slug, true);
   const showVog = screeningConfigured(screeningSettings.data);
   const widths = showVog ? COLUMN_WIDTHS_WITH_VOG : COLUMN_WIDTHS;
   const columnCount = showVog ? COLUMN_COUNT + 1 : COLUMN_COUNT;
@@ -160,23 +163,13 @@ export default function Members(): React.JSX.Element {
       limit: PAGE_SIZE,
       offset: page * PAGE_SIZE,
     },
-    isAdmin,
+    true,
   );
 
   // Per-status counts for the subtitle breakdown, independent of the active
   // filter/search (which only narrow the toolbar's result count).
-  const activeCount = useOrganizationMembersQuery(
-    slug,
-    { status: "active", limit: 1 },
-    isAdmin,
-  );
-  const pendingCount = useOrganizationMembersQuery(
-    slug,
-    { status: "invited", limit: 1 },
-    isAdmin,
-  );
-  const activeTotal = activeCount.data?.total;
-  const pendingTotal = pendingCount.data?.total;
+  const activeTotal = members.data?.activeTotal;
+  const pendingTotal = members.data?.invitedTotal;
 
   const resend = useResendInvitationMutation(slug);
   const revoke = useRevokeInvitationMutation(slug);
@@ -298,8 +291,7 @@ export default function Members(): React.JSX.Element {
       <TopBar
         title={t("members.title")}
         subtitle={
-          org.isPending ||
-          (isAdmin && (activeCount.isPending || pendingCount.isPending))
+          org.isPending || members.isPending
             ? t("common.loading")
             : activeTotal !== undefined && pendingTotal !== undefined
               ? t("members.summary", {
@@ -320,7 +312,7 @@ export default function Members(): React.JSX.Element {
         }
       />
 
-      <div className="p-8">
+      <div className="p-4 sm:p-8">
         {org.isError ? (
           <Card className="p-6">
             <p className="text-error text-[14px]">
@@ -341,8 +333,8 @@ export default function Members(): React.JSX.Element {
           </Card>
         ) : (
           <Card className="overflow-hidden">
-            <div className="border-line flex items-center gap-3 border-b px-4 py-3">
-              <div className="max-w-[320px] flex-1">
+            <div className="border-line flex flex-wrap items-center gap-3 border-b px-4 py-3">
+              <div className="basis-full sm:max-w-[320px] sm:flex-1 sm:basis-0">
                 <Input
                   icon="search"
                   placeholder={t("members.search")}
@@ -588,11 +580,18 @@ export default function Members(): React.JSX.Element {
                           </Table.Cell>
                         )}
                         <Table.Cell>
-                          <Tag
-                            tone={member.role === "admin" ? "blue" : "default"}
-                          >
-                            <span className="capitalize">{member.role}</span>
-                          </Tag>
+                          <div className="flex flex-wrap gap-1">
+                            <Tag
+                              tone={
+                                member.role === "admin" ? "blue" : "default"
+                              }
+                            >
+                              <span className="capitalize">{member.role}</span>
+                            </Tag>
+                            {showsReviewTag(member) && (
+                              <Tag>{t("common.canReview")}</Tag>
+                            )}
+                          </div>
                         </Table.Cell>
                         <Table.Cell className="text-right">
                           {pending && member.invitationId && (
@@ -677,10 +676,10 @@ export default function Members(): React.JSX.Element {
 function IdentityTag({
   member,
   formatDate,
-}: {
+}: Readonly<{
   member: MemberListEntry;
   formatDate: (iso: string) => string;
-}): React.JSX.Element {
+}>): React.JSX.Element {
   const { t } = useTranslation();
   return (
     <Tag
@@ -698,10 +697,10 @@ function IdentityTag({
 function VogTag({
   member,
   formatDate,
-}: {
+}: Readonly<{
   member: MemberListEntry;
   formatDate: (iso: string) => string;
-}): React.JSX.Element {
+}>): React.JSX.Element {
   const { t } = useTranslation();
   return (
     <Tag

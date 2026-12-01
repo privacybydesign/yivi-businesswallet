@@ -17,7 +17,7 @@ import (
 // like the app.
 //
 // Only the LIGHT half of that derivation is mirrored. The app ships a
-// `prefers-color-scheme: dark` block; mail cannot (see shell.go), so the mail
+// dark-mode block; mail cannot (see shell.go), so the mail
 // palette is one light-mode palette chosen to stay readable when a client
 // force-inverts it. Every colour is nudged toward black rather than white for the
 // same reason: a darker foreground survives inversion better than a lighter one.
@@ -66,6 +66,9 @@ type Brand struct {
 	// It is not part of the palette derivation (resolveBrand leaves it zero); the
 	// service sets it only for a layout that actually has a logo block.
 	Logo Logo
+	// Wordmark, when set, stands in for the org name as the logo's alt text and
+	// text wordmark: Yivi's own notices are not from the org.
+	Wordmark string
 }
 
 // Logo is an org's uploaded logo image, ready to embed inline in mail. The zero
@@ -242,7 +245,7 @@ func readableForegroundAA(background string) string {
 // also has a lighten direction, for its dark-mode half; mail has no dark half.
 func adjustToContrast(color, background string) string {
 	current := color
-	for i := 0; i < adjustMaxSteps; i++ {
+	for range adjustMaxSteps {
 		if contrastRatio(current, background) >= aaContrast {
 			break
 		}

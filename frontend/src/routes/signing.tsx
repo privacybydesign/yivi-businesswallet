@@ -11,6 +11,7 @@ import {
   SIGNING_MODE,
   SIGNING_STATUS,
   downloadSignedDocument,
+  getSigningDocumentPreview,
 } from "../api/signing";
 import type {
   Placement,
@@ -19,6 +20,7 @@ import type {
   SignerSelection,
   SigningMode,
   SigningRequest,
+  SigningStart,
 } from "../api/signing";
 import {
   useCreateSigningRequestMutation,
@@ -39,6 +41,7 @@ import type { MemberListEntry } from "../api/organization";
 import {
   channelLabel,
   modeLabel,
+  requestedByLabel,
   signerKindLabel,
   signerStatusLabel,
 } from "../lib/signing-labels";
@@ -49,16 +52,21 @@ import {
   documentIsTooLarge,
 } from "../lib/signing-document";
 import { placementsIncomplete } from "../lib/placement";
+import { walletNotActive } from "../lib/api-error";
 import { toast } from "../lib/toast";
-import { Avatar, Button, Card, Icon, Input, Tag, TopBar } from "../ui";
+import { Avatar, Button, Card, Icon, Input, Modal, Tag, TopBar } from "../ui";
 import { SigningHistoryPanel } from "./signing-history";
 import { DeclineDialog } from "./signing-decline-dialog";
+import { SigningAuthorizationDialog } from "./signing-authorization-dialog";
 
-// The placement editor pulls in pdf.js, which is larger than the rest of the app put
-// together, so it is a chunk of its own: nobody who is not placing a signature on a
-// document should be made to download a PDF renderer.
+// The placement editor and the document viewer pull in pdf.js, which is larger than the
+// rest of the app put together, so each is a chunk of its own: nobody who is not placing
+// a signature on a document or reading one should be made to download a PDF renderer.
 const PlacementEditor = React.lazy(async () => ({
   default: (await import("./signing-placement")).PlacementEditor,
+}));
+const SigningDocumentViewer = React.lazy(async () => ({
+  default: (await import("./signing-document-viewer")).SigningDocumentViewer,
 }));
 
 const CONFLICT_STATUS = 409;
@@ -105,6 +113,7 @@ function startError(error: Error, t: TFunction): string {
     if (code === "already_signed") return t("signing.alreadySigned");
     if (code === "not_your_turn") return t("signing.notYourTurn");
     if (code === "sign_in_progress") return t("signing.signInProgress");
+    if (code === "wallet_not_active") return t("toasts.walletNotActive");
   }
   if (error instanceof ApiError && error.status === TOO_LARGE_STATUS) {
     return t("signing.documentTooLarge", {
@@ -195,7 +204,7 @@ export default function Signing(): React.JSX.Element {
       <div
         role="tablist"
         aria-label={t("signing.title")}
-        className="border-line bg-surface flex gap-1 border-b px-8"
+        className="border-line bg-surface flex gap-1 overflow-x-auto border-b px-4 sm:px-8"
         onKeyDown={(e) => {
           if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
           e.preventDefault();
@@ -219,7 +228,7 @@ export default function Signing(): React.JSX.Element {
               tabIndex={active ? 0 : -1}
               onClick={() => setTab(tab.key)}
               className={[
-                "h-11 border-b-2 px-3.5 text-[13.5px] transition-colors",
+                "h-11 shrink-0 border-b-2 px-3.5 text-[13.5px] whitespace-nowrap transition-colors",
                 active
                   ? "border-primary text-ink font-semibold"
                   : "text-ink-soft hover:text-ink border-transparent font-medium",
@@ -235,7 +244,7 @@ export default function Signing(): React.JSX.Element {
         id="signing-tabpanel"
         role="tabpanel"
         aria-labelledby={`signing-tab-${activeTab}`}
-        className="p-8"
+        className="p-4 sm:p-8"
       >
         {activeTab === "history" ? (
           <SigningHistoryPanel slug={slug} enabled={isAdmin} />
@@ -245,7 +254,9 @@ export default function Signing(): React.JSX.Element {
               activeTab === "new" ? "max-w-6xl" : "max-w-3xl"
             }`}
           >
-            {requestId && (
+            {/* The request the browser just returned from signing belongs with the
+                documents to sign, not above the new-request wizard or the credential. */}
+            {activeTab === "toSign" && requestId && (
               <ActiveRequestCard slug={slug} requestId={requestId} />
             )}
 
@@ -278,19 +289,25 @@ export default function Signing(): React.JSX.Element {
 function ActiveRequestCard({
   slug,
   requestId,
-}: {
+}: Readonly<{
   slug: string;
   requestId: string;
-}): React.JSX.Element {
+}>): React.JSX.Element {
   const { t } = useTranslation();
   const me = useMeQuery();
   const request = useSigningRequestQuery(slug, requestId, me.data?.id);
 
+  // The signed PDF is fetched whole before the browser saves it, so the browser
+  // shows no download of its own until it is done: the button carries the wait.
+  const [downloading, setDownloading] = useState(false);
+
   const onDownload = (): void => {
     if (!request.data) return;
+    setDownloading(true);
     void downloadSignedDocument(slug, request.data.id, request.data.filename)
       .then(() => toast.success(t("signing.downloadedToast")))
-      .catch(() => toast.error(t("signing.downloadError")));
+      .catch(() => toast.error(t("signing.downloadError")))
+      .finally(() => setDownloading(false));
   };
 
   return (
@@ -311,7 +328,7 @@ function ActiveRequestCard({
           </p>
           <SignerList request={request.data} />
           <div>
-            <Button type="button" onClick={onDownload}>
+            <Button type="button" onClick={onDownload} loading={downloading}>
               {t("signing.downloadButton")}
             </Button>
           </div>
@@ -343,9 +360,9 @@ function ActiveRequestCard({
 // terminal counterpart to requestCompleted/requestFailed above.
 function DeclinedNotice({
   request,
-}: {
+}: Readonly<{
   request: SigningRequest;
-}): React.JSX.Element {
+}>): React.JSX.Element {
   const { t } = useTranslation();
   const decliner = (request.signers ?? []).find(
     (s) => s.status === SIGNER_STATUS.declined,
@@ -371,9 +388,9 @@ function DeclinedNotice({
 // who signed from outside the organisation is part of reading a co-signed document.
 function SignerList({
   request,
-}: {
+}: Readonly<{
   request: SigningRequest;
-}): React.JSX.Element {
+}>): React.JSX.Element {
   const { t } = useTranslation();
   const signers = request.signers ?? [];
   return (
@@ -408,22 +425,36 @@ function ToSignTab({
   slug,
   isLinked,
   onGoLink,
-}: {
+}: Readonly<{
   slug: string;
   isLinked: boolean;
   onGoLink: () => void;
-}): React.JSX.Element {
+}>): React.JSX.Element {
   const { t } = useTranslation();
   const pending = usePendingSigningRequestsQuery(slug);
   const start = useStartSignRequestMutation(slug);
   const decline = useDeclineSignRequestMutation(slug);
   const [signingId, setSigningId] = useState<string | null>(null);
   const [decliningId, setDecliningId] = useState<string | null>(null);
+  // The request whose document is open: a member signs from the viewer, with the
+  // document in front of them, never from the list.
+  const [reviewingId, setReviewingId] = useState<string | null>(null);
+  // The started signature whose Yivi step is shown here, in a dialog.
+  const [authorizing, setAuthorizing] = useState<SigningStart | null>(null);
 
   const onSign = (id: string): void => {
     setSigningId(id);
     start.mutate(id, {
-      onSuccess: (s) => window.location.assign(s.authorizeUrl),
+      onSuccess: (s) => {
+        if (!s.authorizeInApp) {
+          window.location.assign(s.authorizeUrl);
+          return;
+        }
+        // The document was read; the Yivi step takes the viewer's place.
+        setReviewingId(null);
+        setSigningId(null);
+        setAuthorizing(s);
+      },
       onError: (error) => {
         setSigningId(null);
         toast.error(startError(error, t));
@@ -440,12 +471,20 @@ function ToSignTab({
           toast.success(t("signing.decline.toastSuccess"));
           setDecliningId(null);
         },
-        onError: () => toast.error(t("signing.decline.toastError")),
+        onError: (error) =>
+          toast.error(
+            t(
+              walletNotActive(error)
+                ? "toasts.walletNotActive"
+                : "signing.decline.toastError",
+            ),
+          ),
       },
     );
   };
 
   const requests = pending.data ?? [];
+  const reviewing = requests.find((req) => req.id === reviewingId);
 
   return (
     <div className="flex flex-col gap-4">
@@ -488,7 +527,7 @@ function ToSignTab({
                 {req.filename}
               </p>
               <p className="text-ink-soft mt-0.5 text-[12px]">
-                {t("signing.requestedBy", { name: req.createdByName })}
+                {requestedByLabel(t, req)}
                 {" · "}
                 {modeLabel(t, req.mode)}
               </p>
@@ -504,25 +543,75 @@ function ToSignTab({
               >
                 {t("signing.decline.button")}
               </Button>
-              <Button
-                type="button"
-                onClick={() => onSign(req.id)}
-                loading={start.isPending && signingId === req.id}
-                disabled={
-                  !isLinked || (start.isPending && signingId === req.id)
-                }
-              >
-                {t("signing.signButton")}
+              <Button type="button" onClick={() => setReviewingId(req.id)}>
+                {t("signing.reviewButton")}
               </Button>
             </div>
           </Card>
         ))
+      )}
+      {reviewing && (
+        <Modal
+          wide
+          title={reviewing.filename}
+          closeLabel={t("common.close")}
+          onClose={() => setReviewingId(null)}
+          footer={
+            <>
+              {!isLinked && (
+                <p className="text-ink-soft mr-auto text-[13px]">
+                  {t("signing.signNeedsCredential")}
+                </p>
+              )}
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => {
+                  setReviewingId(null);
+                  setDecliningId(reviewing.id);
+                }}
+              >
+                {t("signing.decline.button")}
+              </Button>
+              <Button
+                type="button"
+                onClick={() => onSign(reviewing.id)}
+                loading={start.isPending && signingId === reviewing.id}
+                disabled={
+                  !isLinked || (start.isPending && signingId === reviewing.id)
+                }
+              >
+                {t("signing.signButton")}
+              </Button>
+            </>
+          }
+        >
+          <React.Suspense
+            fallback={
+              <p className="text-ink-soft text-[13px]">{t("common.loading")}</p>
+            }
+          >
+            <SigningDocumentViewer
+              key={reviewing.id}
+              filename={reviewing.filename}
+              load={(signal) =>
+                getSigningDocumentPreview(slug, reviewing.id, signal)
+              }
+            />
+          </React.Suspense>
+        </Modal>
       )}
       {decliningId && (
         <DeclineDialog
           busy={decline.isPending}
           onConfirm={onDecline}
           onClose={() => setDecliningId(null)}
+        />
+      )}
+      {authorizing && (
+        <SigningAuthorizationDialog
+          start={authorizing}
+          onClose={() => setAuthorizing(null)}
         />
       )}
     </div>
@@ -560,12 +649,12 @@ function Segmented<T extends string>({
   value,
   onChange,
   ariaLabel,
-}: {
+}: Readonly<{
   options: { value: T; label: string }[];
   value: T;
   onChange: (value: T) => void;
   ariaLabel: string;
-}): React.JSX.Element {
+}>): React.JSX.Element {
   const refs = React.useRef<(HTMLButtonElement | null)[]>([]);
   const currentIndex = Math.max(
     options.findIndex((o) => o.value === value),
@@ -623,12 +712,12 @@ function WizardStepRail({
   current,
   reachable,
   onStep,
-}: {
+}: Readonly<{
   steps: string[];
   current: number;
   reachable: boolean[];
   onStep: (index: number) => void;
-}): React.JSX.Element {
+}>): React.JSX.Element {
   return (
     <ol className="flex items-center overflow-x-auto">
       {steps.map((label, index) => {
@@ -699,7 +788,7 @@ function ChannelCard({
   tabIndex,
   onKeyDown,
   innerRef,
-}: {
+}: Readonly<{
   selected: boolean;
   title: string;
   description: string;
@@ -707,7 +796,7 @@ function ChannelCard({
   tabIndex: number;
   onKeyDown: (event: React.KeyboardEvent<HTMLButtonElement>) => void;
   innerRef: (el: HTMLButtonElement | null) => void;
-}): React.JSX.Element {
+}>): React.JSX.Element {
   return (
     <button
       ref={innerRef}
@@ -752,10 +841,10 @@ const WIZARD_STEP_COUNT = 4;
 function NewRequestTab({
   slug,
   onCreated,
-}: {
+}: Readonly<{
   slug: string;
   onCreated: () => void;
-}): React.JSX.Element {
+}>): React.JSX.Element {
   const { t } = useTranslation();
   const members = useOrganizationMembersQuery(
     slug,
@@ -775,7 +864,7 @@ function NewRequestTab({
   const [externalEmail, setExternalEmail] = useState("");
   const [mode, setMode] = useState<SigningMode>(SIGNING_MODE.parallel);
   const [channel, setChannel] = useState<RecipientChannel>(
-    RECIPIENT_CHANNEL.none,
+    RECIPIENT_CHANNEL.signers,
   );
   const [recipientAddress, setRecipientAddress] = useState("");
   const [recipientName, setRecipientName] = useState("");
@@ -836,7 +925,10 @@ function NewRequestTab({
   const removeSigner = (index: number): void =>
     setSigners((prev) => prev.filter((_, i) => i !== index));
 
-  const recipientNeedsAddress = channel !== RECIPIENT_CHANNEL.none;
+  // The signees are their own recipients; only a delivery to someone else names one.
+  const recipientNeedsAddress =
+    channel === RECIPIENT_CHANNEL.email || channel === RECIPIENT_CHANNEL.qerds;
+  const deliverySends = channel !== RECIPIENT_CHANNEL.none;
   // Placement is optional as a whole, but a request where only some signatures are
   // visible is a half-finished one — the backend would accept it, so it is caught here.
   const incomplete = placementsIncomplete(signers);
@@ -861,9 +953,10 @@ function NewRequestTab({
         signers,
         mode,
         recipientChannel: channel,
-        recipientAddress: recipientAddress.trim(),
-        recipientName: recipientName.trim(),
-        message,
+        // What was typed for another channel does not travel with this one.
+        recipientAddress: recipientNeedsAddress ? recipientAddress.trim() : "",
+        recipientName: recipientNeedsAddress ? recipientName.trim() : "",
+        message: deliverySends ? message : "",
       },
       {
         onSuccess: () => {
@@ -926,13 +1019,13 @@ function NewRequestTab({
   const totalMarks = signers.reduce((n, s) => n + s.placements.length, 0);
 
   // The delivery channels as a roving radio group: one tab stop, arrows move (and
-  // commit) the selection across the three cards.
+  // commit) the selection across the cards.
   const channelRefs = React.useRef<(HTMLButtonElement | null)[]>([]);
   const channelOptions = [
     {
-      value: RECIPIENT_CHANNEL.none,
-      title: channelLabel(t, RECIPIENT_CHANNEL.none),
-      description: t("signing.deliveryNoneDesc"),
+      value: RECIPIENT_CHANNEL.signers,
+      title: channelLabel(t, RECIPIENT_CHANNEL.signers),
+      description: t("signing.deliverySignersDesc"),
     },
     {
       value: RECIPIENT_CHANNEL.email,
@@ -943,6 +1036,11 @@ function NewRequestTab({
       value: RECIPIENT_CHANNEL.qerds,
       title: channelLabel(t, RECIPIENT_CHANNEL.qerds),
       description: t("signing.deliveryQerdsDesc"),
+    },
+    {
+      value: RECIPIENT_CHANNEL.none,
+      title: channelLabel(t, RECIPIENT_CHANNEL.none),
+      description: t("signing.deliveryNoneDesc"),
     },
   ];
   const onChannelKeyDown = (
@@ -958,6 +1056,10 @@ function NewRequestTab({
     setChannel(channelOptions[next].value);
     channelRefs.current[next]?.focus();
   };
+
+  const messagePlaceholder = recipientNeedsAddress
+    ? t("signing.messagePlaceholder")
+    : t("signing.messageSignersPlaceholder");
 
   const steps = [
     t("signing.steps.document"),
@@ -1219,7 +1321,7 @@ function NewRequestTab({
                           aria-label={t("signing.searchMembers")}
                         />
                       </div>
-                      <div className="border-line bg-surface mt-3 max-h-56 overflow-y-auto rounded-md border">
+                      <div className="border-line bg-surface mt-3 max-h-[max(14rem,calc(100vh-30rem))] overflow-y-auto rounded-md border">
                         {members.isPending ? (
                           <p className="text-ink-soft p-3 text-[13px]">
                             {t("common.loading")}
@@ -1322,35 +1424,39 @@ function NewRequestTab({
                   ))}
                 </div>
 
-                {recipientNeedsAddress && (
+                {deliverySends && (
                   <div className="mt-4 flex flex-col gap-3">
-                    <Input
-                      value={recipientAddress}
-                      onChange={(e) => setRecipientAddress(e.target.value)}
-                      placeholder={
-                        channel === RECIPIENT_CHANNEL.email
-                          ? t("signing.recipientEmailPlaceholder")
-                          : t("signing.recipientQerdsPlaceholder")
-                      }
-                      aria-label={
-                        channel === RECIPIENT_CHANNEL.email
-                          ? t("signing.recipientEmailPlaceholder")
-                          : t("signing.recipientQerdsPlaceholder")
-                      }
-                    />
-                    <Input
-                      value={recipientName}
-                      onChange={(e) => setRecipientName(e.target.value)}
-                      placeholder={t("signing.recipientNamePlaceholder")}
-                      aria-label={t("signing.recipientNamePlaceholder")}
-                    />
+                    {recipientNeedsAddress && (
+                      <>
+                        <Input
+                          value={recipientAddress}
+                          onChange={(e) => setRecipientAddress(e.target.value)}
+                          placeholder={
+                            channel === RECIPIENT_CHANNEL.email
+                              ? t("signing.recipientEmailPlaceholder")
+                              : t("signing.recipientQerdsPlaceholder")
+                          }
+                          aria-label={
+                            channel === RECIPIENT_CHANNEL.email
+                              ? t("signing.recipientEmailPlaceholder")
+                              : t("signing.recipientQerdsPlaceholder")
+                          }
+                        />
+                        <Input
+                          value={recipientName}
+                          onChange={(e) => setRecipientName(e.target.value)}
+                          placeholder={t("signing.recipientNamePlaceholder")}
+                          aria-label={t("signing.recipientNamePlaceholder")}
+                        />
+                      </>
+                    )}
                     <textarea
                       className={CONTROL}
                       rows={3}
                       value={message}
                       onChange={(e) => setMessage(e.target.value)}
-                      placeholder={t("signing.messagePlaceholder")}
-                      aria-label={t("signing.messagePlaceholder")}
+                      placeholder={messagePlaceholder}
+                      aria-label={messagePlaceholder}
                     />
                   </div>
                 )}
@@ -1360,7 +1466,7 @@ function NewRequestTab({
               <div className="w-full shrink-0 lg:w-[360px]">
                 <Card className="overflow-hidden p-0">
                   <div className="border-line border-b px-4 py-3.5">
-                    <div className="text-muted font-mono text-[11px] tracking-wide uppercase">
+                    <div className="text-muted font-label text-[11px] tracking-wide uppercase">
                       {t("signing.summaryTitle")}
                     </div>
                     <div className="mt-2 flex items-center gap-2.5">
@@ -1485,17 +1591,22 @@ function CredentialTab({
   slug,
   credential,
   isLinked,
-}: {
+}: Readonly<{
   slug: string;
   credential: ReturnType<typeof useSigningCredentialQuery>;
   isLinked: boolean;
-}): React.JSX.Element {
+}>): React.JSX.Element {
   const { t } = useTranslation();
   const link = useLinkSigningCredentialMutation(slug);
+  // The started link whose Yivi step is shown here, in a dialog.
+  const [authorizing, setAuthorizing] = useState<SigningStart | null>(null);
 
   const onLink = (): void => {
     link.mutate(undefined, {
-      onSuccess: (start) => window.location.assign(start.authorizeUrl),
+      onSuccess: (start) => {
+        if (start.authorizeInApp) setAuthorizing(start);
+        else window.location.assign(start.authorizeUrl);
+      },
       onError: (error) => toast.error(startError(error, t)),
     });
   };
@@ -1542,6 +1653,12 @@ function CredentialTab({
       <p className="text-ink-soft mt-3 text-[12px]">
         {t("signing.walletHint")}
       </p>
+      {authorizing && (
+        <SigningAuthorizationDialog
+          start={authorizing}
+          onClose={() => setAuthorizing(null)}
+        />
+      )}
     </Card>
   );
 }

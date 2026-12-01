@@ -12,14 +12,20 @@ import type {
 } from "../api/attestations";
 import { resolveSubjectSource } from "../api/attestations";
 import {
+  useAttestationRulebooksQuery,
   useIssueAttestationMutation,
   useIssuedAttestationQuery,
 } from "../api/attestations.queries";
 import { useQerdsContactsQuery } from "../api/qerds.queries";
 import { useOrganizationMembersQuery } from "../api/organization.queries";
 import { fullName } from "../lib/name";
-import { Button, Icon, Modal, Outcome } from "../ui";
+import { Button, Icon, Modal, Outcome, Select } from "../ui";
 import { apiErrorCode, control } from "../lib/attestation-form";
+import {
+  claimSummary,
+  formatClaims,
+  parseClaims,
+} from "../lib/rulebook-claims";
 import { Field } from "./attestations-fields";
 
 const QR_SIZE = 220;
@@ -102,8 +108,29 @@ function inlineError(error: Error, t: TFunction): string {
   if (code === "missing_attribute") {
     return t("attestations.wizard.missingAttribute");
   }
+  if (code === "invalid_claims") {
+    return t("attestations.wizard.invalidClaims", { message: error.message });
+  }
+  if (code === "status_list_required") {
+    return t("attestations.wizard.statusListRequired");
+  }
+  if (code === "rulebook_status_list_required") {
+    return t("attestations.wizard.rulebookStatusListRequired");
+  }
   return error.message;
 }
+
+// The WE BUILD shared identifier object (rb-ownership's EntityIdentifier): an
+// organization credential needs at least one of these.
+const IDENTIFIER_CLAIM = "identifier";
+const IDENTIFIER_FIELDS = ["euid", "lei", "tax", "other"] as const;
+type IdentifierField = (typeof IDENTIFIER_FIELDS)[number];
+const EMPTY_IDENTIFIER: Record<IdentifierField, string> = {
+  euid: "",
+  lei: "",
+  tax: "",
+  other: "",
+};
 
 interface Props {
   slug: string;
@@ -118,7 +145,7 @@ export function AttestationIssueWizard({
   templates,
   initialTemplate,
   onClose,
-}: Props): React.JSX.Element {
+}: Readonly<Props>): React.JSX.Element {
   const { t } = useTranslation();
   const issue = useIssueAttestationMutation(slug);
 
@@ -142,17 +169,40 @@ export function AttestationIssueWizard({
   const [memberUserId, setMemberUserId] = useState("");
   const [externalEmail, setExternalEmail] = useState("");
   const [contactAddress, setContactAddress] = useState("");
+  // WE BUILD shared identifier object of an organization-subject credential.
+  const [identifier, setIdentifier] =
+    useState<Record<IdentifierField, string>>(EMPTY_IDENTIFIER);
   const [values, setValues] = useState<Record<string, string>>(
     initialTemplate ? defaultsFor(initialTemplate) : {},
   );
   const [result, setResult] = useState<IssueResult | null>(null);
   const [qrDataUrl, setQrDataUrl] = useState("");
   const [attempted, setAttempted] = useState(false);
+  // JSON claims for a rulebook template; null until prefilled from its sample.
+  const [claimsText, setClaimsText] = useState<string | null>(null);
 
   const template = useMemo(
     () => templates.find((tpl) => tpl.id === templateId),
     [templates, templateId],
   );
+  const rulebookId = template?.rulebook;
+  const rulebooks = useAttestationRulebooksQuery(
+    slug,
+    rulebookId !== undefined,
+  );
+  const rulebookSample = rulebooks.data?.find(
+    (rulebook) => rulebook.id === rulebookId,
+  )?.sample;
+  const claimsDraft =
+    claimsText ?? (rulebookSample ? formatClaims(rulebookSample) : "");
+  const parsedClaims = parseClaims(claimsDraft);
+
+  function reviewValue(key: string): string {
+    if (rulebookId === undefined) {
+      return values[key] || "—";
+    }
+    return claimSummary(parsedClaims.ok ? parsedClaims.claims[key] : undefined);
+  }
 
   const memberEntries = (members.data?.entries ?? []).filter(
     (entry) => entry.userId !== null,
@@ -203,6 +253,7 @@ export function AttestationIssueWizard({
     setTemplateId(id);
     const picked = templates.find((tpl) => tpl.id === id);
     setValues(picked ? defaultsFor(picked) : {});
+    setClaimsText(null);
   }
 
   function selectMember(userId: string): void {
@@ -228,6 +279,7 @@ export function AttestationIssueWizard({
   function selectContact(address: string): void {
     setContactAddress(address);
     const contact = (contacts.data ?? []).find((c) => c.address === address);
+    setIdentifier({ ...EMPTY_IDENTIFIER, euid: contact?.euid ?? "" });
     if (contact && template) {
       setValues((current) =>
         applySubjectSources(current, template, {
@@ -247,6 +299,12 @@ export function AttestationIssueWizard({
   // Organization-subject templates are delivered over QERDS to a contact in the
   // address book; natural-person templates go to a member or external e-mail.
   const isOrganization = template?.subjectType === SUBJECT_ORGANIZATION;
+  // Rulebook claims carry their own identifiers; organization-defined ones get
+  // the shared identifier object.
+  const needsIdentifier = isOrganization && rulebookId === undefined;
+  const identifierMissing = IDENTIFIER_FIELDS.every(
+    (field) => identifier[field].trim() === "",
+  );
 
   const recipientRef = isOrganization
     ? contactAddress
@@ -264,9 +322,23 @@ export function AttestationIssueWizard({
     if (!template || issue.isPending) {
       return;
     }
-    const attributes: Record<string, string> = {};
-    for (const attribute of template.attributes) {
-      attributes[attribute.key] = values[attribute.key] ?? "";
+    let attributes: Record<string, unknown> = {};
+    if (rulebookId !== undefined) {
+      if (!parsedClaims.ok) {
+        return;
+      }
+      attributes = parsedClaims.claims;
+    } else {
+      for (const attribute of template.attributes) {
+        attributes[attribute.key] = values[attribute.key] ?? "";
+      }
+      if (needsIdentifier) {
+        attributes[IDENTIFIER_CLAIM] = Object.fromEntries(
+          IDENTIFIER_FIELDS.filter(
+            (field) => identifier[field].trim() !== "",
+          ).map((field) => [field, identifier[field].trim()]),
+        );
+      }
     }
     const recipient: IssueAttestationInput["recipient"] = isOrganization
       ? { kind: RECIPIENT_ORGANIZATION, ref: recipientRef }
@@ -391,9 +463,9 @@ export function AttestationIssueWizard({
                   : undefined
               }
             >
-              <select
+              <Select
                 id="wizard-contact"
-                className={`${control(attempted && !recipientValid)} h-9`}
+                state={attempted && !recipientValid ? "error" : "ok"}
                 value={contactAddress}
                 onChange={(event) => selectContact(event.target.value)}
               >
@@ -405,7 +477,7 @@ export function AttestationIssueWizard({
                     {contact.name} — {contact.address}
                   </option>
                 ))}
-              </select>
+              </Select>
             </Field>
           )}
         </div>
@@ -449,9 +521,9 @@ export function AttestationIssueWizard({
                   : undefined
               }
             >
-              <select
+              <Select
                 id="wizard-member"
-                className={`${control(attempted && !recipientValid)} h-9`}
+                state={attempted && !recipientValid ? "error" : "ok"}
                 value={memberUserId}
                 onChange={(event) => selectMember(event.target.value)}
               >
@@ -463,7 +535,7 @@ export function AttestationIssueWizard({
                     {fullName(entry)} — {entry.email}
                   </option>
                 ))}
-              </select>
+              </Select>
             </Field>
           ) : (
             <Field
@@ -514,7 +586,44 @@ export function AttestationIssueWizard({
         </div>
       )}
 
-      {phase === "attributes" && template && (
+      {phase === "attributes" && template && rulebookId !== undefined && (
+        <div className="flex flex-col gap-2">
+          <p className="text-ink-soft text-[13.5px]">
+            {t("attestations.wizard.rulebookClaimsIntro")}
+          </p>
+          <Field
+            id="wizard-rulebook-claims"
+            label={t("attestations.wizard.rulebookClaimsLabel")}
+            required
+            error={
+              attempted && !parsedClaims.ok
+                ? t(`attestations.wizard.claims.${parsedClaims.reason}`)
+                : undefined
+            }
+          >
+            <textarea
+              id="wizard-rulebook-claims"
+              className={`${control(attempted && !parsedClaims.ok)} min-h-[320px] py-2 font-mono text-[12.5px]`}
+              spellCheck={false}
+              value={claimsDraft}
+              onChange={(event) => setClaimsText(event.target.value)}
+            />
+          </Field>
+          {rulebookSample && (
+            <div>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => setClaimsText(formatClaims(rulebookSample))}
+              >
+                {t("attestations.wizard.rulebookClaimsReset")}
+              </Button>
+            </div>
+          )}
+        </div>
+      )}
+
+      {phase === "attributes" && template && rulebookId === undefined && (
         <div className="flex flex-col gap-3">
           {template.attributes.length === 0 ? (
             <p className="text-ink-soft text-[13.5px]">
@@ -553,6 +662,40 @@ export function AttestationIssueWizard({
               </Field>
             ))
           )}
+          {needsIdentifier && (
+            <fieldset className="border-line flex flex-col gap-3 border-t pt-3">
+              <legend className="text-ink text-[13.5px] font-semibold">
+                {t("attestations.wizard.identifierTitle")}
+              </legend>
+              <p className="text-ink-soft text-[12.5px]">
+                {t("attestations.wizard.identifierHint")}
+              </p>
+              {IDENTIFIER_FIELDS.map((field) => (
+                <Field
+                  key={field}
+                  id={`wizard-identifier-${field}`}
+                  label={t(`attestations.wizard.identifierFields.${field}`)}
+                >
+                  <input
+                    id={`wizard-identifier-${field}`}
+                    className={`${control(attempted && identifierMissing)} h-9`}
+                    value={identifier[field]}
+                    onChange={(event) =>
+                      setIdentifier((current) => ({
+                        ...current,
+                        [field]: event.target.value,
+                      }))
+                    }
+                  />
+                </Field>
+              ))}
+              {attempted && identifierMissing && (
+                <p role="alert" className="text-error text-[12.5px]">
+                  {t("attestations.wizard.identifierRequired")}
+                </p>
+              )}
+            </fieldset>
+          )}
         </div>
       )}
 
@@ -578,14 +721,30 @@ export function AttestationIssueWizard({
                 key={attribute.key}
                 className="flex justify-between gap-4 text-[13px]"
               >
-                <span className="text-ink-soft">
+                <span className="text-ink-soft shrink-0">
                   {attribute.label || attribute.key}
                 </span>
-                <span className="text-ink font-mono">
-                  {values[attribute.key] || "—"}
+                <span className="text-ink min-w-0 truncate font-mono">
+                  {reviewValue(attribute.key)}
                 </span>
               </div>
             ))}
+            {needsIdentifier &&
+              IDENTIFIER_FIELDS.filter(
+                (field) => identifier[field].trim() !== "",
+              ).map((field) => (
+                <div
+                  key={field}
+                  className="flex justify-between gap-4 text-[13px]"
+                >
+                  <span className="text-ink-soft shrink-0">
+                    {t(`attestations.wizard.identifierFields.${field}`)}
+                  </span>
+                  <span className="text-ink min-w-0 truncate font-mono">
+                    {identifier[field].trim()}
+                  </span>
+                </div>
+              ))}
           </div>
           {issue.isError && issue.error && (
             <p
@@ -728,12 +887,22 @@ export function AttestationIssueWizard({
       }
       return;
     }
+    if (phase === "attributes" && template && rulebookId !== undefined) {
+      setAttempted(true);
+      if (parsedClaims.ok) {
+        setAttempted(false);
+        setPhase("review");
+      }
+      return;
+    }
     if (phase === "attributes" && template) {
       setAttempted(true);
-      const missing = template.attributes.some(
-        (attribute) =>
-          attribute.required && (values[attribute.key] ?? "").trim() === "",
-      );
+      const missing =
+        template.attributes.some(
+          (attribute) =>
+            attribute.required && (values[attribute.key] ?? "").trim() === "",
+        ) ||
+        (needsIdentifier && identifierMissing);
       if (!missing) {
         setAttempted(false);
         setPhase("review");

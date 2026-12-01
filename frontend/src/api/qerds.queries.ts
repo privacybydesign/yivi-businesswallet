@@ -10,6 +10,8 @@ import {
   getQerdsContacts,
   getQerdsMessage,
   getQerdsMessages,
+  getQerdsUnread,
+  markQerdsMessageRead,
   pollQerdsInbox,
   sendQerdsMessage,
   setDefaultQerdsAddress,
@@ -20,17 +22,23 @@ import type {
   QerdsMessage,
   QerdsMessageWithEvidence,
   QerdsPollResult,
+  QerdsUnread,
 } from "./qerds";
+import { useOrgStreamConnected } from "./org-events";
 import { toast } from "../lib/toast";
 
-// Inbound delivery is automatic on the backend (poll worker / webhook push), so
-// the list is re-fetched on an interval to surface a newly received message
-// without a manual "Check inbox". The default `refetchIntervalInBackground:
-// false` pauses this while the tab is hidden, so it costs nothing when unwatched.
+// Inbound delivery is automatic on the backend (poll worker / webhook push) and
+// the org's event stream says when a message arrives. This is the fallback
+// while that stream is down.
 const MESSAGES_REFETCH_INTERVAL_MS = 30_000;
 
 export function qerdsMessagesQueryKey(slug: string): readonly string[] {
   return ["organizations", "detail", slug, "qerds", "messages"];
+}
+
+// Under the messages key, so whatever re-reads the inbox re-counts it too.
+export function qerdsUnreadQueryKey(slug: string): readonly string[] {
+  return [...qerdsMessagesQueryKey(slug), "unread"];
 }
 
 export function qerdsMessageQueryKey(
@@ -48,11 +56,12 @@ export function useQerdsMessagesQuery(
   slug: string,
   enabled = true,
 ): UseQueryResult<QerdsMessage[], Error> {
+  const streaming = useOrgStreamConnected(slug);
   return useQuery({
     queryKey: qerdsMessagesQueryKey(slug),
     queryFn: ({ signal }) => getQerdsMessages(slug, signal),
     enabled: enabled && slug !== "",
-    refetchInterval: MESSAGES_REFETCH_INTERVAL_MS,
+    refetchInterval: streaming ? false : MESSAGES_REFETCH_INTERVAL_MS,
   });
 }
 
@@ -65,6 +74,36 @@ export function useQerdsMessageQuery(
     queryKey: qerdsMessageQueryKey(slug, messageId),
     queryFn: ({ signal }) => getQerdsMessage(slug, messageId, signal),
     enabled: enabled && slug !== "" && messageId !== "",
+  });
+}
+
+export function useQerdsUnreadQuery(
+  slug: string,
+  enabled = true,
+): UseQueryResult<QerdsUnread, Error> {
+  return useQuery({
+    queryKey: qerdsUnreadQueryKey(slug),
+    queryFn: ({ signal }) => getQerdsUnread(slug, signal),
+    enabled: enabled && slug !== "",
+  });
+}
+
+export function useMarkQerdsMessageReadMutation(
+  slug: string,
+): UseMutationResult<void, Error, { messageId: string }> {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ messageId }) => markQerdsMessageRead(slug, messageId),
+    // Opening a message is not something to toast about when it fails.
+    meta: { suppressErrorToast: true },
+    onSuccess: (_data, { messageId }) => {
+      void queryClient.invalidateQueries({
+        queryKey: qerdsMessagesQueryKey(slug),
+      });
+      void queryClient.invalidateQueries({
+        queryKey: qerdsMessageQueryKey(slug, messageId),
+      });
+    },
   });
 }
 

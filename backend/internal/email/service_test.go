@@ -1,8 +1,11 @@
 package email
 
 import (
+	"bytes"
 	"context"
+	"encoding/base64"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -142,6 +145,95 @@ func TestSendUsesTheDeploymentDefaultLocale(t *testing.T) {
 	}
 	if !strings.Contains(msg.HTMLBody, `<html lang="nl"`) {
 		t.Errorf("the mail is not marked as Dutch:\n%s", msg.HTMLBody)
+	}
+}
+
+func TestProofingMailSenderLocale(t *testing.T) {
+	for _, tc := range []struct {
+		locale Locale
+		want   string
+	}{{LocaleNL, `<html lang="nl"`}, {LocaleEN, `<html lang="en"`}, {"", `<html lang="nl"`}} {
+		sender := &recordingSender{}
+		svc := newTestService(sender, nil, LocaleNL)
+		if err := svc.SendIdentityProofingRequested(context.Background(), uuid.New(), ProofingMail{
+			To: "person@example.org", OrgName: "Acme BV", RequesterName: "Sam",
+			DeepLink: "vcmrtd://verify?handover=abc", ValidFor: time.Minute, Locale: tc.locale,
+		}); err != nil {
+			t.Fatalf("locale %q: %v", tc.locale, err)
+		}
+		if !strings.Contains(sender.sent[0].HTMLBody, tc.want) {
+			t.Errorf("locale %q: mail not marked %s", tc.locale, tc.want)
+		}
+	}
+}
+
+// The proofing mail shows its branding's own logo, else the org's.
+func TestProofingMailLogo(t *testing.T) {
+	orgLogo := Logo{Bytes: []byte("org-logo"), ContentType: "image/png"}
+	ownLogo := Logo{Bytes: []byte("own-logo"), ContentType: "image/png"}
+	for name, tc := range map[string]struct {
+		brand ProofingBrand
+		want  []byte
+	}{
+		"own logo":    {ProofingBrand{PrimaryColor: "#0a7c59", Logo: ownLogo}, ownLogo.Bytes},
+		"no own logo": {ProofingBrand{PrimaryColor: "#0a7c59"}, orgLogo.Bytes},
+	} {
+		sender := &recordingSender{}
+		svc := newTestService(sender, stubBrand{logo: orgLogo}, LocaleEN)
+		brand := tc.brand
+		if err := svc.SendIdentityProofingRequested(context.Background(), uuid.New(), ProofingMail{
+			To: "person@example.org", OrgName: "Acme BV", RequesterName: "Sam",
+			DeepLink: "vcmrtd://verify?handover=abc", ValidFor: time.Minute, Brand: &brand,
+		}); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if !slices.ContainsFunc(sender.sent[0].Inline, func(img mailer.InlineImage) bool {
+			return bytes.Equal(img.Bytes, tc.want)
+		}) {
+			t.Errorf("%s: mail does not carry logo %q", name, tc.want)
+		}
+	}
+}
+
+// The proofing mail preview is the mail as sent, with the draft's name,
+// colour and support line, its images inline, and no SMTP settings needed.
+func TestPreviewIdentityProofingRequested(t *testing.T) {
+	svc := newTestService(&recordingSender{}, stubBrand{logo: Logo{Bytes: []byte("org-logo"), ContentType: "image/png"}}, LocaleEN)
+	svc.settings = stubSettings{}
+	body, err := svc.PreviewIdentityProofingRequested(context.Background(), uuid.New(), ProofingMail{
+		OrgName: "Acme Trips", RequesterName: "Acme Trips", SupportContact: "help@acme.example",
+		Brand: &ProofingBrand{PrimaryColor: "#0a7c59"},
+	}, nil)
+	if err != nil {
+		t.Fatalf("PreviewIdentityProofingRequested: %v", err)
+	}
+	for _, want := range []string{"Acme Trips", "help@acme.example", "#0a7c59", "data:image/png;base64,"} {
+		if !strings.Contains(body.HTMLBody, want) {
+			t.Errorf("preview lacks %q", want)
+		}
+	}
+	if strings.Contains(body.HTMLBody, "cid:") {
+		t.Error("preview still references cid: images")
+	}
+}
+
+// A preview with an unsaved theme takes its colours and logo, not the saved
+// ones.
+func TestPreviewIdentityProofingRequestedUnsavedTheme(t *testing.T) {
+	svc := newTestService(&recordingSender{}, stubBrand{
+		seeds: Seeds{PrimaryColor: "#111111"}, logo: Logo{Bytes: []byte("saved-logo"), ContentType: "image/png"},
+	}, LocaleEN)
+	draft := Logo{Bytes: []byte("draft-logo"), ContentType: "image/png"}
+	body, err := svc.PreviewIdentityProofingRequested(context.Background(), uuid.New(), ProofingMail{OrgName: "Acme"},
+		&PreviewTheme{Seeds: Seeds{PrimaryColor: "#0a7c59"}, Logo: draft})
+	if err != nil {
+		t.Fatalf("PreviewIdentityProofingRequested: %v", err)
+	}
+	if !strings.Contains(body.HTMLBody, "#0a7c59") || strings.Contains(body.HTMLBody, "#111111") {
+		t.Error("preview does not use the unsaved theme's colour")
+	}
+	if !strings.Contains(body.HTMLBody, base64.StdEncoding.EncodeToString(draft.Bytes)) {
+		t.Error("preview does not show the unsaved theme's logo")
 	}
 }
 
@@ -479,5 +571,94 @@ func TestSendSpecimenUsesTheKindsSampleVariables(t *testing.T) {
 	sample, _ := SampleVariables(KindCredentialOffer, LocaleNL, "Acme BV")
 	if !strings.Contains(msg.TextBody, sample[varCredentialName]) {
 		t.Errorf("the sample credential name is missing from the specimen:\n%s", msg.TextBody)
+	}
+}
+
+// With Yivi's own SMTP server the provider notice goes through it in the shipped
+// wording, even for an org without SMTP settings.
+func TestProviderNoticeUsesPlatformSMTP(t *testing.T) {
+	sender := &recordingSender{}
+	svc := newTestService(sender, nil, LocaleEN)
+	svc.settings = stubSettings{ok: false}
+	platform := mailer.Config{Host: "smtp.yivi.example", Port: 587, FromAddress: "noreply@yivi.example"}
+	svc.UsePlatformSMTP(platform)
+
+	notice := ProviderNotice{OrgName: "Acme BV", WalletURL: "https://wallet.example.org/acme", PolicyURL: "https://yivi.example/policy"}
+	err := svc.SendProviderDelisted(context.Background(), uuid.New(), []string{"a@acme.example", "b@acme.example"}, notice)
+	if err != nil {
+		t.Fatalf("SendProviderDelisted: %v", err)
+	}
+	if got := sender.recipients(); !slices.Equal(got, []string{"a@acme.example", "b@acme.example"}) {
+		t.Fatalf("recipients = %v", got)
+	}
+	if sender.configs[0] != platform || !strings.Contains(sender.sent[0].TextBody, "Acme BV") {
+		t.Fatalf("sent with %+v, body %q; want the platform server and the org name", sender.configs[0], sender.sent[0].TextBody)
+	}
+	msg := sender.sent[0]
+	for _, want := range []string{notice.WalletURL, notice.PolicyURL, "https://www.yivi.app/en/privacy"} {
+		if !strings.Contains(msg.TextBody, want) {
+			t.Fatalf("body %q lacks %q", msg.TextBody, want)
+		}
+	}
+	if len(msg.Inline) != 1 || !bytes.Equal(msg.Inline[0].Bytes, yiviLogo) || !strings.Contains(msg.HTMLBody, `alt="Yivi"`) {
+		t.Fatalf("want Yivi's logo inline with alt Yivi, got %d inline parts", len(msg.Inline))
+	}
+}
+
+func TestSendPlatformText(t *testing.T) {
+	sender := &recordingSender{}
+	svc := newTestService(sender, nil, LocaleEN)
+	if err := svc.SendPlatformText([]string{"ops@yivi.example"}, "s", "t"); !errors.Is(err, ErrNotConfigured) {
+		t.Fatalf("without platform SMTP = %v, want ErrNotConfigured", err)
+	}
+	svc.UsePlatformSMTP(mailer.Config{Host: "smtp.yivi.example", FromAddress: "noreply@yivi.example"})
+	if err := svc.SendPlatformText([]string{"ops@yivi.example"}, "Alert", "line one\n<b>"); err != nil {
+		t.Fatalf("SendPlatformText: %v", err)
+	}
+	if got := sender.sent[0]; got.To != "ops@yivi.example" || got.HTMLBody != "<p>line one<br>&lt;b&gt;</p>" {
+		t.Fatalf("sent %+v", got)
+	}
+}
+
+// Without Yivi's SMTP server the notice goes through the org's own, still in the
+// shipped wording rather than an org's edit.
+func TestProviderNoticeFallsBackToOrgSMTPInShippedWording(t *testing.T) {
+	sender := &recordingSender{}
+	svc := newTestService(sender, nil, LocaleEN)
+	svc.templates = &stubTemplates{tpl: Template{Subject: "Our own words"}}
+
+	notice := ProviderNotice{OrgName: "Acme BV", WalletURL: "https://wallet.example.org/acme"}
+	if err := svc.SendProviderRelisted(context.Background(), uuid.New(), []string{"a@acme.example"}, notice); err != nil {
+		t.Fatalf("SendProviderRelisted: %v", err)
+	}
+	want, _ := DefaultTemplate(KindProviderRelisted, LocaleEN)
+	if got := sender.sent[0].Subject; sender.configs[0].Host != "mail.example.org" || got != strings.ReplaceAll(want.Subject, "{{orgName}}", "Acme BV") {
+		t.Fatalf("sent via %q with subject %q; want the org's server and the shipped subject", sender.configs[0].Host, got)
+	}
+	if sender.configs[0].FromName != YiviFromName || !strings.Contains(sender.sent[0].TextBody, "Sent by Yivi,") {
+		t.Fatalf("from %q, body %q; want Yivi as sender", sender.configs[0].FromName, sender.sent[0].TextBody)
+	}
+	if strings.Contains(sender.sent[0].TextBody, "revokes a business wallet") {
+		t.Fatalf("body %q names the revocation policy, but there is none yet", sender.sent[0].TextBody)
+	}
+}
+
+// A notice that reached some admins says which ones it missed, so the caller does
+// not resend it to the others. One that reached nobody is a plain failure.
+func TestProviderNoticeReportsAPartialDelivery(t *testing.T) {
+	sender := &recordingSender{reject: map[string]error{"gone@acme.example": errors.New("mailbox unavailable")}}
+	svc := newTestService(sender, nil, LocaleEN)
+	svc.UsePlatformSMTP(mailer.Config{Host: "smtp.yivi.example", FromAddress: "noreply@yivi.example"})
+	notice := ProviderNotice{OrgName: "Acme BV", WalletURL: "https://wallet.example.org/acme"}
+
+	err := svc.SendProviderDelisted(context.Background(), uuid.New(), []string{"a@acme.example", "gone@acme.example"}, notice)
+	var partial *PartialDeliveryError
+	if !errors.As(err, &partial) || !slices.Equal(partial.Failed, []string{"gone@acme.example"}) {
+		t.Fatalf("err = %v, want a partial delivery missing gone@acme.example", err)
+	}
+
+	err = svc.SendProviderDelisted(context.Background(), uuid.New(), []string{"gone@acme.example"}, notice)
+	if err == nil || errors.As(err, &partial) {
+		t.Fatalf("err = %v, want a plain failure", err)
 	}
 }

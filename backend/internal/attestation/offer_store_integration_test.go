@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/attestation"
+	"github.com/privacybydesign/yivi-businesswallet/backend/internal/audit"
 )
 
 // inboundMessage inserts a received QERDS message for the org, returning its id —
@@ -95,7 +96,45 @@ func TestAcceptOfferRecordsHeldAndClosesTheOffer(t *testing.T) {
 		t.Fatalf("RecordOffer: %v", err)
 	}
 
-	claimed, err := e.store.ClaimOffer(ctx, e.orgID, offer.ID)
+	claimOfferAndCheck(t, ctx, e, offer.ID, messageID)
+
+	held, err := e.store.AcceptOffer(ctx, e.orgID, offer.ID, attestation.HeldInput{
+		CredentialRef:   "ref-1",
+		VCT:             "nl.kvk.registration",
+		Issuer:          "https://issuer.ver.id",
+		Source:          attestation.HeldSourceQERDS,
+		SourceMessageID: &messageID,
+	})
+	if err != nil {
+		t.Fatalf("AcceptOffer: %v", err)
+	}
+	if held.VCT != "nl.kvk.registration" || held.Source != attestation.HeldSourceQERDS {
+		t.Errorf("held row mismatch: %+v", held)
+	}
+	if held.SourceMessageID == nil || *held.SourceMessageID != messageID {
+		t.Errorf("held row lost the QERDS evidence link: %v", held.SourceMessageID)
+	}
+	// The held credential's own trail starts with its receipt.
+	history, err := e.store.HeldHistory(ctx, e.orgID, held.ID)
+	if err != nil || len(history) != 1 || history[0].Action != audit.AttestationHeldReceived {
+		t.Errorf("held history = %+v, %v; want the received event", history, err)
+	}
+
+	pending, err := e.store.ListPendingOffers(ctx, e.orgID)
+	if err != nil {
+		t.Fatalf("ListPendingOffers: %v", err)
+	}
+	if len(pending) != 0 {
+		t.Fatalf("accepted offer still pending (%d)", len(pending))
+	}
+
+	checkOfferAcceptedOnce(t, ctx, e, offer.ID, messageID)
+}
+
+// claimOfferAndCheck claims a pending offer and checks it left the queue.
+func claimOfferAndCheck(t *testing.T, ctx context.Context, e env, offerID, messageID uuid.UUID) {
+	t.Helper()
+	claimed, err := e.store.ClaimOffer(ctx, e.orgID, offerID)
 	if err != nil {
 		t.Fatalf("ClaimOffer: %v", err)
 	}
@@ -116,38 +155,16 @@ func TestAcceptOfferRecordsHeldAndClosesTheOffer(t *testing.T) {
 	if len(pendingWhileClaimed) != 0 {
 		t.Fatalf("a claimed offer is still listed as pending (%d)", len(pendingWhileClaimed))
 	}
+}
 
-	held, err := e.store.AcceptOffer(ctx, e.orgID, offer.ID, attestation.HeldInput{
-		CredentialRef:   "ref-1",
-		VCT:             "nl.kvk.registration",
-		Issuer:          "https://issuer.ver.id",
-		Source:          attestation.HeldSourceQERDS,
-		SourceMessageID: &messageID,
-	})
-	if err != nil {
-		t.Fatalf("AcceptOffer: %v", err)
-	}
-	if held.VCT != "nl.kvk.registration" || held.Source != attestation.HeldSourceQERDS {
-		t.Errorf("held row mismatch: %+v", held)
-	}
-	if held.SourceMessageID == nil || *held.SourceMessageID != messageID {
-		t.Errorf("held row lost the QERDS evidence link: %v", held.SourceMessageID)
-	}
-
-	pending, err := e.store.ListPendingOffers(ctx, e.orgID)
-	if err != nil {
-		t.Fatalf("ListPendingOffers: %v", err)
-	}
-	if len(pending) != 0 {
-		t.Fatalf("accepted offer still pending (%d)", len(pending))
-	}
-
+func checkOfferAcceptedOnce(t *testing.T, ctx context.Context, e env, offerID, messageID uuid.UUID) {
+	t.Helper()
 	// The status guard is what makes a double accept safe: an accepted offer can
 	// be neither re-claimed nor settled again.
-	if _, err := e.store.ClaimOffer(ctx, e.orgID, offer.ID); !errors.Is(err, attestation.ErrOfferNotFound) {
+	if _, err := e.store.ClaimOffer(ctx, e.orgID, offerID); !errors.Is(err, attestation.ErrOfferNotFound) {
 		t.Fatalf("ClaimOffer on an accepted offer = %v, want ErrOfferNotFound", err)
 	}
-	if _, err := e.store.AcceptOffer(ctx, e.orgID, offer.ID, attestation.HeldInput{
+	if _, err := e.store.AcceptOffer(ctx, e.orgID, offerID, attestation.HeldInput{
 		CredentialRef: "ref-2", VCT: "nl.kvk.registration", Issuer: "https://issuer.ver.id",
 		Source: attestation.HeldSourceQERDS, SourceMessageID: &messageID,
 	}); !errors.Is(err, attestation.ErrOfferNotFound) {
@@ -171,7 +188,7 @@ func TestDeclineOfferHoldsNothing(t *testing.T) {
 	if err != nil {
 		t.Fatalf("RecordOffer: %v", err)
 	}
-	if err := e.store.DeclineOffer(ctx, e.orgID, offer.ID); err != nil {
+	if _, err := e.store.DeclineOffer(ctx, e.orgID, offer.ID); err != nil {
 		t.Fatalf("DeclineOffer: %v", err)
 	}
 
@@ -185,7 +202,7 @@ func TestDeclineOfferHoldsNothing(t *testing.T) {
 	if _, err := e.store.ClaimOffer(ctx, e.orgID, offer.ID); !errors.Is(err, attestation.ErrOfferNotFound) {
 		t.Fatalf("ClaimOffer after decline = %v, want ErrOfferNotFound", err)
 	}
-	if err := e.store.DeclineOffer(ctx, e.orgID, offer.ID); !errors.Is(err, attestation.ErrOfferNotFound) {
+	if _, err := e.store.DeclineOffer(ctx, e.orgID, offer.ID); !errors.Is(err, attestation.ErrOfferNotFound) {
 		t.Fatalf("second DeclineOffer = %v, want ErrOfferNotFound", err)
 	}
 
@@ -223,7 +240,7 @@ func TestGetOfferBySourceMessageSeesDecidedOffersToo(t *testing.T) {
 		t.Errorf("got = %+v, want the pending offer %s", got, offer.ID)
 	}
 
-	if err := e.store.DeclineOffer(ctx, e.orgID, offer.ID); err != nil {
+	if _, err := e.store.DeclineOffer(ctx, e.orgID, offer.ID); err != nil {
 		t.Fatalf("DeclineOffer: %v", err)
 	}
 	decided, err := e.store.GetOfferBySourceMessage(ctx, e.orgID, messageID)
@@ -255,7 +272,7 @@ func TestOfferQueueIsOrgScoped(t *testing.T) {
 	if _, err := e.store.ClaimOffer(ctx, other, offer.ID); !errors.Is(err, attestation.ErrOfferNotFound) {
 		t.Fatalf("ClaimOffer for another org = %v, want ErrOfferNotFound", err)
 	}
-	if err := e.store.DeclineOffer(ctx, other, offer.ID); !errors.Is(err, attestation.ErrOfferNotFound) {
+	if _, err := e.store.DeclineOffer(ctx, other, offer.ID); !errors.Is(err, attestation.ErrOfferNotFound) {
 		t.Fatalf("DeclineOffer for another org = %v, want ErrOfferNotFound", err)
 	}
 	pending, err := e.store.ListPendingOffers(ctx, other)
@@ -365,5 +382,42 @@ func TestReleaseOfferReturnsTheOfferToTheQueue(t *testing.T) {
 	}
 	if err := e.store.ReleaseOffer(ctx, e.orgID, offer.ID); !errors.Is(err, attestation.ErrOfferNotFound) {
 		t.Fatalf("ReleaseOffer on an accepted offer = %v, want ErrOfferNotFound", err)
+	}
+}
+
+// An offer the issuer refuses is closed for good: it leaves the queue and can be
+// neither claimed nor released again. Only a claim can fail.
+func TestFailOfferClosesTheOffer(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	messageID := inboundMessage(t, ctx, e, "ref-fail")
+
+	offer, _, err := e.store.RecordOffer(ctx, e.orgID, offerInput(messageID))
+	if err != nil {
+		t.Fatalf("RecordOffer: %v", err)
+	}
+	if err := e.store.FailOffer(ctx, e.orgID, offer.ID); !errors.Is(err, attestation.ErrOfferNotFound) {
+		t.Fatalf("FailOffer on a pending offer = %v, want ErrOfferNotFound", err)
+	}
+
+	if _, err := e.store.ClaimOffer(ctx, e.orgID, offer.ID); err != nil {
+		t.Fatalf("ClaimOffer: %v", err)
+	}
+	if err := e.store.FailOffer(ctx, e.orgID, offer.ID); err != nil {
+		t.Fatalf("FailOffer: %v", err)
+	}
+
+	pending, err := e.store.ListPendingOffers(ctx, e.orgID)
+	if err != nil {
+		t.Fatalf("ListPendingOffers: %v", err)
+	}
+	if len(pending) != 0 {
+		t.Fatalf("pending offers after fail = %d, want 0", len(pending))
+	}
+	if _, err := e.store.ClaimOffer(ctx, e.orgID, offer.ID); !errors.Is(err, attestation.ErrOfferNotFound) {
+		t.Fatalf("ClaimOffer on a failed offer = %v, want ErrOfferNotFound", err)
+	}
+	if err := e.store.ReleaseOffer(ctx, e.orgID, offer.ID); !errors.Is(err, attestation.ErrOfferNotFound) {
+		t.Fatalf("ReleaseOffer on a failed offer = %v, want ErrOfferNotFound", err)
 	}
 }

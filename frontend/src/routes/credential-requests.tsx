@@ -8,11 +8,15 @@ import type {
 } from "../api/credential-requests";
 import {
   useApproveIncomingRequestMutation,
+  useCreateRequestTemplateMutation,
   useDeclineIncomingRequestMutation,
+  useDeleteRequestTemplateMutation,
   useIncomingRequestsQuery,
   useOutboundRequestsQuery,
+  useRequestTemplatesQuery,
   useSendCredentialRequestMutation,
 } from "../api/credential-requests.queries";
+import { ApiError } from "../api/http";
 import { useOrganizationQuery } from "../api/organization.queries";
 import {
   useQerdsAddressesQuery,
@@ -23,19 +27,25 @@ import type {
   CredentialRequestError,
   CredentialRequestErrors,
   CredentialRow,
+  TemplateNameError,
 } from "../lib/credential-request";
 import {
   buildSendPayload,
+  buildTemplatePayload,
   claimValueText,
   hasErrors,
   MAX_CREDENTIALS,
   outboundStatusTone,
+  rowsFromTemplate,
   validateCredentialRequest,
+  validateTemplateName,
 } from "../lib/credential-request";
 import { useWhenFormatter } from "../lib/format-when";
-import { Button, Card, ConfirmDialog, Modal, Tag, TopBar } from "../ui";
+import { toast } from "../lib/toast";
+import { Button, Card, ConfirmDialog, Modal, Select, Tag, TopBar } from "../ui";
 
 const ADMIN_ROLE = "admin";
+const HTTP_CONFLICT = 409;
 const FORM_ID = "credential-request-form";
 
 const FIELD_LABEL = "text-ink-soft text-[12px] font-semibold";
@@ -110,7 +120,7 @@ export default function CredentialRequests(): React.JSX.Element {
         }
       />
 
-      <div className="border-line bg-surface flex gap-1 border-b px-8">
+      <div className="border-line bg-surface flex gap-1 overflow-x-auto border-b px-4 sm:px-8">
         {TABS.map((value) => {
           const active = tab === value;
           return (
@@ -119,7 +129,7 @@ export default function CredentialRequests(): React.JSX.Element {
               type="button"
               onClick={() => setTab(value)}
               className={[
-                "h-11 border-b-2 px-3.5 text-[13.5px] transition-colors",
+                "h-11 shrink-0 border-b-2 px-3.5 text-[13.5px] whitespace-nowrap transition-colors",
                 active
                   ? "border-primary text-ink font-semibold"
                   : "text-ink-soft hover:text-ink border-transparent font-medium",
@@ -136,7 +146,7 @@ export default function CredentialRequests(): React.JSX.Element {
         })}
       </div>
 
-      <div className="p-8">
+      <div className="p-4 sm:p-8">
         {org.isError ? (
           <MessageCard message={accessMessage(org.error, t)} error />
         ) : org.isPending ? (
@@ -177,10 +187,10 @@ export default function CredentialRequests(): React.JSX.Element {
 function MessageCard({
   message,
   error = false,
-}: {
+}: Readonly<{
   message: string;
   error?: boolean;
-}): React.JSX.Element {
+}>): React.JSX.Element {
   return (
     <Card className="p-6">
       <p className={`${error ? "text-error" : "text-ink-soft"} text-[14px]`}>
@@ -195,12 +205,12 @@ function IncomingTab({
   requests,
   pending,
   error,
-}: {
+}: Readonly<{
   slug: string;
   requests: IncomingRequest[];
   pending: boolean;
   error: Error | null;
-}): React.JSX.Element {
+}>): React.JSX.Element {
   const { t } = useTranslation();
   const formatWhen = useWhenFormatter();
   const approve = useApproveIncomingRequestMutation(slug);
@@ -330,11 +340,11 @@ function SentTab({
   requests,
   pending,
   error,
-}: {
+}: Readonly<{
   requests: OutboundRequest[];
   pending: boolean;
   error: Error | null;
-}): React.JSX.Element {
+}>): React.JSX.Element {
   const { t } = useTranslation();
   if (error) {
     return (
@@ -361,9 +371,9 @@ function SentTab({
 
 function SentCard({
   request,
-}: {
+}: Readonly<{
   request: OutboundRequest;
-}): React.JSX.Element {
+}>): React.JSX.Element {
   const { t } = useTranslation();
   const formatWhen = useWhenFormatter();
   const statusLabels: Record<OutboundRequest["status"], string> = {
@@ -462,23 +472,75 @@ function RequestForm({
   orgName,
   onClose,
   onSent,
-}: {
+}: Readonly<{
   slug: string;
   orgName: string;
   onClose: () => void;
   onSent: () => void;
-}): React.JSX.Element {
+}>): React.JSX.Element {
   const { t } = useTranslation();
   const addresses = useQerdsAddressesQuery(slug);
   const contacts = useQerdsContactsQuery(slug);
   const send = useSendCredentialRequestMutation(slug);
+  const templates = useRequestTemplatesQuery(slug);
+  const createTemplate = useCreateRequestTemplateMutation(slug);
+  const deleteTemplate = useDeleteRequestTemplateMutation(slug);
   const [from, setFrom] = useState("");
   const [recipient, setRecipient] = useState("");
   const [rows, setRows] = useState<CredentialRow[]>([EMPTY_ROW]);
   const [errors, setErrors] = useState<CredentialRequestErrors>({ rows: [] });
+  const [templateId, setTemplateId] = useState("");
+  const [naming, setNaming] = useState(false);
+  const [templateName, setTemplateName] = useState("");
+  const [templateError, setTemplateError] = useState<TemplateNameError>();
 
-  const errorText = (error?: CredentialRequestError): string | undefined =>
+  const errorText = (
+    error?: CredentialRequestError | TemplateNameError,
+  ): string | undefined =>
     error && t(`credentialRequests.form.errors.${error}`);
+
+  const applyTemplate = (id: string): void => {
+    setTemplateId(id);
+    const picked = templates.data?.find((template) => template.id === id);
+    if (!picked) return;
+    setRows(rowsFromTemplate(picked));
+    setErrors((prev) => ({ ...prev, rows: [] }));
+  };
+
+  const removeTemplate = (): void => {
+    deleteTemplate.mutate(
+      { id: templateId },
+      { onSuccess: () => setTemplateId("") },
+    );
+  };
+
+  const stopNaming = (): void => {
+    setNaming(false);
+    setTemplateName("");
+    setTemplateError(undefined);
+  };
+
+  // Saves the rows as they stand; the recipient is not part of a template.
+  const saveTemplate = (): void => {
+    const nameError = validateTemplateName(templateName);
+    setTemplateError(nameError);
+    const rowErrors = validateCredentialRequest(recipient, rows).rows;
+    setErrors((prev) => ({ ...prev, rows: rowErrors }));
+    if (nameError || rowErrors.some((e) => e !== undefined)) return;
+    createTemplate.mutate(buildTemplatePayload(templateName, rows), {
+      onSuccess: (saved) => {
+        setTemplateId(saved.id);
+        stopNaming();
+      },
+      onError: (error) => {
+        if (error instanceof ApiError && error.status === HTTP_CONFLICT) {
+          setTemplateError("templateNameTaken");
+          return;
+        }
+        toast.error(t("toasts.error"));
+      },
+    });
+  };
 
   const updateRow = (index: number, patch: Partial<CredentialRow>): void => {
     setRows((prev) =>
@@ -527,9 +589,8 @@ function RequestForm({
             <label htmlFor="credential-request-from" className={FIELD_LABEL}>
               {t("credentialRequests.form.from")}
             </label>
-            <select
+            <Select
               id="credential-request-from"
-              className={`${control("ok")} h-9`}
               value={from}
               onChange={(event) => setFrom(event.target.value)}
             >
@@ -541,7 +602,7 @@ function RequestForm({
                   {address.address}
                 </option>
               ))}
-            </select>
+            </Select>
           </div>
         )}
 
@@ -576,6 +637,43 @@ function RequestForm({
             </span>
           )}
         </div>
+
+        {(templates.data?.length ?? 0) > 0 && (
+          <div className="flex flex-col gap-1">
+            <label
+              htmlFor="credential-request-template"
+              className={FIELD_LABEL}
+            >
+              {t("credentialRequests.form.template")}
+            </label>
+            <div className="flex items-center gap-2">
+              <Select
+                id="credential-request-template"
+                value={templateId}
+                onChange={(event) => applyTemplate(event.target.value)}
+              >
+                <option value="">
+                  {t("credentialRequests.form.templateNone")}
+                </option>
+                {templates.data?.map((template) => (
+                  <option key={template.id} value={template.id}>
+                    {template.name}
+                  </option>
+                ))}
+              </Select>
+              {templateId !== "" && (
+                <Button
+                  variant="dangerGhost"
+                  icon="delete"
+                  iconOnly
+                  loading={deleteTemplate.isPending}
+                  aria-label={t("credentialRequests.form.deleteTemplate")}
+                  onClick={removeTemplate}
+                />
+              )}
+            </div>
+          </div>
+        )}
 
         <div className="flex flex-col gap-3">
           <span className={FIELD_LABEL}>
@@ -625,8 +723,8 @@ function RequestForm({
               )}
             </div>
           ))}
-          {rows.length < MAX_CREDENTIALS && (
-            <div>
+          <div className="flex flex-wrap gap-2">
+            {rows.length < MAX_CREDENTIALS && (
               <Button
                 variant="ghost"
                 size="sm"
@@ -634,6 +732,54 @@ function RequestForm({
                 onClick={() => setRows((prev) => [...prev, EMPTY_ROW])}
               >
                 {t("credentialRequests.form.addCredential")}
+              </Button>
+            )}
+            {!naming && (
+              <Button
+                variant="ghost"
+                size="sm"
+                icon="favourite"
+                onClick={() => setNaming(true)}
+              >
+                {t("credentialRequests.form.saveAsTemplate")}
+              </Button>
+            )}
+          </div>
+          {naming && (
+            <div className="flex items-start gap-2">
+              <div className="flex grow flex-col gap-1">
+                <input
+                  className={`${control(controlState(templateError))} h-9`}
+                  value={templateName}
+                  onChange={(event) => setTemplateName(event.target.value)}
+                  onKeyDown={(event) => {
+                    // Enter saves the template; it must not send the request.
+                    if (event.key === "Enter") {
+                      event.preventDefault();
+                      saveTemplate();
+                    }
+                  }}
+                  placeholder={t(
+                    "credentialRequests.form.templateNamePlaceholder",
+                  )}
+                  aria-label={t("credentialRequests.form.templateName")}
+                  aria-invalid={templateError ? true : undefined}
+                />
+                {templateError && (
+                  <span role="alert" className="text-error text-[12px]">
+                    {errorText(templateError)}
+                  </span>
+                )}
+              </div>
+              <Button
+                size="sm"
+                loading={createTemplate.isPending}
+                onClick={saveTemplate}
+              >
+                {t("credentialRequests.form.saveTemplate")}
+              </Button>
+              <Button variant="ghost" size="sm" onClick={stopNaming}>
+                {t("common.cancel")}
               </Button>
             </div>
           )}

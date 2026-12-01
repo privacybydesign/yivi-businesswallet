@@ -49,6 +49,10 @@ func (s *recordingService) GetRequest(context.Context, uuid.UUID, uuid.UUID, uui
 	panic("unused")
 }
 
+func (s *recordingService) GetDocumentPreview(context.Context, uuid.UUID, uuid.UUID, uuid.UUID, bool) ([]byte, string, error) {
+	return nil, "", nil
+}
+
 func (s *recordingService) GetSignedDocument(context.Context, uuid.UUID, uuid.UUID, uuid.UUID, bool) ([]byte, string, error) {
 	panic("unused")
 }
@@ -68,6 +72,10 @@ func (s *recordingService) GetCredential(context.Context, uuid.UUID, uuid.UUID) 
 func (s *recordingService) Available(context.Context, uuid.UUID) (bool, error) { panic("unused") }
 
 func (s *recordingService) ExternalView(context.Context, string) (ExternalView, error) {
+	panic("unused")
+}
+
+func (s *recordingService) ExternalRequestID(context.Context, string) (uuid.UUID, error) {
 	panic("unused")
 }
 

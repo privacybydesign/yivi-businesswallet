@@ -41,10 +41,10 @@ type templateKindSummary struct {
 	Locales   []templateSummary  `json:"locales"`
 }
 
-// templateVariable is the wire shape of one allowed placeholder. It mirrors
-// Variable field for field so the editor's palette can offer exactly what
-// ValidateTemplate will accept, and marks URL variables so the editor knows which
-// one may stand in for the call to action.
+// templateVariable is the wire shape of one allowed placeholder, so the editor's
+// palette can offer exactly what ValidateTemplate will accept. It marks URL
+// variables so the editor knows which one may stand in for the call to action;
+// an app link's scheme is checked on the server only, against the sent value.
 type templateVariable struct {
 	Name  string `json:"name"`
 	IsURL bool   `json:"isUrl"`
@@ -103,6 +103,9 @@ func (h *Handler) listTemplates(w http.ResponseWriter, r *http.Request) error {
 
 	out := templateListResponse{Kinds: make([]templateKindSummary, 0, len(Kinds()))}
 	for _, kind := range Kinds() {
+		if !OrgEditable(kind) {
+			continue
+		}
 		summary := templateKindSummary{
 			Kind:      string(kind),
 			Variables: variablesFor(kind),
@@ -248,9 +251,10 @@ func templateTarget(r *http.Request) (Kind, Locale, error) {
 	return kind, locale, nil
 }
 
+// parseKind resolves a kind an org may edit or send a specimen of.
 func parseKind(value string) (Kind, bool) {
 	for _, kind := range Kinds() {
-		if string(kind) == value {
+		if string(kind) == value && OrgEditable(kind) {
 			return kind, true
 		}
 	}
@@ -265,7 +269,7 @@ func variablesFor(kind Kind) []templateVariable {
 	variables, _ := VariablesFor(kind)
 	out := make([]templateVariable, 0, len(variables))
 	for _, v := range variables {
-		out = append(out, templateVariable(v))
+		out = append(out, templateVariable{Name: v.Name, IsURL: v.IsURL})
 	}
 	return out
 }

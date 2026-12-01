@@ -1,6 +1,7 @@
 package email
 
 import (
+	"maps"
 	"strings"
 	"testing"
 )
@@ -11,6 +12,12 @@ func sampleVars(kind Kind) map[string]string {
 	switch kind {
 	case KindCredentialOffer:
 		return offerVars()
+	case KindCredentialRevoked:
+		return map[string]string{
+			varOrgName:        "Acme BV",
+			varCredentialName: "Employee badge",
+			varReason:         "You no longer work at Acme.",
+		}
 	case KindInvitation:
 		return map[string]string{
 			varOrgName:   "Acme BV",
@@ -75,11 +82,26 @@ func sampleVars(kind Kind) map[string]string {
 			varVogURL:  "https://wallet.example.org/vog/abc",
 			varDueDate: "2026-08-01",
 		}
+	case KindProviderDelisted, KindProviderRelisted, KindWalletCeased:
+		return map[string]string{
+			varOrgName:   "Acme BV",
+			varWalletURL: "https://wallet.example.org/acme",
+			varPolicyURL: "https://example.org/revocation-policy",
+		}
 	case KindVogRequested:
 		return map[string]string{
 			varOrgName: "Acme BV",
 			varVogURL:  "https://wallet.example.org/vog/abc",
 			varReason:  "Your VOG has expired.",
+		}
+	case KindIdentityProofingRequested:
+		return map[string]string{
+			varOrgName:        "Acme BV",
+			varRequesterName:  "Sam de Vries",
+			varProofingURL:    "vcmrtd://verify?handover=abc&api=https%3A%2F%2Fproofing.example.org",
+			varValidMinutes:   "10",
+			varSupportContact: "support@initech.example",
+			varPrivacyURL:     "https://initech.example/privacy",
 		}
 	default:
 		return nil
@@ -342,6 +364,13 @@ func TestValidateSamplesRejectsGapsAndLeftovers(t *testing.T) {
 		varReason:         "Your last identity check has expired.",
 		varVogURL:         "https://wallet.example.org/vog/abc",
 		varSignerName:     "Sam Jansen",
+		varRequesterName:  "Sam de Vries",
+		varProofingURL:    "vcmrtd://verify?handover=sample&api=https%3A%2F%2Fproofing.example.org",
+		varValidMinutes:   "10",
+		varSupportContact: "support@example.org",
+		varPrivacyURL:     "https://example.org/privacy",
+		varWalletURL:      "https://wallet.example.org/acme",
+		varPolicyURL:      "https://example.org/revocation-policy",
 	}
 	if err := validateSamples(complete); err != nil {
 		t.Fatalf("validateSamples on the complete set = %v, want nil", err)
@@ -356,9 +385,7 @@ func TestValidateSamplesRejectsGapsAndLeftovers(t *testing.T) {
 	for name, mutate := range cases {
 		t.Run(name, func(t *testing.T) {
 			broken := map[string]string{}
-			for k, v := range complete {
-				broken[k] = v
-			}
+			maps.Copy(broken, complete)
 			mutate(broken)
 			if err := validateSamples(broken); err == nil {
 				t.Errorf("validateSamples(%v) = nil, want an error", broken)

@@ -20,16 +20,49 @@ services:
       EUDI_ISSUER_CHAIN: ${EUDI_ISSUER_CHAIN:-}
       EUDI_INTENDED_USE_ID: ${EUDI_INTENDED_USE_ID:-}
       EUDI_REGISTRATION_CERTIFICATE: ${EUDI_REGISTRATION_CERTIFICATE:-}
+      EUDI_CREDENTIAL_SCHEME: ${EUDI_CREDENTIAL_SCHEME:-}
       PLATFORM_ADMIN_EMAILS: ${PLATFORM_ADMIN_EMAILS:-admin@yivi.app}
       # Claim links in dev point at the local frontend.
       APP_BASE_URL: ${APP_BASE_URL:-http://localhost:5173}
+      # A local stack: the stub providers may run, and on a fresh database the
+      # first Yivi login becomes its admin. The backend refuses it unless
+      # APP_BASE_URL is a localhost URL.
+      DEV_MODE: "true"
+      # Diploma uploads: the real DUO signature check is the backend's default;
+      # dev accepts any extract, since nobody holds a DUO-signed one of a test
+      # person. Set DIPLOMA_VALIDATOR_PROVIDER=duo in .env to check for real.
+      DIPLOMA_VALIDATOR_PROVIDER: ${DIPLOMA_VALIDATOR_PROVIDER:-stub}
+      # Verzekeringsbericht uploads likewise: dev accepts any statement's seal.
+      # Set EMPLOYMENT_VALIDATOR_PROVIDER=uwv in .env to check for real.
+      EMPLOYMENT_VALIDATOR_PROVIDER: ${EMPLOYMENT_VALIDATOR_PROVIDER:-stub}
+      # VOG uploads likewise: dev accepts any VOG. Set
+      # VOG_VALIDATOR_PROVIDER=validatie_nl in .env to check for real.
+      VOG_VALIDATOR_PROVIDER: ${VOG_VALIDATOR_PROVIDER:-stub}
+      # Our own stub trusted list of wallet providers, with us on it.
+      TRUSTED_LIST_PROVIDER: ${TRUSTED_LIST_PROVIDER:-stub}
+      # Yivi's own mail goes to Mailpit, so every org's admins get Yivi's notices.
+      PLATFORM_SMTP_URL: ${PLATFORM_SMTP_URL:-smtp://mailpit:1025}
+      PLATFORM_MAIL_FROM: ${PLATFORM_MAIL_FROM:-noreply@yivi.app}
+      # The EU Trusted Lists cache, on the diploma-trust-cache volume so a
+      # restart does not fetch them again.
+      DIPLOMA_TRUST_CACHE_DIR: ${DIPLOMA_TRUST_CACHE_DIR:-/var/cache/diploma-trust}
       # Attestation issuer: stub by default. Set ATTESTATION_ISSUER=veramo (+ token)
       # in .env to issue against the hosted Veramo staging issuer.
       ATTESTATION_ISSUER: ${ATTESTATION_ISSUER:-stub}
+      # Hold a stub offer pending this long (e.g. 60s) so its QR stays on screen.
+      ATTESTATION_STUB_CLAIM_DELAY: ${ATTESTATION_STUB_CLAIM_DELAY:-0s}
       ATTESTATION_ISSUER_URL: ${ATTESTATION_ISSUER_URL:-https://veramo-issuer.openid4vc.staging.yivi.app}
       ATTESTATION_ISSUER_INSTANCE: ${ATTESTATION_ISSUER_INSTANCE:-test-issuer}
       ATTESTATION_ISSUER_ADMIN_TOKEN: ${ATTESTATION_ISSUER_ADMIN_TOKEN:-}
       ATTESTATION_ISSUER_PING_CREDENTIAL: ${ATTESTATION_ISSUER_PING_CREDENTIAL:-}
+      ATTESTATION_RULEBOOK_ISSUER_URL: ${ATTESTATION_RULEBOOK_ISSUER_URL:-}
+      ATTESTATION_RULEBOOK_STATUS_LIST_API_KEY: ${ATTESTATION_RULEBOOK_STATUS_LIST_API_KEY:-}
+      ATTESTATION_RULEBOOK_ISSUER_CERT: ${ATTESTATION_RULEBOOK_ISSUER_CERT:-}
+      ATTESTATION_RULEBOOK_ISSUER_KEY: ${ATTESTATION_RULEBOOK_ISSUER_KEY:-}
+      ATTESTATION_ISSUER_STATUS_LIST: ${ATTESTATION_ISSUER_STATUS_LIST:-}
+      # The lists must be reachable from the containers (the holder, the EU
+      # issuer), which localhost:5173 is not.
+      ATTESTATION_STATUS_LIST_BASE_URL: ${ATTESTATION_STATUS_LIST_BASE_URL:-http://host.docker.internal:8080}
       EMAIL_ENCRYPTION_KEY: ${EMAIL_ENCRYPTION_KEY:-}
       # Holder wallet: stub by default. Set ATTESTATION_HOLDER=irmago (+ master key)
       # in .env to actually hold received credentials in the irmago EUDI engine.
@@ -123,6 +156,11 @@ services:
       - ./backend:/app
       - backend-go-build:/root/.cache/go-build
       - backend-go-mod:/go/pkg/mod
+      - diploma-trust-cache:/var/cache/diploma-trust
+      # eDL CSCAs at the path prod mounts. The default is an empty in-repo
+      # directory, so Docker never creates one outside the repo; point
+      # EDL_CSCA_DIR at an ops checkout's certificates/edl to use real ones.
+      - ${EDL_CSCA_DIR:-./dev-setup/certificates/edl}:/certificates/edl:ro
 
   migrate:
     build:
@@ -148,6 +186,11 @@ services:
       # The dev seed provisions these accounts so the operator's own admin email
       # can log in (must match the backend service's value above).
       PLATFORM_ADMIN_EMAILS: ${PLATFORM_ADMIN_EMAILS:-admin@yivi.app}
+      # The seed loads the backend's config, so it needs the same switch for
+      # the stub settings .env may carry, and DEV_MODE needs APP_BASE_URL set
+      # (the backend service's value above).
+      APP_BASE_URL: ${APP_BASE_URL:-http://localhost:5173}
+      DEV_MODE: "true"
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -621,4 +664,5 @@ networks:
 volumes:
   backend-go-build:
   backend-go-mod:
+  diploma-trust-cache:
   frontend-node-modules:

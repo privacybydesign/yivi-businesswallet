@@ -16,13 +16,18 @@
     "auditUrl": "https://wallet.example.org/acme/audit-log",
     "documentName": "Contract.pdf",
     "signingUrl": "https://wallet.example.org/acme/signing",
-    "exportUrl": "https://wallet.example.org/api/v1/export/download/sample",
-    "exportExpiry": "24 hours",
     "signerName": "Sam Jansen",
     "reidentifyUrl": "https://wallet.example.org/reidentify/sample",
     "dueDate": "2026-08-01",
     "reason": "Your last identity check has expired.",
-    "vogUrl": "https://wallet.example.org/vog/sample"
+    "vogUrl": "https://wallet.example.org/vog/sample",
+    "requesterName": "Sam de Vries",
+    "proofingUrl": "vcmrtd://verify?handover=sample&api=https%3A%2F%2Fproofing.example.org",
+    "validMinutes": "10",
+    "supportContact": "support@example.org",
+    "privacyUrl": "https://example.org/privacy",
+    "walletUrl": "https://wallet.example.org/acme",
+    "policyUrl": "https://example.org/revocation-policy"
   },
   "events": {
     "membership.invited": "Invited member",
@@ -32,6 +37,7 @@
     "membership.declined": "Declined invitation",
     "membership.revoked": "Revoked membership",
     "membership.role_changed": "Changed role",
+    "membership.review_changed": "Changed reviewer right",
     "membership.expired": "Invitation expired",
     "membership.identity_requested": "Requested identification",
     "membership.identity_reverified": "Re-confirmed identity",
@@ -41,22 +47,29 @@
     "membership.vog_checked": "VOG screening passed",
     "membership.vog_reminder_sent": "Sent VOG reminder",
     "membership.vog_expired": "VOG expired",
+
     "wallet.bootstrapped": "Bootstrapped wallet",
     "wallet.suspended": "Suspended wallet",
+    "wallet.resumed": "Resumed wallet",
     "wallet.revoked": "Revoked wallet",
     "wallet.representation_claimed": "Claimed representation",
     "wallet.representation_revoked": "Revoked representation",
+    "wallet.unit_activated": "Activated wallet unit",
+    "wallet.unit_revoked": "Revoked wallet unit",
+
     "qerds.message_sent": "Sent secure message",
     "qerds.message_received": "Received secure message",
     "qerds.address_provisioned": "Provisioned digital address",
     "qerds.address_default_changed": "Changed default address",
     "qerds.contact_added": "Added contact",
     "qerds.contact_deleted": "Deleted contact",
+
     "postguard.file_sent": "Sent encrypted file",
     "postguard.key_set": "Set PostGuard API key",
     "postguard.key_removed": "Removed PostGuard API key",
     "postguard.encryption_key_set": "Set PostGuard encryption key",
     "postguard.encryption_key_removed": "Removed PostGuard encryption key",
+
     "attestation.issued": "Issued attestation",
     "attestation.claimed": "Claimed attestation",
     "attestation.revoked": "Revoked attestation",
@@ -64,6 +77,8 @@
     "attestation.key_added": "Added attestation key",
     "attestation.key_suspended": "Suspended attestation key",
     "attestation.key_revoked": "Revoked attestation key",
+    "attestation.held_status_changed": "Held credential status changed",
+
     "signing.requested": "Requested a document signature",
     "signing.completed": "Completed a document signature",
     "signing.failed": "Document signature failed",
@@ -73,156 +88,74 @@
     "credential_offer": {
       "subject": "{{orgName}} has issued you a credential: {{credentialName}}",
       "blocks": [
-        {
-          "type": "logo"
-        },
-        {
-          "type": "heading",
-          "text": "{{orgName}} has issued you a credential"
-        },
-        {
-          "type": "paragraph",
-          "text": "{{credentialName}} is ready to be added to your wallet."
-        },
-        {
-          "type": "button",
-          "label": "Add it to your wallet",
-          "url": "{{claimUrl}}"
-        },
-        {
-          "type": "paragraph",
-          "text": "Your wallet will ask for this code: {{txCode}}"
-        },
-        {
-          "type": "footer"
-        }
+        { "type": "logo" },
+        { "type": "heading", "text": "{{orgName}} has issued you a credential" },
+        { "type": "paragraph", "text": "{{credentialName}} is ready to be added to your wallet." },
+        { "type": "button", "label": "Add it to your wallet", "url": "{{claimUrl}}" },
+        { "type": "paragraph", "text": "Your wallet will ask for this code: {{txCode}}" },
+        { "type": "footer" }
+      ]
+    },
+    "credential_revoked": {
+      "subject": "{{orgName}} has revoked your credential: {{credentialName}}",
+      "blocks": [
+        { "type": "logo" },
+        { "type": "heading", "text": "{{orgName}} has revoked your credential" },
+        { "type": "paragraph", "text": "{{credentialName}} is no longer valid. {{orgName}} gave this reason:" },
+        { "type": "paragraph", "text": "{{reason}}" },
+        { "type": "footer" }
       ]
     },
     "invitation": {
       "subject": "You have been invited to join {{orgName}}",
       "blocks": [
-        {
-          "type": "logo"
-        },
-        {
-          "type": "heading",
-          "text": "You have been invited to join {{orgName}}"
-        },
-        {
-          "type": "paragraph",
-          "text": "{{orgName}} invited you to become a member on the Business Wallet."
-        },
-        {
-          "type": "button",
-          "label": "Accept the invitation",
-          "url": "{{acceptUrl}}"
-        },
-        {
-          "type": "footer"
-        }
+        { "type": "logo" },
+        { "type": "heading", "text": "You have been invited to join {{orgName}}" },
+        { "type": "paragraph", "text": "{{orgName}} invited you to become a member on the Business Wallet." },
+        { "type": "button", "label": "Accept the invitation", "url": "{{acceptUrl}}" },
+        { "type": "footer" }
       ]
     },
     "postguard_file": {
       "subject": "{{orgName}} has sent you an encrypted file",
       "blocks": [
-        {
-          "type": "logo"
-        },
-        {
-          "type": "heading",
-          "text": "{{orgName}} has sent you an encrypted file with PostGuard"
-        },
-        {
-          "type": "paragraph",
-          "text": "{{message}}"
-        },
-        {
-          "type": "button",
-          "label": "Open the file",
-          "url": "{{downloadUrl}}"
-        },
-        {
-          "type": "paragraph",
-          "text": "You open the file by proving ownership of this e-mail address."
-        },
-        {
-          "type": "footer"
-        }
+        { "type": "logo" },
+        { "type": "heading", "text": "{{orgName}} has sent you an encrypted file with PostGuard" },
+        { "type": "paragraph", "text": "{{message}}" },
+        { "type": "button", "label": "Open the file", "url": "{{downloadUrl}}" },
+        { "type": "paragraph", "text": "You open the file by proving ownership of this e-mail address." },
+        { "type": "footer" }
       ]
     },
     "event_notification": {
       "subject": "{{eventName}} at {{orgName}}",
       "blocks": [
-        {
-          "type": "logo"
-        },
-        {
-          "type": "heading",
-          "text": "{{eventName}} at {{orgName}}"
-        },
-        {
-          "type": "paragraph",
-          "text": "Recorded on {{eventTime}}."
-        },
-        {
-          "type": "paragraph",
-          "text": "{{eventDetails}}"
-        },
-        {
-          "type": "button",
-          "label": "Open the audit log",
-          "url": "{{auditUrl}}"
-        },
-        {
-          "type": "footer"
-        }
+        { "type": "logo" },
+        { "type": "heading", "text": "{{eventName}} at {{orgName}}" },
+        { "type": "paragraph", "text": "Recorded on {{eventTime}}." },
+        { "type": "paragraph", "text": "{{eventDetails}}" },
+        { "type": "button", "label": "Open the audit log", "url": "{{auditUrl}}" },
+        { "type": "footer" }
       ]
     },
     "signed_document": {
       "subject": "{{orgName}} has sent you a signed document",
       "blocks": [
-        {
-          "type": "logo"
-        },
-        {
-          "type": "heading",
-          "text": "{{orgName}} has sent you a signed document"
-        },
-        {
-          "type": "paragraph",
-          "text": "{{message}}"
-        },
-        {
-          "type": "paragraph",
-          "text": "The signed document is attached to this e-mail as a PDF."
-        },
-        {
-          "type": "footer"
-        }
+        { "type": "logo" },
+        { "type": "heading", "text": "{{orgName}} has sent you a signed document" },
+        { "type": "paragraph", "text": "{{message}}" },
+        { "type": "paragraph", "text": "The signed document is attached to this e-mail as a PDF." },
+        { "type": "footer" }
       ]
     },
     "signature_requested": {
       "subject": "{{orgName}} asks you to sign a document",
       "blocks": [
-        {
-          "type": "logo"
-        },
-        {
-          "type": "heading",
-          "text": "A document is waiting for your signature"
-        },
-        {
-          "type": "paragraph",
-          "text": "{{orgName}} has asked you to sign {{documentName}}."
-        },
-        {
-          "type": "button",
-          "label": "Review and sign",
-          "url": "{{signingUrl}}"
-        },
-        {
-          "type": "footer"
-        }
+        { "type": "logo" },
+        { "type": "heading", "text": "A document is waiting for your signature" },
+        { "type": "paragraph", "text": "{{orgName}} has asked you to sign {{documentName}}." },
+        { "type": "button", "label": "Review and sign", "url": "{{signingUrl}}" },
+        { "type": "footer" }
       ]
     },
     "signature_declined": {
@@ -239,48 +172,10 @@
     "smtp_test": {
       "subject": "Test e-mail from your Business Wallet",
       "blocks": [
-        {
-          "type": "logo"
-        },
-        {
-          "type": "heading",
-          "text": "Your SMTP settings work"
-        },
-        {
-          "type": "paragraph",
-          "text": "This is a test message sent from {{orgName}}. It uses the same layout and branding as the mail your recipients get."
-        },
-        {
-          "type": "footer"
-        }
-      ]
-    },
-    "export_ready": {
-      "subject": "Your {{orgName}} data export is ready",
-      "blocks": [
-        {
-          "type": "logo"
-        },
-        {
-          "type": "heading",
-          "text": "Your data is ready to download"
-        },
-        {
-          "type": "paragraph",
-          "text": "Service for {{orgName}} has ended. Everything the wallet held for you — your organisation details, your attestations, your registered delivery messages and their evidence, and your activity log — is packaged in one file you can take to another provider."
-        },
-        {
-          "type": "paragraph",
-          "text": "The link works once and stops working after {{exportExpiry}}."
-        },
-        {
-          "type": "button",
-          "label": "Download your data",
-          "url": "{{exportUrl}}"
-        },
-        {
-          "type": "footer"
-        }
+        { "type": "logo" },
+        { "type": "heading", "text": "Your SMTP settings work" },
+        { "type": "paragraph", "text": "This is a test message sent from {{orgName}}. It uses the same layout and branding as the mail your recipients get." },
+        { "type": "footer" }
       ]
     },
     "identity_reminder": {
@@ -340,6 +235,60 @@
         { "type": "heading", "text": "Your VOG has expired" },
         { "type": "paragraph", "text": "Your certificate of conduct for {{orgName}} expired on {{dueDate}}. Please upload a new one." },
         { "type": "button", "label": "Upload my VOG", "url": "{{vogUrl}}" },
+        { "type": "footer" }
+      ]
+    },
+    "provider_delisted": {
+      "subject": "The business wallet of {{orgName}} is no longer valid",
+      "blocks": [
+        { "type": "logo" },
+        { "type": "heading", "text": "Your business wallet is no longer valid" },
+        { "type": "paragraph", "text": "Yivi, the provider of your business wallet, is no longer on the trusted list of business wallet providers. Under the European Business Wallet regulation, the wallet of {{orgName}} is therefore no longer valid. Its wallet unit has been revoked and the wallet is suspended." },
+        { "type": "paragraph", "text": "You can still sign in, view your data and export it. You cannot share or sign anything with this wallet until it is valid again. Issuers of credentials in this wallet may revoke them." },
+        { "type": "paragraph", "text": "Once Yivi is back on the list, your wallet becomes active again by itself, with a new wallet unit and all your data. We will let you know. A credential that was revoked in the meantime has to be requested again." },
+        { "type": "button", "label": "Open your business wallet", "url": "{{walletUrl}}" },
+        { "type": "paragraph", "text": "How Yivi handles your data: https://www.yivi.app/en/privacy" },
+        { "type": "paragraph", "text": "When and how Yivi revokes a business wallet: {{policyUrl}}" },
+        { "type": "footer", "text": "Sent by Yivi, the provider of your Yivi Business Wallet." }
+      ]
+    },
+    "provider_relisted": {
+      "subject": "The business wallet of {{orgName}} is active again",
+      "blocks": [
+        { "type": "logo" },
+        { "type": "heading", "text": "Your business wallet is active again" },
+        { "type": "paragraph", "text": "Yivi, the provider of your business wallet, is back on the trusted list of business wallet providers. The wallet of {{orgName}} is valid and active again, with a new wallet unit." },
+        { "type": "paragraph", "text": "All your data is still there. A credential that its issuer revoked while the wallet was not valid has to be requested again." },
+        { "type": "button", "label": "Open your business wallet", "url": "{{walletUrl}}" },
+        { "type": "paragraph", "text": "How Yivi handles your data: https://www.yivi.app/en/privacy" },
+        { "type": "paragraph", "text": "When and how Yivi revokes a business wallet: {{policyUrl}}" },
+        { "type": "footer", "text": "Sent by Yivi, the provider of your Yivi Business Wallet." }
+      ]
+    },
+    "wallet_ceased": {
+      "subject": "The business wallet of {{orgName}} has been revoked",
+      "blocks": [
+        { "type": "logo" },
+        { "type": "heading", "text": "Your business wallet has been revoked" },
+        { "type": "paragraph", "text": "The issuer of the owner identification data (EBWOID) of {{orgName}} has revoked it, which means the activity of {{orgName}} has ended. Under the European Business Wallet regulation, the wallet of {{orgName}} has therefore been revoked, together with its wallet unit." },
+        { "type": "paragraph", "text": "You can still sign in and view your data. You can no longer share or sign anything with this wallet, and this does not end by itself. Issuers of credentials in this wallet may revoke them." },
+        { "type": "button", "label": "Open your business wallet", "url": "{{walletUrl}}" },
+        { "type": "paragraph", "text": "How Yivi handles your data: https://www.yivi.app/en/privacy" },
+        { "type": "paragraph", "text": "When and how Yivi revokes a business wallet: {{policyUrl}}" },
+        { "type": "footer", "text": "Sent by Yivi, the provider of your Yivi Business Wallet." }
+      ]
+    },
+    "identity_proofing_requested": {
+      "subject": "{{orgName}} asks you to verify your identity",
+      "blocks": [
+        { "type": "logo" },
+        { "type": "heading", "text": "{{orgName}} asks you to verify your identity" },
+        { "type": "paragraph", "text": "{{requesterName}} asked you to verify your identity with your passport or identity card and your face, in the Idem app on your phone." },
+        { "type": "qr", "label": "Scan with the Idem app", "url": "{{proofingUrl}}" },
+        { "type": "button", "label": "Open in the Idem app", "url": "{{proofingUrl}}" },
+        { "type": "paragraph", "text": "Reading this on your phone? Tap the button. The QR code and the button start the same session, which is valid for {{validMinutes}} minutes from when this e-mail was sent. After that, ask {{orgName}} for a new one." },
+        { "type": "paragraph", "text": "Questions about this request? Contact {{supportContact}}." },
+        { "type": "paragraph", "text": "How your data is handled: {{privacyUrl}}" },
         { "type": "footer" }
       ]
     }

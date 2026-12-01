@@ -33,6 +33,9 @@ export const organizationSchema = z.object({
   // Only the list endpoints carry the org's theme logo path (absent when the org
   // has no logo, or on single-org endpoints), so the org switcher can show it.
   logoUri: z.string().optional(),
+  // A platform admin put the org in test mode: its identity proofing runs as
+  // test sessions, kept apart from its real ones.
+  testMode: z.boolean(),
 });
 
 export type Organization = z.infer<typeof organizationSchema>;
@@ -83,6 +86,9 @@ export type OwnVogState = z.infer<typeof ownVogStateSchema>;
 
 export const organizationDetailSchema = organizationSchema.extend({
   role: z.string(),
+  // Whether the caller decides identity checks and data requests: an admin, or
+  // a member an admin gave the reviewer right.
+  canReview: z.boolean(),
   // Absent for a platform admin who is not a member of the org.
   identity: ownIdentityStateSchema.optional(),
   vog: ownVogStateSchema.optional(),
@@ -141,6 +147,7 @@ export const memberSchema = z.object({
   departmentId: z.string().nullable(),
   departmentName: z.string().nullable(),
   phone: z.string().nullable(),
+  canReview: z.boolean(),
   verified: z.boolean(),
   identityVerifiedAt: z.string().nullable(),
   identityRequestedBy: z.string().nullable(),
@@ -168,6 +175,7 @@ export const memberListEntrySchema = z.object({
   expiresAt: z.string().nullable(),
   invitedBy: z.string().nullable(),
   phone: z.string().nullable(),
+  canReview: z.boolean(),
   verified: z.boolean(),
   identityVerifiedAt: z.string().nullable(),
   ...memberIdentityFields,
@@ -180,6 +188,9 @@ export type MemberListEntry = z.infer<typeof memberListEntrySchema>;
 export const memberListPageSchema = z.object({
   entries: z.array(memberListEntrySchema),
   total: z.number(),
+  // The org's totals per status, whatever the list is narrowed to.
+  activeTotal: z.number(),
+  invitedTotal: z.number(),
 });
 
 export type MemberListPage = z.infer<typeof memberListPageSchema>;
@@ -233,6 +244,23 @@ export function deleteOrganization(
     method: "DELETE",
     signal,
   });
+}
+
+// setOrganizationTestMode moves an org into or out of test mode (platform-admin only).
+export function setOrganizationTestMode(
+  id: string,
+  testMode: boolean,
+  signal?: AbortSignal,
+): Promise<Organization> {
+  return request(
+    `/api/v1/admin/organizations/${encodeURIComponent(id)}/test-mode`,
+    {
+      schema: organizationSchema,
+      method: "PUT",
+      body: { testMode },
+      signal,
+    },
+  );
 }
 
 export function getOrganization(
@@ -476,6 +504,24 @@ export function updateMemberType(
     {
       schema: memberSchema,
       method: "PATCH",
+      body: input,
+      signal,
+    },
+  );
+}
+
+// Gives a member the reviewer right or takes it away. Admin only.
+export function setMemberReviewRight(
+  slug: string,
+  userId: string,
+  input: { canReview: boolean },
+  signal?: AbortSignal,
+): Promise<Member> {
+  return request(
+    `/api/v1/orgs/${encodeURIComponent(slug)}/members/${encodeURIComponent(userId)}/review-right`,
+    {
+      schema: memberSchema,
+      method: "PUT",
       body: input,
       signal,
     },
@@ -808,6 +854,13 @@ export const auditEventSchema = z.object({
   targetId: z.string(),
   metadata: z.record(z.string(), z.unknown()),
   actor: auditActorSchema.nullable(),
+  // A non-user actor, e.g. `api_key:<prefix>` for an API key.
+  actorLabel: z.string().nullable().optional(),
+  // Set for an ordinary member: actor, target id and metadata are withheld,
+  // so who acted, on whom and what changed is visible to admins only.
+  detailHidden: z.boolean().optional(),
+  // An event about a test proofing session.
+  test: z.boolean().optional(),
 });
 
 export type AuditEvent = z.infer<typeof auditEventSchema>;

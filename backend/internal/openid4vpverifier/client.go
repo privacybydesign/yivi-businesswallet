@@ -33,15 +33,19 @@ type Client struct {
 	issuerChain             string
 	intendedUseID           string
 	registrationCertificate string
+	vcts                    vcts
 	http                    *http.Client
 }
 
-func New(baseURL, issuerChain, intendedUseID, registrationCertificate string, httpClient *http.Client) *Client {
+// credentialScheme is the Yivi scheme the requested credentials come from
+// (defaultCredentialScheme when empty).
+func New(baseURL, issuerChain, intendedUseID, registrationCertificate, credentialScheme string, httpClient *http.Client) *Client {
 	return &Client{
 		baseURL:                 strings.TrimRight(baseURL, "/"),
 		issuerChain:             issuerChain,
 		intendedUseID:           intendedUseID,
 		registrationCertificate: registrationCertificate,
+		vcts:                    vctsFor(credentialScheme),
 		http:                    httpClient,
 	}
 }
@@ -65,13 +69,29 @@ type startRequest struct {
 // aspect-flag claims are chosen per org - see queryFor); every other scope
 // ignores it.
 func (c *Client) StartPresentation(ctx context.Context, scope Scope, claims ...string) (Session, error) {
+	return c.start(ctx, c.vcts.queryFor(scope, claims))
+}
+
+// StartProofing creates an identity proofing presentation request: any one of
+// req's sources, as StartPresentation.
+func (c *Client) StartProofing(ctx context.Context, req ProofingRequest) (Session, error) {
+	return c.start(ctx, c.vcts.proofingRequestQuery(req))
+}
+
+// StartSigning creates the presentation request that authorises a signature:
+// the holder's name and date of birth from any one of req's sources.
+func (c *Client) StartSigning(ctx context.Context, req SigningRequest) (Session, error) {
+	return c.start(ctx, c.vcts.signingQuery(req))
+}
+
+func (c *Client) start(ctx context.Context, query dcqlQuery) (Session, error) {
 	nonce, err := randomNonce()
 	if err != nil {
 		return Session{}, err
 	}
 	body, err := json.Marshal(startRequest{
 		Type:                    "vp_token",
-		DCQLQuery:               queryFor(scope, claims),
+		DCQLQuery:               query,
 		Nonce:                   nonce,
 		JARMode:                 "by_reference",
 		RequestURIMethod:        requestURIMethodGet,
@@ -147,6 +167,7 @@ func (c *Client) Result(ctx context.Context, id string) (Presentation, error) {
 		Claims:           parseDisclosures(vt.VPToken),
 		ByCredential:     parseDisclosuresByCredential(vt.VPToken),
 		IdentityIssuedAt: identityIssuedAt(vt.VPToken),
+		vcts:             c.vcts,
 	}, nil
 }
 

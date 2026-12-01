@@ -2,8 +2,13 @@ package eudiholder
 
 import (
 	"errors"
+	"net/url"
+	"strings"
 	"testing"
 
+	"github.com/privacybydesign/irmago/common/clientmodels"
+	"github.com/privacybydesign/irmago/eudi/credentials/proofs"
+	"github.com/privacybydesign/irmago/eudi/openid4vci"
 	"github.com/privacybydesign/irmago/eudi/storage/db"
 	"github.com/privacybydesign/irmago/eudi/storage/db/models"
 	"gorm.io/datatypes"
@@ -16,8 +21,13 @@ import (
 type fakeCredentialStore struct {
 	db.CredentialStore
 
-	err    error
-	stored int
+	err       error
+	stored    int
+	instances []db.CredentialStatusInstance
+}
+
+func (f *fakeCredentialStore) ListInstancesWithStatusReference() ([]db.CredentialStatusInstance, error) {
+	return f.instances, f.err
 }
 
 func (f *fakeCredentialStore) StoreBatch(batch *models.CredentialBatch) error {
@@ -122,5 +132,120 @@ func TestStoreRecorderIgnoresInstancelessBatch(t *testing.T) {
 	}
 	if got := rec.refFor("nl.kvk.registration"); got != "" {
 		t.Fatalf("refFor for an instanceless batch = %q, want empty", got)
+	}
+}
+
+// A single credential's refresh hands irmago's sweep only its own batch.
+func TestBatchStatusStoreListsOneBatch(t *testing.T) {
+	target, other := datatypes.NewUUIDv4(), datatypes.NewUUIDv4()
+	store := batchStatusStore{
+		CredentialStore: &fakeCredentialStore{instances: []db.CredentialStatusInstance{
+			{InstanceID: datatypes.NewUUIDv4(), BatchID: other, StatusListURI: "https://issuer.test/other"},
+			{InstanceID: datatypes.NewUUIDv4(), BatchID: target, StatusListURI: "https://issuer.test/target"},
+			{InstanceID: datatypes.NewUUIDv4(), BatchID: target, StatusListURI: "https://issuer.test/target"},
+		}},
+		batchID: target,
+	}
+	got, err := store.ListInstancesWithStatusReference()
+	if err != nil {
+		t.Fatalf("list: %v", err)
+	}
+	if len(got) != 2 {
+		t.Fatalf("listed %d instances, want the target batch's 2", len(got))
+	}
+	for _, inst := range got {
+		if inst.BatchID != target {
+			t.Errorf("listed an instance of batch %s, want only %s", inst.BatchID, target)
+		}
+	}
+}
+
+func TestOfferTxCodeReadsTheValueTheOfferCarries(t *testing.T) {
+	withValue := "openid-credential-offer://?credential_offer=" + url.QueryEscape(
+		`{"credential_issuer":"https://i.example","grants":{"urn:ietf:params:oauth:grant-type:pre-authorized_code":{"pre-authorized_code":"c","tx_code":{"length":5,"value":12345}}}}`)
+	if got := offerTxCode(withValue); got == nil || *got != "12345" {
+		t.Errorf("offerTxCode = %v, want 12345", got)
+	}
+	asString := strings.Replace(withValue, url.QueryEscape(`12345`), url.QueryEscape(`"12345"`), 1)
+	if got := offerTxCode(asString); got == nil || *got != "12345" {
+		t.Errorf("offerTxCode(string value) = %v, want 12345", got)
+	}
+
+	withoutValue := "openid-credential-offer://?credential_offer=" + url.QueryEscape(
+		`{"credential_issuer":"https://i.example","grants":{"urn:ietf:params:oauth:grant-type:pre-authorized_code":{"pre-authorized_code":"c","tx_code":{"length":5}}}}`)
+	for _, uri := range []string{withoutValue, "openid-credential-offer://?credential_offer_uri=https%3A%2F%2Fi.example%2Fo", "%%"} {
+		if got := offerTxCode(uri); got != nil {
+			t.Errorf("offerTxCode(%q) = %q, want nil", uri, *got)
+		}
+	}
+}
+
+type countingBinder struct {
+	openid4vci.HolderKeyBinder
+
+	asked []uint
+}
+
+func (c *countingBinder) CreateKeyPairsWithProofs(num uint, _ proofs.ProofBuilder) ([]models.PublicHolderBindingKey, []string, error) {
+	c.asked = append(c.asked, num)
+	return make([]models.PublicHolderBindingKey, num), make([]string, num), nil
+}
+
+// TestOneCopyBinderAsksForOneCopy: the EU reference issuer advertises batch_size
+// 100, and 100 WSCA keys plus their proofs exceed the wallet provider's rate limit.
+func TestOneCopyBinderAsksForOneCopy(t *testing.T) {
+	t.Parallel()
+
+	for _, num := range []uint{0, 1, 100} {
+		inner := &countingBinder{}
+		keys, proofsOut, err := oneCopyBinder{inner}.CreateKeyPairsWithProofs(num, nil)
+		if err != nil {
+			t.Fatalf("num %d: %v", num, err)
+		}
+		want := min(num, copiesPerCredential)
+		if len(inner.asked) != 1 || inner.asked[0] != want {
+			t.Errorf("num %d: inner binder asked for %v, want [%d]", num, inner.asked, want)
+		}
+		if uint(len(keys)) != want || uint(len(proofsOut)) != want {
+			t.Errorf("num %d: got %d keys and %d proofs, want %d each", num, len(keys), len(proofsOut), want)
+		}
+	}
+}
+
+// TestRedeemFailureMarksUsedOffer: only the issuer refusing the code makes the
+// offer unredeemable; a failure before that, like WSCA throttling, stays
+// retryable. The wrapped errors are the ones staging logged.
+func TestRedeemFailureMarksUsedOffer(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name    string
+		wrapped string
+		used    bool
+	}{
+		{
+			name:    "code refused",
+			wrapped: "could not continue issuance session: token response returned status code 400, invalid_grantCode inactive - .",
+			used:    true,
+		},
+		{
+			name:    "wsca throttled",
+			wrapped: `could not obtain credential "we-build-eucc": could not create key pairs: irmabinding: WSCA GenerateKey failed: execute: server returned 429: too many attempts; please retry later`,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			h := newRedeemHandler(nil)
+			h.Failure(&clientmodels.SessionError{WrappedError: tt.wrapped})
+			res := <-h.done
+			if res.err == nil {
+				t.Fatal("want an error")
+			}
+			if got := errors.Is(res.err, ErrOfferUsed); got != tt.used {
+				t.Errorf("errors.Is(ErrOfferUsed) = %v, want %v (err: %v)", got, tt.used, res.err)
+			}
+		})
 	}
 }

@@ -22,44 +22,67 @@ func (h *Handler) Authorize(next http.Handler) http.Handler {
 		ctx := r.Context()
 		u := auth.UserFromContext(ctx)
 
-		org, err := h.store.GetBySlug(ctx, r.PathValue("slug"))
+		access, err := h.store.ResolveAccess(ctx, r.PathValue("slug"), u.ID)
 		if errors.Is(err, ErrNotFound) {
 			respond.Error(w, r, http.StatusNotFound, "org_not_found", "organization not found")
 			return
 		}
 		if err != nil {
-			slog.ErrorContext(ctx, "resolving organization", slog.String("error", err.Error()))
+			if respond.ClientGone(r) {
+				return
+			}
+			slog.ErrorContext(ctx, "resolving access", slog.String("error", err.Error()))
 			respond.Error(w, r, http.StatusInternalServerError, "internal_error", "internal server error")
 			return
 		}
+		org := access.Org
 
 		role := RoleAdmin
+		right := ReviewRightNone
 		platformAdmin := h.admins.Has(u.Email)
 		if !platformAdmin {
-			m, err := h.store.GetMembership(ctx, u.ID, org.ID)
-			if errors.Is(err, ErrNotMember) {
+			if access.Member == nil {
 				respond.Error(w, r, http.StatusForbidden, "forbidden", "forbidden")
 				return
 			}
-			if err != nil {
-				slog.ErrorContext(ctx, "resolving membership", slog.String("error", err.Error()))
-				respond.Error(w, r, http.StatusInternalServerError, "internal_error", "internal server error")
-				return
-			}
-			role = m.Role
+			role = access.Member.Role
+			right = access.Member.ReviewRight()
 		}
 
-		authority, err := h.store.ResolveAuthority(ctx, org.ID, u.ID)
-		if err != nil {
-			slog.ErrorContext(ctx, "resolving authority", slog.String("error", err.Error()))
-			respond.Error(w, r, http.StatusInternalServerError, "internal_error", "internal server error")
+		if org.Status != StatusActive && !allowedWhileInactive(r) {
+			respond.Error(w, r, http.StatusConflict, WalletNotActiveCode,
+				"this wallet is suspended or revoked: it can be read and exported, not changed")
 			return
 		}
+
+		authority := access.Authority
 		authority.PlatformAdmin = platformAdmin
 
-		ctx = contextWithAuthority(contextWithRole(contextWithOrg(ctx, org), role), authority)
+		ctx = contextWithReviewRight(contextWithAuthority(contextWithRole(contextWithOrg(ctx, org), role), authority), right)
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
+}
+
+// WalletNotActiveCode is the API error code for a change refused because the
+// org's wallet is suspended or revoked.
+const WalletNotActiveCode = "wallet_not_active"
+
+// changesWhileInactive are the changes a suspended or revoked wallet still
+// allows: they only touch what is already there, or finish revoking it.
+var changesWhileInactive = map[string]bool{
+	"POST /orgs/{slug}/qerds/messages/{id}/read": true,
+	"PUT /orgs/{slug}/notifications/settings":    true,
+	"POST /orgs/{slug}/wallet/revoke":            true,
+}
+
+// allowedWhileInactive reports whether r may reach an org whose wallet is not
+// active: any read, and the few changes in changesWhileInactive.
+func allowedWhileInactive(r *http.Request) bool {
+	switch r.Method {
+	case http.MethodGet, http.MethodHead, http.MethodOptions:
+		return true
+	}
+	return changesWhileInactive[r.Pattern]
 }
 
 // RequireOrgAdmin gates the administrative surface. The caller's functional role
@@ -79,6 +102,22 @@ func RequireOrgAdmin(next http.Handler) http.Handler {
 		if AuthorityFromContext(ctx).Withdrawn() {
 			respond.Error(w, r, http.StatusForbidden, "mandate_withdrawn",
 				"your mandate for this organization is no longer active")
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// RequireReviewer gates deciding identity checks and data requests: an admin, on
+// the same terms as RequireOrgAdmin, or a member with the reviewer right.
+func RequireReviewer(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if IsAdmin(r.Context()) {
+			RequireOrgAdmin(next).ServeHTTP(w, r)
+			return
+		}
+		if !MayReview(r.Context()) {
+			respond.Error(w, r, http.StatusForbidden, "forbidden", "forbidden")
 			return
 		}
 		next.ServeHTTP(w, r)

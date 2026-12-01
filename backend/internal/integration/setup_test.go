@@ -15,6 +15,7 @@ import (
 	"net/http/cookiejar"
 	"net/http/httptest"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -24,6 +25,7 @@ import (
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/attestation"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/audit"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/auth"
+	"github.com/privacybydesign/yivi-businesswallet/backend/internal/crypto"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/devverifier"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/eudiholder"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/export"
@@ -33,14 +35,21 @@ import (
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/openid4vpverifier"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/organization"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/presentation"
+	"github.com/privacybydesign/yivi-businesswallet/backend/internal/proofing"
+	"github.com/privacybydesign/yivi-businesswallet/backend/internal/proofingprovider"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/server"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/session"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/testdb"
+	"github.com/privacybydesign/yivi-businesswallet/backend/internal/themesettings"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/user"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/vog"
 )
 
 const sessionTTL = time.Hour
+
+// proofingTestEncryptionKey is a throwaway AES-256 key (hex 32 bytes) sealing the
+// test orgs' proofing request data and webhook secrets.
+const proofingTestEncryptionKey = "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0"
 
 // disclosureToken is the client-facing presentation id used across these tests.
 // setup seeds a presentation_sessions row mapping it to a verifier transaction id
@@ -66,6 +75,8 @@ type fakeVerifier struct {
 	identityIssuedAt time.Time
 	// vog, when set, adds a pbdf.vog credential to every presentation.
 	vog *fakeVog
+	// results counts the presentations read.
+	results atomic.Int64
 }
 
 // fakeVog is a disclosed pbdf.vog credential: the identity printed on it and
@@ -82,7 +93,12 @@ func (f *fakeVerifier) StartPresentation(_ context.Context, _ openid4vpverifier.
 	return openid4vpverifier.Session{TransactionID: "verifier-tx", WalletLink: "openid4vp://?request_uri=https%3A%2F%2Fverifier.test"}, nil
 }
 
+func (f *fakeVerifier) StartProofing(ctx context.Context, _ openid4vpverifier.ProofingRequest) (openid4vpverifier.Session, error) {
+	return f.StartPresentation(ctx, openid4vpverifier.ScopeProofing)
+}
+
 func (f *fakeVerifier) Result(_ context.Context, _ string) (openid4vpverifier.Presentation, error) {
+	f.results.Add(1)
 	byCredential := map[string]map[string]string{
 		"email": {openid4vpverifier.ClaimEmail: f.email},
 	}
@@ -124,6 +140,10 @@ func (f *fakeVerifier) Status(_ context.Context, _ string) (string, error) {
 // without sending anything (delivery is best-effort and not the unit under test).
 type stubEmailNotifier struct{}
 
+func (stubEmailNotifier) SendCredentialRevoked(_ context.Context, _ uuid.UUID, _, _, _, _ string) error {
+	return nil
+}
+
 func (stubEmailNotifier) SendCredentialOffer(_ context.Context, _ uuid.UUID, _, _, _, _, _ string) error {
 	return nil
 }
@@ -131,6 +151,10 @@ func (stubEmailNotifier) SendCredentialOffer(_ context.Context, _ uuid.UUID, _, 
 type stubQerdsNotifier struct{}
 
 func (stubQerdsNotifier) SendCredentialOffer(_ context.Context, _ uuid.UUID, _, _, _, _ string) error {
+	return nil
+}
+
+func (stubQerdsNotifier) SendCredentialRevoked(_ context.Context, _ uuid.UUID, _, _, _ string) error {
 	return nil
 }
 
@@ -149,6 +173,13 @@ type testEnv struct {
 	// verifier is the relying-party identity the router's inbound OpenID4VP
 	// validator trusts; the fake inbound verifier signs its request objects with it.
 	verifier devverifier.Identity
+	// proofing stands in for the proofing engine: a test sets its Outcome,
+	// before creating a session, to have the subject finish it.
+	proofing *proofingprovider.Stub
+	// proofingService and webhooks are what cmd/api hands the webhook
+	// deliverer, for a test that sends the outbox.
+	proofingService *proofing.Service
+	webhooks        *proofing.WebhookStore
 }
 
 // presenterMode picks which posture newTestEnv wires the inbound OpenID4VP
@@ -211,7 +242,7 @@ func newTestEnv(t *testing.T, mode presenterMode, platformAdmins ...string) *tes
 		stubEmailNotifier{}, stubQerdsNotifier{}, attestationStore, attestationStore, eudiholder.NewStubHolder(), "http://app.test",
 	)
 	orgService.SetOnboardingIssuer(attestation.NewOnboardingIssuer(attestationStore, attestationService))
-	attestationHandler := attestation.NewHandler(attestationStore, attestationStore, attestationStore, attestationStore, attestationService, issuerSettingsStore, attestationStore, orgStore, "", requireUser, orgHandler.Authorize)
+	attestationHandler := attestation.NewHandler(attestationStore, attestationService, issuerSettingsStore, orgStore, "", requireUser, orgHandler.Authorize)
 
 	// Inbound OpenID4VP under the dev posture the Compose stack runs with: plain
 	// http to the in-process fake verifier, request objects signed by a relying
@@ -243,7 +274,32 @@ func newTestEnv(t *testing.T, mode presenterMode, platformAdmins ...string) *tes
 	}
 	presenterHandler := openid4vppresenter.NewHandler(presenterService, presenterMetadata, requireUser, orgHandler.Authorize)
 
-	srv := httptest.NewServer(server.New(pool, "", authHandler, orgHandler, attestationHandler, presenterHandler))
+	// Identity proofing against the in-process provider stub; nil mailer, like the org
+	// handler's (request e-mail delivery is best-effort and not exercised here).
+	proofingCipher, err := crypto.NewCipher(proofingTestEncryptionKey)
+	if err != nil {
+		t.Fatalf("proofing cipher: %v", err)
+	}
+	proofingStub := proofingprovider.NewStub()
+	proofingRecorder := audit.NewDBRecorder()
+	proofingRequests := proofing.NewRequestStore(pool, proofingRecorder, proofingCipher)
+	proofingWebhooks := proofing.NewWebhookStore(pool, proofingRecorder, proofingCipher)
+	proofingService := proofing.NewService(proofing.NewStores(pool, proofingRecorder, proofingCipher,
+		proofingRequests,
+		proofingWebhooks,
+	), proofingStub, fake, nil)
+	proofingService.SetHostedBaseURL("http://wallet.test/p/")
+	proofingService.SetReviewBaseURL("http://wallet.test/r/")
+	proofingHandler := proofing.NewHandler(proofingService, requireUser, orgHandler.Authorize)
+	proofingHandler.SetPlatformAdmins(admins)
+	proofingHandler.SetIdempotencyStore(proofing.NewIdempotencyStore(pool, proofingCipher))
+	// The hosted page takes its theme and logo from the Idem app's branding, as
+	// cmd/api wires it.
+	proofingHandler.SetAppBranding(proofing.NewAppBrandingResolver(proofingRequests,
+		proofing.NewOrgSettingsStore(pool, proofingRecorder), proofing.NewBrandStore(pool, proofingRecorder),
+		themesettings.NewStore(pool, proofingRecorder)))
+
+	srv := httptest.NewServer(server.New(pool, "", authHandler, orgHandler, attestationHandler, presenterHandler, proofingHandler))
 	t.Cleanup(srv.Close)
 
 	jar, err := cookiejar.New(nil)
@@ -258,6 +314,10 @@ func newTestEnv(t *testing.T, mode presenterMode, platformAdmins ...string) *tes
 		pool:     pool,
 		fake:     fake,
 		verifier: verifierIdentity,
+		proofing: proofingStub,
+
+		proofingService: proofingService,
+		webhooks:        proofingWebhooks,
 	}
 }
 
@@ -332,7 +392,7 @@ func (e *testEnv) createOrg(name, slug string) uuid.UUID {
 	err := e.pool.QueryRow(context.Background(),
 		`INSERT INTO organizations (name, slug, kvk_number, euid, digital_address)
 		 VALUES ($1, $2, $3, $4, $5) RETURNING id`,
-		name, slug, "kvk-"+slug, "NL.KVK."+slug, slug+"@qerds.localhost",
+		name, slug, "kvk-"+slug, "NLNHR."+slug, slug+"@qerds.localhost",
 	).Scan(&id)
 	if err != nil {
 		e.t.Fatalf("create org %q: %v", slug, err)

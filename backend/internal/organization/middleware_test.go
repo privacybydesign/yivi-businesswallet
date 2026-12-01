@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"testing"
 	"time"
 
@@ -39,13 +40,8 @@ func (f fakeRepo) Update(context.Context, uuid.UUID, string) (Organization, erro
 	return Organization{}, nil
 }
 func (f fakeRepo) Delete(context.Context, uuid.UUID) error { return nil }
-
-func (f fakeRepo) SetDataInstruction(context.Context, uuid.UUID, string) (Organization, error) {
-	return Organization{}, nil
-}
-
-func (f fakeRepo) Terminate(context.Context, uuid.UUID, exportQueuer) (Organization, error) {
-	return Organization{}, nil
+func (f fakeRepo) SetTestMode(context.Context, uuid.UUID, bool) (Organization, error) {
+	return f.org, nil
 }
 func (f fakeRepo) ListForUser(context.Context, uuid.UUID) ([]Organization, error) { return nil, nil }
 func (f fakeRepo) GetMembership(context.Context, uuid.UUID, uuid.UUID) (Membership, error) {
@@ -63,7 +59,8 @@ func (f fakeRepo) GetMemberAvatar(context.Context, uuid.UUID, uuid.UUID) (user.A
 func (f fakeRepo) ListMemberEntries(context.Context, uuid.UUID, MemberListParams) ([]MemberEntry, int, error) {
 	return nil, 0, nil
 }
-func (f fakeRepo) RevokeInvitation(context.Context, uuid.UUID, uuid.UUID) error { return nil }
+func (f fakeRepo) MemberStatusTotals(context.Context, uuid.UUID) (int, int, error) { return 0, 0, nil }
+func (f fakeRepo) RevokeInvitation(context.Context, uuid.UUID, uuid.UUID) error    { return nil }
 func (f fakeRepo) ResendInvitation(context.Context, uuid.UUID, uuid.UUID) (Invitation, error) {
 	return Invitation{}, nil
 }
@@ -86,6 +83,26 @@ func (f fakeRepo) ResolveAuthority(context.Context, uuid.UUID, uuid.UUID) (Autho
 	return f.authority, f.authorityErr
 }
 
+// ResolveAccess answers from the same fields as the three reads it replaces.
+func (f fakeRepo) ResolveAccess(ctx context.Context, slug string, userID uuid.UUID) (Access, error) {
+	org, err := f.GetBySlug(ctx, slug)
+	if err != nil {
+		return Access{}, err
+	}
+	access := Access{Org: org}
+	m, err := f.GetMembership(ctx, userID, org.ID)
+	switch {
+	case err == nil:
+		access.Member = &m
+	case !errors.Is(err, ErrNotMember):
+		return Access{}, err
+	}
+	if access.Authority, err = f.ResolveAuthority(ctx, org.ID, userID); err != nil {
+		return Access{}, err
+	}
+	return access, nil
+}
+
 func (f fakeRepo) ListMandates(context.Context, uuid.UUID) ([]Mandate, error) { return nil, nil }
 
 func (f fakeRepo) HasJointRepresentation(context.Context, uuid.UUID, uuid.UUID) (bool, error) {
@@ -101,6 +118,10 @@ func (f fakeRepo) RevokeMandate(context.Context, uuid.UUID, uuid.UUID, uuid.UUID
 }
 
 func (f fakeRepo) UpdateMemberType(context.Context, uuid.UUID, uuid.UUID, string, *string) (Member, error) {
+	return Member{}, nil
+}
+
+func (f fakeRepo) SetReviewRight(context.Context, uuid.UUID, uuid.UUID, ReviewRight) (Member, error) {
 	return Member{}, nil
 }
 
@@ -157,6 +178,7 @@ func authorizeWith(repo repository, admins auth.PlatformAdmins, email user.Email
 		gotAuthority = AuthorityFromContext(r.Context())
 		_ = OrgFromContext(r.Context())
 		w.Header().Set("X-Role", gotRole)
+		w.Header().Set("X-May-Review", strconv.FormatBool(MayReview(r.Context())))
 		w.WriteHeader(http.StatusOK)
 	})
 
@@ -174,7 +196,7 @@ func TestAuthorize(t *testing.T) {
 
 	t.Run("member passes with their role", func(t *testing.T) {
 		repo := fakeRepo{org: org, membership: Membership{Role: RoleMember}}
-		rec, _ := authorizeWith(repo, nil, "user@example.com")
+		rec, _ := authorizeWith(repo, auth.PlatformAdmins{}, "user@example.com")
 		if rec.Code != http.StatusOK {
 			t.Fatalf("status = %d, want 200", rec.Code)
 		}
@@ -183,9 +205,29 @@ func TestAuthorize(t *testing.T) {
 		}
 	})
 
+	t.Run("the reviewer right reaches the handler", func(t *testing.T) {
+		tests := []struct {
+			name       string
+			membership Membership
+			want       string
+		}{
+			{"a member with it may review", Membership{Role: RoleMember, CanReview: true}, "true"},
+			{"a member without it may not", Membership{Role: RoleMember}, "false"},
+			{"an admin may without it", Membership{Role: RoleAdmin}, "true"},
+		}
+		for _, tt := range tests {
+			t.Run(tt.name, func(t *testing.T) {
+				rec, _ := authorizeWith(fakeRepo{org: org, membership: tt.membership}, auth.PlatformAdmins{}, "user@example.com")
+				if got := rec.Header().Get("X-May-Review"); got != tt.want {
+					t.Errorf("may review = %q, want %q", got, tt.want)
+				}
+			})
+		}
+	})
+
 	t.Run("non-member forbidden", func(t *testing.T) {
 		repo := fakeRepo{org: org, membershipErr: ErrNotMember}
-		rec, _ := authorizeWith(repo, nil, "user@example.com")
+		rec, _ := authorizeWith(repo, auth.PlatformAdmins{}, "user@example.com")
 		if rec.Code != http.StatusForbidden {
 			t.Fatalf("status = %d, want 403", rec.Code)
 		}
@@ -205,7 +247,7 @@ func TestAuthorize(t *testing.T) {
 
 	t.Run("unknown slug is 404", func(t *testing.T) {
 		repo := fakeRepo{getBySlugErr: ErrNotFound}
-		rec, _ := authorizeWith(repo, nil, "user@example.com")
+		rec, _ := authorizeWith(repo, auth.PlatformAdmins{}, "user@example.com")
 		if rec.Code != http.StatusNotFound {
 			t.Fatalf("status = %d, want 404", rec.Code)
 		}
@@ -213,7 +255,7 @@ func TestAuthorize(t *testing.T) {
 
 	t.Run("store error is 500", func(t *testing.T) {
 		repo := fakeRepo{getBySlugErr: errors.New("boom")}
-		rec, _ := authorizeWith(repo, nil, "user@example.com")
+		rec, _ := authorizeWith(repo, auth.PlatformAdmins{}, "user@example.com")
 		if rec.Code != http.StatusInternalServerError {
 			t.Fatalf("status = %d, want 500", rec.Code)
 		}
@@ -225,7 +267,7 @@ func TestAuthorize(t *testing.T) {
 			membership: Membership{Role: RoleAdmin},
 			authority:  Authority{LegalRepresentative: true, FullMandate: true, Mandated: true, Granted: 1},
 		}
-		rec, got := authorizeWith(repo, nil, "boss@acme.example")
+		rec, got := authorizeWith(repo, auth.PlatformAdmins{}, "boss@acme.example")
 		if rec.Code != http.StatusOK {
 			t.Fatalf("status = %d, want 200", rec.Code)
 		}
@@ -246,7 +288,7 @@ func TestAuthorize(t *testing.T) {
 
 	t.Run("an authority lookup failure is 500, never an open door", func(t *testing.T) {
 		repo := fakeRepo{org: org, membership: Membership{Role: RoleAdmin}, authorityErr: errors.New("boom")}
-		rec, _ := authorizeWith(repo, nil, "user@example.com")
+		rec, _ := authorizeWith(repo, auth.PlatformAdmins{}, "user@example.com")
 		if rec.Code != http.StatusInternalServerError {
 			t.Fatalf("status = %d, want 500", rec.Code)
 		}
@@ -310,6 +352,46 @@ func TestRequireOrgAdmin(t *testing.T) {
 	}
 }
 
+func TestRequireReviewer(t *testing.T) {
+	next := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
+
+	tests := []struct {
+		name      string
+		role      string
+		right     ReviewRight
+		authority Authority
+		want      int
+	}{
+		{"member with the right passes", RoleMember, ReviewRightGranted, Authority{}, http.StatusOK},
+		{"member without the right is forbidden", RoleMember, ReviewRightNone, Authority{}, http.StatusForbidden},
+		{"no role and no right is forbidden", "", "", Authority{}, http.StatusForbidden},
+		{"admin passes without the right", RoleAdmin, ReviewRightNone, Authority{}, http.StatusOK},
+		{
+			// The right is a member's: an admin stays an admin, and an admin whose
+			// mandate is gone is refused whatever the column says.
+			name:      "admin whose mandate is withdrawn is forbidden even with the right",
+			role:      RoleAdmin,
+			right:     ReviewRightGranted,
+			authority: Authority{Granted: 1},
+			want:      http.StatusForbidden,
+		},
+		{"admin with an active mandate passes", RoleAdmin, ReviewRightNone, Authority{Granted: 1, Mandated: true}, http.StatusOK},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodGet, "/", nil)
+			ctx := contextWithReviewRight(contextWithAuthority(contextWithRole(req.Context(), tt.role), tt.authority), tt.right)
+			rec := httptest.NewRecorder()
+
+			RequireReviewer(next).ServeHTTP(rec, req.WithContext(ctx))
+
+			if rec.Code != tt.want {
+				t.Errorf("status = %d, want %d", rec.Code, tt.want)
+			}
+		})
+	}
+}
+
 func TestRequireMandateAuthority(t *testing.T) {
 	next := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
 
@@ -345,4 +427,43 @@ func (f fakeRepo) ScreeningMatchContext(context.Context, uuid.UUID, uuid.UUID) (
 
 func (f fakeRepo) MemberStatusSnapshots(context.Context, uuid.UUID) ([]MemberStatusSnapshot, error) {
 	return nil, nil
+}
+
+// A suspended or revoked wallet stays readable, and refuses every change but the
+// few that only touch what is already there.
+func TestAuthorizeInactiveWalletIsReadOnly(t *testing.T) {
+	for _, status := range []string{StatusSuspended, StatusRevoked} {
+		h := &Handler{store: fakeRepo{
+			org:        Organization{ID: uuid.New(), Slug: "acme", Status: status},
+			membership: Membership{Role: RoleAdmin},
+		}}
+		ok := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
+		mux := http.NewServeMux()
+		for _, pattern := range []string{
+			"GET /orgs/{slug}/qerds/messages",
+			"POST /orgs/{slug}/qerds/messages",
+			"POST /orgs/{slug}/qerds/messages/{id}/read",
+			"DELETE /orgs/{slug}/members/{userId}",
+		} {
+			mux.Handle(pattern, h.Authorize(ok))
+		}
+		tests := []struct {
+			method, path string
+			want         int
+		}{
+			{http.MethodGet, "/orgs/acme/qerds/messages", http.StatusOK},
+			{http.MethodPost, "/orgs/acme/qerds/messages", http.StatusConflict},
+			{http.MethodPost, "/orgs/acme/qerds/messages/1/read", http.StatusOK},
+			{http.MethodDelete, "/orgs/acme/members/1", http.StatusConflict},
+		}
+		for _, tt := range tests {
+			req := httptest.NewRequest(tt.method, tt.path, nil)
+			req = req.WithContext(auth.ContextWithUser(req.Context(), user.User{ID: uuid.New(), Email: "user@example.com"}))
+			rec := httptest.NewRecorder()
+			mux.ServeHTTP(rec, req)
+			if rec.Code != tt.want {
+				t.Errorf("%s wallet: %s %s = %d, want %d", status, tt.method, tt.path, rec.Code, tt.want)
+			}
+		}
+	}
 }

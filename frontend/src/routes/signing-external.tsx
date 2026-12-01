@@ -1,32 +1,59 @@
 import { useEffect, useState } from "react";
 import { useParams, useSearchParams } from "react-router";
 import { useTranslation } from "react-i18next";
+import type { TFunction } from "i18next";
 import * as React from "react";
 import { ApiError } from "../api/http";
 import {
   SIGNER_STATUS,
   SIGNING_STATUS,
   externalDocumentUrl,
+  getExternalDocument,
 } from "../api/signing";
+import type { SigningStart } from "../api/signing";
 import {
   useDeclineExternalSignMutation,
   useExternalSigningQuery,
   useLinkExternalCredentialMutation,
   useStartExternalSignMutation,
 } from "../api/signing.queries";
+import { returnLinkHost } from "../lib/return-link";
 import { modeLabel } from "../lib/signing-labels";
 import { toast } from "../lib/toast";
-import { Button, Card, Logo, Outcome } from "../ui";
+import { Button, Card, Logo, Outcome, buttonClassName } from "../ui";
 import { DeclineDialog } from "./signing-decline-dialog";
+import { SigningAuthorizationDialog } from "./signing-authorization-dialog";
+import { SigningDocumentViewer } from "./signing-document-viewer";
 
 // The external signing page. An external signee was added to a co-signing request by
 // name + e-mail, so they have no account here and no session: this page is reached
 // with nothing but the one-time link from their mail, and every call it makes is keyed
 // by that token. They run the same two ceremonies a member does — link a signing
-// credential with their own EUDI wallet, then sign — which is what makes the finished
-// PDF carry one qualified signature per signer regardless of who is inside the org.
+// certificate by identifying with their own wallet app, then sign — which is what
+// makes the finished PDF carry one signature per signer regardless of who is inside
+// the org. A signee sent here by another site (a request made over the signing API)
+// is offered a link back to it once they are done; they are never sent there unasked.
+// While the signee still has to sign, the document itself is on the page beside the
+// buttons, so what they sign is what they are looking at.
 
 const NOT_FOUND_STATUS = 404;
+
+// The way back to the site that sent the signee here, for a signee who is done.
+// Nothing when there is no such site.
+function returnLink(
+  returnUrl: string | undefined,
+  t: TFunction,
+): React.ReactNode {
+  const host = returnLinkHost(returnUrl);
+  if (host === null) {
+    return undefined;
+  }
+  return (
+    <a href={returnUrl} className={buttonClassName("primary")}>
+      {t("signing.external.returnTo", { host })}
+    </a>
+  );
+}
 
 export default function SigningExternal(): React.JSX.Element {
   const { t } = useTranslation();
@@ -40,6 +67,12 @@ export default function SigningExternal(): React.JSX.Element {
   const sign = useStartExternalSignMutation(signToken);
   const decline = useDeclineExternalSignMutation(signToken);
   const [declining, setDeclining] = useState(false);
+  // The started link or signature whose Yivi step is shown here, in a dialog.
+  const [authorizing, setAuthorizing] = useState<SigningStart | null>(null);
+  const onStarted = (start: SigningStart): void => {
+    if (start.authorizeInApp) setAuthorizing(start);
+    else window.location.assign(start.authorizeUrl);
+  };
 
   // The ceremony returns here with ?link=ok|failed (credential link) or ?request=<id>
   // (signature). Announce the link outcome once, then strip the flag so a refresh does
@@ -61,13 +94,13 @@ export default function SigningExternal(): React.JSX.Element {
 
   const onLink = (): void =>
     link.mutate(undefined, {
-      onSuccess: (start) => window.location.assign(start.authorizeUrl),
+      onSuccess: onStarted,
       onError: () => toast.error(t("signing.external.startError")),
     });
 
   const onSign = (): void =>
     sign.mutate(undefined, {
-      onSuccess: (start) => window.location.assign(start.authorizeUrl),
+      onSuccess: onStarted,
       onError: () => toast.error(t("signing.external.startError")),
     });
 
@@ -85,9 +118,31 @@ export default function SigningExternal(): React.JSX.Element {
     view.error instanceof ApiError &&
     view.error.status === NOT_FOUND_STATUS;
 
+  // The signee still has a decision to make: the only state the document is shown in.
+  const reviewing =
+    view.isSuccess &&
+    view.data.signerStatus !== SIGNER_STATUS.signed &&
+    view.data.signerStatus !== SIGNER_STATUS.declined &&
+    view.data.status !== SIGNING_STATUS.failed &&
+    view.data.status !== SIGNING_STATUS.declined;
+
   return (
-    <div className="bg-surface-2 flex min-h-screen items-center justify-center p-6">
-      <Card className="w-full max-w-md p-8">
+    <div
+      className={
+        reviewing
+          ? "bg-surface-2 flex min-h-screen flex-col items-center gap-6 p-6 lg:flex-row lg:items-start lg:justify-center"
+          : "bg-surface-2 flex min-h-screen items-center justify-center p-6"
+      }
+    >
+      {reviewing && (
+        <Card className="w-full max-w-3xl min-w-0 p-4 lg:flex-1">
+          <SigningDocumentViewer
+            filename={view.data.filename}
+            load={(signal) => getExternalDocument(signToken, signal)}
+          />
+        </Card>
+      )}
+      <Card className="w-full max-w-md p-6 sm:p-8 lg:sticky lg:top-6">
         <div className="flex justify-center">
           <Logo />
         </div>
@@ -122,6 +177,7 @@ export default function SigningExternal(): React.JSX.Element {
                   ? t("signing.external.requestDeclinedHint")
                   : t("signing.external.signedWaitingHint")
             }
+            action={returnLink(view.data.returnUrl, t)}
           />
         ) : view.data.signerStatus === SIGNER_STATUS.declined ? (
           <Outcome
@@ -129,6 +185,7 @@ export default function SigningExternal(): React.JSX.Element {
             icon="close"
             title={t("signing.external.declinedTitle")}
             message={t("signing.external.declinedHint")}
+            action={returnLink(view.data.returnUrl, t)}
           />
         ) : view.data.status === SIGNING_STATUS.failed ? (
           <Outcome
@@ -146,7 +203,7 @@ export default function SigningExternal(): React.JSX.Element {
           />
         ) : (
           <>
-            <h1 className="mt-6 text-center text-[22px] font-bold">
+            <h1 className="mt-6 text-center text-[22px] font-bold wrap-anywhere">
               {view.data.filename}
             </h1>
             <p className="text-ink-soft mt-1 text-center text-[14px]">
@@ -247,6 +304,12 @@ export default function SigningExternal(): React.JSX.Element {
           busy={decline.isPending}
           onConfirm={onDecline}
           onClose={() => setDeclining(false)}
+        />
+      )}
+      {authorizing && (
+        <SigningAuthorizationDialog
+          start={authorizing}
+          onClose={() => setAuthorizing(null)}
         />
       )}
     </div>

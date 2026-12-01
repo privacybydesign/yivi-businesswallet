@@ -13,12 +13,16 @@ import {
   deleteHeldAttestation,
   getAttestationClaim,
   getAttestationKeys,
+  getAttestationRulebooks,
+  importAttestationRulebook,
   getAttestationSchemaIssuerConfig,
   getAttestationSchemas,
   getAttestationTemplates,
   getCredentialOffers,
   getHeldAttestations,
   getHeldAttestationClaims,
+  getHeldAttestationHistory,
+  recheckHeldAttestation,
   getIssuedAttestation,
   getIssuedAttestations,
   getOnboardingAttestations,
@@ -36,6 +40,7 @@ import type {
   AttestationIssuerConfig,
   AttestationKey,
   AttestationKeyInput,
+  AttestationRulebook,
   AttestationSchema,
   AttestationSchemaInput,
   AttestationSchemaUpdate,
@@ -51,6 +56,9 @@ import type {
   IssueResult,
   OnboardingAttestation,
 } from "./attestations";
+import type { AuditEvent } from "./organization";
+import { useOrgStreamConnected } from "./org-events";
+import { errorCode } from "../lib/api-error";
 import { toast } from "../lib/toast";
 
 // The ledger reconciles status on read, so an offered attestation is re-fetched
@@ -75,6 +83,10 @@ export function attestationSchemaIssuerConfigQueryKey(
     schemaId,
     "issuer-config",
   ];
+}
+
+export function attestationRulebooksQueryKey(slug: string): readonly string[] {
+  return ["organizations", "detail", slug, "attestations", "rulebooks"];
 }
 
 export function attestationTemplatesQueryKey(slug: string): readonly string[] {
@@ -102,19 +114,48 @@ export function issuedAttestationQueryKey(
   return ["organizations", "detail", slug, "attestations", "issued", issuedId];
 }
 
+// What an attestations event re-reads: the issued ledger (list and each
+// detail), the incoming offers, and the wallet an accepted offer lands in.
+// Schemas, templates and keys only change by the reader's own hand.
+export function attestationReads(
+  slug: string,
+): (query: { queryKey: readonly unknown[] }) => boolean {
+  const prefixes = [
+    issuedAttestationsQueryKey(slug),
+    credentialOffersQueryKey(slug),
+    heldAttestationsBaseQueryKey(slug),
+  ];
+  return ({ queryKey }) =>
+    prefixes.some((prefix) => prefix.every((part, i) => queryKey[i] === part));
+}
+
 export function attestationClaimQueryKey(token: string): readonly string[] {
   return ["attestations", "claim", token];
+}
+
+// The held list and each held credential's reads, in every language.
+function heldAttestationsBaseQueryKey(slug: string): readonly string[] {
+  return ["organizations", "detail", slug, "attestations", "held"];
 }
 
 export function heldAttestationsQueryKey(
   slug: string,
   lang: string,
 ): readonly string[] {
-  return ["organizations", "detail", slug, "attestations", "held", lang];
+  return [...heldAttestationsBaseQueryKey(slug), lang];
 }
 
 export function credentialOffersQueryKey(slug: string): readonly string[] {
   return ["organizations", "detail", slug, "attestations", "offers"];
+}
+
+// One held credential's detail in every language it was read in: the prefix
+// of heldAttestationClaimsQueryKey.
+export function heldClaimsBaseQueryKey(
+  slug: string,
+  heldId: string,
+): readonly string[] {
+  return ["organizations", "detail", slug, "attestations", "held", heldId];
 }
 
 export function heldAttestationClaimsQueryKey(
@@ -122,15 +163,7 @@ export function heldAttestationClaimsQueryKey(
   heldId: string,
   lang: string,
 ): readonly string[] {
-  return [
-    "organizations",
-    "detail",
-    slug,
-    "attestations",
-    "held",
-    heldId,
-    lang,
-  ];
+  return [...heldClaimsBaseQueryKey(slug, heldId), lang];
 }
 
 // Public claim polling: re-fetches while the attestation is still offered so the
@@ -245,14 +278,50 @@ export function useIssuedAttestationQuery(
   issuedId: string,
   enabled = true,
 ): UseQueryResult<IssuedAttestation, Error> {
+  const streaming = useOrgStreamConnected(slug);
   return useQuery({
     queryKey: issuedAttestationQueryKey(slug, issuedId),
     queryFn: ({ signal }) => getIssuedAttestation(slug, issuedId, signal),
     enabled: enabled && slug !== "" && issuedId !== "",
+    // Kept while the stream is up for an issuer that cannot say an offer was
+    // claimed (Veramo), so this read is what asks it. The EU issuer reports
+    // it, which arrives as an event.
     refetchInterval: (query) =>
-      query.state.data?.status === OFFERED_STATUS
+      query.state.data?.status === OFFERED_STATUS &&
+      (query.state.data.claimReported !== true || !streaming)
         ? OFFERED_POLL_INTERVAL_MS
         : false,
+  });
+}
+
+export function useAttestationRulebooksQuery(
+  slug: string,
+  enabled = true,
+): UseQueryResult<AttestationRulebook[], Error> {
+  return useQuery({
+    queryKey: attestationRulebooksQueryKey(slug),
+    queryFn: ({ signal }) => getAttestationRulebooks(slug, signal),
+    enabled: enabled && slug !== "",
+    staleTime: Infinity,
+  });
+}
+
+// Imports a WE BUILD rulebook as a schema plus nothing else: the admin makes a
+// template for it like for any schema.
+export function useImportAttestationRulebookMutation(
+  slug: string,
+): UseMutationResult<AttestationSchema, Error, string> {
+  const queryClient = useQueryClient();
+  const { t } = useTranslation();
+  return useMutation({
+    mutationFn: (rulebookId) => importAttestationRulebook(slug, rulebookId),
+    meta: { suppressErrorToast: true },
+    onSuccess: () => {
+      toast.success(t("toasts.attestationRulebookImported"));
+      void queryClient.invalidateQueries({
+        queryKey: attestationSchemasQueryKey(slug),
+      });
+    },
   });
 }
 
@@ -474,11 +543,16 @@ export function useIssueAttestationMutation(
 
 export function useRevokeIssuedAttestationMutation(
   slug: string,
-): UseMutationResult<IssuedAttestation, Error, { issuedId: string }> {
+): UseMutationResult<
+  IssuedAttestation,
+  Error,
+  { issuedId: string; reason: string }
+> {
   const queryClient = useQueryClient();
   const { t } = useTranslation();
   return useMutation({
-    mutationFn: ({ issuedId }) => revokeIssuedAttestation(slug, issuedId),
+    mutationFn: ({ issuedId, reason }) =>
+      revokeIssuedAttestation(slug, issuedId, reason),
     meta: { suppressErrorToast: true },
     onSuccess: (_data, { issuedId }) => {
       toast.success(t("toasts.attestationRevoked"));
@@ -573,6 +647,9 @@ export function useCredentialOffersQuery(
   });
 }
 
+// OFFER_USED is the backend's code for an offer the issuer no longer accepts.
+const OFFER_USED = "offer_used";
+
 export function useAcceptCredentialOfferMutation(
   slug: string,
 ): UseMutationResult<void, Error, { offerId: string }> {
@@ -581,6 +658,18 @@ export function useAcceptCredentialOfferMutation(
   return useMutation({
     mutationFn: async ({ offerId }) => {
       await acceptCredentialOffer(slug, offerId);
+    },
+    meta: { suppressErrorToast: true },
+    onError: (error) => {
+      if (errorCode(error) !== OFFER_USED) {
+        toast.error(t("toasts.error"));
+        return;
+      }
+      // The backend closed the offer, so it leaves the list.
+      toast.error(t("toasts.credentialOfferUsed"));
+      void queryClient.invalidateQueries({
+        queryKey: credentialOffersQueryKey(slug),
+      });
     },
     onSuccess: () => {
       toast.success(t("toasts.credentialOfferAccepted"));
@@ -607,6 +696,48 @@ export function useDeclineCredentialOfferMutation(
       toast.success(t("toasts.credentialOfferDeclined"));
       void queryClient.invalidateQueries({
         queryKey: credentialOffersQueryKey(slug),
+      });
+    },
+  });
+}
+
+export function useHeldHistoryQuery(
+  slug: string,
+  heldId: string,
+): UseQueryResult<AuditEvent[], Error> {
+  return useQuery({
+    queryKey: [
+      "organizations",
+      "detail",
+      slug,
+      "attestations",
+      "held",
+      heldId,
+      "history",
+    ],
+    queryFn: ({ signal }) => getHeldAttestationHistory(slug, heldId, signal),
+    enabled: slug !== "" && heldId !== "",
+  });
+}
+
+// A re-check can move any credential's state, so the whole wallet is re-read;
+// the toast speaks for the credential it was asked for.
+export function useRecheckHeldMutation(
+  slug: string,
+  heldId: string,
+): UseMutationResult<boolean, Error, void> {
+  const queryClient = useQueryClient();
+  const { t } = useTranslation();
+  return useMutation({
+    mutationFn: () => recheckHeldAttestation(slug, heldId),
+    onSuccess: (changed) => {
+      toast.success(
+        changed
+          ? t("toasts.attestationHeldRechecked")
+          : t("toasts.attestationHeldRecheckedSame"),
+      );
+      void queryClient.invalidateQueries({
+        queryKey: ["organizations", "detail", slug, "attestations", "held"],
       });
     },
   });

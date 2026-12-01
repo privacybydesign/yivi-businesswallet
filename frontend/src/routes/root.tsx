@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Outlet, useMatches } from "react-router";
+import { useTranslation } from "react-i18next";
 import { useLogoutMutation, useMeQuery } from "../api/auth.queries";
 import {
   useMyOrganizationsQuery,
@@ -13,10 +14,17 @@ import {
   clearOrgTheme,
   shouldApplyOrgTheme,
 } from "../lib/theme";
+import type { OrgTheme } from "../api/theme";
+import {
+  WALLET_PREVIEW_READY,
+  inWalletPreview,
+  isWalletPreviewMessage,
+} from "../lib/wallet-preview";
 import { BrandProvider, MobileNavContext, Sidebar } from "../ui";
 import * as React from "react";
 
 export default function Root(): React.JSX.Element | null {
+  const { t } = useTranslation();
   const { data: me } = useMeQuery();
   const logout = useLogoutMutation();
   const matches = useMatches();
@@ -60,10 +68,33 @@ export default function Root(): React.JSX.Element | null {
     }
   }, [activeSlug, organizations]);
 
+  // Framed as the branding settings' preview, the wallet wears the draft
+  // theme they send instead of the saved one (lib/wallet-preview.ts).
+  const [previewing] = useState(inWalletPreview);
+  const [draftTheme, setDraftTheme] = useState<OrgTheme>();
+  useEffect(() => {
+    if (!previewing) {
+      return;
+    }
+    const origin = window.location.origin;
+    function receive(event: MessageEvent): void {
+      if (
+        event.origin === origin &&
+        event.source === window.parent &&
+        isWalletPreviewMessage(event.data)
+      ) {
+        setDraftTheme(event.data.theme);
+      }
+    }
+    window.addEventListener("message", receive);
+    window.parent.postMessage({ type: WALLET_PREVIEW_READY }, origin);
+    return () => window.removeEventListener("message", receive);
+  }, [previewing]);
+
   // Apply the active org's branding at runtime, mapping its colours onto the
   // design tokens; fall back to the default look when no org is in the URL.
   const theme = useOrgThemeQuery(activeSlug ?? "");
-  const orgTheme = theme.data;
+  const orgTheme = previewing ? (draftTheme ?? theme.data) : theme.data;
   useEffect(() => {
     if (!activeSlug) {
       clearOrgTheme();
@@ -78,9 +109,12 @@ export default function Root(): React.JSX.Element | null {
     }
     applyOrgTheme(orgTheme);
     // Cache the resolved palette so the next full reload of this org paints its
-    // branding before React hydrates (see index.html), avoiding the FOUC.
-    cacheOrgTheme(activeSlug, orgTheme);
-  }, [activeSlug, orgTheme]);
+    // branding before React hydrates (see index.html), avoiding the FOUC. A
+    // draft is never cached.
+    if (!previewing) {
+      cacheOrgTheme(activeSlug, orgTheme);
+    }
+  }, [activeSlug, orgTheme, previewing]);
   useEffect(() => clearOrgTheme, []);
 
   const activeOrg = organizations?.find((org) => org.slug === activeSlug);
@@ -118,6 +152,20 @@ export default function Root(): React.JSX.Element | null {
             onNavigate={closeNav}
           />
           <main className="min-w-0 flex-1">
+            {activeOrg?.testMode && (
+              <output className="bg-warning-bg text-warning-fg block px-4 py-2 text-[13px] font-semibold sm:px-8">
+                {t("testMode.banner")}
+              </output>
+            )}
+            {activeOrg && activeOrg.status !== "active" && (
+              <output className="bg-error-bg text-error block px-4 py-2 text-[13px] font-semibold sm:px-8">
+                {t(
+                  activeOrg.status === "suspended"
+                    ? "walletReadOnly.suspended"
+                    : "walletReadOnly.revoked",
+                )}
+              </output>
+            )}
             <Outlet />
           </main>
         </div>

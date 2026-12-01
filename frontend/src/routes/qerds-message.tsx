@@ -1,7 +1,10 @@
 import { Link, useParams } from "react-router";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
-import { useQerdsMessageQuery } from "../api/qerds.queries";
+import {
+  useMarkQerdsMessageReadMutation,
+  useQerdsMessageQuery,
+} from "../api/qerds.queries";
 import { useOrganizationQuery } from "../api/organization.queries";
 import { downloadQerdsAttachment } from "../api/qerds";
 import type {
@@ -20,9 +23,10 @@ import {
 import { toast } from "../lib/toast";
 import { Button, Card, Icon, Tag, TopBar } from "../ui";
 import * as React from "react";
+import { envelopeMessage } from "../lib/qerds-envelope";
 
 const EYEBROW =
-  "text-muted font-mono text-[11px] font-medium tracking-[0.06em] uppercase";
+  "text-muted font-label text-[11px] font-medium tracking-[0.06em] uppercase";
 
 // Matches the Button component's secondary/md classes so the deep-link to the
 // Attestations page reads as a regular action while staying a real navigation
@@ -41,6 +45,8 @@ function credentialOfferStatusLabel(
       return t("qerds.offer.status.accepted");
     case "declined":
       return t("qerds.offer.status.declined");
+    case "failed":
+      return t("qerds.offer.status.failed");
     default:
       return t("attestations.offers.pending");
   }
@@ -57,13 +63,13 @@ function OfferCard({
   senderAddress,
   rawBody,
   t,
-}: {
+}: Readonly<{
   slug: string;
   offer: QerdsCredentialOffer;
   senderAddress: string;
   rawBody: string;
   t: TFunction;
-}): React.JSX.Element {
+}>): React.JSX.Element {
   const credentialName =
     offer.credentialName || t("attestations.offers.unnamedCredential");
   const sender = offer.senderOrgName || senderAddress;
@@ -131,12 +137,12 @@ function DetailRow({
   value,
   mono,
   capitalize,
-}: {
+}: Readonly<{
   label: string;
   value: string;
   mono?: boolean;
   capitalize?: boolean;
-}): React.JSX.Element {
+}>): React.JSX.Element {
   return (
     <div className="flex items-center justify-between gap-3">
       <span className={EYEBROW}>{label}</span>
@@ -157,11 +163,11 @@ function EvidenceItem({
   evidence,
   dateFormatter,
   t,
-}: {
+}: Readonly<{
   evidence: QerdsEvidence;
   dateFormatter: Intl.DateTimeFormat;
   t: TFunction;
-}): React.JSX.Element {
+}>): React.JSX.Element {
   return (
     <li className="flex gap-3">
       <span className="text-valid inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[color-mix(in_srgb,var(--color-valid)_14%,transparent)]">
@@ -197,12 +203,12 @@ function AttachmentsCard({
   messageId,
   attachments,
   t,
-}: {
+}: Readonly<{
   slug: string;
   messageId: string;
   attachments: QerdsAttachment[];
   t: TFunction;
-}): React.JSX.Element {
+}>): React.JSX.Element {
   const [downloadingId, setDownloadingId] = React.useState<string | null>(null);
 
   async function download(attachment: QerdsAttachment): Promise<void> {
@@ -251,6 +257,52 @@ function AttachmentsCard({
   );
 }
 
+function MessageBodyCard({
+  body,
+  t,
+}: Readonly<{
+  body: string;
+  t: TFunction;
+}>): React.JSX.Element {
+  const readable = envelopeMessage(body);
+  let content: React.ReactNode;
+  if (body.trim() === "") {
+    content = (
+      <p className="text-ink-soft mt-2 text-[14px] italic">
+        {t("qerds.message.noBody")}
+      </p>
+    );
+  } else if (readable === null) {
+    content = (
+      <p className="text-ink mt-2 text-[14px] whitespace-pre-wrap">{body}</p>
+    );
+  } else {
+    content = (
+      <>
+        <p className="text-ink mt-2 text-[14px] whitespace-pre-wrap">
+          {readable}
+        </p>
+        <details className="mt-4">
+          <summary className="text-link cursor-pointer text-[11.5px]">
+            {t("qerds.offer.rawEnvelope")}
+          </summary>
+          <pre className="bg-surface-2 border-line text-ink-soft mt-1.5 overflow-x-auto rounded-md border p-2.5 font-mono text-[11px] break-all whitespace-pre-wrap">
+            {body}
+          </pre>
+        </details>
+      </>
+    );
+  }
+  return (
+    <Card className="p-6">
+      <h2 className="text-[16px] font-semibold">
+        {t("qerds.message.content")}
+      </h2>
+      {content}
+    </Card>
+  );
+}
+
 export default function QerdsMessage(): React.JSX.Element {
   const { t, i18n } = useTranslation();
   const { orgSlug, messageId } = useParams();
@@ -263,6 +315,15 @@ export default function QerdsMessage(): React.JSX.Element {
   const message = messageQuery.data;
   const notFound =
     messageQuery.error instanceof ApiError && messageQuery.error.status === 404;
+
+  const { mutate: markRead } = useMarkQerdsMessageReadMutation(slug);
+  const unopened =
+    message?.direction === "inbound" && message.status === "received";
+  React.useEffect(() => {
+    if (unopened) {
+      markRead({ messageId: id });
+    }
+  }, [unopened, id, markRead]);
 
   const dateFormatter = React.useMemo(
     () =>
@@ -277,7 +338,7 @@ export default function QerdsMessage(): React.JSX.Element {
   const shell = (body: React.ReactNode): React.JSX.Element => (
     <>
       <TopBar title={t("qerds.message.title")} />
-      <div className="p-8">{body}</div>
+      <div className="p-4 sm:p-8">{body}</div>
     </>
   );
   const notice = (text: string, isError = false): React.JSX.Element => (
@@ -317,7 +378,7 @@ export default function QerdsMessage(): React.JSX.Element {
         }
       />
 
-      <div className="grid grid-cols-1 gap-5 p-8 lg:grid-cols-[1fr_320px]">
+      <div className="grid grid-cols-1 gap-5 p-4 sm:p-8 lg:grid-cols-[1fr_320px]">
         <div className="flex flex-col gap-4">
           {message.offer ? (
             <OfferCard
@@ -328,20 +389,7 @@ export default function QerdsMessage(): React.JSX.Element {
               t={t}
             />
           ) : (
-            <Card className="p-6">
-              <h2 className="text-[16px] font-semibold">
-                {t("qerds.message.content")}
-              </h2>
-              {message.body.trim() === "" ? (
-                <p className="text-ink-soft mt-2 text-[14px] italic">
-                  {t("qerds.message.noBody")}
-                </p>
-              ) : (
-                <p className="text-ink mt-2 text-[14px] whitespace-pre-wrap">
-                  {message.body}
-                </p>
-              )}
-            </Card>
+            <MessageBodyCard body={message.body} t={t} />
           )}
 
           {message.attachments.length > 0 && (

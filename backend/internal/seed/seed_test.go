@@ -87,6 +87,9 @@ func TestDemoOrgsMatchRegister(t *testing.T) {
 	data := registryprovider.DefaultDataset()
 
 	for _, o := range demoOrganizations {
+		if o.repKind == "" {
+			continue
+		}
 		reg, ok := data[o.kvkNumber]
 		if !ok {
 			t.Errorf("demo org %q (kvk %s) is not in the register dataset", o.slug, o.kvkNumber)
@@ -96,21 +99,25 @@ func TestDemoOrgsMatchRegister(t *testing.T) {
 			t.Errorf("demo org %q identity = %q/%q, register has %q/%q", o.slug, o.name, o.euid, reg.LegalName, reg.EUID)
 		}
 
-		want := identity.Name{GivenNames: o.repGiven, LastName: o.repFamily}
-		matched := false
-		for _, rep := range reg.Representatives {
-			stored := identity.Name{GivenNames: rep.GivenNames, LastName: rep.FamilyName}
-			if identity.Reconcile(want, &stored) != identity.Review &&
-				rep.DateOfBirth == o.repDOB && rep.Kind == o.repKind && rep.Authority == o.repAuth {
-				matched = true
-				break
-			}
-		}
-		if !matched {
+		if !hasPrimaryRepresentative(o, reg) {
 			t.Errorf("demo org %q primary representative %s %s (%s/%s, dob %s) has no matching register entry",
 				o.slug, o.repGiven, o.repFamily, o.repKind, o.repAuth, o.repDOB)
 		}
 	}
+}
+
+// hasPrimaryRepresentative reports whether the register lists o's primary
+// representative: the same name, birth date, kind and authority.
+func hasPrimaryRepresentative(o demoOrganization, reg registryprovider.Registration) bool {
+	want := identity.Name{GivenNames: o.repGiven, LastName: o.repFamily}
+	for _, rep := range reg.Representatives {
+		stored := identity.Name{GivenNames: rep.GivenNames, LastName: rep.FamilyName}
+		if identity.Reconcile(want, &stored) != identity.Review &&
+			rep.DateOfBirth == o.repDOB && rep.Kind == o.repKind && rep.Authority == o.repAuth {
+			return true
+		}
+	}
+	return false
 }
 
 // TestRegisterOnlyCompanyIsOpenable is the regression for the unreachable
@@ -304,4 +311,55 @@ func assertLangs(t *testing.T, what string, langs []string) {
 			t.Errorf("%s is missing language %q", what, lang)
 		}
 	}
+}
+
+// TestBewindCredentialsAreWellFormed holds the beschermingsbewind demo's
+// catalogue to what the editor accepts: supported types, unique keys, both
+// languages, and template pre-fills that name declared attributes with a
+// source valid for the schema's subject type.
+func TestBewindCredentialsAreWellFormed(t *testing.T) {
+	supported := map[string]bool{}
+	for _, s := range attestation.SupportedAttributeTypes {
+		supported[s] = true
+	}
+	seenVCTs := map[string]bool{}
+	for _, c := range bewindCredentials {
+		s := c.schema
+		if s.VCT == "" || s.CredentialConfigID == "" || c.template.Name == "" {
+			t.Fatalf("bewind credential %q needs a VCT, a CredentialConfigID and a template name", s.DisplayName)
+		}
+		if seenVCTs[s.VCT] {
+			t.Errorf("bewind VCT %q is duplicated", s.VCT)
+		}
+		seenVCTs[s.VCT] = true
+		assertLangs(t, s.VCT+" display", toLangs(s.Display))
+
+		keys := assertBewindAttributes(t, s, supported)
+		for key := range c.template.DefaultAttributes {
+			if !keys[key] {
+				t.Errorf("%s template default %q is not a schema attribute", s.VCT, key)
+			}
+		}
+		if err := attestation.ValidateAttributeSources(s.SubjectType, s.Attributes, c.template.AttributeSources); err != nil {
+			t.Errorf("%s template sources: %v", s.VCT, err)
+		}
+	}
+}
+
+// assertBewindAttributes checks s's attributes have unique keys, a supported
+// type and both languages, and returns the keys.
+func assertBewindAttributes(t *testing.T, s attestation.Schema, supported map[string]bool) map[string]bool {
+	t.Helper()
+	keys := map[string]bool{}
+	for _, a := range s.Attributes {
+		if keys[a.Key] {
+			t.Errorf("%s attribute key %q is duplicated", s.VCT, a.Key)
+		}
+		keys[a.Key] = true
+		if !supported[a.Type] {
+			t.Errorf("%s attribute %q has unsupported type %q", s.VCT, a.Key, a.Type)
+		}
+		assertLangs(t, s.VCT+" attribute "+a.Key+" display", toLangsLabel(a.Display))
+	}
+	return keys
 }

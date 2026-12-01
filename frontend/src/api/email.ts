@@ -175,9 +175,11 @@ export interface TestEmailInput {
 // renders the matrix the list endpoint returns.
 export const MAIL_TEMPLATE_KINDS = [
   "credential_offer",
+  "credential_revoked",
   "event_notification",
   "export_ready",
   "identity_overdue",
+  "identity_proofing_requested",
   "identity_reminder",
   "identity_requested",
   "invitation",
@@ -208,6 +210,7 @@ export const MAIL_BLOCK_TYPES = [
   "heading",
   "paragraph",
   "button",
+  "qr",
   "divider",
   "footer",
 ] as const;
@@ -216,7 +219,7 @@ export type MailBlockType = (typeof MAIL_BLOCK_TYPES)[number];
 
 // One layout block. Which fields apply depends on the type: text belongs to
 // heading, paragraph and footer blocks; label, url and linkFallback to button
-// blocks; logo and divider carry nothing. The backend rejects a field on a block
+// blocks; label (a caption) and url to QR blocks; logo and divider carry nothing. The backend rejects a field on a block
 // type it does not belong to.
 export const mailBlockSchema = z.object({
   type: z.enum(MAIL_BLOCK_TYPES),

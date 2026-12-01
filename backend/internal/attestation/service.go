@@ -7,13 +7,17 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
 
+	"github.com/privacybydesign/yivi-businesswallet/backend/internal/attestation/rulebook"
+	"github.com/privacybydesign/yivi-businesswallet/backend/internal/audit"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/eudiholder"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/openid4vciissuer"
+	"github.com/privacybydesign/yivi-businesswallet/backend/internal/qerds"
 )
 
 const claimTokenBytes = 24
@@ -23,6 +27,10 @@ const claimTokenBytes = 24
 // the bound is that a detached context cannot be cancelled by the acceptance that
 // just failed (see Service.releaseClaim).
 const releaseClaimTimeout = 5 * time.Second
+
+// listReconcileBudget bounds the issuer calls one Issued-tab load may spend, so a
+// slow issuer cannot keep the whole ledger from loading.
+const listReconcileBudget = 5 * time.Second
 
 // issuer is the hosted-issuer seam the service orchestrates (see
 // internal/openid4vciissuer). Accept the interface; the concrete client/stub is
@@ -51,7 +59,8 @@ type issuedStore interface {
 	MarkFailed(ctx context.Context, orgID, id uuid.UUID) error
 	MarkClaimed(ctx context.Context, orgID, id uuid.UUID, credentialUUID string) (Issued, error)
 	GetIssued(ctx context.Context, orgID, id uuid.UUID) (Issued, error)
-	Revoke(ctx context.Context, orgID, id uuid.UUID) (Issued, error)
+	ListIssued(ctx context.Context, orgID uuid.UUID) ([]Issued, error)
+	Revoke(ctx context.Context, orgID, id uuid.UUID, reason string) (Issued, error)
 	Cancel(ctx context.Context, orgID, id uuid.UUID) (Issued, error)
 	GetClaim(ctx context.Context, token string) (claimRow, error)
 }
@@ -63,6 +72,9 @@ type heldMutator interface {
 	ListHeld(ctx context.Context, orgID uuid.UUID) ([]HeldAttestation, error)
 	GetHeld(ctx context.Context, orgID, id uuid.UUID) (HeldAttestation, error)
 	SoftDeleteHeld(ctx context.Context, orgID, id uuid.UUID) error
+	RecordHeldStatusChange(ctx context.Context, orgID, id uuid.UUID, vct string, status HeldStatus) (bool, error)
+	HeldHistory(ctx context.Context, orgID, id uuid.UUID) ([]audit.Event, error)
+	HolderOrgs(ctx context.Context) ([]uuid.UUID, error)
 }
 
 // offerStore is the pending-offer queue the service coordinates for the
@@ -71,8 +83,9 @@ type offerStore interface {
 	ListPendingOffers(ctx context.Context, orgID uuid.UUID) ([]CredentialOffer, error)
 	ClaimOffer(ctx context.Context, orgID, id uuid.UUID) (CredentialOffer, error)
 	ReleaseOffer(ctx context.Context, orgID, id uuid.UUID) error
+	FailOffer(ctx context.Context, orgID, id uuid.UUID) error
 	AcceptOffer(ctx context.Context, orgID, id uuid.UUID, in HeldInput) (HeldAttestation, error)
-	DeclineOffer(ctx context.Context, orgID, id uuid.UUID) error
+	DeclineOffer(ctx context.Context, orgID, id uuid.UUID) (CredentialOffer, error)
 }
 
 // holderEngine is the organization's holder-wallet engine seam the service
@@ -86,11 +99,17 @@ type holderEngine interface {
 	Claims(ctx context.Context, orgID uuid.UUID, ref, vct, lang string) (eudiholder.HeldCredential, error)
 	Displays(ctx context.Context, orgID uuid.UUID, lang string) (map[string]eudiholder.HeldDisplay, error)
 	Validities(ctx context.Context, orgID uuid.UUID) (map[string]eudiholder.HeldValidity, error)
+	RefreshStatuses(ctx context.Context, orgID uuid.UUID) (int, error)
+	RefreshStatus(ctx context.Context, orgID uuid.UUID, ref string) (int, error)
+	Payload(ctx context.Context, orgID uuid.UUID, ref string) (map[string]any, error)
 }
 
 // emailNotifier delivers a person-facing "your credential is ready" e-mail.
 type emailNotifier interface {
 	SendCredentialOffer(ctx context.Context, orgID uuid.UUID, to, orgName, credentialName, claimURL, txCode string) error
+	// SendCredentialRevoked tells a natural-person holder that a credential was
+	// revoked, and why.
+	SendCredentialRevoked(ctx context.Context, orgID uuid.UUID, to, orgName, credentialName, reason string) error
 }
 
 // qerdsNotifier delivers an organization-facing OpenID4VCI credential offer over
@@ -99,22 +118,40 @@ type emailNotifier interface {
 // not a claim link.
 type qerdsNotifier interface {
 	SendCredentialOffer(ctx context.Context, orgID uuid.UUID, toAddress, orgName, credentialName, offerURI string) error
+	// SendCredentialRevoked tells the holder at toAddress that a credential it
+	// was issued has been revoked, and why.
+	SendCredentialRevoked(ctx context.Context, orgID uuid.UUID, toAddress, credentialName, reason string) error
 }
 
 // Service coordinates issuance across the ledger store, the hosted issuer and the
 // two recipient-delivery channels (e-mail for people, QERDS for organizations).
 type Service struct {
-	store      issuedStore
-	issuer     issuer
-	instances  issuerInstanceResolver
-	email      emailNotifier
-	qerds      qerdsNotifier
-	held       heldMutator
-	offers     offerStore
-	holder     holderEngine
-	appBaseURL string
-	now        func() time.Time
+	store       issuedStore
+	issuer      issuer
+	instances   issuerInstanceResolver
+	email       emailNotifier
+	qerds       qerdsNotifier
+	held        heldMutator
+	offers      offerStore
+	holder      holderEngine
+	appBaseURL  string
+	now         func() time.Time
+	statusLists StatusListPolicy
+	heldFresh   heldFreshness
+	ownerID     ownerIDRevoker
+	localOrgs   localOrgs
+	localIssued declineMarker
 }
+
+// ownerIDRevoker acts on the org's owner identification data (the EBWOID its
+// wallet opened with) being revoked by its issuer.
+type ownerIDRevoker interface {
+	OwnerIDRevoked(ctx context.Context, orgID uuid.UUID) error
+}
+
+// SetOwnerIDRevoker sets who acts when a status re-check finds the org's EBWOID
+// revoked. Without it nothing happens beyond the audit.
+func (s *Service) SetOwnerIDRevoker(r ownerIDRevoker) { s.ownerID = r }
 
 func NewService(store issuedStore, iss issuer, instances issuerInstanceResolver, email emailNotifier, qerds qerdsNotifier, held heldMutator, offers offerStore, holder holderEngine, appBaseURL string) *Service {
 	return &Service{
@@ -128,7 +165,59 @@ func NewService(store issuedStore, iss issuer, instances issuerInstanceResolver,
 		holder:     holder,
 		appBaseURL: strings.TrimRight(appBaseURL, "/"),
 		now:        time.Now,
+		heldFresh: heldFreshness{
+			checked: map[uuid.UUID]time.Time{},
+			running: map[uuid.UUID]chan struct{}{},
+		},
 	}
+}
+
+// StatusListPolicy says which credentials this deployment's issuers can put on a
+// Token Status List, which a credential valid over 24 hours needs (CS-10).
+type StatusListPolicy struct {
+	// Enforce refuses what needs a status list the issuer lacks. Off on a local stack.
+	Enforce bool
+	// Default is true when the default issuer puts every credential on a status list.
+	Default bool
+	// RulebookRouted is true when rulebook credentials go to their own issuer, which
+	// ignores the template validity and issues for as long as its own configuration
+	// says. Rulebook says whether that issuer puts them on a status list.
+	RulebookRouted bool
+	Rulebook       bool
+}
+
+// SetStatusListPolicy sets what CheckValidity refuses. Without it nothing is refused.
+func (s *Service) SetStatusListPolicy(p StatusListPolicy) { s.statusLists = p }
+
+// localOrgs finds the organization in this wallet behind a digital address.
+type localOrgs interface {
+	OrgByAddress(ctx context.Context, address string) (uuid.UUID, error)
+	DefaultAddress(ctx context.Context, orgID uuid.UUID) (qerds.Address, error)
+}
+
+// SetLocalIssuers lets a decline reach an issuer in this wallet directly.
+// Without it a decline tells no issuer, and its offer expires.
+func (s *Service) SetLocalIssuers(orgs localOrgs, issued declineMarker) {
+	s.localOrgs, s.localIssued = orgs, issued
+}
+
+// CheckValidity refuses a template this deployment may not issue: one whose
+// credentials live over 24 hours without a status list to revoke them on.
+func (s *Service) CheckValidity(validitySeconds *int, rulebook bool) error {
+	p := s.statusLists
+	if !p.Enforce {
+		return nil
+	}
+	if rulebook && p.RulebookRouted {
+		if !p.Rulebook {
+			return ErrRulebookStatusListRequired
+		}
+		return nil
+	}
+	if !p.Default && needsStatusList(validitySeconds) {
+		return ErrStatusListRequired
+	}
+	return nil
 }
 
 // instanceFor resolves the org's issuer instance so offers route to that org's
@@ -160,14 +249,20 @@ func (s *Service) Issue(ctx context.Context, orgID uuid.UUID, issuedBy *uuid.UUI
 	if err := checkRecipientKind(detail.SubjectType, in.Recipient.Kind); err != nil {
 		return IssueResult{}, err
 	}
-	if err := validateAttributes(detail.SchemaAttributes, in.Attributes); err != nil {
+	if err := validateAttributes(detail, in.Attributes); err != nil {
+		return IssueResult{}, err
+	}
+	if detail.SchemaRulebook == "" && detail.SubjectType == SubjectOrganization {
+		identifier, _ := normalizeIdentifier(in.Attributes[IdentifierClaim])
+		in.Attributes = maps.Clone(in.Attributes)
+		in.Attributes[IdentifierClaim] = identifier
+	}
+	// Also here: a template saved before the rule, or by another deployment.
+	if err := s.CheckValidity(detail.ValiditySeconds, detail.SchemaRulebook != ""); err != nil {
 		return IssueResult{}, err
 	}
 
-	expirationSeconds := defaultExpirationSeconds
-	if detail.ValiditySeconds != nil {
-		expirationSeconds = *detail.ValiditySeconds
-	}
+	expirationSeconds := expirationSecondsFor(detail.ValiditySeconds)
 	var expiresAt *time.Time
 	if expirationSeconds > 0 {
 		t := s.now().Add(time.Duration(expirationSeconds) * time.Second)
@@ -188,14 +283,19 @@ func (s *Service) Issue(ctx context.Context, orgID uuid.UUID, issuedBy *uuid.UUI
 	offer, err := s.issuer.CreateOffer(ctx, openid4vciissuer.OfferRequest{
 		Instance:           s.instanceFor(ctx, orgID),
 		CredentialConfigID: detail.CredentialConfigID,
-		Claims:             toClaims(in.Attributes),
+		VCT:                detail.SchemaVCT,
+		DisplayName:        detail.Name,
+		IssuerName:         orgName,
+		Claims:             maps.Clone(in.Attributes),
 		ExpirationSeconds:  expirationSeconds,
 		// tx_code is a second factor only for the external-email path (a person
 		// keys the PIN in). Members redeem while authenticated; an organization
 		// redeems from its console over the authenticated QERDS channel — a
 		// tx_code there has no one to enter it and would block the accept (see
 		// .ai/features/oid4vci-over-qerds.md §4).
-		UseTxCode: in.Recipient.Kind == RecipientExternal,
+		UseTxCode:   in.Recipient.Kind == RecipientExternal,
+		AwaitRedeem: in.Recipient.Kind == RecipientOrganization,
+		Rulebook:    detail.SchemaRulebook != "",
 	})
 	if err != nil {
 		if failErr := s.store.MarkFailed(ctx, orgID, issued.ID); failErr != nil {
@@ -255,6 +355,44 @@ func (s *Service) Status(ctx context.Context, orgID, id uuid.UUID) (Issued, erro
 	return issued, nil
 }
 
+// ListIssued returns the issuance ledger, first reconciling every open offer to an
+// organization with the issuer. An organization accepts an offer in its own
+// wallet, so only the issuer can tell this side that it was claimed.
+func (s *Service) ListIssued(ctx context.Context, orgID uuid.UUID) ([]Issued, error) {
+	issued, err := s.store.ListIssued(ctx, orgID)
+	if err != nil {
+		return nil, err
+	}
+	reconcileCtx, cancel := context.WithTimeout(ctx, listReconcileBudget)
+	defer cancel()
+	instance, resolved := "", false
+	for i, row := range issued {
+		if row.Status != StatusOffered || row.IssuanceID == "" || row.RecipientKind != RecipientOrganization {
+			continue
+		}
+		if reconcileCtx.Err() != nil {
+			break
+		}
+		if !resolved {
+			instance, resolved = s.instanceFor(ctx, orgID), true
+		}
+		credentialUUID, ok := s.reconcile(reconcileCtx, instance, row.IssuanceID)
+		if !ok {
+			continue
+		}
+		claimed, err := s.store.MarkClaimed(ctx, orgID, row.ID, credentialUUID)
+		if errors.Is(err, ErrIssuedNotFound) {
+			// Claimed, cancelled or revoked by a concurrent request since the read.
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		issued[i] = claimed
+	}
+	return issued, nil
+}
+
 // ClaimStatus is the public, token-keyed view of an offer for the recipient's
 // claim page, reconciling with the issuer so the page can poll to claimed.
 func (s *Service) ClaimStatus(ctx context.Context, token string) (ClaimView, error) {
@@ -289,7 +427,7 @@ func (s *Service) ClaimStatus(ctx context.Context, token string) (ClaimView, err
 // degrades to a local-only flip — there is nothing published that could drift.
 // Any other issuer failure leaves the local state untouched and surfaces the
 // error (the same fail-safe, external-first ordering as DeleteHeld).
-func (s *Service) Revoke(ctx context.Context, orgID, id uuid.UUID) (Issued, error) {
+func (s *Service) Revoke(ctx context.Context, orgID, id uuid.UUID, in RevokeInput) (Issued, error) {
 	issued, err := s.store.GetIssued(ctx, orgID, id)
 	if err != nil {
 		return Issued{}, err
@@ -315,7 +453,39 @@ func (s *Service) Revoke(ctx context.Context, orgID, id uuid.UUID) (Issued, erro
 		slog.WarnContext(ctx, "attestation: revoking claimed attestation with no issuer credential uuid; status list not updated",
 			slog.String("id", id.String()))
 	}
-	return s.store.Revoke(ctx, orgID, id)
+	revoked, err := s.store.Revoke(ctx, orgID, id, in.Reason)
+	if err != nil {
+		return Issued{}, err
+	}
+	s.notifyRevoked(ctx, orgID, in.IssuerName, revoked)
+	return revoked, nil
+}
+
+// notifyRevoked tells the holder that its credential was revoked and why
+// (CS-10 ISS-RV-09): an organization over QERDS, whose wallet then re-reads the
+// status list, a person by e-mail. Failures are logged: the status list already
+// says revoked.
+func (s *Service) notifyRevoked(ctx context.Context, orgID uuid.UUID, issuerName string, issued Issued) {
+	if issued.RecipientRef == "" {
+		return
+	}
+	name := issued.SchemaVCT
+	if issued.TemplateID != nil {
+		if detail, err := s.store.GetTemplateDetail(ctx, orgID, *issued.TemplateID); err == nil {
+			name = detail.Name
+		}
+	}
+	var err error
+	switch {
+	case issued.RecipientKind == RecipientOrganization && s.qerds != nil:
+		err = s.qerds.SendCredentialRevoked(ctx, orgID, issued.RecipientRef, name, issued.RevocationReason)
+	case issued.RecipientKind != RecipientOrganization && s.email != nil:
+		err = s.email.SendCredentialRevoked(ctx, orgID, issued.RecipientRef, issuerName, name, issued.RevocationReason)
+	}
+	if err != nil {
+		slog.ErrorContext(ctx, "attestation: revocation notice failed",
+			slog.String("id", issued.ID.String()), slog.String("recipient", issued.RecipientRef), slog.String("error", err.Error()))
+	}
 }
 
 // isRevocable reports whether an attestation in this status can still be revoked
@@ -378,6 +548,10 @@ func (s *Service) AcceptOffer(ctx context.Context, orgID, id uuid.UUID) (HeldAtt
 		return HeldAttestation{}, err
 	}
 	redeemed, err := s.holder.Redeem(ctx, orgID, offer.Offer)
+	if errors.Is(err, eudiholder.ErrOfferUsed) {
+		s.settleClaim(ctx, orgID, id, s.offers.FailOffer)
+		return HeldAttestation{}, fmt.Errorf("%w: offer %s org %s: %w", ErrOfferUsed, id, orgID, err)
+	}
 	if err != nil {
 		s.releaseClaim(ctx, orgID, id)
 		return HeldAttestation{}, fmt.Errorf("attestation: redeem accepted offer %s org %s: %w", id, orgID, err)
@@ -413,10 +587,16 @@ func (s *Service) AcceptOffer(ctx context.Context, orgID, id uuid.UUID) (HeldAtt
 // fails anyway is logged rather than returned, because the redemption error is
 // what the admin needs to see.
 func (s *Service) releaseClaim(ctx context.Context, orgID, id uuid.UUID) {
+	s.settleClaim(ctx, orgID, id, s.offers.ReleaseOffer)
+}
+
+// settleClaim moves a claim on after a failed redemption, back to pending or to
+// failed, on a detached context for the reason releaseClaim gives.
+func (s *Service) settleClaim(ctx context.Context, orgID, id uuid.UUID, settle func(context.Context, uuid.UUID, uuid.UUID) error) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), releaseClaimTimeout)
 	defer cancel()
-	if err := s.offers.ReleaseOffer(ctx, orgID, id); err != nil {
-		slog.ErrorContext(ctx, "attestation: reopening a credential offer after a failed redemption",
+	if err := settle(ctx, orgID, id); err != nil {
+		slog.ErrorContext(ctx, "attestation: settling a credential offer after a failed redemption",
 			slog.String("orgId", orgID.String()),
 			slog.String("offerId", id.String()),
 			slog.String("error", err.Error()))
@@ -426,8 +606,42 @@ func (s *Service) releaseClaim(ctx context.Context, orgID, id uuid.UUID) {
 // DeclineOffer refuses a pending credential offer. Nothing is redeemed, so the
 // credential never reaches the wallet; the QERDS message and its evidence stay in
 // the inbox. Returns ErrOfferNotFound when the offer is absent or already decided.
+// The decline is told back to the issuer over QERDS; the issuer cannot learn it
+// any other way, since nothing is redeemed. A failed send is logged, not
+// returned: the decline itself is recorded and cannot be repeated.
 func (s *Service) DeclineOffer(ctx context.Context, orgID, id uuid.UUID) error {
-	return s.offers.DeclineOffer(ctx, orgID, id)
+	offer, err := s.offers.DeclineOffer(ctx, orgID, id)
+	if err != nil {
+		return err
+	}
+	s.declineAtIssuer(ctx, orgID, offer)
+	return nil
+}
+
+// declineAtIssuer marks the offer declined at its issuer when that issuer is an
+// organization in this wallet, so no message is needed. An issuer elsewhere is
+// not told: OpenID4VCI has no decline, and its offer expires. A failure is
+// logged, not returned: the decline itself is recorded.
+func (s *Service) declineAtIssuer(ctx context.Context, orgID uuid.UUID, offer CredentialOffer) {
+	if offer.SenderAddress == "" || s.localOrgs == nil {
+		return
+	}
+	issuerOrgID, err := s.localOrgs.OrgByAddress(ctx, offer.SenderAddress)
+	if errors.Is(err, qerds.ErrAddressNotFound) {
+		return
+	}
+	var own qerds.Address
+	if err == nil {
+		own, err = s.localOrgs.DefaultAddress(ctx, orgID)
+	}
+	if err == nil {
+		_, err = s.localIssued.MarkDeclined(ctx, issuerOrgID, OfferHash(offer.Offer), own.Address)
+	}
+	if err != nil && !errors.Is(err, ErrIssuedNotFound) {
+		slog.ErrorContext(ctx, "attestation: mark declined offer at its issuer",
+			slog.String("offerId", offer.ID.String()), slog.String("issuer", offer.SenderAddress),
+			slog.String("error", err.Error()))
+	}
 }
 
 // HeldClaimsView is a held credential's index metadata plus its disclosed
@@ -445,17 +659,38 @@ func (s *Service) DeclineOffer(ctx context.Context, orgID, id uuid.UUID) error {
 // stored (absent expiry means the credential does not expire); see
 // eudiholder.HeldValidity for what Revoked does and does not observe.
 type HeldClaimsView struct {
-	ID          uuid.UUID                  `json:"id"`
-	VCT         string                     `json:"vct"`
-	Issuer      string                     `json:"issuer"`
-	IssuerName  string                     `json:"issuerName"`
-	DisplayName string                     `json:"displayName"`
-	LogoURI     string                     `json:"logoUri"`
-	Source      string                     `json:"source"`
-	ReceivedAt  time.Time                  `json:"receivedAt"`
-	ExpiresAt   *time.Time                 `json:"expiresAt,omitempty"`
-	Revoked     bool                       `json:"revoked"`
-	Attributes  []eudiholder.HeldAttribute `json:"attributes"`
+	ID          uuid.UUID  `json:"id"`
+	VCT         string     `json:"vct"`
+	Issuer      string     `json:"issuer"`
+	IssuerName  string     `json:"issuerName"`
+	DisplayName string     `json:"displayName"`
+	LogoURI     string     `json:"logoUri"`
+	Source      string     `json:"source"`
+	ReceivedAt  time.Time  `json:"receivedAt"`
+	ExpiresAt   *time.Time `json:"expiresAt,omitempty"`
+	Revoked     bool       `json:"revoked"`
+	HeldChecks
+	Attributes []eudiholder.HeldAttribute `json:"attributes"`
+	// Rulebook is the WE BUILD rulebook the credential's vct belongs to, and
+	// RulebookViolations where its claims do not match that rulebook's schema.
+	Rulebook           string   `json:"rulebook,omitempty"`
+	RulebookViolations []string `json:"rulebookViolations,omitempty"`
+}
+
+// HeldChecks are what the wallet knows about a held credential's integrity:
+// its iat and format, whether it carries a status list (so it can be revoked at
+// all) and when that was last read. The signature and the issuer's trust chain
+// were verified when it was received; a credential failing either is never
+// stored.
+type HeldChecks struct {
+	IssuedAt        *time.Time `json:"issuedAt,omitempty"`
+	Format          string     `json:"format,omitempty"`
+	HasStatusList   bool       `json:"hasStatusList"`
+	StatusCheckedAt *time.Time `json:"statusCheckedAt,omitempty"`
+}
+
+func heldChecks(v eudiholder.HeldValidity) HeldChecks {
+	return HeldChecks{IssuedAt: v.IssuedAt, Format: v.Format, HasStatusList: v.HasStatusList, StatusCheckedAt: v.StatusCheckedAt}
 }
 
 // HeldListView is one held-credential index row enriched with the credential's
@@ -478,6 +713,7 @@ type HeldListView struct {
 	IssuerName  string     `json:"issuerName"`
 	ExpiresAt   *time.Time `json:"expiresAt,omitempty"`
 	Revoked     bool       `json:"revoked"`
+	HeldChecks
 }
 
 // HeldClaims returns a held credential's disclosed attributes for the detail view,
@@ -490,6 +726,7 @@ func (s *Service) HeldClaims(ctx context.Context, orgID, id uuid.UUID, lang stri
 	if err != nil {
 		return HeldClaimsView{}, err
 	}
+	s.refreshHeldIfStale(ctx, orgID)
 	cred, err := s.holder.Claims(ctx, orgID, held.CredentialRef, held.VCT, lang)
 	if err != nil {
 		return HeldClaimsView{}, fmt.Errorf("attestation: held claims %s from engine: %w", id, err)
@@ -506,19 +743,55 @@ func (s *Service) HeldClaims(ctx context.Context, orgID, id uuid.UUID, lang stri
 		return HeldClaimsView{}, fmt.Errorf("attestation: held validity %s from engine: %w", id, err)
 	}
 	validity := validities[held.CredentialRef]
+	payload, err := s.holder.Payload(ctx, orgID, held.CredentialRef)
+	if err != nil {
+		return HeldClaimsView{}, fmt.Errorf("attestation: held claims %s payload from engine: %w", id, err)
+	}
+	rulebookID, violations, err := checkRulebook(held.VCT, cred.Attributes, payload)
+	if err != nil {
+		return HeldClaimsView{}, fmt.Errorf("attestation: held claims %s rulebook check: %w", id, err)
+	}
 	return HeldClaimsView{
-		ID:          held.ID,
-		VCT:         held.VCT,
-		Issuer:      held.Issuer,
-		IssuerName:  issuerName,
-		DisplayName: cred.DisplayName,
-		LogoURI:     cred.LogoURI,
-		Source:      held.Source,
-		ReceivedAt:  held.ReceivedAt,
-		ExpiresAt:   validity.ExpiresAt,
-		Revoked:     validity.Revoked,
-		Attributes:  cred.Attributes,
+		Rulebook:           rulebookID,
+		RulebookViolations: violations,
+		ID:                 held.ID,
+		VCT:                held.VCT,
+		Issuer:             held.Issuer,
+		IssuerName:         issuerName,
+		DisplayName:        cred.DisplayName,
+		LogoURI:            cred.LogoURI,
+		Source:             held.Source,
+		ReceivedAt:         held.ReceivedAt,
+		ExpiresAt:          validity.ExpiresAt,
+		Revoked:            validity.Revoked,
+		HeldChecks:         heldChecks(validity),
+		Attributes:         cred.Attributes,
 	}, nil
+}
+
+// checkRulebook validates a held credential against the WE BUILD rulebook its vct
+// belongs to: the whole signed payload (vct, cnf, status and every claim) when the
+// engine holds one, else the disclosed claims. It returns no rulebook for any other vct.
+func checkRulebook(vct string, attrs []eudiholder.HeldAttribute, payload map[string]any) (string, []string, error) {
+	rb, ok := rulebook.ForVCT(vct)
+	if !ok {
+		return "", nil, nil
+	}
+	var err error
+	if payload != nil {
+		err = rb.ValidatePayload(payload)
+	} else {
+		claims := make(map[string]any, len(attrs))
+		for _, a := range attrs {
+			claims[a.Key] = a.Value
+		}
+		err = rb.ValidateClaims(claims)
+	}
+	var ve *rulebook.ValidationError
+	if errors.As(err, &ve) {
+		return rb.ID, ve.Violations, nil
+	}
+	return rb.ID, nil, err
 }
 
 // ListHeld returns an organization's active held credentials enriched with each
@@ -533,6 +806,7 @@ func (s *Service) ListHeld(ctx context.Context, orgID uuid.UUID, lang string) ([
 	if err != nil {
 		return nil, err
 	}
+	s.refreshHeldIfStale(ctx, orgID)
 	displays, err := s.holder.Displays(ctx, orgID, lang)
 	if err != nil {
 		return nil, fmt.Errorf("attestation: held displays org %s from engine: %w", orgID, err)
@@ -556,6 +830,7 @@ func (s *Service) ListHeld(ctx context.Context, orgID uuid.UUID, lang string) ([
 			IssuerName:      issuerName,
 			ExpiresAt:       v.ExpiresAt,
 			Revoked:         v.Revoked,
+			HeldChecks:      heldChecks(v),
 		}
 	}
 	return views, nil
@@ -605,32 +880,56 @@ func resolveDelivery(subjectType, method string) string {
 	return DeliveryEmail
 }
 
-// validateAttributes enforces the schema allow-list: every provided key must be
-// declared, and every required attribute must be present and non-empty.
-func validateAttributes(allowed []AttributeDef, provided map[string]string) error {
-	byKey := make(map[string]AttributeDef, len(allowed))
-	for _, a := range allowed {
+// validateAttributes checks the values a template issues: a rulebook schema's
+// against the rulebook's JSON schema (rulebook.ErrInvalidClaims), an
+// organization-defined schema's against its allow-list, where every declared key
+// may be given as a string and every required one must be non-empty.
+func validateAttributes(detail TemplateDetail, provided map[string]any) error {
+	if detail.SchemaRulebook != "" {
+		rb, ok := rulebook.Get(detail.SchemaRulebook)
+		if !ok {
+			return fmt.Errorf("%w: %q", ErrUnknownRulebook, detail.SchemaRulebook)
+		}
+		return rb.ValidateClaims(provided)
+	}
+	if detail.SubjectType == SubjectOrganization {
+		if err := validateIdentifier(provided[IdentifierClaim]); err != nil {
+			return err
+		}
+	}
+	return validateOwnAttributes(detail, provided)
+}
+
+func validateIdentifier(value any) error {
+	if value == nil {
+		return fmt.Errorf("%w: %q", ErrMissingAttribute, IdentifierClaim)
+	}
+	_, err := normalizeIdentifier(value)
+	return err
+}
+
+func validateOwnAttributes(detail TemplateDetail, provided map[string]any) error {
+	byKey := make(map[string]AttributeDef, len(detail.SchemaAttributes))
+	for _, a := range detail.SchemaAttributes {
 		byKey[a.Key] = a
 	}
-	for key := range provided {
+	for key, value := range provided {
+		if key == IdentifierClaim && detail.SubjectType == SubjectOrganization {
+			continue
+		}
 		if _, ok := byKey[key]; !ok {
 			return fmt.Errorf("%w: %q", ErrUnknownAttribute, key)
 		}
+		if _, ok := value.(string); !ok {
+			return fmt.Errorf("%w: %q", ErrInvalidAttribute, key)
+		}
 	}
-	for _, a := range allowed {
-		if a.Required && provided[a.Key] == "" {
+	for _, a := range detail.SchemaAttributes {
+		if v, _ := provided[a.Key].(string); a.Required && v == "" {
 			return fmt.Errorf("%w: %q", ErrMissingAttribute, a.Key)
 		}
 	}
 	return nil
-}
-
-func toClaims(attrs map[string]string) map[string]any {
-	out := make(map[string]any, len(attrs))
-	for k, v := range attrs {
-		out[k] = v
-	}
-	return out
 }
 
 func newClaimToken() (string, error) {
@@ -639,4 +938,131 @@ func newClaimToken() (string, error) {
 		return "", fmt.Errorf("attestation: claim token: %w", err)
 	}
 	return hex.EncodeToString(b), nil
+}
+
+// HeldHistory is a held credential's trail, oldest first, after confirming the
+// organization holds it.
+func (s *Service) HeldHistory(ctx context.Context, orgID, id uuid.UUID) ([]audit.Event, error) {
+	if _, err := s.held.GetHeld(ctx, orgID, id); err != nil {
+		return nil, err
+	}
+	return s.held.HeldHistory(ctx, orgID, id)
+}
+
+// heldRecheckTimeout bounds a status re-check, which outlives the request
+// that started it: see recheckHeld.
+const heldRecheckTimeout = 2 * time.Minute
+
+// heldAuditTimeout bounds auditing what a re-check left behind, given its own
+// budget so a re-check that ran out of time is still audited.
+const heldAuditTimeout = 30 * time.Second
+
+// RecheckHeld re-reads the issuer status list of every credential the
+// organization holds and audits each one whose state moved between valid and
+// revoked. It reports how many changed.
+func (s *Service) RecheckHeld(ctx context.Context, orgID uuid.UUID) (int, error) {
+	changed, err := s.recheckHeld(ctx, orgID, func(ctx context.Context) error {
+		_, err := s.holder.RefreshStatuses(ctx, orgID)
+		return err
+	})
+	return len(changed), err
+}
+
+// RecheckHeldOne re-reads the issuer status list of one held credential, the
+// re-check a credential's own page asks for, and reports whether it changed
+// state.
+func (s *Service) RecheckHeldOne(ctx context.Context, orgID, id uuid.UUID) (bool, error) {
+	held, err := s.held.GetHeld(ctx, orgID, id)
+	if err != nil {
+		return false, err
+	}
+	changed, err := s.recheckHeld(ctx, orgID, func(ctx context.Context) error {
+		_, err := s.holder.RefreshStatus(ctx, orgID, held.CredentialRef)
+		return err
+	})
+	_, ok := changed[id]
+	return ok, err
+}
+
+// recheckHeld runs refresh and then audits every held credential whose status
+// differs from its last audited one, returning the ids it audited. It runs
+// detached from ctx's cancellation and actor: the holder keeps each status it
+// reads as it goes, so a re-check cut off (a closed tab, a timeout) must still
+// audit what was kept, and the issuer, not the caller, moved the status.
+func (s *Service) recheckHeld(ctx context.Context, orgID uuid.UUID, refresh func(context.Context) error) (map[uuid.UUID]struct{}, error) {
+	ctx = audit.WithoutActor(context.WithoutCancel(ctx))
+
+	refreshCtx, cancel := context.WithTimeout(ctx, heldRecheckTimeout)
+	refreshErr := refresh(refreshCtx)
+	cancel()
+	if refreshErr != nil {
+		refreshErr = fmt.Errorf("attestation: recheck org %s: %w", orgID, refreshErr)
+	}
+
+	auditCtx, cancel := context.WithTimeout(ctx, heldAuditTimeout)
+	defer cancel()
+	changed, err := s.auditHeldStatuses(auditCtx, orgID)
+	return changed, errors.Join(refreshErr, err)
+}
+
+// auditHeldStatuses records each held credential with a status list whose
+// status in the holder differs from its last audited one. A credential that
+// fails is skipped, not the ones after it.
+func (s *Service) auditHeldStatuses(ctx context.Context, orgID uuid.UUID) (map[uuid.UUID]struct{}, error) {
+	changed := map[uuid.UUID]struct{}{}
+	validities, err := s.holder.Validities(ctx, orgID)
+	if err != nil {
+		return changed, fmt.Errorf("attestation: validities org %s: %w", orgID, err)
+	}
+	held, err := s.held.ListHeld(ctx, orgID)
+	if err != nil {
+		return changed, err
+	}
+
+	var errs []error
+	for _, h := range held {
+		v := validities[h.CredentialRef]
+		if !v.HasStatusList {
+			continue
+		}
+		recorded, err := s.held.RecordHeldStatusChange(ctx, orgID, h.ID, h.VCT, heldStatusOf(v.Revoked))
+		if err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		if recorded {
+			changed[h.ID] = struct{}{}
+		}
+		// On every re-check, not only on the change, so a failed revoke is retried.
+		if v.Revoked && h.Source == HeldSourceBootstrap && s.ownerID != nil {
+			if err := s.ownerID.OwnerIDRevoked(ctx, orgID); err != nil {
+				errs = append(errs, fmt.Errorf("attestation: owner id revoked org %s: %w", orgID, err))
+			}
+		}
+	}
+	return changed, errors.Join(errs...)
+}
+
+// RecheckAllHeld re-checks every holder organization's credentials, for the
+// scheduled sweep. An org that fails is logged and skipped. It reports how many
+// credentials changed state.
+func (s *Service) RecheckAllHeld(ctx context.Context) (int64, error) {
+	orgs, err := s.held.HolderOrgs(ctx)
+	if err != nil {
+		return 0, err
+	}
+	var changed int64
+	for _, orgID := range orgs {
+		// Each org's re-check ignores cancellation (see recheckHeld), so a
+		// shutdown is honoured here, between orgs.
+		if err := ctx.Err(); err != nil {
+			return changed, err
+		}
+		n, err := s.RecheckHeld(ctx, orgID)
+		changed += int64(n)
+		if err != nil {
+			slog.WarnContext(ctx, "attestation: held status recheck failed", slog.String("org_id", orgID.String()), slog.Any("error", err))
+		}
+	}
+	return changed, nil
 }

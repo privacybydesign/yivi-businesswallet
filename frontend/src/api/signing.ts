@@ -1,12 +1,12 @@
 import { z } from "zod";
 import { ApiError, absoluteApiUrl, request, requestBlob } from "./http";
 
-// The qualified co-signing workflow: the business wallet is the RP-centric
-// Signature Creation Application. Each signer links a signing credential once (a
-// member in the "My credential" tab, an external signee behind their invitation
-// link), then a request routes a PDF to its signers; each signs via an OID4VP + CSC
-// ceremony that hands the browser off to the QTSP authorization server and returns
-// here. When all have signed, the document is delivered to the recipient over QERDS
+// The co-signing workflow: the business wallet is the RP-centric Signature
+// Creation Application. Each signer links a signing credential once (a member in
+// the "My credential" tab, an external signee behind their invitation link), then
+// a request routes a PDF to its signers; each signs via an OID4VP + CSC ceremony
+// that hands the browser off to the signing provider's authorization server (the
+// built-in service's own page, or a remote QTSP) and returns here. When all have signed, the document is delivered to the recipient over QERDS
 // or email.
 
 const NOT_FOUND_STATUS = 404;
@@ -37,6 +37,8 @@ export type SigningMode = (typeof SIGNING_MODE)[keyof typeof SIGNING_MODE];
 
 export const RECIPIENT_CHANNEL = {
   none: "none",
+  // Mails the finished document to everyone who signed it; names no recipient.
+  signers: "signers",
   qerds: "qerds",
   email: "email",
 } as const;
@@ -77,6 +79,13 @@ export const PLACEMENT_KIND = {
 export type PlacementKind =
   (typeof PLACEMENT_KIND)[keyof typeof PLACEMENT_KIND];
 
+// How a request was made: by a member in the wallet, or by the organization's
+// own software over the signing API. An API request has no creator.
+export const CREATED_VIA = {
+  member: "member",
+  api: "api",
+} as const;
+
 export const placementSchema = z.object({
   kind: z.string(),
   page: z.number(),
@@ -111,6 +120,9 @@ export const signingRequestSchema = z.object({
   mode: z.string(),
   createdBy: z.string(),
   createdByName: z.string(),
+  createdVia: z.string().default(CREATED_VIA.member),
+  // For an API request: the site its signees are sent back to when done.
+  returnUrl: z.string().optional(),
   recipientChannel: z.string(),
   recipientName: z.string().optional(),
   recipientAddress: z.string().optional(),
@@ -139,6 +151,10 @@ export type SigningRequestPage = z.infer<typeof signingRequestPageSchema>;
 export const signingStartSchema = z.object({
   requestId: z.string().optional(),
   authorizeUrl: z.string(),
+  // True when the authorization is the wallet's own signing service's: the page
+  // shows the Yivi step itself (SigningAuthorizationDialog) instead of sending
+  // the browser to authorizeUrl.
+  authorizeInApp: z.boolean().optional(),
 });
 export type SigningStart = z.infer<typeof signingStartSchema>;
 
@@ -324,8 +340,17 @@ export const externalSigningSchema = z.object({
   hasCredential: z.boolean(),
   canSign: z.boolean(),
   createdAt: z.string(),
+  // The site that sent the signee here, to offer a way back once they are
+  // done; it already carries the request id and status.
+  returnUrl: z.string().optional(),
 });
 export type ExternalSigning = z.infer<typeof externalSigningSchema>;
+
+// The stream that tells the external signee's page when its request moves: a
+// Server-Sent Events URL, for an EventSource.
+export function externalSigningEventsUrl(token: string): string {
+  return absoluteApiUrl(`${externalBase(token)}/events`);
+}
 
 export function getExternalSigning(
   token: string,
@@ -369,6 +394,31 @@ export function declineExternalSign(
 // inline so they can read it in the browser before signing.
 export function externalDocumentUrl(token: string): string {
   return absoluteApiUrl(`${externalBase(token)}/document`);
+}
+
+// getExternalDocument fetches that document for the viewer on the signing page.
+export async function getExternalDocument(
+  token: string,
+  signal?: AbortSignal,
+): Promise<Blob> {
+  const { blob } = await requestBlob(`${externalBase(token)}/document`, {
+    signal,
+  });
+  return blob;
+}
+
+// getSigningDocumentPreview fetches the document a member is asked to sign, as
+// it stands now, for the viewer they read it in before signing.
+export async function getSigningDocumentPreview(
+  slug: string,
+  id: string,
+  signal?: AbortSignal,
+): Promise<Blob> {
+  const { blob } = await requestBlob(
+    `${base(slug)}/requests/${encodeURIComponent(id)}/preview`,
+    { signal },
+  );
+  return blob;
 }
 
 // downloadSignedDocument fetches the signed PDF and triggers a browser save,

@@ -3,10 +3,12 @@ package signing
 import (
 	"context"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/mail"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -41,6 +43,13 @@ type Service struct {
 	// backend container (qtsp-authz:8084); in production the two are the same URL and
 	// this stays empty. Only the host differs — the token/claims are unaffected.
 	issuerInternal string
+	// hostedBaseURL and hostedRedirectURI are the wallet's own signing service
+	// (internal/yivicsc), when the deployment runs it: its CSC base URL, and the
+	// callback its built-in client is registered with. A ceremony against that base
+	// URL returns to that callback rather than to redirectURI, which is the one a
+	// remote provider registered and, unset, points at localhost.
+	hostedBaseURL     string
+	hostedRedirectURI string
 
 	mu       sync.Mutex
 	sessions map[string]*ceremony
@@ -76,6 +85,9 @@ type ceremony struct {
 	clientSecret string
 	issuer       string
 	pkceVerifier string
+	// redirectURI is the callback this ceremony's authorization named, which the
+	// token exchange has to repeat.
+	redirectURI string
 
 	// sign flow only:
 	requestID    uuid.UUID
@@ -137,11 +149,25 @@ func NewService(store *Store, p provider, settings connectionResolver, members m
 	}
 }
 
+// CallbackPath is the OAuth callback's path under the API prefix.
+const CallbackPath = "/signing/callback"
+
+// UseHostedProvider tells the service the deployment runs the wallet's own signing
+// service at baseURL, whose built-in client returns to redirectURI. Call it before
+// the service serves a request.
+func (s *Service) UseHostedProvider(baseURL, redirectURI string) {
+	s.hostedBaseURL, s.hostedRedirectURI = baseURL, redirectURI
+}
+
 // tokenIssuer returns the OAuth issuer base to use for the backend's own
 // server-side token exchange: the internal override when configured (local Docker,
 // where the browser-facing issuer host is not reachable from the backend), else
 // the issuer discovered from the provider (the production case).
 func (s *Service) tokenIssuer(discovered string) string {
+	// The wallet's own signing service is answered in process: it has no other host.
+	if s.hostedBaseURL != "" && discovered == s.hostedBaseURL {
+		return discovered
+	}
 	if s.issuerInternal != "" {
 		return s.issuerInternal
 	}
@@ -172,7 +198,7 @@ func (s *Service) startLink(ctx context.Context, orgID uuid.UUID, ref signerRef,
 	}
 	authURL := s.provider.AuthorizeURL(info.OAuth2, signingprovider.AuthorizeParams{
 		ClientID:      conn.clientID,
-		RedirectURI:   s.redirectURI,
+		RedirectURI:   conn.redirectURI,
 		State:         state,
 		CodeChallenge: pkce.Challenge,
 		Scope:         signingprovider.ScopeService,
@@ -180,9 +206,9 @@ func (s *Service) startLink(ctx context.Context, orgID uuid.UUID, ref signerRef,
 	s.put(state, &ceremony{
 		flow: flowLink, orgID: orgID, signer: ref, slug: slug,
 		baseURL: conn.baseURL, clientID: conn.clientID, clientSecret: conn.clientSecret,
-		issuer: info.OAuth2, pkceVerifier: pkce.Verifier,
+		issuer: info.OAuth2, pkceVerifier: pkce.Verifier, redirectURI: conn.redirectURI,
 	})
-	return Start{AuthorizeURL: authURL}, nil
+	return Start{AuthorizeURL: authURL, AuthorizeInApp: conn.hosted}, nil
 }
 
 // CreateRequest validates the selected signers, mode and recipient, stores the
@@ -193,14 +219,22 @@ func (s *Service) startLink(ctx context.Context, orgID uuid.UUID, ref signerRef,
 // parallel mode. slug is used to build the signing link in the notifications sent to
 // the member signers.
 func (s *Service) CreateRequest(ctx context.Context, orgID, createdBy uuid.UUID, slug, filename string, pdf []byte, in []SignerInput, mode string, rec RecipientInput) (uuid.UUID, error) {
+	id, _, err := s.createRequest(ctx, orgID, MemberOrigin(createdBy), slug, filename, pdf, in, mode, rec)
+	return id, err
+}
+
+// createRequest is CreateRequest for either origin. It also returns the signing
+// links of the external signees it asked without mailing them (an API request made
+// with no mail), keyed by signer id; the caller is who hands those out.
+func (s *Service) createRequest(ctx context.Context, orgID uuid.UUID, origin Origin, slug, filename string, pdf []byte, in []SignerInput, mode string, rec RecipientInput) (uuid.UUID, map[uuid.UUID]string, error) {
 	if _, err := s.connection(ctx, orgID); err != nil {
-		return uuid.Nil, err
+		return uuid.Nil, nil, err
 	}
 	if mode != ModeParallel && mode != ModeSequential {
-		return uuid.Nil, ErrInvalidRequest
+		return uuid.Nil, nil, ErrInvalidRequest
 	}
 	if err := validateRecipient(rec); err != nil {
-		return uuid.Nil, err
+		return uuid.Nil, nil, err
 	}
 	// Reading the geometry doubles as the upload check: a file whose pages cannot be
 	// measured is one the signing pass could not open either. The placements are
@@ -208,19 +242,19 @@ func (s *Service) CreateRequest(ctx context.Context, orgID, createdBy uuid.UUID,
 	// or past the last page would otherwise only surface when that signer signs.
 	geometry, err := readGeometry(pdf)
 	if err != nil {
-		return uuid.Nil, err
+		return uuid.Nil, nil, err
 	}
 	members, err := s.members.ListMembers(ctx, orgID)
 	if err != nil {
-		return uuid.Nil, err
+		return uuid.Nil, nil, err
 	}
 	signers, err := validateSigners(in, members, geometry)
 	if err != nil {
-		return uuid.Nil, err
+		return uuid.Nil, nil, err
 	}
-	requestID, created, err := s.store.CreateRequest(ctx, orgID, createdBy, filename, pdf, mode, signers, rec)
+	requestID, created, err := s.store.CreateRequestFrom(ctx, orgID, origin, filename, pdf, mode, signers, rec)
 	if err != nil {
-		return uuid.Nil, err
+		return uuid.Nil, nil, err
 	}
 	// Notify the signers it is their turn: everyone in parallel mode, only the first
 	// (lowest order) in sequential mode — later signers are notified as their turn
@@ -229,10 +263,35 @@ func (s *Service) CreateRequest(ctx context.Context, orgID, createdBy uuid.UUID,
 	if mode == ModeSequential {
 		notify = created[:1]
 	}
+	links := map[uuid.UUID]string{}
 	for _, sg := range notify {
-		s.notifySigner(ctx, orgID, slug, filename, requestID, sg, members)
+		if origin.notifySigners {
+			s.notifySigner(ctx, orgID, slug, filename, requestID, sg, members)
+			continue
+		}
+		// No mail was asked for: the caller hands the signee their link, so it is
+		// made here and returned. A member needs none; they sign in the wallet.
+		if sg.Kind != KindExternal {
+			continue
+		}
+		link, err := s.externalLink(ctx, requestID, sg.ID)
+		if err != nil {
+			slog.ErrorContext(ctx, "signing: issue external signing link", slog.String("error", err.Error()))
+			continue
+		}
+		links[sg.ID] = link
 	}
-	return requestID, nil
+	return requestID, links, nil
+}
+
+// externalLink issues an external signee's invitation token and returns the page
+// it opens. Issuing again replaces the token, so an earlier link stops working.
+func (s *Service) externalLink(ctx context.Context, requestID, signerID uuid.UUID) (string, error) {
+	token, err := s.store.IssueExternalToken(ctx, requestID, signerID)
+	if err != nil {
+		return "", err
+	}
+	return s.appBaseURL + ExternalSignPath(token), nil
 }
 
 // validateSigners checks the selected signers and assigns their 1-based order: an
@@ -343,7 +402,7 @@ func (s *Service) startSign(ctx context.Context, orgID uuid.UUID, req Request, r
 	if !s.reserveSign(requestID, ref.signerID) {
 		return Start{}, ErrSignInProgress
 	}
-	cred, err := s.store.GetCredential(ctx, orgID, ref.subj)
+	cred, err := s.store.GetCredential(ctx, orgID, ref.subj, conn.baseURL)
 	if err != nil {
 		s.release(requestID)
 		return Start{}, err
@@ -373,12 +432,14 @@ func (s *Service) startSign(ctx context.Context, orgID uuid.UUID, req Request, r
 	digestB64 := base64.StdEncoding.EncodeToString(digest)
 	authURL := s.provider.AuthorizeURL(info.OAuth2, signingprovider.AuthorizeParams{
 		ClientID:      conn.clientID,
-		RedirectURI:   s.redirectURI,
+		RedirectURI:   conn.redirectURI,
 		State:         state,
 		CodeChallenge: pkce.Challenge,
 		Scope:         signingprovider.ScopeCredential,
 		CredentialID:  cred.ID,
 		NumSignatures: 1,
+		// What the signer is about to sign, for the authorization page to show them.
+		Description: req.Filename,
 		// The authorize `hashes` param is base64url (the QTSP decodes it with
 		// getUrlDecoder); the token claim it becomes — and therefore the signHash
 		// request below — is standard base64 (digestB64). Same digest, two encodings.
@@ -388,10 +449,10 @@ func (s *Service) startSign(ctx context.Context, orgID uuid.UUID, req Request, r
 	s.put(state, &ceremony{
 		flow: flowSign, orgID: orgID, signer: ref, slug: slug,
 		baseURL: conn.baseURL, clientID: conn.clientID, clientSecret: conn.clientSecret,
-		issuer: info.OAuth2, pkceVerifier: pkce.Verifier,
+		issuer: info.OAuth2, pkceVerifier: pkce.Verifier, redirectURI: conn.redirectURI,
 		requestID: requestID, credentialID: cred.ID, digestB64: digestB64, pades: pades,
 	})
-	return Start{RequestID: &requestID, AuthorizeURL: authURL}, nil
+	return Start{RequestID: &requestID, AuthorizeURL: authURL, AuthorizeInApp: conn.hosted}, nil
 }
 
 // HandleCallback resolves the OAuth callback (correlated by state), completes the
@@ -404,7 +465,12 @@ func (s *Service) HandleCallback(ctx context.Context, code, state string) string
 	}
 	dest := s.resultURL(c, "")
 
-	token, err := s.provider.ExchangeToken(ctx, s.tokenIssuer(c.issuer), c.clientID, c.clientSecret, code, c.pkceVerifier, s.redirectURI)
+	// A signer who cancelled, or whose disclosure was refused, comes back with an
+	// OAuth error and no code: there is nothing to exchange.
+	if code == "" {
+		return s.failCeremony(ctx, c, "the authorization was not completed", ErrAuthorizationDenied)
+	}
+	token, err := s.provider.ExchangeToken(ctx, s.tokenIssuer(c.issuer), c.clientID, c.clientSecret, code, c.pkceVerifier, c.redirectURI)
 	if err != nil {
 		return s.failCeremony(ctx, c, "authorization could not be completed", err)
 	}
@@ -431,7 +497,7 @@ func (s *Service) finishLink(ctx context.Context, c *ceremony, accessToken strin
 	if err != nil {
 		return s.failCeremony(ctx, c, "could not read the credential", err)
 	}
-	if err := s.store.UpsertCredential(ctx, c.orgID, c.signer.subj, cred); err != nil {
+	if err := s.store.UpsertCredential(ctx, c.orgID, c.signer.subj, c.baseURL, cred); err != nil {
 		return s.failCeremony(ctx, c, "could not store the credential", err)
 	}
 	return s.resultURL(c, "link=ok")
@@ -493,6 +559,34 @@ func (s *Service) deliverAsync(orgID, requestID uuid.UUID) {
 	}()
 }
 
+// RedeliveryInterval is how often RedeliverStalled should run.
+const RedeliveryInterval = 5 * time.Minute
+
+// stalledAfter is how long a delivery may stay pending before it counts as
+// lost: well past DeliverTimeout, so a delivery still running is never doubled.
+const stalledAfter = 2 * DeliverTimeout
+
+// RedeliverStalled delivers the signed documents whose first delivery was lost
+// when its process stopped (a deploy between the last signature and the send),
+// which would otherwise stay pending for good. Each ends delivered or failed,
+// so a request is picked up again only if this pass is cut short too.
+func (s *Service) RedeliverStalled(ctx context.Context) error {
+	stalled, err := s.store.ListStalledDeliveries(ctx, stalledAfter)
+	if err != nil {
+		return err
+	}
+	for _, d := range stalled {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		slog.InfoContext(ctx, "signing: redelivering a stalled document", slog.String("requestId", d.RequestID.String()))
+		deliverCtx, cancel := context.WithTimeout(ctx, DeliverTimeout)
+		s.deliver(deliverCtx, d.OrgID, d.RequestID)
+		cancel()
+	}
+	return nil
+}
+
 // deliver dispatches a completed request's signed document to its recipient over
 // the chosen channel and records the outcome. It is best-effort: a failure leaves
 // the request completed with delivery_status=failed, surfaced in the history.
@@ -519,6 +613,8 @@ func (s *Service) deliver(ctx context.Context, orgID, requestID uuid.UUID) {
 		err = s.deliverer.DeliverEmail(ctx, orgID, req.RecipientAddress, req.RecipientName, req.Message, filename, doc)
 	case ChannelQERDS:
 		err = s.deliverer.DeliverQERDS(ctx, orgID, req.RecipientAddress, req.RecipientName, filename, req.Message, filename, doc)
+	case ChannelSigners:
+		err = s.deliverToSigners(ctx, orgID, req, filename, doc)
 	default:
 		return
 	}
@@ -528,13 +624,87 @@ func (s *Service) deliver(ctx context.Context, orgID, requestID uuid.UUID) {
 		s.setDeliveryFailed(ctx, orgID, requestID, "the signed document could not be delivered")
 		return
 	}
-	if err := s.store.SetDelivery(ctx, orgID, requestID, DeliveryDelivered, ""); err != nil {
+	// Recorded even when the send used up ctx: left pending, it is sent again.
+	if err := s.store.SetDelivery(context.WithoutCancel(ctx), orgID, requestID, DeliveryDelivered, ""); err != nil {
 		slog.ErrorContext(ctx, "signing: record delivery", slog.String("error", err.Error()))
 	}
 }
 
+// deliverToSigners mails the finished document to every signer. A member's
+// address comes from the member directory, so a member who has left the
+// organisation since signing gets no copy. One failed send does not stop the
+// others, and fails the delivery as a whole.
+func (s *Service) deliverToSigners(ctx context.Context, orgID uuid.UUID, req Request, filename string, doc []byte) error {
+	signers, err := s.withMemberAddresses(ctx, orgID, req.Signers)
+	if err != nil {
+		return err
+	}
+	recipients := signerAddresses(signers)
+	if len(recipients) == 0 {
+		return errors.New("signing: no signer has an e-mail address to deliver to")
+	}
+	var errs []error
+	for _, to := range recipients {
+		if err := s.deliverer.DeliverEmail(ctx, orgID, to.Email, to.Name, req.Message, filename, doc); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	return errors.Join(errs...)
+}
+
+// withMemberAddresses returns the signers with each member's name and address
+// filled in from the member directory; an external signee carries their own. It
+// is not enrich, which treats a directory failure as cosmetic: here the address
+// is who gets the document, so a directory that cannot be read is an error.
+// Without it the members would be skipped as if they had no address, and a
+// request that also has an external signee would be recorded as delivered.
+func (s *Service) withMemberAddresses(ctx context.Context, orgID uuid.UUID, signers []Signer) ([]Signer, error) {
+	out := slices.Clone(signers)
+	if !slices.ContainsFunc(out, func(sg Signer) bool { return sg.UserID != nil }) {
+		return out, nil
+	}
+	if s.members == nil {
+		return nil, errors.New("signing: no member directory to resolve the signers' addresses from")
+	}
+	members, err := s.members.ListMembers(ctx, orgID)
+	if err != nil {
+		return nil, fmt.Errorf("signing: resolve the signers' addresses: %w", err)
+	}
+	byID := make(map[uuid.UUID]OrgMember, len(members))
+	for _, m := range members {
+		byID[m.UserID] = m
+	}
+	for i := range out {
+		if out[i].UserID == nil {
+			continue
+		}
+		if m, ok := byID[*out[i].UserID]; ok {
+			out[i].Name, out[i].Email = m.Name, m.Email
+		}
+	}
+	return out, nil
+}
+
+// signerAddresses is the signers to mail, one per address: a member and an
+// external signee can be the same person under one address.
+func signerAddresses(signers []Signer) []Signer {
+	seen := make(map[string]bool, len(signers))
+	out := make([]Signer, 0, len(signers))
+	for _, sg := range signers {
+		key := strings.ToLower(strings.TrimSpace(sg.Email))
+		if key == "" || seen[key] {
+			continue
+		}
+		seen[key] = true
+		out = append(out, sg)
+	}
+	return out
+}
+
 func (s *Service) setDeliveryFailed(ctx context.Context, orgID, requestID uuid.UUID, reason string) {
-	if err := s.store.SetDelivery(ctx, orgID, requestID, DeliveryFailed, reason); err != nil {
+	// Recorded even when a timed-out send used up ctx: left pending, the
+	// redelivery job would send it again on every pass.
+	if err := s.store.SetDelivery(context.WithoutCancel(ctx), orgID, requestID, DeliveryFailed, reason); err != nil {
 		slog.ErrorContext(ctx, "signing: record delivery failure", slog.String("error", err.Error()))
 	}
 }
@@ -586,7 +756,7 @@ func (s *Service) notifyNextSequential(ctx context.Context, orgID uuid.UUID, slu
 		slog.WarnContext(ctx, "signing: load request to notify next signer", slog.String("error", err.Error()))
 		return
 	}
-	if req.Mode != ModeSequential {
+	if req.Mode != ModeSequential || !req.NotifySigners {
 		return
 	}
 	var next *Signer
@@ -662,6 +832,22 @@ func (s *Service) GetSignedDocument(ctx context.Context, orgID, userID, id uuid.
 	return s.store.GetSignedDocument(ctx, orgID, id)
 }
 
+// GetDocumentPreview returns the request's document as it stands now, with the
+// signatures made so far, for a signer to read before they sign. The access rule
+// is the signed document's: an admin, or a member the request involves.
+func (s *Service) GetDocumentPreview(ctx context.Context, orgID, userID, id uuid.UUID, isAdmin bool) ([]byte, string, error) {
+	if !isAdmin {
+		req, err := s.store.GetRequest(ctx, orgID, id)
+		if err != nil {
+			return nil, "", err
+		}
+		if !involves(req, userID) {
+			return nil, "", ErrNotFound
+		}
+	}
+	return s.store.GetLatestDocument(ctx, orgID, id)
+}
+
 // ListPending returns the requests awaiting the acting user's signature (their turn).
 func (s *Service) ListPending(ctx context.Context, orgID, userID uuid.UUID) ([]Request, error) {
 	reqs, err := s.store.ListPendingForUser(ctx, orgID, userID)
@@ -685,14 +871,31 @@ func (s *Service) ListRequests(ctx context.Context, orgID uuid.UUID, cursor stri
 // GetCredential reports the acting user's linked credential (for the UI to show
 // whether linking is needed). Returns ErrNoCredential if none.
 func (s *Service) GetCredential(ctx context.Context, orgID, userID uuid.UUID) (LinkedCredential, error) {
-	cred, err := s.store.GetCredential(ctx, orgID, internalSubject(userID))
+	cred, err := s.linkedCredential(ctx, orgID, internalSubject(userID))
 	if err != nil {
 		return LinkedCredential{}, err
 	}
 	return LinkedCredential{CredentialID: cred.ID, KeyAlgo: joinAlgo(cred.KeyAlgo)}, nil
 }
 
-type connection struct{ baseURL, clientID, clientSecret string }
+// linkedCredential returns the credential a subject linked at the organisation's
+// current signing provider. With no provider there is none to have linked at.
+func (s *Service) linkedCredential(ctx context.Context, orgID uuid.UUID, subj subject) (signingprovider.Credential, error) {
+	conn, err := s.connection(ctx, orgID)
+	if errors.Is(err, ErrNotConfigured) {
+		return signingprovider.Credential{}, ErrNoCredential
+	}
+	if err != nil {
+		return signingprovider.Credential{}, err
+	}
+	return s.store.GetCredential(ctx, orgID, subj, conn.baseURL)
+}
+
+type connection struct {
+	baseURL, clientID, clientSecret, redirectURI string
+	// hosted is true for the wallet's own signing service.
+	hosted bool
+}
 
 // Available reports whether the org has a signing provider configured and
 // enabled. It is member-safe, so the signing feature can be gated for members who
@@ -709,7 +912,12 @@ func (s *Service) connection(ctx context.Context, orgID uuid.UUID) (connection, 
 	if baseURL == "" || clientID == "" {
 		return connection{}, ErrNotConfigured
 	}
-	return connection{baseURL: baseURL, clientID: clientID, clientSecret: clientSecret}, nil
+	redirectURI := s.redirectURI
+	hosted := s.hostedBaseURL != "" && baseURL == s.hostedBaseURL
+	if hosted {
+		redirectURI = s.hostedRedirectURI
+	}
+	return connection{baseURL: baseURL, clientID: clientID, clientSecret: clientSecret, redirectURI: redirectURI, hosted: hosted}, nil
 }
 
 // enrich fills CreatedByName and per-signer name/email from the member directory. A
@@ -905,7 +1113,7 @@ func involves(req Request, userID uuid.UUID) bool {
 
 func validateRecipient(rec RecipientInput) error {
 	switch rec.Channel {
-	case ChannelNone:
+	case ChannelNone, ChannelSigners:
 		return nil
 	case ChannelQERDS, ChannelEmail:
 		if strings.TrimSpace(rec.Address) == "" {

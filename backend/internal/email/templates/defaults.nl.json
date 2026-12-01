@@ -16,13 +16,18 @@
     "auditUrl": "https://wallet.example.org/acme/audit-log",
     "documentName": "Contract.pdf",
     "signingUrl": "https://wallet.example.org/acme/signing",
-    "exportUrl": "https://wallet.example.org/api/v1/export/download/sample",
-    "exportExpiry": "24 uur",
     "signerName": "Sam Jansen",
     "reidentifyUrl": "https://wallet.example.org/reidentify/voorbeeld",
     "dueDate": "2026-08-01",
     "reason": "Je laatste identiteitscontrole is verlopen.",
-    "vogUrl": "https://wallet.example.org/vog/sample"
+    "vogUrl": "https://wallet.example.org/vog/sample",
+    "requesterName": "Sam de Vries",
+    "proofingUrl": "vcmrtd://verify?handover=sample&api=https%3A%2F%2Fproofing.example.org",
+    "validMinutes": "10",
+    "supportContact": "support@example.org",
+    "privacyUrl": "https://example.org/privacy",
+    "walletUrl": "https://wallet.example.org/acme",
+    "policyUrl": "https://example.org/revocation-policy"
   },
   "events": {
     "membership.invited": "Lid uitgenodigd",
@@ -32,6 +37,7 @@
     "membership.declined": "Uitnodiging geweigerd",
     "membership.revoked": "Lidmaatschap ingetrokken",
     "membership.role_changed": "Rol gewijzigd",
+    "membership.review_changed": "Recht om te beoordelen gewijzigd",
     "membership.expired": "Uitnodiging verlopen",
     "membership.identity_requested": "Identificatie aangevraagd",
     "membership.identity_reverified": "Identiteit opnieuw bevestigd",
@@ -41,22 +47,29 @@
     "membership.vog_checked": "VOG-screening geslaagd",
     "membership.vog_reminder_sent": "VOG-herinnering verstuurd",
     "membership.vog_expired": "VOG verlopen",
+
     "wallet.bootstrapped": "Wallet geïnitialiseerd",
     "wallet.suspended": "Wallet opgeschort",
+    "wallet.resumed": "Wallet hervat",
     "wallet.revoked": "Wallet ingetrokken",
     "wallet.representation_claimed": "Vertegenwoordiging geclaimd",
     "wallet.representation_revoked": "Vertegenwoordiging ingetrokken",
+    "wallet.unit_activated": "Wallet-unit geactiveerd",
+    "wallet.unit_revoked": "Wallet-unit ingetrokken",
+
     "qerds.message_sent": "Beveiligd bericht verstuurd",
     "qerds.message_received": "Beveiligd bericht ontvangen",
     "qerds.address_provisioned": "Digitaal adres aangemaakt",
     "qerds.address_default_changed": "Standaardadres gewijzigd",
     "qerds.contact_added": "Contact toegevoegd",
     "qerds.contact_deleted": "Contact verwijderd",
+
     "postguard.file_sent": "Versleuteld bestand verstuurd",
     "postguard.key_set": "PostGuard API-sleutel ingesteld",
     "postguard.key_removed": "PostGuard API-sleutel verwijderd",
     "postguard.encryption_key_set": "PostGuard-encryptiesleutel ingesteld",
     "postguard.encryption_key_removed": "PostGuard-encryptiesleutel verwijderd",
+
     "attestation.issued": "Attestatie uitgegeven",
     "attestation.claimed": "Attestatie geclaimd",
     "attestation.revoked": "Attestatie ingetrokken",
@@ -64,6 +77,8 @@
     "attestation.key_added": "Attestatiesleutel toegevoegd",
     "attestation.key_suspended": "Attestatiesleutel opgeschort",
     "attestation.key_revoked": "Attestatiesleutel ingetrokken",
+    "attestation.held_status_changed": "Status van ontvangen credential gewijzigd",
+
     "signing.requested": "Ondertekening aangevraagd",
     "signing.completed": "Ondertekening voltooid",
     "signing.failed": "Ondertekening mislukt",
@@ -73,156 +88,74 @@
     "credential_offer": {
       "subject": "{{orgName}} heeft je een credential uitgegeven: {{credentialName}}",
       "blocks": [
-        {
-          "type": "logo"
-        },
-        {
-          "type": "heading",
-          "text": "{{orgName}} heeft je een credential uitgegeven"
-        },
-        {
-          "type": "paragraph",
-          "text": "{{credentialName}} staat klaar om aan je wallet toe te voegen."
-        },
-        {
-          "type": "button",
-          "label": "Voeg het toe aan je wallet",
-          "url": "{{claimUrl}}"
-        },
-        {
-          "type": "paragraph",
-          "text": "Je wallet vraagt om deze code: {{txCode}}"
-        },
-        {
-          "type": "footer"
-        }
+        { "type": "logo" },
+        { "type": "heading", "text": "{{orgName}} heeft je een credential uitgegeven" },
+        { "type": "paragraph", "text": "{{credentialName}} staat klaar om aan je wallet toe te voegen." },
+        { "type": "button", "label": "Voeg het toe aan je wallet", "url": "{{claimUrl}}" },
+        { "type": "paragraph", "text": "Je wallet vraagt om deze code: {{txCode}}" },
+        { "type": "footer" }
+      ]
+    },
+    "credential_revoked": {
+      "subject": "{{orgName}} heeft je credential ingetrokken: {{credentialName}}",
+      "blocks": [
+        { "type": "logo" },
+        { "type": "heading", "text": "{{orgName}} heeft je credential ingetrokken" },
+        { "type": "paragraph", "text": "{{credentialName}} is niet meer geldig. {{orgName}} gaf deze reden:" },
+        { "type": "paragraph", "text": "{{reason}}" },
+        { "type": "footer" }
       ]
     },
     "invitation": {
       "subject": "Je bent uitgenodigd voor {{orgName}}",
       "blocks": [
-        {
-          "type": "logo"
-        },
-        {
-          "type": "heading",
-          "text": "Je bent uitgenodigd voor {{orgName}}"
-        },
-        {
-          "type": "paragraph",
-          "text": "{{orgName}} nodigt je uit om lid te worden op de Business Wallet."
-        },
-        {
-          "type": "button",
-          "label": "Uitnodiging accepteren",
-          "url": "{{acceptUrl}}"
-        },
-        {
-          "type": "footer"
-        }
+        { "type": "logo" },
+        { "type": "heading", "text": "Je bent uitgenodigd voor {{orgName}}" },
+        { "type": "paragraph", "text": "{{orgName}} nodigt je uit om lid te worden op de Business Wallet." },
+        { "type": "button", "label": "Uitnodiging accepteren", "url": "{{acceptUrl}}" },
+        { "type": "footer" }
       ]
     },
     "postguard_file": {
       "subject": "{{orgName}} heeft je een versleuteld bestand gestuurd",
       "blocks": [
-        {
-          "type": "logo"
-        },
-        {
-          "type": "heading",
-          "text": "{{orgName}} heeft je een versleuteld bestand gestuurd met PostGuard"
-        },
-        {
-          "type": "paragraph",
-          "text": "{{message}}"
-        },
-        {
-          "type": "button",
-          "label": "Open het bestand",
-          "url": "{{downloadUrl}}"
-        },
-        {
-          "type": "paragraph",
-          "text": "Je opent het bestand door te bewijzen dat dit e-mailadres van jou is."
-        },
-        {
-          "type": "footer"
-        }
+        { "type": "logo" },
+        { "type": "heading", "text": "{{orgName}} heeft je een versleuteld bestand gestuurd met PostGuard" },
+        { "type": "paragraph", "text": "{{message}}" },
+        { "type": "button", "label": "Open het bestand", "url": "{{downloadUrl}}" },
+        { "type": "paragraph", "text": "Je opent het bestand door te bewijzen dat dit e-mailadres van jou is." },
+        { "type": "footer" }
       ]
     },
     "event_notification": {
       "subject": "{{eventName}} bij {{orgName}}",
       "blocks": [
-        {
-          "type": "logo"
-        },
-        {
-          "type": "heading",
-          "text": "{{eventName}} bij {{orgName}}"
-        },
-        {
-          "type": "paragraph",
-          "text": "Vastgelegd op {{eventTime}}."
-        },
-        {
-          "type": "paragraph",
-          "text": "{{eventDetails}}"
-        },
-        {
-          "type": "button",
-          "label": "Open het auditlogboek",
-          "url": "{{auditUrl}}"
-        },
-        {
-          "type": "footer"
-        }
+        { "type": "logo" },
+        { "type": "heading", "text": "{{eventName}} bij {{orgName}}" },
+        { "type": "paragraph", "text": "Vastgelegd op {{eventTime}}." },
+        { "type": "paragraph", "text": "{{eventDetails}}" },
+        { "type": "button", "label": "Open het auditlogboek", "url": "{{auditUrl}}" },
+        { "type": "footer" }
       ]
     },
     "signed_document": {
       "subject": "{{orgName}} heeft je een ondertekend document gestuurd",
       "blocks": [
-        {
-          "type": "logo"
-        },
-        {
-          "type": "heading",
-          "text": "{{orgName}} heeft je een ondertekend document gestuurd"
-        },
-        {
-          "type": "paragraph",
-          "text": "{{message}}"
-        },
-        {
-          "type": "paragraph",
-          "text": "Het ondertekende document is als PDF bij deze e-mail gevoegd."
-        },
-        {
-          "type": "footer"
-        }
+        { "type": "logo" },
+        { "type": "heading", "text": "{{orgName}} heeft je een ondertekend document gestuurd" },
+        { "type": "paragraph", "text": "{{message}}" },
+        { "type": "paragraph", "text": "Het ondertekende document is als PDF bij deze e-mail gevoegd." },
+        { "type": "footer" }
       ]
     },
     "signature_requested": {
       "subject": "{{orgName}} vraagt je een document te ondertekenen",
       "blocks": [
-        {
-          "type": "logo"
-        },
-        {
-          "type": "heading",
-          "text": "Er wacht een document op jouw handtekening"
-        },
-        {
-          "type": "paragraph",
-          "text": "{{orgName}} heeft je gevraagd {{documentName}} te ondertekenen."
-        },
-        {
-          "type": "button",
-          "label": "Bekijken en ondertekenen",
-          "url": "{{signingUrl}}"
-        },
-        {
-          "type": "footer"
-        }
+        { "type": "logo" },
+        { "type": "heading", "text": "Er wacht een document op jouw handtekening" },
+        { "type": "paragraph", "text": "{{orgName}} heeft je gevraagd {{documentName}} te ondertekenen." },
+        { "type": "button", "label": "Bekijken en ondertekenen", "url": "{{signingUrl}}" },
+        { "type": "footer" }
       ]
     },
     "signature_declined": {
@@ -239,48 +172,10 @@
     "smtp_test": {
       "subject": "Test-e-mail van je Business Wallet",
       "blocks": [
-        {
-          "type": "logo"
-        },
-        {
-          "type": "heading",
-          "text": "Je SMTP-instellingen werken"
-        },
-        {
-          "type": "paragraph",
-          "text": "Dit is een testbericht verstuurd vanuit {{orgName}}. Het gebruikt dezelfde opmaak en huisstijl als de e-mail die je ontvangers krijgen."
-        },
-        {
-          "type": "footer"
-        }
-      ]
-    },
-    "export_ready": {
-      "subject": "De gegevensexport van {{orgName}} staat klaar",
-      "blocks": [
-        {
-          "type": "logo"
-        },
-        {
-          "type": "heading",
-          "text": "Uw gegevens staan klaar om te downloaden"
-        },
-        {
-          "type": "paragraph",
-          "text": "De dienstverlening voor {{orgName}} is beëindigd. Alles wat de wallet voor u bewaarde — uw organisatiegegevens, uw attestaties, uw aangetekende berichten met het bijbehorende bewijs en uw activiteitenlog — zit in één bestand dat u kunt meenemen naar een andere aanbieder."
-        },
-        {
-          "type": "paragraph",
-          "text": "De link werkt één keer en vervalt na {{exportExpiry}}."
-        },
-        {
-          "type": "button",
-          "label": "Download uw gegevens",
-          "url": "{{exportUrl}}"
-        },
-        {
-          "type": "footer"
-        }
+        { "type": "logo" },
+        { "type": "heading", "text": "Je SMTP-instellingen werken" },
+        { "type": "paragraph", "text": "Dit is een testbericht verstuurd vanuit {{orgName}}. Het gebruikt dezelfde opmaak en huisstijl als de e-mail die je ontvangers krijgen." },
+        { "type": "footer" }
       ]
     },
     "identity_reminder": {
@@ -340,6 +235,60 @@
         { "type": "heading", "text": "Je VOG is verlopen" },
         { "type": "paragraph", "text": "Je Verklaring Omtrent het Gedrag voor {{orgName}} is verlopen op {{dueDate}}. Upload een nieuwe." },
         { "type": "button", "label": "Mijn VOG uploaden", "url": "{{vogUrl}}" },
+        { "type": "footer" }
+      ]
+    },
+    "provider_delisted": {
+      "subject": "De business wallet van {{orgName}} is niet meer geldig",
+      "blocks": [
+        { "type": "logo" },
+        { "type": "heading", "text": "Je business wallet is niet meer geldig" },
+        { "type": "paragraph", "text": "Yivi, de aanbieder van je business wallet, staat niet meer op de vertrouwde lijst van aanbieders van business wallets. Volgens de Europese verordening over de business wallet is de wallet van {{orgName}} daarom niet meer geldig. De wallet-unit is ingetrokken en de wallet is opgeschort." },
+        { "type": "paragraph", "text": "Je kunt nog inloggen, je gegevens bekijken en exporteren. Je kunt met deze wallet niets delen of ondertekenen tot hij weer geldig is. Uitgevers van attestaties in deze wallet kunnen die intrekken." },
+        { "type": "paragraph", "text": "Zodra Yivi weer op de lijst staat, wordt je wallet vanzelf weer actief, met een nieuwe wallet-unit en al je gegevens. We laten het je dan weten. Een attestatie die in de tussentijd is ingetrokken, moet je opnieuw aanvragen." },
+        { "type": "button", "label": "Open je business wallet", "url": "{{walletUrl}}" },
+        { "type": "paragraph", "text": "Hoe Yivi met je gegevens omgaat: https://www.yivi.app/privacy" },
+        { "type": "paragraph", "text": "Wanneer en hoe Yivi een business wallet intrekt: {{policyUrl}}" },
+        { "type": "footer", "text": "Verstuurd door Yivi, de aanbieder van je Yivi Business Wallet." }
+      ]
+    },
+    "provider_relisted": {
+      "subject": "De business wallet van {{orgName}} is weer actief",
+      "blocks": [
+        { "type": "logo" },
+        { "type": "heading", "text": "Je business wallet is weer actief" },
+        { "type": "paragraph", "text": "Yivi, de aanbieder van je business wallet, staat weer op de vertrouwde lijst van aanbieders van business wallets. De wallet van {{orgName}} is weer geldig en actief, met een nieuwe wallet-unit." },
+        { "type": "paragraph", "text": "Al je gegevens zijn er nog. Een attestatie die de uitgever heeft ingetrokken terwijl de wallet niet geldig was, moet je opnieuw aanvragen." },
+        { "type": "button", "label": "Open je business wallet", "url": "{{walletUrl}}" },
+        { "type": "paragraph", "text": "Hoe Yivi met je gegevens omgaat: https://www.yivi.app/privacy" },
+        { "type": "paragraph", "text": "Wanneer en hoe Yivi een business wallet intrekt: {{policyUrl}}" },
+        { "type": "footer", "text": "Verstuurd door Yivi, de aanbieder van je Yivi Business Wallet." }
+      ]
+    },
+    "wallet_ceased": {
+      "subject": "De business wallet van {{orgName}} is ingetrokken",
+      "blocks": [
+        { "type": "logo" },
+        { "type": "heading", "text": "Je business wallet is ingetrokken" },
+        { "type": "paragraph", "text": "De uitgever van de eigenaar-identificatiegegevens (EBWOID) van {{orgName}} heeft die ingetrokken. Dat betekent dat de activiteit van {{orgName}} is beëindigd. Volgens de Europese verordening over de business wallet is de wallet van {{orgName}} daarom ingetrokken, samen met de wallet-unit." },
+        { "type": "paragraph", "text": "Je kunt nog inloggen en je gegevens bekijken. Je kunt met deze wallet niets meer delen of ondertekenen, en dat houdt niet vanzelf op. Uitgevers van attestaties in deze wallet kunnen die intrekken." },
+        { "type": "button", "label": "Open je business wallet", "url": "{{walletUrl}}" },
+        { "type": "paragraph", "text": "Hoe Yivi met je gegevens omgaat: https://www.yivi.app/privacy" },
+        { "type": "paragraph", "text": "Wanneer en hoe Yivi een business wallet intrekt: {{policyUrl}}" },
+        { "type": "footer", "text": "Verstuurd door Yivi, de aanbieder van je Yivi Business Wallet." }
+      ]
+    },
+    "identity_proofing_requested": {
+      "subject": "{{orgName}} vraagt je je identiteit te verifiëren",
+      "blocks": [
+        { "type": "logo" },
+        { "type": "heading", "text": "{{orgName}} vraagt je je identiteit te verifiëren" },
+        { "type": "paragraph", "text": "{{requesterName}} vraagt je je identiteit te verifiëren met je paspoort of identiteitskaart en je gezicht, in de Idem-app op je telefoon." },
+        { "type": "qr", "label": "Scan met de Idem-app", "url": "{{proofingUrl}}" },
+        { "type": "button", "label": "Openen in de Idem-app", "url": "{{proofingUrl}}" },
+        { "type": "paragraph", "text": "Lees je dit op je telefoon? Tik dan op de knop. De QR-code en de knop starten dezelfde sessie, die {{validMinutes}} minuten geldig is vanaf het versturen van deze e-mail. Vraag daarna {{orgName}} om een nieuwe." },
+        { "type": "paragraph", "text": "Vragen over dit verzoek? Neem contact op met {{supportContact}}." },
+        { "type": "paragraph", "text": "Hoe er met je gegevens wordt omgegaan: {{privacyUrl}}" },
         { "type": "footer" }
       ]
     }

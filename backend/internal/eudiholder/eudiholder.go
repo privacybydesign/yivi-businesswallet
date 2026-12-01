@@ -31,9 +31,9 @@ import (
 // the stub is selected and the operation has no meaningful in-memory behaviour.
 var ErrNotConfigured = errors.New("eudiholder: engine not configured")
 
-// ErrCredentialNotFound is returned when the engine holds no credential material
-// under a ref.
-var ErrCredentialNotFound = errors.New("eudiholder: credential not found")
+// ErrOfferUsed means the issuer refused the offer's pre-authorized code: it was
+// already used or has expired, so no retry can redeem the offer.
+var ErrOfferUsed = errors.New("eudiholder: the issuer no longer accepts this offer")
 
 // Holder is the per-organization holder-wallet engine seam. Accept the
 // interface; the concrete engine (stub or irmago-backed) is injected at boot.
@@ -86,15 +86,6 @@ type Holder interface {
 	// org that holds nothing yields an empty (non-nil) map.
 	Displays(ctx context.Context, orgID uuid.UUID, lang string) (map[string]HeldDisplay, error)
 
-	// Raw returns the credential material stored under ref: the SD-JWT VC exactly
-	// as its issuer signed it, without the key-binding JWT. The issuer's signature
-	// covers those bytes, so a caller that has to keep the credential verifiable —
-	// the data-portability export — copies them rather than re-encoding what Claims
-	// decoded. Reports ErrCredentialNotFound for a ref the engine does not know;
-	// unlike Claims there is no vct fallback, since a credential's bytes are not
-	// interchangeable with a sibling's the way a display view is.
-	Raw(ctx context.Context, orgID uuid.UUID, ref string) ([]byte, error)
-
 	// Validities resolves, for every credential the organization holds, its expiry
 	// and last known revocation state keyed by the engine credential-instance id —
 	// the same ref held_attestations.credential_ref carries. It backs the held view's
@@ -103,6 +94,22 @@ type Holder interface {
 	// ref the engine does not know is absent from the map; an org that holds nothing
 	// yields an empty (non-nil) map.
 	Validities(ctx context.Context, orgID uuid.UUID) (map[string]HeldValidity, error)
+
+	// Payload returns a held credential's payload exactly as its issuer signed it,
+	// every disclosure resolved, so it can be checked against a credential schema.
+	// It is nil for a credential the engine holds no signed form of (the stub).
+	Payload(ctx context.Context, orgID uuid.UUID, ref string) (map[string]any, error)
+
+	// RefreshStatuses re-reads the Token Status List of every credential the
+	// organization holds that carries a status reference and stores what it
+	// observed, with the time of the check; Validities reads it back. It reports
+	// how many credentials changed status. An unreachable or unverifiable list is
+	// skipped, keeping the last known status.
+	RefreshStatuses(ctx context.Context, orgID uuid.UUID) (int, error)
+
+	// RefreshStatus is RefreshStatuses for the one credential ref names (the
+	// credential-instance id Validities keys on); an unknown ref is a no-op.
+	RefreshStatus(ctx context.Context, orgID uuid.UUID, ref string) (int, error)
 
 	// Present builds a vp_token satisfying dcqlQuery from orgID's held credentials,
 	// key-bound for audience (the verifier's client_id) and nonce. This is the
@@ -114,6 +121,11 @@ type Holder interface {
 	// or WSCA); it returns ErrNoMatchingCredential when a required part of the
 	// query cannot be satisfied. The stub returns a canned token.
 	Present(ctx context.Context, orgID uuid.UUID, dcqlQuery []byte, nonce, audience string) (Presentation, error)
+
+	// DropOrganization removes everything the holder keeps for an organization,
+	// for one whose wallet was never opened: its credentials and, for the irmago
+	// engine, its schema, files and cached engine. An unknown org is a no-op.
+	DropOrganization(ctx context.Context, orgID uuid.UUID) error
 
 	// Close releases all per-organization engines.
 	Close() error
@@ -141,6 +153,14 @@ type Credential struct {
 	IssuedAt time.Time
 	// ExpiresAt is the exp claim; nil if the credential does not expire.
 	ExpiresAt *time.Time
+	// Status is the credential's status.status_list claim; nil when it has none.
+	Status *StatusReference
+}
+
+// StatusReference is a credential's entry in its issuer's Token Status List.
+type StatusReference struct {
+	URI   string
+	Index uint64
 }
 
 // Redeemed is the outcome of redeeming a credential offer: the fields the caller
