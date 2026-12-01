@@ -26,6 +26,7 @@ func scanAddress(row rowScanner) (Address, error) {
 	if providerRef != nil {
 		a.ProviderRef = *providerRef
 	}
+	a.Registered = IsEbcoreAddress(a.Address)
 	return a, nil
 }
 
@@ -84,6 +85,15 @@ func (s *Store) SetDefaultAddress(ctx context.Context, orgID, addressID uuid.UUI
 			a = existing
 			return nil
 		}
+		const registered = `SELECT EXISTS (SELECT 1 FROM qerds_addresses
+			WHERE organization_id = $1 AND is_default AND address LIKE $2)`
+		var keepsDefault bool
+		if err := q.QueryRow(ctx, registered, orgID, ebcorePrefix+"%").Scan(&keepsDefault); err != nil {
+			return fmt.Errorf("qerds: load default address org %s: %w", orgID, err)
+		}
+		if keepsDefault {
+			return ErrDefaultRegistered
+		}
 
 		const clear = `UPDATE qerds_addresses SET is_default = false WHERE organization_id = $1 AND is_default`
 		if _, err := q.Exec(ctx, clear, orgID); err != nil {
@@ -129,6 +139,9 @@ func (s *Store) DeleteAddress(ctx context.Context, orgID, id uuid.UUID) error {
 		if existing.IsDefault {
 			return ErrAddressIsDefault
 		}
+		if IsEbcoreAddress(existing.Address) {
+			return ErrAddressRegistered
+		}
 
 		const del = `DELETE FROM qerds_addresses WHERE id = $1`
 		if _, err := q.Exec(ctx, del, id); err != nil {
@@ -160,7 +173,7 @@ func (s *Store) ListAddresses(ctx context.Context, orgID uuid.UUID) ([]Address, 
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("qerds: list addresses rows: %w", err)
 	}
-	return addresses, nil
+	return withSenders(addresses), nil
 }
 
 // AllAddresses returns every provisioned digital address across all
@@ -214,6 +227,30 @@ func (s *Store) OrgByAddress(ctx context.Context, address string) (uuid.UUID, er
 		return uuid.Nil, fmt.Errorf("qerds: org by address %q: %w", address, err)
 	}
 	return orgID, nil
+}
+
+// RegisteredAddress is the ebcore address of the org that owns address, or
+// owned it as its original slug address, when it holds one: as WE BUILD's
+// CS-15 (§6.3) knows that org by it alone, an old address of it is used as
+// that id. "" when address is no such org's.
+func (s *Store) RegisteredAddress(ctx context.Context, address string) (string, error) {
+	return registeredAddress(ctx, s.db, address)
+}
+
+func registeredAddress(ctx context.Context, q database.Querier, address string) (string, error) {
+	const query = `SELECT e.address FROM qerds_addresses e
+		JOIN organizations o ON o.id = e.organization_id
+		WHERE e.address LIKE $2 AND (lower(o.digital_address) = lower($1) OR EXISTS (
+			SELECT 1 FROM qerds_addresses a WHERE a.organization_id = o.id AND lower(a.address) = lower($1)))`
+	var registered string
+	err := q.QueryRow(ctx, query, address, ebcorePrefix+"%").Scan(&registered)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("qerds: registered address of %q: %w", address, err)
+	}
+	return registered, nil
 }
 
 // DefaultAddress returns the organization's default sending address, or

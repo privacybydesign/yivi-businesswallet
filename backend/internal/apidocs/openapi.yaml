@@ -15626,7 +15626,11 @@ paths:
     get:
       tags: [qerds]
       summary: List QERDS addresses
-      description: Requires membership of the organisation.
+      description: >-
+        Requires membership of the organisation. Each address says whether it is the
+        organisation's registered ebcore address (`registered`, which it keeps) and whether
+        the organisation may send from it (`canSend`: every address, or the registered one
+        alone when it holds one).
       responses:
         '2XX':
           description: Successful response.
@@ -15683,7 +15687,11 @@ paths:
     post:
       tags: [qerds]
       summary: Set the default QERDS address
-      description: Requires an administrator role in the organisation.
+      description: >-
+        Requires an administrator role in the organisation. An organisation holding its
+        registered ebcore address (`ebcore:iso6523:0106:<KVK number>`) keeps it as the
+        default, as WE BUILD (CS-15 §6.3) allows it no other id: making another the
+        default is refused with 409 `default_registered`.
       requestBody:
         required: true
         content:
@@ -15704,6 +15712,12 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '409':
+          description: The registered ebcore address stays the default (`default_registered`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '404':
           $ref: '#/components/responses/NotFound'
   /api/v1/orgs/{slug}/qerds/addresses/{id}:
@@ -15725,7 +15739,9 @@ paths:
       summary: Delete a QERDS address
       description: >-
         Requires an administrator role in the organisation. Refuses to delete
-        the organisation's default address or its only remaining address.
+        the organisation's default address, its only remaining address, or its
+        registered ebcore address (`ebcore:iso6523:0106:<KVK number>`), which a
+        company whose KVK number the register confirmed always keeps.
       responses:
         '2XX':
           description: Successful response.
@@ -15741,8 +15757,10 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           description: >-
-            The address is the organisation's default address, or its only
-            remaining address.
+            The address is the organisation's default address
+            (`address_is_default`), its only remaining address
+            (`address_last_remaining`), or its registered ebcore address
+            (`address_registered`).
           content:
             application/json:
               schema:
@@ -15857,7 +15875,11 @@ paths:
     post:
       tags: [qerds]
       summary: Send a QERDS message
-      description: Requires membership of the organisation.
+      description: >-
+        Requires membership of the organisation. The recipient is an e-mail-like address or
+        an ebcore id (`ebcore:iso6523:0106:<KVK number>`). An organisation holding its
+        registered ebcore address sends from it alone, as WE BUILD (CS-15 §6.3) allows it no
+        other id: another `sender` is refused with 400 `sender_not_registered`.
       requestBody:
         required: true
         content:

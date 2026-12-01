@@ -7,6 +7,7 @@ package qerds
 
 import (
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -28,6 +29,14 @@ var (
 	// kept distinct so each fails with a message matching what the caller sees.
 	ErrAddressIsDefault     = errors.New("qerds: cannot delete the organization's default digital address")
 	ErrAddressLastRemaining = errors.New("qerds: cannot delete an organization's only digital address")
+	// ErrAddressRegistered guards the ebcore address: it is the company's own
+	// registered number, so the org keeps it.
+	ErrAddressRegistered = errors.New("qerds: cannot delete the organization's registered (ebcore) address")
+	// ErrSenderNotRegistered and ErrDefaultRegistered hold an org with an
+	// ebcore address to it, as WE BUILD's CS-15 does (§6.3): it sends from
+	// that id alone, so it stays the default.
+	ErrSenderNotRegistered = errors.New("qerds: an organization with a registered (ebcore) address sends from it alone")
+	ErrDefaultRegistered   = errors.New("qerds: the registered (ebcore) address stays the default")
 
 	ErrAddressOutsideNamespace = errors.New("qerds: address is outside the organization namespace")
 
@@ -128,6 +137,26 @@ type Address struct {
 	IsDefault      bool      `json:"isDefault"`
 	ProviderRef    string    `json:"providerRef,omitempty"`
 	CreatedAt      time.Time `json:"createdAt"`
+	// Registered is the org's ebcore address (IsEbcoreAddress), which it keeps.
+	Registered bool `json:"registered"`
+	// CanSend is whether the org may send from it: any address, or only the
+	// registered one when it holds one (withSenders). The wallet shows this,
+	// never its own reading.
+	CanSend bool `json:"canSend"`
+}
+
+// withSenders marks which of an org's addresses it may send from: every one,
+// or the registered ebcore address alone when it holds one, as WE BUILD's
+// CS-15 (§6.3) allows no other id.
+func withSenders(addresses []Address) []Address {
+	for i := range addresses {
+		addresses[i].Registered = IsEbcoreAddress(addresses[i].Address)
+	}
+	registered := slices.ContainsFunc(addresses, func(a Address) bool { return a.Registered })
+	for i := range addresses {
+		addresses[i].CanSend = !registered || addresses[i].Registered
+	}
+	return addresses
 }
 
 // MessageWithEvidence is a message plus its attachment metadata and full

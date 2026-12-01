@@ -159,3 +159,23 @@ func TestProvisionAddressCrossOrgCollision(t *testing.T) {
 		t.Fatalf("cross-org collision err = %v, want ErrAddressTaken", err)
 	}
 }
+
+// The ebcore address is the company's own registered number: it is kept, also
+// once another address is the default.
+func TestDeleteAddressKeepsTheEbcoreAddress(t *testing.T) {
+	pool, _ := testdb.Fresh(t)
+	ctx := context.Background()
+	orgID := seedOrg(t, ctx, pool, "acme")
+	store := qerds.NewStore(pool, audit.NopRecorder{})
+
+	if _, err := store.ProvisionAddress(ctx, orgID, "acme@qerds.localhost", true, ""); err != nil {
+		t.Fatal(err)
+	}
+	ebcore, err := store.ProvisionAddress(ctx, orgID, "ebcore:iso6523:0106:12345678", false, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.DeleteAddress(ctx, orgID, ebcore.ID); !errors.Is(err, qerds.ErrAddressRegistered) {
+		t.Fatalf("delete ebcore address err = %v, want ErrAddressRegistered", err)
+	}
+}

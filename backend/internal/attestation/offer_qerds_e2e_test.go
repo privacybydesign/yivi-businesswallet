@@ -565,3 +565,6 @@ func TestDeclineOfferTellsNoIssuerElsewhere(t *testing.T) {
 		t.Fatalf("offer status = %q, want declined", got)
 	}
 }
+
+// RegisteredAddress: the fake holds no ebcore addresses.
+func (*memQerds) RegisteredAddress(context.Context, string) (string, error) { return "", nil }

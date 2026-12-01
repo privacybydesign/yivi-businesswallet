@@ -206,6 +206,9 @@ func (h *Handler) sendMessage(w http.ResponseWriter, r *http.Request) error {
 	if errors.Is(err, ErrSenderNotOwned) {
 		return badRequest("invalid_sender", "sender is not one of your organization's addresses")
 	}
+	if errors.Is(err, ErrSenderNotRegistered) {
+		return badRequest("sender_not_registered", "your organization sends from its registered (ebcore) address alone")
+	}
 	if err != nil {
 		return fmt.Errorf("sending qerds message: %w", err)
 	}
@@ -459,6 +462,9 @@ func (h *Handler) setDefaultAddress(w http.ResponseWriter, r *http.Request) erro
 	if errors.Is(err, ErrAddressNotFound) {
 		return &respond.APIError{Status: http.StatusNotFound, Code: "address_not_found", Message: "digital address not found"}
 	}
+	if errors.Is(err, ErrDefaultRegistered) {
+		return &respond.APIError{Status: http.StatusConflict, Code: "default_registered", Message: "the registered (ebcore) address stays the default"}
+	}
 	if err != nil {
 		return fmt.Errorf("setting default qerds address: %w", err)
 	}
@@ -483,6 +489,9 @@ func (h *Handler) deleteAddress(w http.ResponseWriter, r *http.Request) error {
 	}
 	if errors.Is(err, ErrAddressLastRemaining) {
 		return &respond.APIError{Status: http.StatusConflict, Code: "address_last_remaining", Message: "cannot delete the organization's only digital address"}
+	}
+	if errors.Is(err, ErrAddressRegistered) {
+		return &respond.APIError{Status: http.StatusConflict, Code: "address_registered", Message: "cannot delete the organization's registered (ebcore) address"}
 	}
 	if err != nil {
 		return fmt.Errorf("deleting qerds address: %w", err)

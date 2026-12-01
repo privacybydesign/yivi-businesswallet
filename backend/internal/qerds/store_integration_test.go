@@ -242,3 +242,139 @@ func TestMarkReadCountsOnlyUnopenedInbound(t *testing.T) {
 	}
 	wantUnread(1)
 }
+
+// Two companies reach each other by ebcore id alone: A sends from its default,
+// the ebcore address of its KVK number, to B's, and B's poll finds it from A's.
+func TestSendAndReceiveByEbcoreID(t *testing.T) {
+	pool, _ := testdb.Fresh(t)
+	ctx := context.Background()
+	store := qerds.NewStore(pool, audit.NopRecorder{})
+	svc := qerds.NewService(store, store, qerdsprovider.NewStubProvider())
+
+	company := func(slug, kvk string) (uuid.UUID, string) {
+		t.Helper()
+		orgID := seedOrg(t, ctx, pool, slug)
+		if _, err := store.ProvisionAddress(ctx, orgID, slug+"@qerds.localhost", false, ""); err != nil {
+			t.Fatal(err)
+		}
+		ebcore := "ebcore:iso6523:0106:" + kvk
+		if _, err := store.ProvisionAddress(ctx, orgID, ebcore, true, ""); err != nil {
+			t.Fatal(err)
+		}
+		return orgID, ebcore
+	}
+	orgA, ebcoreA := company("acme", "12345678")
+	orgB, ebcoreB := company("other", "87654321")
+
+	if _, err := svc.Send(ctx, orgA, "", ebcoreB, "hello", "world", nil); err != nil {
+		t.Fatalf("Send to %s: %v", ebcoreB, err)
+	}
+	if received, err := svc.Poll(ctx, orgB); err != nil || received != 1 {
+		t.Fatalf("B's poll = %d, %v; want the message", received, err)
+	}
+	inbox, err := store.List(ctx, orgB)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(inbox) != 1 || inbox[0].SenderAddress != ebcoreA || inbox[0].RecipientAddress != ebcoreB {
+		t.Fatalf("B's inbox = %+v; want the message from %s to %s", inbox, ebcoreA, ebcoreB)
+	}
+}
+
+// As WE BUILD's CS-15 asks, an org with an ebcore address sends from it alone,
+// and it stays the default; an org without one still sends from any address.
+func TestEbcoreAddressIsTheOnlySender(t *testing.T) {
+	pool, _ := testdb.Fresh(t)
+	ctx := context.Background()
+	store := qerds.NewStore(pool, audit.NopRecorder{})
+	svc := qerds.NewService(store, store, qerdsprovider.NewStubProvider())
+
+	orgID := seedOrg(t, ctx, pool, "acme")
+	slugAddr, err := store.ProvisionAddress(ctx, orgID, "acme@qerds.localhost", true, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.ResolveSender(ctx, orgID, slugAddr.Address); err != nil {
+		t.Fatalf("no ebcore address yet: sender %s refused: %v", slugAddr.Address, err)
+	}
+	if _, err := store.ProvisionAddress(ctx, orgID, "ebcore:iso6523:0106:12345678", false, ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.ResolveSender(ctx, orgID, slugAddr.Address); !errors.Is(err, qerds.ErrSenderNotRegistered) {
+		t.Fatalf("sender %s beside an ebcore address: %v, want ErrSenderNotRegistered", slugAddr.Address, err)
+	}
+
+	ebcore, err := store.ProvisionAddress(ctx, orgID, "ebcore:iso6523:0106:12345678", false, "")
+	if err == nil {
+		t.Fatalf("the same ebcore address provisioned twice: %+v", ebcore)
+	}
+	list, err := store.ListAddresses(ctx, orgID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ebcoreID uuid.UUID
+	for _, a := range list {
+		if qerds.IsEbcoreAddress(a.Address) {
+			ebcoreID = a.ID
+		}
+	}
+	if _, err := store.SetDefaultAddress(ctx, orgID, ebcoreID); err != nil {
+		t.Fatalf("make the ebcore address the default: %v", err)
+	}
+	if _, err := store.SetDefaultAddress(ctx, orgID, slugAddr.ID); !errors.Is(err, qerds.ErrDefaultRegistered) {
+		t.Fatalf("slug address made the default over the ebcore one: %v, want ErrDefaultRegistered", err)
+	}
+}
+
+// An org known by its ebcore id is reached under it: a message or a new
+// contact at one of its old addresses, also one it deleted, goes to the id,
+// and saved contacts move to it once it holds one.
+func TestOldAddressesLeadToTheEbcoreID(t *testing.T) {
+	pool, _ := testdb.Fresh(t)
+	ctx := context.Background()
+	store := qerds.NewStore(pool, audit.NopRecorder{})
+	svc := qerds.NewService(store, store, qerdsprovider.NewStubProvider())
+
+	sender := seedOrg(t, ctx, pool, "acme")
+	if _, err := store.ProvisionAddress(ctx, sender, "acme@qerds.localhost", true, ""); err != nil {
+		t.Fatal(err)
+	}
+	other := seedOrg(t, ctx, pool, "other")
+	old, err := store.ProvisionAddress(ctx, other, "other@qerds.localhost", true, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	saved, err := store.CreateContact(ctx, sender, qerds.Contact{Name: "Other", Address: old.Address})
+	if err != nil {
+		t.Fatal(err)
+	}
+	const ebcore = "ebcore:iso6523:0106:87654321"
+	if _, err := store.ProvisionAddress(ctx, other, ebcore, true, ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.DeleteAddress(ctx, other, old.ID); err != nil {
+		t.Fatalf("delete the old address: %v", err)
+	}
+	if err := qerds.RepointContacts(ctx, pool, other); err != nil {
+		t.Fatal(err)
+	}
+
+	contacts, err := store.ListContacts(ctx, sender)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(contacts) != 1 || contacts[0].ID != saved.ID || contacts[0].Address != ebcore {
+		t.Fatalf("contacts = %+v, want the saved one moved to %s", contacts, ebcore)
+	}
+	if _, err := store.CreateContact(ctx, sender, qerds.Contact{Name: "Again", Address: old.Address}); !errors.Is(err, qerds.ErrContactAddressTaken) {
+		t.Fatalf("a new contact at the deleted address: %v, want it saved under the ebcore id (taken)", err)
+	}
+
+	msg, err := svc.Send(ctx, sender, "", old.Address, "hello", "world", nil)
+	if err != nil {
+		t.Fatalf("Send to the deleted address: %v", err)
+	}
+	if msg.RecipientAddress != ebcore {
+		t.Fatalf("recipient = %q, want %s", msg.RecipientAddress, ebcore)
+	}
+}
