@@ -5099,6 +5099,8 @@ export const nl: Translation<typeof en> = {
       recipientRequired: "Voer een ontvangeradres in.",
       recipientInvalid: "Voer een geldig ontvangeradres in.",
       subjectRequired: "Voer een onderwerp in.",
+      senderNotRegistered:
+        "Je organisatie verstuurt alleen vanaf het adres van haar KVK-nummer.",
       noSenderAddress:
         "Je organisatie heeft geen standaard digitaal adres. Wijs er eerst een toe.",
       error: "Bericht versturen mislukt: {{message}}",
@@ -5134,6 +5136,11 @@ export const nl: Translation<typeof en> = {
         "Dit is het standaardadres van je organisatie. Stel eerst een ander adres als standaard in.",
       lastRemaining:
         "Dit is het enige digitale adres van je organisatie. Maak eerst een ander adres aan.",
+      ebcore: "KVK-adres",
+      registered:
+        "Dit is het adres van je KVK-nummer. Dat houdt je organisatie altijd.",
+      defaultRegistered:
+        "Het adres van je KVK-nummer blijft het standaardadres: andere bedrijfswallets kennen je alleen daaraan.",
       error: "Er is iets misgegaan: {{message}}",
     },
     contacts: {

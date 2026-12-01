@@ -1,3 +1,4 @@
+import { isPlausibleAddress } from "./qerds-address";
 import type {
   CreateRequestTemplate,
   OutboundStatus,
@@ -12,8 +13,6 @@ export const MAX_CLAIMS = 50;
 // Mirrors openid4vprequester.maxTemplateName.
 export const MAX_TEMPLATE_NAME = 120;
 
-// Plausible address check only; the QERDS provider is the authority.
-const ADDRESS_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const WHITESPACE = /\s/;
 
 // One credential row of the request form: a type and its claim names as typed.
@@ -59,7 +58,7 @@ export function validateCredentialRequest(
   const errors: CredentialRequestErrors = { rows: [] };
   const to = recipient.trim();
   if (to === "") errors.recipient = "recipientRequired";
-  else if (!ADDRESS_PATTERN.test(to)) errors.recipient = "recipientInvalid";
+  else if (!isPlausibleAddress(to)) errors.recipient = "recipientInvalid";
 
   errors.rows = rows.map((row) => {
     const vct = row.vct.trim();

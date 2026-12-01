@@ -79,6 +79,10 @@ export const qerdsAddressSchema = z.object({
   organizationId: z.string(),
   address: z.string(),
   isDefault: z.boolean(),
+  // The org's ebcore address, which it keeps; and whether it may send from
+  // this address, as the backend decides it (WE BUILD: the ebcore one alone).
+  registered: z.boolean().optional(),
+  canSend: z.boolean().optional(),
   providerRef: z.string().optional(),
   createdAt: z.string(),
 });

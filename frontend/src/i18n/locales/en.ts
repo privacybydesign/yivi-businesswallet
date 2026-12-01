@@ -4990,6 +4990,8 @@ export const en = {
       recipientRequired: "Enter a recipient address.",
       recipientInvalid: "Enter a valid recipient address.",
       subjectRequired: "Enter a subject.",
+      senderNotRegistered:
+        "Your organization sends from the address of its KVK number alone.",
       noSenderAddress:
         "Your organization has no default digital address. Provision one first.",
       error: "Could not send message: {{message}}",
@@ -5024,6 +5026,11 @@ export const en = {
         "This is your organization's default address. Make another address the default first.",
       lastRemaining:
         "This is your organization's only digital address. Provision another one first.",
+      ebcore: "KVK address",
+      registered:
+        "This is the address of your KVK number. Your organization always keeps it.",
+      defaultRegistered:
+        "The address of your KVK number stays the default: other business wallets know you by it alone.",
       error: "Something went wrong: {{message}}",
     },
     contacts: {

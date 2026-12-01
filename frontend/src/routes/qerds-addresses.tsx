@@ -56,6 +56,20 @@ function addressError(error: Error, t: TFunction): string {
   ) {
     return t("qerds.addresses.lastRemaining");
   }
+  if (
+    error instanceof ApiError &&
+    error.status === CONFLICT_STATUS &&
+    errorCode(error) === "address_registered"
+  ) {
+    return t("qerds.addresses.registered");
+  }
+  if (
+    error instanceof ApiError &&
+    error.status === CONFLICT_STATUS &&
+    errorCode(error) === "default_registered"
+  ) {
+    return t("qerds.addresses.defaultRegistered");
+  }
   return t("qerds.addresses.error", { message: error.message });
 }
 
@@ -155,29 +169,38 @@ export default function QerdsAddresses(): React.JSX.Element {
                   <span className="text-ink flex-1 truncate font-mono text-[13px]">
                     {address.address}
                   </span>
+                  {address.registered && (
+                    <Tag>{t("qerds.addresses.ebcore")}</Tag>
+                  )}
                   {address.isDefault ? (
                     <Tag tone="green">{t("qerds.addresses.default")}</Tag>
                   ) : (
                     isAdmin && (
                       <>
-                        <Button
-                          variant="secondary"
-                          onClick={() =>
-                            setDefault.mutate({ addressId: address.id })
-                          }
-                          disabled={setDefault.isPending}
-                        >
-                          {t("qerds.addresses.setDefault")}
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="danger"
-                          icon="delete"
-                          onClick={() => setPendingDelete(address)}
-                          disabled={remove.isPending}
-                        >
-                          {t("qerds.addresses.delete")}
-                        </Button>
+                        {/* Only an address it may send from can be the default. */}
+                        {address.canSend !== false && (
+                          <Button
+                            variant="secondary"
+                            onClick={() =>
+                              setDefault.mutate({ addressId: address.id })
+                            }
+                            disabled={setDefault.isPending}
+                          >
+                            {t("qerds.addresses.setDefault")}
+                          </Button>
+                        )}
+                        {/* The company's registered address is kept. */}
+                        {!address.registered && (
+                          <Button
+                            size="sm"
+                            variant="danger"
+                            icon="delete"
+                            onClick={() => setPendingDelete(address)}
+                            disabled={remove.isPending}
+                          >
+                            {t("qerds.addresses.delete")}
+                          </Button>
+                        )}
                       </>
                     )
                   )}
