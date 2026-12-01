@@ -186,6 +186,18 @@ func (s *Server) CreateFlow(ctx context.Context, t pp.Tenant, in pp.FlowSpec) (p
 	return toFlow(fd), nil
 }
 
+// CheckFlow runs CreateFlow's checks on in and saves nothing.
+func (s *Server) CheckFlow(_ context.Context, t pp.Tenant, in pp.FlowSpec) (pp.Flow, error) {
+	if err := s.checkFlowSpec(in); err != nil {
+		return pp.Flow{}, err
+	}
+	fd := toDefinition(t.ID, "", in)
+	if err := flow.Validate(fd); err != nil {
+		return pp.Flow{}, flowError("check flow", err)
+	}
+	return toFlow(fd), nil
+}
+
 // CreateFlowVersion saves the next version of flow id, active at once.
 func (s *Server) CreateFlowVersion(ctx context.Context, t pp.Tenant, id string, in pp.FlowSpec) (pp.Flow, error) {
 	if err := s.checkFlowSpec(in); err != nil {
@@ -951,7 +963,7 @@ func yiviFits(fd *flow.FlowDefinition) error {
 func methodAllowed(fd *flow.FlowDefinition, method session.Method) error {
 	switch method {
 	case session.MethodNFCPassport:
-		if !fd.AllowsApp(flow.AppIdem) {
+		if !fd.AllowsApp(flow.AppIdem) || !fd.HasAppStep() {
 			return rejected(http.StatusBadRequest, "this flow does not run in the Idem app")
 		}
 	case session.MethodBiometricBoundLogin:

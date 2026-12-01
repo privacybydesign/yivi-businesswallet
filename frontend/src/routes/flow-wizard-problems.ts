@@ -1,5 +1,7 @@
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
+import { ApiError } from "../api/http";
+import { errorCode } from "../lib/api-error";
 import { missingReasonLocales } from "../lib/identity-proofing";
 import type {
   FlowDraftError,
@@ -21,6 +23,21 @@ import type {
 } from "../lib/flow-wizard";
 import type { NoticeView } from "./flow-wizard-parts";
 
+// The statuses the service refuses a flow with, as saving would.
+const REFUSAL_STATUSES: ReadonlySet<number> = new Set([400, 422]);
+
+// Whether the check failed because the service refuses the flow; a network
+// or server failure is no refusal, and leaves saving to find out.
+// flow_no_identity is judged on the stored modes, which saving changes first;
+// flowDraftError covers it from the wizard's own modes.
+export function isRefusal(error: Error | null): error is ApiError {
+  return (
+    error instanceof ApiError &&
+    REFUSAL_STATUSES.has(error.status) &&
+    errorCode(error) !== "flow_no_identity"
+  );
+}
+
 // Something that blocks a save, and what opens the place it is fixed.
 export interface Problem {
   text: string;
@@ -37,14 +54,20 @@ const ERROR_FIELDS: Partial<Record<FlowDraftError, string>> = {
   issuingCountries: "flow-country-add",
 };
 
-// A setting that does not work, as the problem that names it.
+// A setting that does not work, as the problem that names it: the service's
+// refusal first, as saving would refuse the same. Reasons still missing are
+// listed as such (flowProblems), never as the service's raw refusal.
 function conflictOf(
   resolved: ResolvedFlow,
   invalid: FlowDraftError | null,
+  refusal: string | null,
   editing: boolean,
   t: TFunction,
   fix: Fix,
 ): Problem[] {
+  if (refusal !== null && invalid === null) {
+    return [{ text: refusal, fix: () => fix({ step: "review" }) }];
+  }
   if (resolved.noApp) {
     return [
       {
@@ -68,6 +91,7 @@ export function flowProblems({
   resolved,
   draft,
   invalid,
+  refusal,
   locales,
   editing,
   t,
@@ -76,12 +100,14 @@ export function flowProblems({
   resolved: ResolvedFlow;
   draft: ProofingFlowDraft;
   invalid: FlowDraftError | null;
+  // Why the service refuses the flow as it stands, or null.
+  refusal: string | null;
   locales: readonly string[];
   editing: boolean;
   t: TFunction;
   fix: Fix;
 }): { conflicts: Problem[]; problems: Problem[] } {
-  const conflicts = conflictOf(resolved, invalid, editing, t, fix);
+  const conflicts = conflictOf(resolved, invalid, refusal, editing, t, fix);
   const unexplained = needsMissingReason(draft, resolved, locales).map(
     (need): Problem => {
       const title = t(`identityProofingFlows.wizard.needs.items.${need}.title`);

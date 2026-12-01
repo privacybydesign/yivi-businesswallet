@@ -309,52 +309,10 @@ export function scansFace(draft: ProofingFlowDraft): boolean {
   );
 }
 
-// The service's steps that capture the face (proofing.faceSteps).
-const FACE_STEPS = new Set([
-  "face_verification",
-  "selfie",
-  "liveness",
-  "face_match",
-]);
-// The selfie location that takes the face in the browser
-// (proofing.selfieLocationBrowser).
-const SELFIE_LOCATION_BROWSER = "browser";
-
-// The eIDAS level a Yivi session reaches (proofing.yiviEIDASLevel).
-const YIVI_EIDAS_LEVEL = "low";
-
-// Whether the Yivi app can run a flow (proofing.yiviAppAvailable): unless it
-// matches the face against the sender's reference photo
-// (proofing.NeedsReferencePhoto: a face step without the chip read, outside
-// the browser), where the Yivi app matches against its credential's photo
-// instead, or requires a level above what a Yivi session reaches, or checks an
-// age the Yivi passport and id-card carry no claim for (AGE_OVER_CHOICES). A
-// document photo is taken in the browser, whichever app runs the session; a
-// flow the browser runs alone (browserOnly) needs no app at all.
-export function yiviAppAvailable(flow: {
-  steps: readonly string[];
-  browserOnly?: boolean;
-  apps?: readonly string[];
-  selfieLocation?: string;
-  requiredAssuranceLevel?: string;
-  requestedAttributes?: readonly string[];
-  ageOver?: number;
-}): boolean {
-  const needsReferencePhoto =
-    flow.steps.some((step) => FACE_STEPS.has(step)) &&
-    !flow.steps.includes(STEP_NFC_READ) &&
-    flow.selfieLocation !== SELFIE_LOCATION_BROWSER;
-  const levelMet =
-    !flow.requiredAssuranceLevel ||
-    flow.requiredAssuranceLevel === YIVI_EIDAS_LEVEL;
-  return (
-    !flow.browserOnly &&
-    allowsApp(flow, APP_YIVI) &&
-    !needsReferencePhoto &&
-    (!(flow.requestedAttributes ?? []).includes(ATTRIBUTE_AGE_OVER) ||
-      AGE_OVER_CHOICES.includes(flow.ageOver ?? 0)) &&
-    levelMet
-  );
+// Whether the Yivi app can run a flow, as the service answers it on the
+// flow (yiviApp): its rules live there alone.
+export function yiviAppAvailable(flow: { yiviApp?: boolean }): boolean {
+  return flow.yiviApp === true;
 }
 
 // The apps a flow may lock its sessions to (proofing.appIdem, appYivi).
@@ -369,13 +327,10 @@ export function allowsApp(
   return !flow.apps?.length || flow.apps.includes(app);
 }
 
-// Whether the Idem app can run a flow (proofing.idemAppAvailable): one with an
-// app step that the flow does not lock to the Yivi app.
-export function idemAppAvailable(flow: {
-  browserOnly?: boolean;
-  apps?: readonly string[];
-}): boolean {
-  return !flow.browserOnly && allowsApp(flow, APP_IDEM);
+// Whether the Idem app can run a flow, as the service answers it on the
+// flow (idemApp).
+export function idemAppAvailable(flow: { idemApp?: boolean }): boolean {
+  return flow.idemApp === true;
 }
 
 // The registered personal data (BRP, loaded in the Yivi app with DigiD),

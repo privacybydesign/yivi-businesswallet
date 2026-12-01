@@ -887,7 +887,7 @@ func yiviAppAvailable(f proofingprovider.Flow) bool {
 // idemAppAvailable reports whether flow f can run in the Idem app: a flow
 // with an app step that the flow does not lock to another app.
 func idemAppAvailable(f proofingprovider.Flow) bool {
-	return !f.BrowserOnly && allowsApp(f, appIdem)
+	return !f.BrowserOnly && allowsApp(f, appIdem) && proofingprovider.HasAppStep(f.FlowSpec)
 }
 
 // The apps a flow may lock its sessions to (proofingprovider.FlowSpec.Apps).
@@ -968,7 +968,7 @@ func sessionMethod(f proofingprovider.Flow, asked proofingprovider.Method) (proo
 		}
 		return proofingprovider.MethodBrowser, nil
 	}
-	if asked == "" && !allowsApp(f, appIdem) {
+	if asked == "" && !idemAppAvailable(f) {
 		asked = proofingprovider.MethodYivi
 	}
 	switch asked {

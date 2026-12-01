@@ -1,17 +1,22 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import * as React from "react";
 import {
+  useProofingFlowCheckQuery,
   useProofingFlowHostedQuery,
   useProofingSettingsQuery,
 } from "../api/identity-proofing.queries";
-import type { ProofingFlow } from "../api/identity-proofing";
+import type { ProofingFlow, ProofingFlowSpec } from "../api/identity-proofing";
 import {
+  askedStepReasons,
   draftFromFlow,
   flowDraftError,
+  flowSpecFromDraft,
   identityRequired,
+  proofingErrorMessage,
   selectedLocales,
 } from "../lib/identity-proofing";
+import { useDebouncedValue } from "../lib/use-debounced-value";
 import type { EditableFlow, ProofingFlowDraft } from "../lib/identity-proofing";
 import {
   newWizardState,
@@ -20,6 +25,7 @@ import {
   wizardDraft,
   wizardModes,
   wizardStateFromDraft,
+  withCheck,
   WIZARD_STEPS,
 } from "../lib/flow-wizard";
 import type {
@@ -50,6 +56,7 @@ import { FlowSummary, Review } from "./flow-wizard-overview";
 import { InfoTip, Notices } from "./flow-wizard-parts";
 import {
   flowProblems,
+  isRefusal,
   noticeViews,
   useStepLabel,
 } from "./flow-wizard-problems";
@@ -64,6 +71,9 @@ import {
 import type { StepProps } from "./flow-wizard-steps";
 
 export type EditorMode = { kind: "new" } | { kind: "edit"; flow: EditableFlow };
+
+// How long the wizard waits after a change before asking the service.
+const CHECK_DELAY_MS = 300;
 
 // Scrolls to an element once React has drawn it, and focuses a field.
 function revealLater(id: string, focus: boolean): void {
@@ -125,9 +135,26 @@ export function FlowWizard({
   );
   const [openSection, setOpenSection] = useState<ReviewSection | null>(null);
   const stepLabel = useStepLabel(editing !== null);
-  const resolved = resolveFlow(state);
-  const modes = wizardModes(state, resolved);
+  const local = resolveFlow(state);
+  const modes = wizardModes(state, local);
   const draft = useDraft(state);
+  // The service checks the flow as saving would, so its rules live there
+  // alone: its answer on the apps, and its refusal, win.
+  // Debounced as text: a new object each render would re-arm the timer, and
+  // its update re-render the wizard, for ever.
+  const specJson = useDebouncedValue(
+    JSON.stringify(flowSpecFromDraft(draft, askedStepReasons(modes))),
+    CHECK_DELAY_MS,
+  );
+  const spec = useMemo(
+    () => JSON.parse(specJson) as ProofingFlowSpec,
+    [specJson],
+  );
+  const check = useProofingFlowCheckQuery(slug, saving.flowId, spec);
+  const resolved = withCheck(local, check.data);
+  const refusal = isRefusal(check.error)
+    ? proofingErrorMessage(check.error, t)
+    : null;
   const requiresIdentity = identityRequired(modes.diplomas, modes.employment);
   const invalid = flowDraftError(draft, requiresIdentity, locales);
   const keep = keepFor(draft, settings.data, t);
@@ -148,6 +175,7 @@ export function FlowWizard({
     resolved,
     draft,
     invalid,
+    refusal,
     locales,
     editing: editing !== null,
     t,

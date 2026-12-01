@@ -245,6 +245,9 @@ const proofingFlowSchema = z.object({
   // The engine's answer: the page runs every step itself, no app is chosen.
   // Absent is false.
   browserOnly: z.boolean().optional(),
+  // Whether that app can run the flow, as the service decides it.
+  yiviApp: z.boolean().optional(),
+  idemApp: z.boolean().optional(),
   requestedAttributes: z.array(z.string()).optional(),
   ageOver: z.number().optional(),
   // Absent for a version saved before reasons existed.
@@ -923,6 +926,32 @@ export function createProofingFlowVersion(
 ): Promise<ProofingFlow> {
   return request(`${flowBase(slug, flowId)}/versions`, {
     schema: proofingFlowSchema,
+    method: "POST",
+    body: spec,
+    signal,
+  });
+}
+
+// What saving a flow would do, as the service answers it: the apps that can
+// run it, or neither when the browser runs it alone.
+const proofingFlowCheckSchema = z.object({
+  browserOnly: z.boolean(),
+  yiviApp: z.boolean(),
+  idemApp: z.boolean(),
+});
+export type ProofingFlowCheck = z.infer<typeof proofingFlowCheckSchema>;
+
+// Runs every check saving spec would, as a new flow or (with flowId) the next
+// version of one, and saves nothing; a spec saving refuses is refused alike.
+export function checkProofingFlow(
+  slug: string,
+  flowId: string,
+  spec: ProofingFlowSpec,
+  signal?: AbortSignal,
+): Promise<ProofingFlowCheck> {
+  const path = flowId ? flowBase(slug, flowId) : `${base(slug)}/flows`;
+  return request(`${path}/check`, {
+    schema: proofingFlowCheckSchema,
     method: "POST",
     body: spec,
     signal,

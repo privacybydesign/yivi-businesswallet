@@ -2710,9 +2710,11 @@ step runs with the Idem app or the Yivi app alike.
   - With no app the scan shows at once and decides the session.
 - **No app**: the engine says where each step runs (`flow.Location`: the
   photo in the browser, the face step where `selfieLocation` says, the scan
-  and chip read in the app) and marks a flow with no app step
-  `browserOnly`, on every flow it hands the wallet. Such a flow has no app
-  step and offers neither app:
+  and chip read in the app) and marks a flow with no app step and no
+  personal data `browserOnly`, on every flow it hands the wallet. Its
+  `Apps` play no part: an app only runs a step that needs one, so ticking
+  one adds no work (the Yivi app no longer shares a document on a flow of
+  only the document photo). Such a flow offers neither app:
   - Its session runs with method `browser` (`sessionMethod` in the wallet,
     `session.MethodBrowser` in the engine): no app link is minted, and the
     engine refuses an app method on such a flow and `browser` on any other.
@@ -2886,7 +2888,16 @@ DigiD), and the document photo and face through the ID scan (§18), with no
 other choice offered.
 
 - **`Apps`** on the flow definition (versioned, `apps` in the spec): `idem`,
-  `yivi`, or empty for both.
+  `yivi`, or empty for both. They say which app may run the steps that need
+  one, never add one: the Idem app only with a chip read or a face check in
+  the app (`HasAppStep`), the Yivi app also for the personal data.
+- **One place for the rules**: `POST .../flows/check` (and
+  `.../flows/{flowID}/check` for an edit) runs every check saving would
+  (`Service.prepareFlow`, then the engine's `CheckFlow`) and saves nothing.
+  It answers `browserOnly`, `yiviApp` and `idemApp`, or saving's own
+  refusal. The wizard asks it after each change (`useProofingFlowCheckQuery`)
+  and its answer wins over the wizard's own reading (`withCheck`); a refusal
+  is the review's first problem.
 - **The apps** (Steps section, `AppsChoice`, after what happens and above
   the QR code lifetime): two boxes, Yivi app and Idem app. What happens is
   the same rows for both apps: each does every step in its own way (the Yivi

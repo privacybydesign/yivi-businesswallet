@@ -843,7 +843,12 @@ function AppsChoice({
 >): React.JSX.Element | null {
   const { t } = useTranslation();
   const key = "identityProofingFlows.wizard.how.apps" as const;
-  if (resolved.yiviBlock !== null || resolved.idemBlock !== null) {
+  // No step needs an app, or only one app can run the flow: nothing to choose.
+  if (
+    resolved.browserOnly ||
+    resolved.yiviBlock !== null ||
+    resolved.idemBlock !== null
+  ) {
     return null;
   }
   const apps = [
@@ -857,15 +862,13 @@ function AppsChoice({
           key={app.id}
           id={`flow-app-${app.id}`}
           checked={app.on}
-          disabled={app.on && !app.other && resolved.nativeStep}
+          disabled={app.on && !app.other}
           label={t(`${key}.${app.id}.title`)}
           hint={t(`${key}.${app.id}.hint`)}
           onChange={() => setChoices({ [app.id]: !state.choices[app.id] })}
         />
       ))}
-      <span className={SMALL_HINT}>
-        {t(resolved.nativeStep ? `${key}.both` : `${key}.optional`)}
-      </span>
+      <span className={SMALL_HINT}>{t(`${key}.both`)}</span>
     </Fork>
   );
 }

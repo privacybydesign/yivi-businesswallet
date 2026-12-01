@@ -93,6 +93,14 @@ func (s *Stub) ListFlows(_ context.Context, t Tenant) ([]Flow, error) {
 	return out, nil
 }
 
+// CheckFlow is CreateFlow without saving.
+func (*Stub) CheckFlow(_ context.Context, _ Tenant, in FlowSpec) (Flow, error) {
+	if err := stubValidate(in); err != nil {
+		return Flow{}, err
+	}
+	return Flow{FlowSpec: in, BrowserOnly: BrowserOnly(in)}, nil
+}
+
 func (s *Stub) CreateFlow(_ context.Context, t Tenant, in FlowSpec) (Flow, error) {
 	if err := stubValidate(in); err != nil {
 		return Flow{}, err
@@ -103,18 +111,27 @@ func (s *Stub) CreateFlow(_ context.Context, t Tenant, in FlowSpec) (Flow, error
 	for _, f := range s.flows[t.ID] {
 		ids[f.ID] = true
 	}
-	f := Flow{FlowSpec: in, ID: "flow_" + strconv.Itoa(len(ids)+1), Version: 1, Active: true, CreatedAt: time.Now().UTC(), BrowserOnly: stubBrowserOnly(in)}
+	f := Flow{FlowSpec: in, ID: "flow_" + strconv.Itoa(len(ids)+1), Version: 1, Active: true, CreatedAt: time.Now().UTC(), BrowserOnly: BrowserOnly(in)}
 	s.flows[t.ID] = append(s.flows[t.ID], f)
 	return f, nil
 }
 
-// stubBrowserOnly is the engine's flow.BrowserOnly for in.
-func stubBrowserOnly(in FlowSpec) bool {
-	fd := flow.FlowDefinition{SelfieLocation: flow.StepLocation(in.SelfieLocation)}
+// BrowserOnly is the engine's flow.BrowserOnly for in: no step needs an app.
+func BrowserOnly(in FlowSpec) bool {
+	return definitionOf(in).BrowserOnly()
+}
+
+// HasAppStep is the engine's flow.HasAppStep for in.
+func HasAppStep(in FlowSpec) bool {
+	return definitionOf(in).HasAppStep()
+}
+
+func definitionOf(in FlowSpec) flow.FlowDefinition {
+	fd := flow.FlowDefinition{SelfieLocation: flow.StepLocation(in.SelfieLocation), AcceptedDocumentTypes: in.AcceptedDocumentTypes}
 	for _, step := range in.Steps {
 		fd.Steps = append(fd.Steps, flow.Step(step))
 	}
-	return fd.BrowserOnly()
+	return fd
 }
 
 func (s *Stub) CreateFlowVersion(_ context.Context, t Tenant, id string, in FlowSpec) (Flow, error) {
@@ -133,7 +150,7 @@ func (s *Stub) CreateFlowVersion(_ context.Context, t Tenant, id string, in Flow
 	if latest == 0 {
 		return Flow{}, ErrNotFound
 	}
-	f := Flow{FlowSpec: in, ID: id, Version: latest + 1, Active: true, CreatedAt: time.Now().UTC(), BrowserOnly: stubBrowserOnly(in)}
+	f := Flow{FlowSpec: in, ID: id, Version: latest + 1, Active: true, CreatedAt: time.Now().UTC(), BrowserOnly: BrowserOnly(in)}
 	s.flows[t.ID] = append(s.flows[t.ID], f)
 	return f, nil
 }

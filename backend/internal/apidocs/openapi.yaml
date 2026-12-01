@@ -5953,6 +5953,96 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+  /api/v1/orgs/{slug}/identity-proofing/flows/check:
+    parameters:
+      - name: slug
+        in: path
+        required: true
+        schema:
+          type: string
+        description: Organisation slug.
+    post:
+      tags: [identity-proofing-internal]
+      summary: Check a flow without saving it (create)
+      description: >-
+        Requires an administrator role in the organisation. Runs every check saving the body
+        as a new flow would, and saves nothing, so the flow editor shows the service's own answer.
+        A body saving refuses is refused with the same error.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProofingFlowSpec'
+      responses:
+        '200':
+          description: >-
+            The apps that could run the flow. `browserOnly` is a flow no step needs an app for:
+            the browser runs it alone, whatever apps it names.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProofingFlowCheck'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/ProofingForbidden'
+        '422':
+          description: The proofing engine refused the configuration (`rejected_by_provider`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/orgs/{slug}/identity-proofing/flows/{flowID}/check:
+    parameters:
+      - name: slug
+        in: path
+        required: true
+        schema:
+          type: string
+        description: Organisation slug.
+      - name: flowID
+        in: path
+        required: true
+        schema:
+          type: string
+        description: The flow the body would be the next version of.
+    post:
+      tags: [identity-proofing-internal]
+      summary: Check a flow without saving it (edit)
+      description: >-
+        Requires an administrator role in the organisation. Runs every check saving the body
+        as the next version of this flow would, and saves nothing, so the flow editor shows the service's own answer.
+        A body saving refuses is refused with the same error.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProofingFlowSpec'
+      responses:
+        '200':
+          description: >-
+            The apps that could run the flow. `browserOnly` is a flow no step needs an app for:
+            the browser runs it alone, whatever apps it names.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProofingFlowCheck'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/ProofingForbidden'
+        '422':
+          description: The proofing engine refused the configuration (`rejected_by_provider`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /api/v1/orgs/{slug}/identity-proofing/flows/{flowID}/versions:
     parameters:
       - name: slug
@@ -18073,6 +18163,19 @@ components:
           format: binary
           description: The Verzekeringsbericht PDF as downloaded from Mijn UWV, at most 5 MiB.
       required: [file]
+    ProofingFlowCheck:
+      type: object
+      required: [browserOnly, yiviApp, idemApp]
+      properties:
+        browserOnly:
+          type: boolean
+          description: No step needs an app; the browser runs the flow alone.
+        yiviApp:
+          type: boolean
+          description: The Yivi app can run the flow.
+        idemApp:
+          type: boolean
+          description: The Idem app can run the flow.
     ProofingFlowSpec:
       type: object
       description: >-
@@ -18259,6 +18362,14 @@ components:
               description: >-
                 The page runs every step of the flow by itself, so no app is chosen: a flow of
                 only the document photo, say.
+            yiviApp:
+              type: boolean
+              description: The Yivi app can run the flow, as a session's start decides it.
+            idemApp:
+              type: boolean
+              description: >-
+                The Idem app can run the flow: it has a step the Idem app runs, and the flow
+                does not lock it out.
             completable:
               type: boolean
               description: False for a flow a recipient cannot finish with only the Idem app; it cannot be made available to members.

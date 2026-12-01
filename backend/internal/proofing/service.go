@@ -31,6 +31,9 @@ type Provider interface {
 	ListFlows(ctx context.Context, t proofingprovider.Tenant) ([]proofingprovider.Flow, error)
 	CreateFlow(ctx context.Context, t proofingprovider.Tenant, in proofingprovider.FlowSpec) (proofingprovider.Flow, error)
 	CreateFlowVersion(ctx context.Context, t proofingprovider.Tenant, id string, in proofingprovider.FlowSpec) (proofingprovider.Flow, error)
+	// CheckFlow is CreateFlow without saving: the same checks, and the flow
+	// as it would be kept.
+	CheckFlow(ctx context.Context, t proofingprovider.Tenant, in proofingprovider.FlowSpec) (proofingprovider.Flow, error)
 	ListFlowVersions(ctx context.Context, t proofingprovider.Tenant, id string) ([]proofingprovider.Flow, error)
 	ActivateFlowVersion(ctx context.Context, t proofingprovider.Tenant, id string, version int) (proofingprovider.Flow, error)
 	CreateSession(ctx context.Context, t proofingprovider.Tenant, in proofingprovider.SessionInput) (proofingprovider.Session, error)
@@ -540,23 +543,11 @@ func (s *Service) validSelection(ctx context.Context, org Org, sel FlowSelection
 // combination of steps, checks and assurance level; its refusal comes back as a
 // *proofingprovider.RejectedError.
 func (s *Service) CreateFlow(ctx context.Context, org Org, in proofingprovider.FlowSpec) (proofingprovider.Flow, error) {
-	in, err := withLevelNeeds(in)
+	in, err := s.prepareFlow(ctx, org, "", in)
 	if err != nil {
 		return proofingprovider.Flow{}, err
 	}
-	if in, err = normalizeFlow(in); err != nil {
-		return proofingprovider.Flow{}, err
-	}
-	if in, err = checkEditorChoices(in, nil); err != nil {
-		return proofingprovider.Flow{}, err
-	}
-	// A new flow's hosted page has the defaults until its admin sets it.
-	in, err = withReasons(in, DefaultFlowHosted())
-	if err != nil {
-		return proofingprovider.Flow{}, err
-	}
-	tenant := orgTenant(org.ID)
-	flow, err := s.ips.CreateFlow(ctx, tenant, in)
+	flow, err := s.ips.CreateFlow(ctx, orgTenant(org.ID), in)
 	if err != nil {
 		return proofingprovider.Flow{}, err
 	}
@@ -572,40 +563,11 @@ func (s *Service) CreateFlow(ctx context.Context, org Org, in proofingprovider.F
 // naming dg1: an empty list would leave what it releases to the engine. A data
 // request flow is the wallet's, and not edited (ErrDataRequestFlow).
 func (s *Service) EditFlow(ctx context.Context, org Org, id string, in proofingprovider.FlowSpec) (proofingprovider.Flow, error) {
-	in, err := withLevelNeeds(in)
+	in, err := s.prepareFlow(ctx, org, id, in)
 	if err != nil {
 		return proofingprovider.Flow{}, err
 	}
-	if in, err = normalizeFlow(in); err != nil {
-		return proofingprovider.Flow{}, err
-	}
-	if err := s.refuseDataRequestFlow(ctx, org, id); err != nil {
-		return proofingprovider.Flow{}, err
-	}
-	current, err := s.orgFlow(ctx, org, id)
-	if err != nil {
-		return proofingprovider.Flow{}, err
-	}
-	if in, err = checkEditorChoices(in, &current.FlowSpec); err != nil {
-		return proofingprovider.Flow{}, err
-	}
-	required, err := s.identityRequired(ctx, org.ID, id)
-	if err != nil {
-		return proofingprovider.Flow{}, err
-	}
-	if required && !releasesIdentity(in.RequestedAttributes) {
-		return proofingprovider.Flow{}, ErrFlowNoIdentity
-	}
-	hosted, err := s.flowHosted(ctx, org.ID, id)
-	if err != nil {
-		return proofingprovider.Flow{}, err
-	}
-	in, err = withReasons(in, hosted)
-	if err != nil {
-		return proofingprovider.Flow{}, err
-	}
-	tenant := orgTenant(org.ID)
-	flow, err := s.ips.CreateFlowVersion(ctx, tenant, id, in)
+	flow, err := s.ips.CreateFlowVersion(ctx, orgTenant(org.ID), id, in)
 	if errors.Is(err, proofingprovider.ErrNotFound) {
 		return proofingprovider.Flow{}, ErrFlowNotFound
 	}
@@ -616,6 +578,71 @@ func (s *Service) EditFlow(ctx context.Context, org Org, id string, in proofingp
 		return proofingprovider.Flow{}, err
 	}
 	return flow, nil
+}
+
+// FlowCheck is what saving a flow would do: the flow as the engine would
+// keep it, and the apps that can run it. Neither app with BrowserOnly is a
+// flow the browser runs alone.
+type FlowCheck struct {
+	Flow    proofingprovider.Flow
+	YiviApp bool
+	IdemApp bool
+}
+
+// CheckFlow runs every check CreateFlow (id "") or EditFlow would, and saves
+// nothing: the editor shows its answer, so the rules live here alone.
+func (s *Service) CheckFlow(ctx context.Context, org Org, id string, in proofingprovider.FlowSpec) (FlowCheck, error) {
+	in, err := s.prepareFlow(ctx, org, id, in)
+	if err != nil {
+		return FlowCheck{}, err
+	}
+	flow, err := s.ips.CheckFlow(ctx, orgTenant(org.ID), in)
+	if err != nil {
+		return FlowCheck{}, err
+	}
+	return FlowCheck{Flow: flow, YiviApp: yiviAppAvailable(flow), IdemApp: idemAppAvailable(flow)}, nil
+}
+
+// prepareFlow is in as a new flow (id "") or a new version of flow id is
+// saved: the level's needs added, the editor's choices checked, and its
+// hosted page's reasons; or why it cannot be.
+func (s *Service) prepareFlow(ctx context.Context, org Org, id string, in proofingprovider.FlowSpec) (proofingprovider.FlowSpec, error) {
+	in, err := withLevelNeeds(in)
+	if err != nil {
+		return in, err
+	}
+	if in, err = normalizeFlow(in); err != nil {
+		return in, err
+	}
+	if id == "" {
+		if in, err = checkEditorChoices(in, nil); err != nil {
+			return in, err
+		}
+		// A new flow's hosted page has the defaults until its admin sets it.
+		return withReasons(in, DefaultFlowHosted())
+	}
+	if err := s.refuseDataRequestFlow(ctx, org, id); err != nil {
+		return in, err
+	}
+	current, err := s.orgFlow(ctx, org, id)
+	if err != nil {
+		return in, err
+	}
+	if in, err = checkEditorChoices(in, &current.FlowSpec); err != nil {
+		return in, err
+	}
+	required, err := s.identityRequired(ctx, org.ID, id)
+	if err != nil {
+		return in, err
+	}
+	if required && !releasesIdentity(in.RequestedAttributes) {
+		return in, ErrFlowNoIdentity
+	}
+	hosted, err := s.flowHosted(ctx, org.ID, id)
+	if err != nil {
+		return in, err
+	}
+	return withReasons(in, hosted)
 }
 
 // FlowVersions returns every version of flow id, oldest first.
@@ -873,8 +900,12 @@ var (
 )
 
 // checkYiviOnly refuses a flow locked to the Yivi app that the Yivi app cannot
-// run: no app could start it.
+// run: no app could start it. A flow no step needs an app for runs in the
+// browser, whatever its apps.
 func checkYiviOnly(in proofingprovider.FlowSpec) error {
+	if proofingprovider.BrowserOnly(in) {
+		return nil
+	}
 	if len(in.Apps) == 1 && in.Apps[0] == appYivi && !yiviAppAvailable(proofingprovider.Flow{FlowSpec: in}) {
 		return fmt.Errorf("%w: the Yivi app cannot run this flow (a face check without the chip read, or a level above low), so it cannot be its only app", ErrInvalidInput)
 	}
@@ -976,16 +1007,8 @@ func (s *Service) CreateRequest(ctx context.Context, org Org, by Requester, in N
 	if err != nil {
 		return Sent{}, err
 	}
-	if err := plan.checkChannel(in.Channel); err != nil {
+	if err := s.checkPlan(plan, in.Channel); err != nil {
 		return Sent{}, err
-	}
-	// A flow set to required before the checker was switched off: its subject
-	// could not upload, and the sweep would reject them after the window.
-	if plan.employment.asked() && s.employmentChecker == nil {
-		return Sent{}, ErrNoEmploymentChecker
-	}
-	if takesDocumentPhoto(plan.flow) && s.documentScanner == nil {
-		return Sent{}, ErrNoDocumentScanner
 	}
 	if in.BrandID, err = s.requestBrandID(ctx, org.ID, in, plan.flow.ID); err != nil {
 		return Sent{}, err
@@ -1136,6 +1159,22 @@ func (s *Service) flowCollects(ctx context.Context, orgID uuid.UUID, flowID stri
 		return requestPlan{}, err
 	}
 	return plan, nil
+}
+
+// checkPlan refuses a plan on channel this deployment cannot carry out.
+func (s *Service) checkPlan(plan requestPlan, channel Channel) error {
+	if err := plan.checkChannel(channel); err != nil {
+		return err
+	}
+	// A flow set to required before the checker was switched off: its subject
+	// could not upload, and the sweep would reject them after the window.
+	if plan.employment.asked() && s.employmentChecker == nil {
+		return ErrNoEmploymentChecker
+	}
+	if takesDocumentPhoto(plan.flow) && s.documentScanner == nil {
+		return ErrNoDocumentScanner
+	}
+	return nil
 }
 
 // checkChannel refuses a mailed request that collects more than the identity:

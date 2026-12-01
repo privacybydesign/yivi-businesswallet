@@ -1,6 +1,7 @@
 package proofing
 
 import (
+	"context"
 	"errors"
 	"slices"
 	"testing"
@@ -35,6 +36,27 @@ func TestSessionMethodFollowsTheAppLock(t *testing.T) {
 	}
 	if idemAppAvailable(yiviOnly) || yiviAppAvailable(idemOnly) {
 		t.Error("an app the flow locks out is offered")
+	}
+}
+
+// A ticked app with no step to run adds none: a flow of only the document
+// photo runs in the browser whatever its apps, and saves locked to Yivi.
+func TestAppWithoutStepLeavesTheBrowser(t *testing.T) {
+	for _, apps := range [][]string{{appYivi}, {appIdem}, {appYivi, appIdem}} {
+		spec := proofingprovider.FlowSpec{Name: "Scan", Steps: []string{stepDocumentPhoto}, Apps: apps}
+		f := proofingprovider.Flow{FlowSpec: spec, BrowserOnly: proofingprovider.BrowserOnly(spec)}
+		if got, err := sessionMethod(f, ""); err != nil || got != proofingprovider.MethodBrowser {
+			t.Errorf("apps %v: sessionMethod = %q, %v; want the browser", apps, got, err)
+		}
+		if err := checkYiviOnly(spec); err != nil {
+			t.Errorf("apps %v: checkYiviOnly = %v, want none", apps, err)
+		}
+	}
+	// The personal data is the Yivi app's step; the Idem app has none there.
+	spec := proofingprovider.FlowSpec{Name: "DigiD", Steps: []string{stepDocumentPhoto}, AcceptedDocumentTypes: []string{"personal_data"}}
+	f := proofingprovider.Flow{FlowSpec: spec, BrowserOnly: proofingprovider.BrowserOnly(spec)}
+	if got, err := sessionMethod(f, ""); err != nil || got != proofingprovider.MethodYivi || idemAppAvailable(f) {
+		t.Errorf("personal data: sessionMethod = %q, %v, Idem offered %v; want the Yivi app alone", got, err, idemAppAvailable(f))
 	}
 }
 
@@ -103,5 +125,62 @@ func TestDisclosedIdentityKeepsDutchNationalityApart(t *testing.T) {
 	}
 	if doc.Claims[proofingprovider.AttributeDutchNationality] != "Yes" || doc.Claims[openid4vpverifier.ClaimNationality] != "" {
 		t.Errorf("claims = %v, want the yes/no under %s only", doc.Claims, proofingprovider.AttributeDutchNationality)
+	}
+}
+
+// CheckFlow answers as saving would and saves nothing: only the document
+// photo runs in the browser whatever its apps, the chip read in either app,
+// and a flow saving refuses is refused.
+func TestCheckFlow(t *testing.T) {
+	f := newFixture()
+	ctx := context.Background()
+	for _, tc := range []struct {
+		name                          string
+		spec                          proofingprovider.FlowSpec
+		browserOnly, yiviApp, idemApp bool
+	}{
+		{"photo, Yivi chosen", proofingprovider.FlowSpec{Name: "Scan", Steps: []string{stepDocumentPhoto}, Apps: []string{appYivi}}, true, false, false},
+		{"chip", proofingprovider.FlowSpec{Name: "Chip", Steps: []string{"document_capture", "nfc_read"}}, false, true, true},
+	} {
+		check, err := f.svc.CheckFlow(ctx, testOrg, "", tc.spec)
+		if err != nil {
+			t.Fatalf("%s: CheckFlow: %v", tc.name, err)
+		}
+		if check.Flow.BrowserOnly != tc.browserOnly || check.YiviApp != tc.yiviApp || check.IdemApp != tc.idemApp {
+			t.Errorf("%s: browser %v, Yivi %v, Idem %v; want %v, %v, %v", tc.name,
+				check.Flow.BrowserOnly, check.YiviApp, check.IdemApp, tc.browserOnly, tc.yiviApp, tc.idemApp)
+		}
+	}
+	if len(f.ips.createdFlows) != 0 || len(f.settings.flowEvents) != 0 {
+		t.Error("CheckFlow saved or audited a flow")
+	}
+	bad := proofingprovider.FlowSpec{Name: "Bad", Steps: []string{stepDocumentPhoto, "face_verification"}, FaceProvider: "unknown"}
+	_, checkErr := f.svc.CheckFlow(ctx, testOrg, "", bad)
+	_, saveErr := f.svc.CreateFlow(ctx, testOrg, bad)
+	if checkErr == nil || saveErr == nil || checkErr.Error() != saveErr.Error() {
+		t.Errorf("CheckFlow = %v, CreateFlow = %v; want the same refusal", checkErr, saveErr)
+	}
+}
+
+// The Yivi app answers an age check only at an age its credentials carry a
+// claim for, and reaches level low alone.
+func TestYiviAppAvailableAgeAndLevel(t *testing.T) {
+	chip := proofingprovider.FlowSpec{Name: "Chip", Steps: []string{"document_capture", "nfc_read"}}
+	for _, tc := range []struct {
+		name string
+		edit func(*proofingprovider.FlowSpec)
+		want bool
+	}{
+		{"age 18", func(s *proofingprovider.FlowSpec) { s.RequestedAttributes, s.AgeOver = []string{attributeAgeOver}, 18 }, true},
+		{"age 17", func(s *proofingprovider.FlowSpec) { s.RequestedAttributes, s.AgeOver = []string{attributeAgeOver}, 17 }, false},
+		{"level low", func(s *proofingprovider.FlowSpec) { s.RequiredAssuranceLevel = "low" }, true},
+		{"level substantial", func(s *proofingprovider.FlowSpec) { s.RequiredAssuranceLevel = "substantial" }, false},
+		{"level high", func(s *proofingprovider.FlowSpec) { s.RequiredAssuranceLevel = "high" }, false},
+	} {
+		spec := chip
+		tc.edit(&spec)
+		if got := yiviAppAvailable(proofingprovider.Flow{FlowSpec: spec}); got != tc.want {
+			t.Errorf("%s: yiviAppAvailable = %v, want %v", tc.name, got, tc.want)
+		}
 	}
 }

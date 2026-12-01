@@ -2450,8 +2450,6 @@ export const nl: Translation<typeof en> = {
             hint: "De persoon scant zijn document met de Idem-app.",
           },
           both: "Beide aangevinkt: de persoon kiest. Er blijft er minstens één aangevinkt.",
-          optional:
-            "Geen aangevinkt: de persoon doet de hele flow in de browser.",
           notPossible: "Hier niet mogelijk: {{reason}}",
           yiviBlocks: {
             level:
