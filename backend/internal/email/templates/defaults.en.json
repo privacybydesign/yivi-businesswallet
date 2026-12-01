@@ -55,6 +55,7 @@
     "wallet.representation_claimed": "Claimed representation",
     "wallet.representation_revoked": "Revoked representation",
     "wallet.unit_activated": "Activated wallet unit",
+    "organization.export_requested": "Exported all organization data",
     "wallet.unit_revoked": "Revoked wallet unit",
 
     "qerds.message_sent": "Sent secure message",
@@ -271,7 +272,7 @@
         { "type": "logo" },
         { "type": "heading", "text": "Your business wallet has been revoked" },
         { "type": "paragraph", "text": "The issuer of the owner identification data (EBWOID) of {{orgName}} has revoked it, which means the activity of {{orgName}} has ended. Under the European Business Wallet regulation, the wallet of {{orgName}} has therefore been revoked, together with its wallet unit." },
-        { "type": "paragraph", "text": "You can still sign in and view your data. You can no longer share or sign anything with this wallet, and this does not end by itself. Issuers of credentials in this wallet may revoke them." },
+        { "type": "paragraph", "text": "You can still sign in, view your data and export it. You can no longer share or sign anything with this wallet, and this does not end by itself. Issuers of credentials in this wallet may revoke them." },
         { "type": "button", "label": "Open your business wallet", "url": "{{walletUrl}}" },
         { "type": "paragraph", "text": "How Yivi handles your data: https://www.yivi.app/en/privacy" },
         { "type": "paragraph", "text": "When and how Yivi revokes a business wallet: {{policyUrl}}" },

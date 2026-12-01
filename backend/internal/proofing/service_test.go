@@ -160,6 +160,13 @@ func (f *fakeRequests) List(context.Context, uuid.UUID, RequestFilter) ([]Reques
 	return []Request{*f.stored}, nil
 }
 
+func (f *fakeRequests) ListAllPage(_ context.Context, _ uuid.UUID, after *RequestCursor, _ int) ([]Request, error) {
+	if f.stored == nil || after != nil {
+		return []Request{}, nil
+	}
+	return []Request{*f.stored}, nil
+}
+
 func (f *fakeRequests) Overview(context.Context, uuid.UUID, OverviewScope) (Overview, error) {
 	return Overview{}, nil
 }

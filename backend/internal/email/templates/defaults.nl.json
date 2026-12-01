@@ -55,6 +55,7 @@
     "wallet.representation_claimed": "Vertegenwoordiging geclaimd",
     "wallet.representation_revoked": "Vertegenwoordiging ingetrokken",
     "wallet.unit_activated": "Wallet-unit geactiveerd",
+    "organization.export_requested": "Alle organisatiegegevens geëxporteerd",
     "wallet.unit_revoked": "Wallet-unit ingetrokken",
 
     "qerds.message_sent": "Beveiligd bericht verstuurd",
@@ -271,7 +272,7 @@
         { "type": "logo" },
         { "type": "heading", "text": "Je business wallet is ingetrokken" },
         { "type": "paragraph", "text": "De uitgever van de eigenaar-identificatiegegevens (EBWOID) van {{orgName}} heeft die ingetrokken. Dat betekent dat de activiteit van {{orgName}} is beëindigd. Volgens de Europese verordening over de business wallet is de wallet van {{orgName}} daarom ingetrokken, samen met de wallet-unit." },
-        { "type": "paragraph", "text": "Je kunt nog inloggen en je gegevens bekijken. Je kunt met deze wallet niets meer delen of ondertekenen, en dat houdt niet vanzelf op. Uitgevers van attestaties in deze wallet kunnen die intrekken." },
+        { "type": "paragraph", "text": "Je kunt nog inloggen, je gegevens bekijken en exporteren. Je kunt met deze wallet niets meer delen of ondertekenen, en dat houdt niet vanzelf op. Uitgevers van attestaties in deze wallet kunnen die intrekken." },
         { "type": "button", "label": "Open je business wallet", "url": "{{walletUrl}}" },
         { "type": "paragraph", "text": "Hoe Yivi met je gegevens omgaat: https://www.yivi.app/privacy" },
         { "type": "paragraph", "text": "Wanneer en hoe Yivi een business wallet intrekt: {{policyUrl}}" },

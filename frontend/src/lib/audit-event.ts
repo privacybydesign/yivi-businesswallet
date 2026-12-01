@@ -21,6 +21,7 @@ const ACTION_VISUAL: Record<string, { icon: IconName; tone: AuditTone }> = {
   "organization.created": { icon: "add", tone: "green" },
   "organization.updated": { icon: "edit", tone: "blue" },
   "organization.test_mode_changed": { icon: "edit", tone: "amber" },
+  "organization.export_requested": { icon: "arrow_front", tone: "amber" },
   "membership.invited": { icon: "email", tone: "amber" },
   "membership.invite_resent": { icon: "email", tone: "amber" },
   "membership.invite_revoked": { icon: "close", tone: "red" },
@@ -250,6 +251,8 @@ export function auditActionLabel(action: string, t: TFunction): string {
       return t("auditLog.actions.orgDeleted");
     case "organization.test_mode_changed":
       return t("auditLog.actions.orgTestModeChanged");
+    case "organization.export_requested":
+      return t("auditLog.actions.exportRequested");
     case "membership.invited":
       return t("auditLog.actions.memberInvited");
     case "membership.invite_resent":
@@ -601,6 +604,8 @@ export function auditTargetLabel(targetType: string, t: TFunction): string {
   switch (targetType) {
     case "organization":
       return t("auditLog.targets.organization");
+    case "export":
+      return t("auditLog.targets.export");
     case "membership":
       return t("auditLog.targets.member");
     case "department":

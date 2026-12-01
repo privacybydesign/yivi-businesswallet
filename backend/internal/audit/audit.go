@@ -19,6 +19,8 @@ const (
 	// OrganizationTestModeChanged is a platform admin moving an org into or out of test mode.
 	OrganizationTestModeChanged = "organization.test_mode_changed"
 
+	ExportRequested = "organization.export_requested"
+
 	MembershipInvited        = "membership.invited"
 	MembershipInviteResent   = "membership.invite_resent"
 	MembershipInviteRevoked  = "membership.invite_revoked"
@@ -353,6 +355,8 @@ const (
 	TargetIdentityProofingFlow     = "identity_proofing_flow"
 	TargetIdentityProofingRequest  = "identity_proofing_request"
 	TargetIdentityProofingBrand    = "identity_proofing_brand"
+
+	TargetExport = "export"
 )
 
 // Actor is who a request acts for: a user, or a non-user caller named by Label

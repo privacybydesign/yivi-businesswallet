@@ -31,6 +31,9 @@ import (
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/safehttp"
 )
 
+// whereID selects a row by its primary key.
+const whereID = "id = ?"
+
 const (
 	// schemaPrefix namespaces each organization's irmago holder tables in its own
 	// Postgres schema. irmago's holder models carry no tenant column, so isolation
@@ -213,7 +216,7 @@ func (e *Engine) Delete(ctx context.Context, orgID uuid.UUID, ref string) error 
 	batchID := base.WithContext(ctx).
 		Model(&models.IssuedCredentialInstance{}).
 		Select("credential_batch_id").
-		Where("id = ?", id)
+		Where(whereID, id)
 	if err := base.WithContext(ctx).
 		Where("id = (?)", batchID).Delete(&models.CredentialBatch{}).Error; err != nil {
 		return fmt.Errorf("eudiholder: delete credential %s org %s: %w", ref, orgID, err)
@@ -261,6 +264,32 @@ func (e *Engine) Claims(ctx context.Context, orgID uuid.UUID, ref, vct, lang str
 		LogoURI:     logoURI,
 		Attributes:  attributes,
 	}, nil
+}
+
+// Raw reads the instance's stored SD-JWT VC. It resolves by instance id only:
+// the bytes are what the issuer signed, so a sibling of the same type is not an
+// acceptable substitute the way it is for a display view.
+func (e *Engine) Raw(ctx context.Context, orgID uuid.UUID, ref string) ([]byte, error) {
+	id, err := uuid.Parse(ref)
+	if err != nil {
+		return nil, ErrCredentialNotFound
+	}
+	eng, err := e.engineFor(ctx, orgID)
+	if err != nil {
+		return nil, err
+	}
+	var instance models.IssuedCredentialInstance
+	err = eng.Db().WithContext(ctx).Where(whereID, id).First(&instance).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, ErrCredentialNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("eudiholder: raw credential %s org %s: %w", ref, orgID, err)
+	}
+	if len(instance.RawCredential) == 0 {
+		return nil, ErrCredentialNotFound
+	}
+	return instance.RawCredential, nil
 }
 
 // Displays resolves, for every credential an organization holds, its localized
@@ -422,7 +451,7 @@ func (e *Engine) claimsBatch(ctx context.Context, orgID uuid.UUID, ref, vct stri
 		batchID := base.WithContext(ctx).
 			Model(&models.IssuedCredentialInstance{}).
 			Select("credential_batch_id").
-			Where("id = ?", id)
+			Where(whereID, id)
 		var batch models.CredentialBatch
 		err = base.WithContext(ctx).
 			Preload("CredentialMetadata.Display").
