@@ -15756,9 +15756,9 @@ paths:
       summary: Send a QERDS message
       description: >-
         Requires membership of the organisation. The recipient is an e-mail-like address or
-        an ebcore id (`ebcore:iso6523:0106:<KVK number>`). An organisation holding its
-        registered ebcore address sends from it alone, as WE BUILD (CS-15 §6.3) allows it no
-        other id: another `sender` is refused with 400 `sender_not_registered`.
+        an ebcore id (`ebcore:iso6523:0106:<KVK number>`). A `sender`, when given, must be
+        the organisation's own address, its ebcore id: another is refused with 400
+        `invalid_sender`.
       requestBody:
         required: true
         content:
