@@ -276,6 +276,3 @@ func (s *memPresenterStore) Deny(_ context.Context, id uuid.UUID, _ string) erro
 func (s *memPresenterStore) DenyPendingForOrg(_ context.Context, _, id uuid.UUID, _ string) error {
 	return s.settle(id, openid4vppresenter.StatusDenied)
 }
-
-// RegisteredAddress: the fake holds no ebcore addresses.
-func (*memQerds) RegisteredAddress(context.Context, string) (string, error) { return "", nil }

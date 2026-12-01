@@ -508,6 +508,3 @@ func TestSendFetchesALocalRecipientAtOnce(t *testing.T) {
 		t.Fatal("the message to a local recipient was not fetched without the poller")
 	}
 }
-
-// RegisteredAddress: the fake holds no ebcore addresses.
-func (*multiOrgStore) RegisteredAddress(context.Context, string) (string, error) { return "", nil }

@@ -87,14 +87,13 @@ type qerdsInbox interface {
 // Service coordinates wallet registration and lifecycle across the wallet store,
 // registry, disclosure, user directory and QERDS inbox.
 type Service struct {
-	store         walletStore
-	registry      registry
-	ownerID       ownerIDIssuer
-	holder        ownerIDHolder
-	discloser     identityDiscloser
-	users         userDirectory
-	inbox         qerdsInbox
-	addressDomain string
+	store     walletStore
+	registry  registry
+	ownerID   ownerIDIssuer
+	holder    ownerIDHolder
+	discloser identityDiscloser
+	users     userDirectory
+	inbox     qerdsInbox
 
 	ceasedNotifier CeasedNotifier
 	alert          Alerter
@@ -107,17 +106,15 @@ func NewService(
 	discloser identityDiscloser,
 	users userDirectory,
 	inbox qerdsInbox,
-	addressDomain string,
 ) *Service {
 	return &Service{
-		store:         store,
-		registry:      reg,
-		ownerID:       ownerID.Issuer,
-		holder:        ownerID.Holder,
-		discloser:     discloser,
-		users:         users,
-		inbox:         inbox,
-		addressDomain: addressDomain,
+		store:     store,
+		registry:  reg,
+		ownerID:   ownerID.Issuer,
+		holder:    ownerID.Holder,
+		discloser: discloser,
+		users:     users,
+		inbox:     inbox,
 	}
 }
 
@@ -228,12 +225,10 @@ func (s *Service) OpenWallet(ctx context.Context, requestorUserID uuid.UUID, req
 	}
 	att.LegalName, att.EUID = ebwoid.legalName, ebwoid.euid
 
-	// The org's own default (sending) address is slug-based. KVK is saved as a
-	// recipient in the address book at the address it delivers the attestation
-	// from (kvkSenderAddress) — so the contact matches the message's "from" and
-	// replies reach KVK, rather than a synthetic org-derived address.
-	digitalAddress := fmt.Sprintf("%s@%s", slug, s.addressDomain)
-	ebcore, err := registeredAddress(att, registered)
+	// WE BUILD knows the company by its ebcore id alone (CS-15 §6.1). KVK is
+	// saved as a recipient in the address book at the address it delivers the
+	// attestation from (kvkSenderAddress), so replies reach KVK.
+	digitalAddress, err := qerds.EbcoreAddress(registered)
 	if err != nil {
 		s.discardHolder(ctx, orgID)
 		return RegistrationResult{}, err
@@ -244,7 +239,6 @@ func (s *Service) OpenWallet(ctx context.Context, requestorUserID uuid.UUID, req
 		Requester:         requester,
 		Slug:              slug,
 		DigitalAddress:    digitalAddress,
-		EbcoreAddress:     ebcore,
 		KVKContactAddress: kvkSenderAddress,
 		Attestation:       att,
 		EBWOID:            ebwoid.held,
@@ -254,11 +248,7 @@ func (s *Service) OpenWallet(ctx context.Context, requestorUserID uuid.UUID, req
 		return RegistrationResult{}, err
 	}
 
-	inbox := org.DigitalAddress
-	if ebcore != "" {
-		inbox = ebcore
-	}
-	s.depositAttestation(ctx, org.ID, inbox, att)
+	s.depositAttestation(ctx, org.ID, org.DigitalAddress, att)
 
 	res := RegistrationResult{Organization: org}
 	// A declared company has no register-stated role to report back.
@@ -342,20 +332,6 @@ func (s *Service) discardHolder(ctx context.Context, orgID uuid.UUID) {
 // depositAttestation records the KVK attestation as an inbound QERDS message in
 // the org's inbox, with delivery evidence. Best-effort: a failure here does not
 // undo the (committed) registration.
-// registeredAddress is the ebcore address of the company the register
-// confirmed (qerds.EbcoreAddress): "" for a declared company, which anyone
-// could have stated, or one whose register has no ISO 6523 code.
-func registeredAddress(att registryprovider.RegistrationAttestation, registered euid.EUID) (string, error) {
-	if att.Declared {
-		return "", nil
-	}
-	address, err := qerds.EbcoreAddress(registered)
-	if errors.Is(err, euid.ErrNoICD) {
-		return "", nil
-	}
-	return address, err
-}
-
 func (s *Service) depositAttestation(ctx context.Context, orgID uuid.UUID, recipient string, att registryprovider.RegistrationAttestation) {
 	body := formatAttestation(att)
 	ref := "kvk-attestation-" + orgID.String()

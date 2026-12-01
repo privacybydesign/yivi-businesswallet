@@ -120,8 +120,3 @@ func (m *memQerdsForPresenter) OrgByAddress(_ context.Context, address string) (
 	}
 	return uuid.Nil, qerds.ErrAddressNotFound
 }
-
-// RegisteredAddress: the fake holds no ebcore addresses.
-func (*memQerdsForPresenter) RegisteredAddress(context.Context, string) (string, error) {
-	return "", nil
-}

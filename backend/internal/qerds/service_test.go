@@ -182,6 +182,3 @@ func TestServiceSendWithChosenSender(t *testing.T) {
 		t.Fatalf("err = %v, want ErrSenderNotOwned", err)
 	}
 }
-
-// RegisteredAddress: the fake holds no ebcore addresses.
-func (*fakeStore) RegisteredAddress(context.Context, string) (string, error) { return "", nil }

@@ -200,8 +200,6 @@ func mapError(err error) error {
 		return &respond.APIError{Status: http.StatusBadRequest, Code: ErrInvalidInput.Error(), Message: err.Error()}
 	case errors.Is(err, qerds.ErrSenderNotOwned):
 		return &respond.APIError{Status: http.StatusBadRequest, Code: "invalid_sender", Message: "sender is not one of your organization's addresses"}
-	case errors.Is(err, qerds.ErrSenderNotRegistered):
-		return &respond.APIError{Status: http.StatusBadRequest, Code: "sender_not_registered", Message: "your organization sends from its registered (ebcore) address alone"}
 	case errors.Is(err, qerds.ErrNoSenderAddress):
 		return &respond.APIError{Status: http.StatusConflict, Code: "no_sender_address", Message: "organization has no default digital address"}
 	case errors.Is(err, ErrDeliveryFailed):

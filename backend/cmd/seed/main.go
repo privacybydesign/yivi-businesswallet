@@ -75,34 +75,34 @@ func run() error {
 		}
 		if *orgOnly {
 			slog.Info("provisioning Yivi organisation")
-			if _, err := seed.EnsureYiviOrganization(ctx, cfg.DatabaseDSN, cfg.QerdsDefaultAddressDomain); err != nil {
+			if _, err := seed.EnsureYiviOrganization(ctx, cfg.DatabaseDSN); err != nil {
 				return err
 			}
 			slog.Info("Yivi organisation provisioning complete")
 
 			slog.Info("provisioning KVK register organisation")
-			if _, err := seed.EnsureKVKRegisterOrganization(ctx, cfg.DatabaseDSN, cfg.QerdsDefaultAddressDomain); err != nil {
+			if _, err := seed.EnsureKVKRegisterOrganization(ctx, cfg.DatabaseDSN); err != nil {
 				return err
 			}
 			slog.Info("KVK register organisation provisioning complete")
 		}
 		if *partnersOnly {
 			slog.Info("provisioning staging partner organisations")
-			if err := seed.EnsurePartnerOrganizations(ctx, cfg.DatabaseDSN, cfg.QerdsDefaultAddressDomain); err != nil {
+			if err := seed.EnsurePartnerOrganizations(ctx, cfg.DatabaseDSN); err != nil {
 				return err
 			}
 			slog.Info("partner organisation provisioning complete")
 		}
 		if *proofingDemo {
 			slog.Info("provisioning identity proofing demo")
-			if err := seed.EnsureProofingDemo(ctx, cfg.DatabaseDSN, cfg.QerdsDefaultAddressDomain); err != nil {
+			if err := seed.EnsureProofingDemo(ctx, cfg.DatabaseDSN); err != nil {
 				return err
 			}
 			slog.Info("identity proofing demo provisioning complete")
 		}
 		if *bewindDemo {
 			slog.Info("provisioning beschermingsbewind demo")
-			if err := seed.EnsureBewindDemo(ctx, cfg.DatabaseDSN, cfg.QerdsDefaultAddressDomain); err != nil {
+			if err := seed.EnsureBewindDemo(ctx, cfg.DatabaseDSN); err != nil {
 				return err
 			}
 			slog.Info("beschermingsbewind demo provisioning complete")
@@ -111,7 +111,7 @@ func run() error {
 	}
 
 	slog.Info("running database seed")
-	if err := seed.Run(ctx, cfg.DatabaseDSN, cfg.QerdsDefaultAddressDomain, cfg.PlatformAdminEmails); err != nil {
+	if err := seed.Run(ctx, cfg.DatabaseDSN, cfg.PlatformAdminEmails); err != nil {
 		return err
 	}
 	slog.Info("database seed complete")

@@ -15,7 +15,6 @@ import (
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/audit"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/openid4vprequester"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/organization"
-	"github.com/privacybydesign/yivi-businesswallet/backend/internal/qerds"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/themesettings"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/user"
 )
@@ -290,7 +289,7 @@ var bewindCredentials = []bewindCredential{bewindCourtCredential, bewindNijmegen
 // it is (created bare if absent, never given a representative), and everything
 // seedBewindDemo adds. Like the proofing demo it names a real institution, so
 // it is staging only. Idempotent.
-func EnsureBewindDemo(ctx context.Context, dsn, addressDomain string) error {
+func EnsureBewindDemo(ctx context.Context, dsn string) error {
 	pool, err := pgxpool.New(ctx, dsn)
 	if err != nil {
 		return fmt.Errorf("seed: connect: %w", err)
@@ -308,7 +307,7 @@ func EnsureBewindDemo(ctx context.Context, dsn, addressDomain string) error {
 		if err := requireSeedOwned(ctx, orgs, o); err != nil {
 			return err
 		}
-		org, err := ensureOrg(ctx, pool, o, addressDomain)
+		org, err := ensureOrg(ctx, pool, o)
 		if err != nil {
 			return err
 		}
@@ -318,7 +317,7 @@ func EnsureBewindDemo(ctx context.Context, dsn, addressDomain string) error {
 	// Nijmegen is a partner tenant on staging: ensure it as the partner seed
 	// does, without a representative.
 	i := slices.IndexFunc(partnerOrganizations, func(p partnerOrganization) bool { return p.org.slug == nijmegenSlug })
-	nijmegen, err := ensureOrg(ctx, pool, partnerOrganizations[i].org, addressDomain)
+	nijmegen, err := ensureOrg(ctx, pool, partnerOrganizations[i].org)
 	if err != nil {
 		return err
 	}
@@ -532,20 +531,12 @@ func ensureRequestTemplate(ctx context.Context, store *openid4vprequester.Store,
 	return nil
 }
 
-// ensureQerdsContact puts contact in orgID's QERDS address book under its name,
-// at its ebcore id when it holds one (qerds.RegisteredAddress).
+// ensureQerdsContact puts contact in orgID's QERDS address book under its name.
 func ensureQerdsContact(ctx context.Context, pool *pgxpool.Pool, orgID uuid.UUID, contact organization.Organization) error {
-	address, err := qerds.NewStore(pool, audit.NopRecorder{}).RegisteredAddress(ctx, contact.DigitalAddress)
-	if err != nil {
-		return fmt.Errorf("seed: qerds contact %q: %w", contact.Slug, err)
-	}
-	if address == "" {
-		address = contact.DigitalAddress
-	}
 	if _, err := pool.Exec(ctx, `
 		INSERT INTO qerds_contacts (organization_id, name, address) VALUES ($1, $2, $3)
 		ON CONFLICT (organization_id, address) DO NOTHING`,
-		orgID, contact.Name, address); err != nil {
+		orgID, contact.Name, contact.DigitalAddress); err != nil {
 		return fmt.Errorf("seed: qerds contact %q: %w", contact.Slug, err)
 	}
 	return nil

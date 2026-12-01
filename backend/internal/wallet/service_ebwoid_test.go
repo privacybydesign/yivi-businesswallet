@@ -72,7 +72,7 @@ func (nopInbox) CreateInbound(context.Context, uuid.UUID, qerdsprovider.InboundM
 }
 
 func ebwoidService(store walletStore, issuer ownerIDIssuer, holder ownerIDHolder) *Service {
-	return NewService(store, &fakeRegistry{att: validatedAttestation()}, OwnerID{Issuer: issuer, Holder: holder}, nil, nil, nopInbox{}, "qerds.localhost")
+	return NewService(store, &fakeRegistry{att: validatedAttestation()}, OwnerID{Issuer: issuer, Holder: holder}, nil, nil, nopInbox{})
 }
 
 func openTestWallet(svc *Service) (RegistrationResult, error) {
@@ -173,28 +173,20 @@ func (h *trackingHolder) Store(ctx context.Context, orgID uuid.UUID, cred eudiho
 	return h.StubHolder.Store(ctx, orgID, cred)
 }
 
-// A company the register confirmed gets the ebcore address of its KVK number;
-// a declared one, which anyone could have stated, does not.
-func TestOpenWalletGivesAConfirmedCompanyItsEbcoreAddress(t *testing.T) {
-	for _, tc := range []struct {
-		name     string
-		declared bool
-		want     string
-	}{
-		{"confirmed", false, "ebcore:iso6523:0106:" + testKVK},
-		{"declared", true, ""},
-	} {
+// Every company gets the ebcore address of its KVK number as its address, as
+// WE BUILD knows it by that id alone.
+func TestOpenWalletGivesTheCompanyItsEbcoreAddress(t *testing.T) {
+	for _, declared := range []bool{false, true} {
 		store := &recordingStore{}
 		att := validatedAttestation()
-		att.Declared = tc.declared
+		att.Declared = declared
 		svc := NewService(store, &fakeRegistry{att: att}, OwnerID{Issuer: registryprovider.StubEBWOIDIssuer{}, Holder: eudiholder.NewStubHolder()},
-			nil, nil, nopInbox{}, "qerds.localhost")
+			nil, nil, nopInbox{})
 		if _, err := openTestWallet(svc); err != nil {
-			t.Fatalf("%s: OpenWallet: %v", tc.name, err)
+			t.Fatalf("declared %v: OpenWallet: %v", declared, err)
 		}
-		if store.got.EbcoreAddress != tc.want || store.got.DigitalAddress != "acme@qerds.localhost" {
-			t.Errorf("%s: addresses = %q, %q; want ebcore %q beside the slug address", tc.name,
-				store.got.EbcoreAddress, store.got.DigitalAddress, tc.want)
+		if want := "ebcore:iso6523:0106:" + testKVK; store.got.DigitalAddress != want {
+			t.Errorf("declared %v: address = %q, want %q", declared, store.got.DigitalAddress, want)
 		}
 	}
 }

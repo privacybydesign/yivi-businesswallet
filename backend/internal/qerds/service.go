@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"slices"
 	"strings"
 	"time"
 
@@ -27,7 +26,6 @@ type addressStore interface {
 	ListAddresses(ctx context.Context, orgID uuid.UUID) ([]Address, error)
 	OrgByAddress(ctx context.Context, address string) (uuid.UUID, error)
 	AllAddresses(ctx context.Context) ([]Address, error)
-	RegisteredAddress(ctx context.Context, address string) (string, error)
 }
 
 // provider is the external QERDS provider seam (see internal/qerdsprovider).
@@ -156,14 +154,6 @@ func (s *Service) Send(ctx context.Context, orgID uuid.UUID, from, recipient, su
 		return Message{}, err
 	}
 
-	// An org known by its ebcore id is sent to under it, not an old address.
-	registered, err := s.addresses.RegisteredAddress(ctx, recipient)
-	if err != nil {
-		return Message{}, err
-	}
-	if registered != "" {
-		recipient = registered
-	}
 	resolved, err := s.provider.ResolveAddress(ctx, recipient)
 	if err != nil {
 		return Message{}, fmt.Errorf("qerds: resolve recipient %q: %w", recipient, err)
@@ -258,15 +248,12 @@ func (s *Service) ResolveSender(ctx context.Context, orgID uuid.UUID, from strin
 	if err != nil {
 		return Address{}, err
 	}
-	owned = withSenders(owned)
-	i := slices.IndexFunc(owned, func(a Address) bool { return a.Address == from })
-	if i < 0 {
-		return Address{}, ErrSenderNotOwned
+	for _, a := range owned {
+		if a.Address == from {
+			return a, nil
+		}
 	}
-	if !owned[i].CanSend {
-		return Address{}, ErrSenderNotRegistered
-	}
-	return owned[i], nil
+	return Address{}, ErrSenderNotOwned
 }
 
 // attributeInbound decides which organization a fetched message belongs to.

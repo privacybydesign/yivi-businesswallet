@@ -52,8 +52,7 @@ func registration(requesterID uuid.UUID, slug, address, kvkAddress string, att r
 	}
 }
 
-// A confirmed company's ebcore address is its default, the slug address
-// beside it, and the org is marked confirmed.
+// The company's ebcore address is its one QERDS address.
 func TestRegisterOrganizationWithEbcoreAddress(t *testing.T) {
 	pool, _ := testdb.Fresh(t)
 	ctx := context.Background()
@@ -62,25 +61,18 @@ func TestRegisterOrganizationWithEbcoreAddress(t *testing.T) {
 		t.Fatal(err)
 	}
 	store := wallet.NewStore(pool, audit.NopRecorder{}, walletunit.NewStore(pool, audit.NopRecorder{}))
-	reg := registration(requester.ID, "stub-co", "stub-co@qerds.localhost", "kvk@qerds.localhost", stubAttestation())
-	reg.EbcoreAddress = "ebcore:iso6523:0106:" + stubKVK
-	org, err := store.RegisterOrganization(ctx, reg)
+	ebcore := "ebcore:iso6523:0106:" + stubKVK
+	org, err := store.RegisterOrganization(ctx, registration(requester.ID, "stub-co", ebcore, "kvk@qerds.localhost", stubAttestation()))
 	if err != nil {
 		t.Fatalf("RegisterOrganization: %v", err)
 	}
-	var defaultAddr string
-	var confirmed bool
-	if err := pool.QueryRow(ctx, `SELECT a.address, o.kvk_confirmed FROM qerds_addresses a JOIN organizations o ON o.id = a.organization_id
-		WHERE a.organization_id = $1 AND a.is_default`, org.ID).Scan(&defaultAddr, &confirmed); err != nil {
+	var addresses string
+	if err := pool.QueryRow(ctx, `SELECT string_agg(address || CASE WHEN is_default THEN ' (default)' ELSE '' END, ', ')
+		FROM qerds_addresses WHERE organization_id = $1`, org.ID).Scan(&addresses); err != nil {
 		t.Fatal(err)
 	}
-	var addresses int
-	if err := pool.QueryRow(ctx, `SELECT count(*) FROM qerds_addresses WHERE organization_id = $1`, org.ID).Scan(&addresses); err != nil {
-		t.Fatal(err)
-	}
-	if defaultAddr != reg.EbcoreAddress || !confirmed || addresses != 2 {
-		t.Fatalf("default %q, confirmed %v, %d addresses; want the ebcore default, confirmed, the slug address too",
-			defaultAddr, confirmed, addresses)
+	if addresses != ebcore+" (default)" || org.DigitalAddress != ebcore {
+		t.Fatalf("addresses %q, org address %q; want %s alone", addresses, org.DigitalAddress, ebcore)
 	}
 }
 

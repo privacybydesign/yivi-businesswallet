@@ -55,7 +55,7 @@ func TestRevokedEBWOIDRevokesTheWallet(t *testing.T) {
 	units := walletunit.NewStore(pool, audit.NopRecorder{})
 	store := wallet.NewStore(pool, audit.NewDBRecorder(), units)
 	reg := registryprovider.NewDeclaredRegistry(pool, audit.NopRecorder{})
-	svc := wallet.NewService(store, reg, wallet.OwnerID{Issuer: registryprovider.StubEBWOIDIssuer{Status: statusList}, Holder: holder}, nil, nil, &captureInbox{}, "qerds.localhost")
+	svc := wallet.NewService(store, reg, wallet.OwnerID{Issuer: registryprovider.StubEBWOIDIssuer{Status: statusList}, Holder: holder}, nil, nil, &captureInbox{})
 	res, err := svc.OpenWallet(ctx, requester.ID, wallet.Requester{
 		GivenNames: "Alice", FamilyName: "Owner", DateOfBirth: "1980-01-02", Disclosed: true, CompanyName: "Acme B.V.",
 	}, "12345678", "acme")

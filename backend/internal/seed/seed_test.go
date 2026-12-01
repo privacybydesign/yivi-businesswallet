@@ -5,14 +5,16 @@ import (
 	"testing"
 
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/attestation"
+	"github.com/privacybydesign/yivi-businesswallet/backend/internal/euid"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/identity"
+	"github.com/privacybydesign/yivi-businesswallet/backend/internal/qerds"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/registryprovider"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/user"
 )
 
 // TestPartnerOrgFixturesAreWellFormed guards the staging partner seed fixtures:
-// every org must carry a bare address local-part (no "@", else qerdsAddress
-// double-appends the domain), slugs and KVK numbers must be unique so no two
+// every org's EUID must give an ebcore address (its QERDS address), slugs and
+// KVK numbers must be unique so no two
 // partners collide on ON CONFLICT (slug), every org must have at least one admin,
 // and every admin e-mail must parse (EnsurePartnerOrganizations parses them and
 // would fail the whole seed otherwise).
@@ -24,8 +26,10 @@ func TestPartnerOrgFixturesAreWellFormed(t *testing.T) {
 		if o.slug == "" {
 			t.Errorf("partner org %q has an empty slug", o.name)
 		}
-		if o.addressLocal == "" || strings.Contains(o.addressLocal, "@") {
-			t.Errorf("partner org %q addressLocal = %q, want a bare local-part with no domain", o.slug, o.addressLocal)
+		if registered, err := euid.Parse(o.euid); err != nil {
+			t.Errorf("partner org %q euid %q: %v", o.slug, o.euid, err)
+		} else if _, err := qerds.EbcoreAddress(registered); err != nil {
+			t.Errorf("partner org %q has no ebcore address: %v", o.slug, err)
 		}
 		if seenSlug[o.slug] {
 			t.Errorf("partner org slug %q is duplicated", o.slug)
@@ -49,32 +53,21 @@ func TestPartnerOrgFixturesAreWellFormed(t *testing.T) {
 	}
 }
 
-// TestQerdsAddressUsesConfiguredDomain pins that a seeded org's QERDS address is
-// assembled from the configured domain, so staging can seed real addresses
-// (qerds.staging.yivi.app) instead of the hardcoded qerds.localhost (issue #104).
-func TestQerdsAddressUsesConfiguredDomain(t *testing.T) {
-	if got, want := qerdsAddress("yivi", "qerds.staging.yivi.app"), "yivi@qerds.staging.yivi.app"; got != want {
-		t.Errorf("qerdsAddress(staging) = %q, want %q", got, want)
-	}
-	if got, want := qerdsAddress("yivi", "qerds.localhost"), "yivi@qerds.localhost"; got != want {
-		t.Errorf("qerdsAddress(local) = %q, want %q", got, want)
-	}
-}
-
-// TestDemoOrgAddressLocalPartsHaveNoDomain guards that the org fixtures store only
-// the local-part: a stray "@domain" here would be double-appended by qerdsAddress
-// and would also pin the domain back to a literal, defeating the fix.
-func TestDemoOrgAddressLocalPartsHaveNoDomain(t *testing.T) {
+// TestDemoOrgsHaveAnEbcoreAddress guards that every demo org's EUID gives the
+// ebcore address ensureOrg seeds as its QERDS address.
+func TestDemoOrgsHaveAnEbcoreAddress(t *testing.T) {
 	orgs := append([]demoOrganization{kvkRegisterOrg}, demoOrganizations...)
 	for _, c := range communityOrganizations {
 		orgs = append(orgs, c.org)
 	}
 	for _, o := range orgs {
-		if o.addressLocal == "" {
-			t.Errorf("demo org %q has an empty addressLocal", o.slug)
+		registered, err := euid.Parse(o.euid)
+		if err != nil {
+			t.Errorf("demo org %q euid %q: %v", o.slug, o.euid, err)
+			continue
 		}
-		if strings.Contains(o.addressLocal, "@") {
-			t.Errorf("demo org %q addressLocal = %q, want a bare local-part with no domain", o.slug, o.addressLocal)
+		if _, err := qerds.EbcoreAddress(registered); err != nil {
+			t.Errorf("demo org %q has no ebcore address: %v", o.slug, err)
 		}
 	}
 }

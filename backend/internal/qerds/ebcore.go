@@ -2,7 +2,6 @@ package qerds
 
 import (
 	"fmt"
-	"strings"
 
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/euid"
 )
@@ -13,19 +12,12 @@ import (
 const ebcorePrefix = "ebcore:iso6523:"
 
 // EbcoreAddress is the digital address of the company e identifies: its number
-// in its register, e.g. ebcore:iso6523:0106:12345678 for a KVK number. Only an
-// org whose number the register confirmed may hold it; a register without an
-// ISO 6523 code has none (euid.ErrNoICD).
+// in its register, e.g. ebcore:iso6523:0106:12345678 for a KVK number. A
+// register without an ISO 6523 code has none (euid.ErrNoICD).
 func EbcoreAddress(e euid.EUID) (string, error) {
 	party, err := e.ISO6523()
 	if err != nil {
 		return "", fmt.Errorf("qerds: ebcore address: %w", err)
 	}
 	return ebcorePrefix + party.String(), nil
-}
-
-// IsEbcoreAddress reports whether address is an ebcore party id: the
-// company's own registered address, which it keeps.
-func IsEbcoreAddress(address string) bool {
-	return strings.HasPrefix(address, ebcorePrefix)
 }
