@@ -3966,6 +3966,15 @@ export const en = {
     tabScreening: "Screening (VOG)",
     tabBranding: "Branding",
     tabPrivacy: "Data and privacy",
+    dataExport: {
+      title: "Download all data",
+      intro:
+        "One ZIP file with everything this organisation holds in the wallet: the organisation and its members, credentials, messages with their evidence, signed documents, identity checks whose data is still kept, settings and the audit log. Passwords, keys and data that was already deleted are left out.",
+      audit:
+        "The download is recorded in the audit log. Other admins can get an e-mail about it under Communication › Notifications.",
+      button: "Download ZIP",
+      error: "The download failed. Try again.",
+    },
     tabCommunication: "Communication",
     tabEmail: "E-mail",
     tabMailTemplates: "Mail templates",

@@ -25,7 +25,7 @@ import { PostguardApiKeyCard } from "./postguard-api-key";
 import { PostguardEncryptionKeyCard } from "./postguard-encryption-key";
 import { PostguardNotificationsCard } from "./postguard-notifications";
 import { BrandingSettings } from "./branding-settings";
-import { PrivacySettingsPanel } from "./settings-privacy";
+import { DataExportCard, PrivacySettingsPanel } from "./settings-privacy";
 import { ProvisioningSettingsPanel } from "./provisioning-settings";
 import { SlackSettingsPanel } from "./slack-settings";
 import { TeamsSettingsPanel } from "./teams-settings";
@@ -169,7 +169,12 @@ function SettingsPanel({
     case "branding":
       return <BrandingSettings slug={slug} orgName={org.name} />;
     case "privacy":
-      return <PrivacySettingsPanel slug={slug} />;
+      return (
+        <div className="flex max-w-3xl flex-col gap-6">
+          <DataExportCard slug={slug} />
+          <PrivacySettingsPanel slug={slug} />
+        </div>
+      );
     case "mandates":
       return <MandateSettings slug={slug} />;
     case "identity":
