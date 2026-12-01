@@ -3179,9 +3179,6 @@ export const nl: Translation<typeof en> = {
     qerdsMessageSent: "Bericht verstuurd",
     qerdsInboxChecked_one: "{{count}} nieuw bericht ontvangen",
     qerdsInboxChecked_other: "{{count}} nieuwe berichten ontvangen",
-    qerdsAddressAdded: "Digitaal adres toegevoegd",
-    qerdsAddressDefaultChanged: "Standaardadres bijgewerkt",
-    qerdsAddressDeleted: "Digitaal adres verwijderd",
     qerdsContactAdded: "Contact toegevoegd",
     qerdsContactDeleted: "Contact verwijderd",
     postguardKeySaved: "API-sleutel opgeslagen",
@@ -5110,31 +5107,14 @@ export const nl: Translation<typeof en> = {
         "De bijlage kon niet worden gedownload. Probeer het opnieuw.",
     },
     addresses: {
-      title: "Digitale adressen",
-      subtitle:
-        "De aangetekende-bezorgingsadressen die aan je organisatie zijn toegewezen",
-      heading: "Digitale adressen",
+      title: "Digitaal adres",
+      subtitle: "Het adres van je organisatie voor aangetekende bezorging",
+      heading: "Digitaal adres",
       description:
-        "Elke organisatie krijgt minstens één uniek digitaal adres toegewezen voor aangetekende bezorging. Nieuwe adressen moeten binnen de naamruimte van je organisatie vallen (de slug).",
-      localPartPlaceholder: "bijv. {{slug}}.legal (standaard {{slug}})",
-      add: "Adres toevoegen",
-      adding: "Toevoegen…",
-      empty: "Nog geen digitale adressen toegewezen.",
+        "Andere organisaties bereiken de jouwe op dit adres voor aangetekende bezorging. Het is je KVK-nummer zoals WE BUILD het schrijft, het enige id waaraan andere bedrijfswallets je bedrijf kennen.",
+      empty: "Nog geen digitaal adres toegewezen.",
       default: "Standaard",
-      setDefault: "Als standaard instellen",
-      loadError: "Adressen laden mislukt: {{message}}",
-      taken: "Dat digitale adres is al in gebruik.",
-      outsideNamespace:
-        "Een digitaal adres moet binnen de naamruimte van je organisatie vallen (de slug).",
-      delete: "Verwijderen",
-      deleteTitle: "Digitaal adres verwijderen",
-      deleteConfirm:
-        "“{{address}}” verwijderen? Berichtgeschiedenis behoudt dit adres, maar niets dat hiernaartoe is geadresseerd wordt nog bezorgd.",
-      isDefault:
-        "Dit is het standaardadres van je organisatie. Stel eerst een ander adres als standaard in.",
-      lastRemaining:
-        "Dit is het enige digitale adres van je organisatie. Maak eerst een ander adres aan.",
-      error: "Er is iets misgegaan: {{message}}",
+      loadError: "Adres laden mislukt: {{message}}",
     },
     contacts: {
       title: "Contacten",

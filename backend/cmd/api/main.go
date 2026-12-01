@@ -1037,7 +1037,7 @@ func (w *wiring) buildMessaging(ctx context.Context) error {
 		return fmt.Errorf("qerds provider ping: %w", err)
 	}
 	w.qerdsService = qerds.NewService(w.qerdsStore, w.qerdsStore, qerdsProv)
-	w.qerdsHandler = qerds.NewHandler(w.qerdsService, w.qerdsStore, w.qerdsStore, w.qerdsStore, w.requireUser, w.orgHandler.Authorize, cfg.QerdsWebhookSecret, cfg.QerdsDefaultAddressDomain)
+	w.qerdsHandler = qerds.NewHandler(w.qerdsService, w.qerdsStore, w.qerdsStore, w.qerdsStore, w.requireUser, w.orgHandler.Authorize, cfg.QerdsWebhookSecret)
 
 	registry, err := newRegistryProvider(cfg, w.pool, w.recorder)
 	if err != nil {
@@ -1076,7 +1076,7 @@ func (w *wiring) buildWallet(holder eudiholder.Holder, ebwoidStatus *registrypro
 	walletStore := wallet.NewStore(w.pool, w.recorder, walletunit.NewStore(w.pool, w.recorder))
 	w.walletStore = walletStore
 	ownerID := wallet.OwnerID{Issuer: registryprovider.StubEBWOIDIssuer{Status: ebwoidStatus}, Holder: holder}
-	walletService := wallet.NewService(walletStore, w.walletRegistry, ownerID, w.authService, w.userStore, w.qerdsStore, w.cfg.QerdsDefaultAddressDomain)
+	walletService := wallet.NewService(walletStore, w.walletRegistry, ownerID, w.authService, w.userStore, w.qerdsStore)
 	w.walletHandler = wallet.NewHandler(walletService, w.sessionIssuer, w.requireUser, w.orgHandler.Authorize)
 	return walletService
 }

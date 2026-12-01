@@ -87,14 +87,13 @@ type qerdsInbox interface {
 // Service coordinates wallet registration and lifecycle across the wallet store,
 // registry, disclosure, user directory and QERDS inbox.
 type Service struct {
-	store         walletStore
-	registry      registry
-	ownerID       ownerIDIssuer
-	holder        ownerIDHolder
-	discloser     identityDiscloser
-	users         userDirectory
-	inbox         qerdsInbox
-	addressDomain string
+	store     walletStore
+	registry  registry
+	ownerID   ownerIDIssuer
+	holder    ownerIDHolder
+	discloser identityDiscloser
+	users     userDirectory
+	inbox     qerdsInbox
 
 	ceasedNotifier CeasedNotifier
 	alert          Alerter
@@ -107,17 +106,15 @@ func NewService(
 	discloser identityDiscloser,
 	users userDirectory,
 	inbox qerdsInbox,
-	addressDomain string,
 ) *Service {
 	return &Service{
-		store:         store,
-		registry:      reg,
-		ownerID:       ownerID.Issuer,
-		holder:        ownerID.Holder,
-		discloser:     discloser,
-		users:         users,
-		inbox:         inbox,
-		addressDomain: addressDomain,
+		store:     store,
+		registry:  reg,
+		ownerID:   ownerID.Issuer,
+		holder:    ownerID.Holder,
+		discloser: discloser,
+		users:     users,
+		inbox:     inbox,
 	}
 }
 
@@ -228,11 +225,14 @@ func (s *Service) OpenWallet(ctx context.Context, requestorUserID uuid.UUID, req
 	}
 	att.LegalName, att.EUID = ebwoid.legalName, ebwoid.euid
 
-	// The org's own default (sending) address is slug-based. KVK is saved as a
-	// recipient in the address book at the address it delivers the attestation
-	// from (kvkSenderAddress) — so the contact matches the message's "from" and
-	// replies reach KVK, rather than a synthetic org-derived address.
-	digitalAddress := fmt.Sprintf("%s@%s", slug, s.addressDomain)
+	// WE BUILD knows the company by its ebcore id alone (CS-15 §6.1). KVK is
+	// saved as a recipient in the address book at the address it delivers the
+	// attestation from (kvkSenderAddress), so replies reach KVK.
+	digitalAddress, err := qerds.EbcoreAddress(registered)
+	if err != nil {
+		s.discardHolder(ctx, orgID)
+		return RegistrationResult{}, err
+	}
 	org, err := s.store.RegisterOrganization(ctx, Registration{
 		OrgID:             orgID,
 		RequestorUserID:   requestorUserID,

@@ -153,7 +153,7 @@ func TestDomibusProviderInboundRoundTripIntegration(t *testing.T) {
 	// A dedicated recipient so Fetch's finalRecipient filter only ever sees (and
 	// consumes) this test's own message. A per-run marker in the body lets us
 	// distinguish it from any leftover.
-	recipient := qerdsprovider.Address("inbound-it@qerds.localhost")
+	recipient := qerdsprovider.Address("ebcore:iso6523:0106:99990001")
 	body := fmt.Sprintf("inbound round-trip %d", time.Now().UnixNano())
 	subject := fmt.Sprintf("subject %d", time.Now().UnixNano())
 
@@ -161,7 +161,7 @@ func TestDomibusProviderInboundRoundTripIntegration(t *testing.T) {
 	defer cancel()
 
 	sendAwaitingPMode(ctx, t, provider, qerdsprovider.OutboundMessage{
-		Sender:    "sender@qerds.localhost",
+		Sender:    "ebcore:iso6523:0106:99990002",
 		Recipient: recipient,
 		Subject:   subject,
 		Body:      body,

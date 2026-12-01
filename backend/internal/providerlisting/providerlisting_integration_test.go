@@ -143,7 +143,7 @@ func newFixture(t *testing.T) fixture {
 		list:    NewStubList(pool),
 		mail:    &captureMailer{},
 		alert:   &captureAlerter{},
-		wallets: wallet.NewService(store, nil, wallet.OwnerID{}, nil, nil, nil, ""),
+		wallets: wallet.NewService(store, nil, wallet.OwnerID{}, nil, nil, nil),
 		store:   store,
 		orgs:    organization.NewStore(pool, audit.NopRecorder{}),
 	}

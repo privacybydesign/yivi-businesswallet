@@ -126,9 +126,8 @@ One logical table per migration (convention). Timestamps `timestamptz`, `camelCa
 edge.
 
 - **`qerds_addresses`** — `(id, org_id FK, address unique, is_default, provider_ref, provisioned_at,
-  created_at)`. Art 6(1)(j) allows ≥1 address per owner; model as a set from day one.
-  **Ownership / namespace rule (see §4.1)** — provisioning is constrained to the org's own verified
-  namespace, so one org can never claim a local part that belongs to another.
+  created_at)`. Art 6(1)(j) allows ≥1 address per owner, modelled as a set, but an org holds
+  one: its ebcore id (§4.1).
 - **`qerds_messages`** — `(id, org_id FK, direction ['outbound'|'inbound'], sender_address,
   recipient_address, subject, provider_ref unique, status, submitted_at, delivered_at,
   qualified_timestamp_send, created_at, updated_at)`. `provider_ref` is the correlation key into
@@ -145,28 +144,26 @@ edge.
   qualified_timestamp, raw_evidence bytea, verified_at, created_at)`. Never updated, only inserted.
   Backs the Art 5(1)(n) "access, store and verify" dashboard.
 
-### 4.1 Address ownership / namespace rule
+### 4.1 One address per org: its ebcore id (WE BUILD)
 
-A QERDS digital address is a legally significant (eIDAS / QERDS) routing identity, so provisioning
-must not let one org claim a local part that belongs to another. The check lives in the handler
-(`namespacedLocalPart`, `handler.go`), which has the resolved org from context:
+WE BUILD (CS-15 §6.1, §6.3; the EDD ADR's single identifier model) knows a company by one
+identifier, its company number as an ebcore party id, `ebcore:iso6523:<ICD>:<id>`:
+`ebcore:iso6523:0106:<KVK number>` for a Dutch company (0106 is the KVK Handelsregister's ISO
+6523 code, `euid.icds`; `qerds.EbcoreAddress`). It has no extra addresses.
 
-- An org's **verified claim** is its `slug` — KVK-validated at bootstrap (`wallet.OpenWallet` →
-  `registry.Consult`) and unique per deployment (`organizations.slug`).
-- The org owns the local part **equal to its slug** plus any **subdivision beneath it**: `acme`,
-  `acme.sales`, `acme.sales.eu`. The auto-provisioned bootstrap address (`slug@domain`) is the bare
-  slug, so it fits the same rule.
-- The client-supplied `localPart` is lower-cased and must be either the slug itself or
-  `<slug>.<label>` where each dot-separated label matches the slug grammar (`[a-z0-9]` segments
-  joined by single hyphens). An empty value defaults to the bare slug. Anything else is rejected
-  with `400 address_outside_namespace`.
-- Because a slug can never contain the `.` separator, a local part inside one org's namespace can
-  never collide with another org's slug or namespace — closing the cross-org squatting hole. Global
-  `address` uniqueness in the store (`ErrAddressTaken`) remains the second-line guard against a
-  same-namespace race.
-
-Verifying control of a fully free-form local part (out-of-band proof) is deliberately out of scope
-for now; the slug namespace is the identity the deployment already validates.
+- Every org holds that one address, set at registration from its EUID, and
+  `organizations.digital_address` is the same id. Bootstrap deposits the KVK attestation to it;
+  the seed gives every demo org its own (`ensureOrg`).
+- There is no API to add, change the default of or delete an address. Global `address`
+  uniqueness (`ErrAddressTaken`) guards the inserts that remain.
+- Migration `20261130160000` gives every existing Dutch org its ebcore id and removes its old
+  slug addresses; contacts at those move to the id first. The old addresses are gone, so
+  `Down` gives nothing back, and a message still sent to one is not delivered.
+- Nothing checks the KVK number with KVK yet (YIV-622): on prod's `declared` register an org
+  gets the ebcore id of the number its requester typed.
+- Compose and a credential request take it as a recipient (`isPlausibleAddress`, which also
+  takes an e-mail-like address for parties outside WE BUILD); delivery within the deployment
+  finds the org by the address (`OrgByAddress`).
 
 ### Delivery state machine (`status.go`)
 
@@ -240,7 +237,6 @@ Env-driven like everything else (`internal/config`):
 | `QERDS_PROVIDER_URL` | provider base URL | when not `stub` |
 | `QERDS_AUTH_TOKEN` | bearer / creds material | when the driver needs it |
 | `QERDS_WEBHOOK_SECRET` | HMAC secret for inbound webhook auth; unset disables the push endpoint (404), which the API says out loud at boot | when webhook enabled, and when the poll interval is `0` |
-| `QERDS_DEFAULT_ADDRESS_DOMAIN` | domain for minted digital addresses | no (has default) |
 | `QERDS_TRUSTED_OFFER_PARTIES` | AS4 parties whose credential offers are queued for the org to accept | when peering with an external AS4 party |
 | `QERDS_TRUSTED_OFFER_SENDERS` | sender addresses whose credential offers are queued for the org to accept | when peering with an external AS4 party |
 | `QERDS_INBOUND_POLL_INTERVAL` | background inbound sweep interval (`0` disables; boot fails if the webhook is off too, so inbound delivery is never manual-only) | no (default `30s`) |
@@ -412,7 +408,7 @@ identities on an inbound message are not equally trustworthy:
 | Env | Matched against | Who controls it |
 |---|---|---|
 | `QERDS_TRUSTED_OFFER_PARTIES` | ebMS3 `From` PartyId (e.g. `verid-qerds`) | the receiving gateway: it only accepts a message whose party is in its PMode and whose signature chains to that party's certificate |
-| `QERDS_TRUSTED_OFFER_SENDERS` | the `originalSender` property (`addr@domain`, `*@domain`, `*`) | the **sending** side — any party the PMode admits can claim any address |
+| `QERDS_TRUSTED_OFFER_SENDERS` | the `originalSender` property (`addr@domain`, `*@domain`, `ebcore:iso6523:<icd>:*`, `*`) | the **sending** side — any party the PMode admits can claim any address |
 
 So `QERDS_TRUSTED_OFFER_PARTIES` is the one that bounds who may put an acceptable
 offer in front of an org admin; `QERDS_TRUSTED_OFFER_SENDERS` refines the decision within a party but

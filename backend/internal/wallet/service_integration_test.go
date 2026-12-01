@@ -62,7 +62,7 @@ func TestOpenWalletSucceedsForSeededRegisterCompany(t *testing.T) {
 	reg := registryprovider.NewSeededRegistry(pool, audit.NewDBRecorder())
 	inbox := &captureInbox{}
 	holder := eudiholder.NewStubHolder()
-	svc := wallet.NewService(store, reg, wallet.OwnerID{Issuer: registryprovider.StubEBWOIDIssuer{}, Holder: holder}, nil, nil, inbox, "qerds.localhost")
+	svc := wallet.NewService(store, reg, wallet.OwnerID{Issuer: registryprovider.StubEBWOIDIssuer{}, Holder: holder}, nil, nil, inbox)
 
 	res, err := svc.OpenWallet(ctx, requester.ID, wallet.Requester{
 		GivenNames:  "Sanne Marijke",
@@ -135,7 +135,7 @@ func TestOpenWalletSucceedsForADeclaredCompany(t *testing.T) {
 	store := wallet.NewStore(pool, audit.NopRecorder{}, walletunit.NewStore(pool, audit.NopRecorder{}))
 	reg := registryprovider.NewDeclaredRegistry(pool, audit.NewDBRecorder())
 	holder := eudiholder.NewStubHolder()
-	svc := wallet.NewService(store, reg, wallet.OwnerID{Issuer: registryprovider.StubEBWOIDIssuer{}, Holder: holder}, nil, nil, &captureInbox{}, "qerds.localhost")
+	svc := wallet.NewService(store, reg, wallet.OwnerID{Issuer: registryprovider.StubEBWOIDIssuer{}, Holder: holder}, nil, nil, &captureInbox{})
 
 	const kvkNumber = "12345678"
 	res, err := svc.OpenWallet(ctx, requester.ID, wallet.Requester{

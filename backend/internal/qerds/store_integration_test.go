@@ -242,3 +242,41 @@ func TestMarkReadCountsOnlyUnopenedInbound(t *testing.T) {
 	}
 	wantUnread(1)
 }
+
+// Two companies reach each other by ebcore id alone: A sends from its default,
+// the ebcore address of its KVK number, to B's, and B's poll finds it from A's.
+func TestSendAndReceiveByEbcoreID(t *testing.T) {
+	pool, _ := testdb.Fresh(t)
+	ctx := context.Background()
+	store := qerds.NewStore(pool, audit.NopRecorder{})
+	svc := qerds.NewService(store, store, qerdsprovider.NewStubProvider())
+
+	company := func(slug, kvk string) (uuid.UUID, string) {
+		t.Helper()
+		orgID := seedOrg(t, ctx, pool, slug)
+		if _, err := store.ProvisionAddress(ctx, orgID, slug+"@qerds.localhost", false, ""); err != nil {
+			t.Fatal(err)
+		}
+		ebcore := "ebcore:iso6523:0106:" + kvk
+		if _, err := store.ProvisionAddress(ctx, orgID, ebcore, true, ""); err != nil {
+			t.Fatal(err)
+		}
+		return orgID, ebcore
+	}
+	orgA, ebcoreA := company("acme", "12345678")
+	orgB, ebcoreB := company("other", "87654321")
+
+	if _, err := svc.Send(ctx, orgA, "", ebcoreB, "hello", "world", nil); err != nil {
+		t.Fatalf("Send to %s: %v", ebcoreB, err)
+	}
+	if received, err := svc.Poll(ctx, orgB); err != nil || received != 1 {
+		t.Fatalf("B's poll = %d, %v; want the message", received, err)
+	}
+	inbox, err := store.List(ctx, orgB)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(inbox) != 1 || inbox[0].SenderAddress != ebcoreA || inbox[0].RecipientAddress != ebcoreB {
+		t.Fatalf("B's inbox = %+v; want the message from %s to %s", inbox, ebcoreA, ebcoreB)
+	}
+}

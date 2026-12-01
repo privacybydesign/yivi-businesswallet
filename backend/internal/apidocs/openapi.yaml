@@ -15626,106 +15626,11 @@ paths:
     get:
       tags: [qerds]
       summary: List QERDS addresses
-      description: Requires membership of the organisation.
-      responses:
-        '2XX':
-          description: Successful response.
-          content:
-            application/json:
-              schema:
-                description: Response payload; shape depends on the endpoint.
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-    post:
-      tags: [qerds]
-      summary: Provision a QERDS address
-      description: Requires an administrator role in the organisation.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              description: JSON request payload; see the endpoint description.
-      responses:
-        '2XX':
-          description: Successful response.
-          content:
-            application/json:
-              schema:
-                description: Response payload; shape depends on the endpoint.
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-  /api/v1/orgs/{slug}/qerds/addresses/{id}/default:
-    parameters:
-      - name: slug
-        in: path
-        required: true
-        schema:
-          type: string
-        description: Organisation slug.
-      - name: id
-        in: path
-        required: true
-        schema:
-          type: string
-        description: Resource identifier.
-    post:
-      tags: [qerds]
-      summary: Set the default QERDS address
-      description: Requires an administrator role in the organisation.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              description: JSON request payload; see the endpoint description.
-      responses:
-        '2XX':
-          description: Successful response.
-          content:
-            application/json:
-              schema:
-                description: Response payload; shape depends on the endpoint.
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-  /api/v1/orgs/{slug}/qerds/addresses/{id}:
-    parameters:
-      - name: slug
-        in: path
-        required: true
-        schema:
-          type: string
-        description: Organisation slug.
-      - name: id
-        in: path
-        required: true
-        schema:
-          type: string
-        description: Resource identifier.
-    delete:
-      tags: [qerds]
-      summary: Delete a QERDS address
       description: >-
-        Requires an administrator role in the organisation. Refuses to delete
-        the organisation's default address or its only remaining address.
+        Requires membership of the organisation. An organisation holds one address, its
+        ebcore id (`ebcore:iso6523:0106:<KVK number>`), as WE BUILD (CS-15 §6.1) knows a
+        company by that id alone. It is set at registration; there is no endpoint to add,
+        change or delete one.
       responses:
         '2XX':
           description: Successful response.
@@ -15739,14 +15644,6 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
-        '409':
-          description: >-
-            The address is the organisation's default address, or its only
-            remaining address.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
   /api/v1/orgs/{slug}/qerds/contacts:
     parameters:
       - name: slug
@@ -15857,7 +15754,11 @@ paths:
     post:
       tags: [qerds]
       summary: Send a QERDS message
-      description: Requires membership of the organisation.
+      description: >-
+        Requires membership of the organisation. The recipient is an e-mail-like address or
+        an ebcore id (`ebcore:iso6523:0106:<KVK number>`). A `sender`, when given, must be
+        the organisation's own address, its ebcore id: another is refused with 400
+        `invalid_sender`.
       requestBody:
         required: true
         content:

@@ -79,11 +79,10 @@ const (
 
 	envPlatformAdminEmails = "PLATFORM_ADMIN_EMAILS"
 
-	envQerdsProvider             = "QERDS_PROVIDER"
-	envQerdsProviderURL          = "QERDS_PROVIDER_URL"
-	envQerdsAuthToken            = "QERDS_AUTH_TOKEN"
-	envQerdsWebhookSecret        = "QERDS_WEBHOOK_SECRET"
-	envQerdsDefaultAddressDomain = "QERDS_DEFAULT_ADDRESS_DOMAIN"
+	envQerdsProvider      = "QERDS_PROVIDER"
+	envQerdsProviderURL   = "QERDS_PROVIDER_URL"
+	envQerdsAuthToken     = "QERDS_AUTH_TOKEN"
+	envQerdsWebhookSecret = "QERDS_WEBHOOK_SECRET"
 	// QerdsInboundPollInterval drives the background inbound poller. Zero
 	// disables it, which Load accepts only when the webhook secret keeps push
 	// delivery available — otherwise inbound would arrive solely when an org
@@ -382,8 +381,7 @@ const (
 
 	defaultAttestationHolder = HolderStub
 
-	defaultQerdsProvider             = ProviderStub
-	defaultQerdsDefaultAddressDomain = "qerds.localhost"
+	defaultQerdsProvider = ProviderStub
 	// Frequent enough that a pre-authorized code has not expired by the time an
 	// offer is redeemed, cheap enough to leave on: one listPendingMessages call
 	// per provisioned address.
@@ -523,11 +521,10 @@ type Config struct {
 	// Defaults to AppBaseURL.
 	AttestationStatusListBaseURL string
 
-	QerdsProvider             string
-	QerdsProviderURL          string
-	QerdsAuthToken            string
-	QerdsWebhookSecret        string
-	QerdsDefaultAddressDomain string
+	QerdsProvider      string
+	QerdsProviderURL   string
+	QerdsAuthToken     string
+	QerdsWebhookSecret string
 	// QerdsInboundPollInterval is how often the background poller drains inbound
 	// messages for every provisioned address. Zero disables it.
 	QerdsInboundPollInterval time.Duration
@@ -736,10 +733,9 @@ func Load() (Config, error) {
 			os.Getenv(envOpenID4VPPresenterAutoPresent), "true"),
 		OpenID4VPVerifierTrustChain: os.Getenv(envOpenID4VPVerifierTrustChain),
 
-		QerdsAuthToken:            os.Getenv(envQerdsAuthToken),
-		QerdsDefaultAddressDomain: envOrDefault(envQerdsDefaultAddressDomain, defaultQerdsDefaultAddressDomain),
-		QerdsTrustedOfferSenders:  parseList(os.Getenv(envQerdsTrustedOfferSenders)),
-		QerdsTrustedOfferParties:  parseList(os.Getenv(envQerdsTrustedOfferParties)),
+		QerdsAuthToken:           os.Getenv(envQerdsAuthToken),
+		QerdsTrustedOfferSenders: parseList(os.Getenv(envQerdsTrustedOfferSenders)),
+		QerdsTrustedOfferParties: parseList(os.Getenv(envQerdsTrustedOfferParties)),
 
 		QerdsDomibusFromParty:   envOrDefault(envQerdsDomibusFromParty, defaultQerdsDomibusFromParty),
 		QerdsDomibusToParty:     envOrDefault(envQerdsDomibusToParty, defaultQerdsDomibusToParty),
