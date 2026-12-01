@@ -122,9 +122,9 @@ leg, security policy and property set.
 
 ### 4. Learn each recipient's digital address
 
-Offers are addressed to an organization's **QERDS digital address**: its KVK
-number as a WE BUILD ebcore party id, `ebcore:iso6523:0106:<KVK number>` (0106
-is the KVK Handelsregister's ISO 6523 code), e.g.
+Offers are addressed to an organization's **QERDS digital address**: the ebcore
+party id of its KVK number, `ebcore:iso6523:0106:<KVK number>` (0106 is the KVK
+Handelsregister's code on the ISO 6523 list), e.g.
 `ebcore:iso6523:0106:12345678`. Put it in `finalRecipient` as is.
 
 There is no directory lookup yet: the European Digital Directory (COM(2025) 838
