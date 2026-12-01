@@ -46,9 +46,10 @@ func TestEnsureYiviOrganizationSeedsAndIsIdempotent(t *testing.T) {
 		t.Fatalf("re-run created a new org: %s != %s", second.ID, first.ID)
 	}
 
-	// No duplicate org, address or representative rows.
+	// No duplicate org, address or representative rows: the slug address and
+	// the ebcore address of its KVK number.
 	assertCount(t, ctx, pool, 1, "SELECT count(*) FROM organizations")
-	assertCount(t, ctx, pool, 1, "SELECT count(*) FROM qerds_addresses WHERE organization_id = $1", first.ID)
+	assertCount(t, ctx, pool, 2, "SELECT count(*) FROM qerds_addresses WHERE organization_id = $1", first.ID)
 	assertCount(t, ctx, pool, 1, "SELECT count(*) FROM wallet_representations WHERE organization_id = $1", first.ID)
 
 	// The five Yivi team members are admins of the org, with real names (not the
@@ -126,14 +127,12 @@ func TestEnsureYiviOrganizationUsesConfiguredDomain(t *testing.T) {
 		t.Fatalf("digital address = %q, want %q", org.DigitalAddress, want)
 	}
 
+	// The slug address beside the default, the ebcore address of the KVK number.
 	var addr string
 	if err := pool.QueryRow(ctx,
-		"SELECT address FROM qerds_addresses WHERE organization_id = $1 AND is_default = true",
-		org.ID).Scan(&addr); err != nil {
-		t.Fatalf("query default qerds address: %v", err)
-	}
-	if addr != want {
-		t.Fatalf("default qerds address = %q, want %q", addr, want)
+		"SELECT address FROM qerds_addresses WHERE organization_id = $1 AND address = $2 AND NOT is_default",
+		org.ID, want).Scan(&addr); err != nil {
+		t.Fatalf("query slug qerds address %q: %v", want, err)
 	}
 }
 

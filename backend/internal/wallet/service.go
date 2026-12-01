@@ -233,12 +233,18 @@ func (s *Service) OpenWallet(ctx context.Context, requestorUserID uuid.UUID, req
 	// from (kvkSenderAddress) — so the contact matches the message's "from" and
 	// replies reach KVK, rather than a synthetic org-derived address.
 	digitalAddress := fmt.Sprintf("%s@%s", slug, s.addressDomain)
+	ebcore, err := registeredAddress(att, registered)
+	if err != nil {
+		s.discardHolder(ctx, orgID)
+		return RegistrationResult{}, err
+	}
 	org, err := s.store.RegisterOrganization(ctx, Registration{
 		OrgID:             orgID,
 		RequestorUserID:   requestorUserID,
 		Requester:         requester,
 		Slug:              slug,
 		DigitalAddress:    digitalAddress,
+		EbcoreAddress:     ebcore,
 		KVKContactAddress: kvkSenderAddress,
 		Attestation:       att,
 		EBWOID:            ebwoid.held,
@@ -248,7 +254,11 @@ func (s *Service) OpenWallet(ctx context.Context, requestorUserID uuid.UUID, req
 		return RegistrationResult{}, err
 	}
 
-	s.depositAttestation(ctx, org.ID, org.DigitalAddress, att)
+	inbox := org.DigitalAddress
+	if ebcore != "" {
+		inbox = ebcore
+	}
+	s.depositAttestation(ctx, org.ID, inbox, att)
 
 	res := RegistrationResult{Organization: org}
 	// A declared company has no register-stated role to report back.
@@ -332,6 +342,20 @@ func (s *Service) discardHolder(ctx context.Context, orgID uuid.UUID) {
 // depositAttestation records the KVK attestation as an inbound QERDS message in
 // the org's inbox, with delivery evidence. Best-effort: a failure here does not
 // undo the (committed) registration.
+// registeredAddress is the ebcore address of the company the register
+// confirmed (qerds.EbcoreAddress): "" for a declared company, which anyone
+// could have stated, or one whose register has no ISO 6523 code.
+func registeredAddress(att registryprovider.RegistrationAttestation, registered euid.EUID) (string, error) {
+	if att.Declared {
+		return "", nil
+	}
+	address, err := qerds.EbcoreAddress(registered)
+	if errors.Is(err, euid.ErrNoICD) {
+		return "", nil
+	}
+	return address, err
+}
+
 func (s *Service) depositAttestation(ctx context.Context, orgID uuid.UUID, recipient string, att registryprovider.RegistrationAttestation) {
 	body := formatAttestation(att)
 	ref := "kvk-attestation-" + orgID.String()

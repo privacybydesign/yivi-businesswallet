@@ -83,9 +83,10 @@ func (s *Store) RegisterOrganization(ctx context.Context, reg Registration) (org
 	kvkContactAddress := reg.KVKContactAddress
 	err := database.InTx(ctx, s.db, func(q database.Querier) error {
 		// A registered org starts in test mode; a platform admin makes it live.
-		const insOrg = `INSERT INTO organizations (id, name, slug, kvk_number, euid, digital_address, test_mode)
-			VALUES ($1, $2, $3, $4, $5, $6, true) RETURNING ` + orgColumns
-		err := scanOrg(q.QueryRow(ctx, insOrg, reg.OrgID, att.LegalName, reg.Slug, att.KVKNumber, att.EUID, reg.DigitalAddress), &org)
+		const insOrg = `INSERT INTO organizations (id, name, slug, kvk_number, euid, digital_address, test_mode, kvk_confirmed)
+			VALUES ($1, $2, $3, $4, $5, $6, true, $7) RETURNING ` + orgColumns
+		err := scanOrg(q.QueryRow(ctx, insOrg, reg.OrgID, att.LegalName, reg.Slug, att.KVKNumber, att.EUID, reg.DigitalAddress,
+			!att.Declared), &org)
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.Code == uniqueViolation {
 			switch pgErr.ConstraintName {
@@ -114,9 +115,16 @@ func (s *Store) RegisterOrganization(ctx context.Context, reg Registration) (org
 			return err
 		}
 
-		const insAddr = `INSERT INTO qerds_addresses (organization_id, address, is_default) VALUES ($1, $2, true)`
-		if _, err := q.Exec(ctx, insAddr, org.ID, reg.DigitalAddress); err != nil {
+		// The registered ebcore address is the default when there is one; the
+		// slug address stays beside it.
+		const insAddr = `INSERT INTO qerds_addresses (organization_id, address, is_default) VALUES ($1, $2, $3)`
+		if _, err := q.Exec(ctx, insAddr, org.ID, reg.DigitalAddress, reg.EbcoreAddress == ""); err != nil {
 			return fmt.Errorf("wallet: provision address: %w", err)
+		}
+		if reg.EbcoreAddress != "" {
+			if _, err := q.Exec(ctx, insAddr, org.ID, reg.EbcoreAddress, true); err != nil {
+				return fmt.Errorf("wallet: provision ebcore address: %w", err)
+			}
 		}
 
 		// Save KVK as a recipient in the org's address book (its delivery address).

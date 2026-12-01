@@ -70,11 +70,14 @@ type Representation struct {
 // its holder engine already stores the EBWOID under), its first owner and the
 // register's attestation, with the identity taken from the EBWOID.
 type Registration struct {
-	OrgID             uuid.UUID
-	RequestorUserID   uuid.UUID
-	Requester         Requester
-	Slug              string
-	DigitalAddress    string
+	OrgID           uuid.UUID
+	RequestorUserID uuid.UUID
+	Requester       Requester
+	Slug            string
+	DigitalAddress  string
+	// EbcoreAddress is the org's registered address (qerds.EbcoreAddress),
+	// its default; "" for a company the register did not confirm.
+	EbcoreAddress     string
 	KVKContactAddress string
 	Attestation       registryprovider.RegistrationAttestation
 	EBWOID            registryprovider.HeldEBWOID

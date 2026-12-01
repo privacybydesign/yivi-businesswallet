@@ -16,7 +16,10 @@ import (
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/attestation"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/attestation/rulebook"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/audit"
+	"github.com/privacybydesign/yivi-businesswallet/backend/internal/database"
+	"github.com/privacybydesign/yivi-businesswallet/backend/internal/euid"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/organization"
+	"github.com/privacybydesign/yivi-businesswallet/backend/internal/qerds"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/registryprovider"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/themesettings"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/user"
@@ -528,6 +531,9 @@ func ensureOrg(ctx context.Context, pool *pgxpool.Pool, o demoOrganization, addr
 	// the KVK register org is the authentic source, not a consultable company,
 	// and the community organisations are provisioned directly.
 	if o.repKind != "" {
+		if err := ensureEbcoreAddress(ctx, pool, org); err != nil {
+			return organization.Organization{}, fmt.Errorf("seed: ebcore address %q: %w", o.slug, err)
+		}
 		if _, err := pool.Exec(ctx, `
 			INSERT INTO wallet_representations (organization_id, kind, given_names, family_name, date_of_birth, authority)
 			SELECT $1, $2, $3, $4, $5, $6
@@ -537,6 +543,33 @@ func ensureOrg(ctx context.Context, pool *pgxpool.Pool, o demoOrganization, addr
 		}
 	}
 	return org, nil
+}
+
+// ensureEbcoreAddress gives a demo company, which the demo register confirms,
+// its registered ebcore address as the default, as a bootstrap would.
+func ensureEbcoreAddress(ctx context.Context, pool *pgxpool.Pool, org organization.Organization) error {
+	registered, err := euid.Parse(org.EUID)
+	if err != nil {
+		return err
+	}
+	address, err := qerds.EbcoreAddress(registered)
+	if err != nil {
+		return err
+	}
+	return database.InTx(ctx, pool, func(q database.Querier) error {
+		if _, err := q.Exec(ctx, `UPDATE organizations SET kvk_confirmed = true WHERE id = $1`, org.ID); err != nil {
+			return err
+		}
+		if _, err := q.Exec(ctx, `UPDATE qerds_addresses SET is_default = false
+			WHERE organization_id = $1 AND is_default AND address <> $2`, org.ID, address); err != nil {
+			return err
+		}
+		if _, err := q.Exec(ctx, `INSERT INTO qerds_addresses (organization_id, address, is_default) VALUES ($1, $2, true)
+			ON CONFLICT (address) DO NOTHING`, org.ID, address); err != nil {
+			return err
+		}
+		return qerds.RepointContacts(ctx, q, org.ID)
+	})
 }
 
 // Placeholder identity for bootstrap platform-admin accounts. Platform admins

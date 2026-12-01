@@ -15,6 +15,7 @@ import (
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/audit"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/openid4vprequester"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/organization"
+	"github.com/privacybydesign/yivi-businesswallet/backend/internal/qerds"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/themesettings"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/user"
 )
@@ -531,12 +532,20 @@ func ensureRequestTemplate(ctx context.Context, store *openid4vprequester.Store,
 	return nil
 }
 
-// ensureQerdsContact puts contact in orgID's QERDS address book under its name.
+// ensureQerdsContact puts contact in orgID's QERDS address book under its name,
+// at its ebcore id when it holds one (qerds.RegisteredAddress).
 func ensureQerdsContact(ctx context.Context, pool *pgxpool.Pool, orgID uuid.UUID, contact organization.Organization) error {
+	address, err := qerds.NewStore(pool, audit.NopRecorder{}).RegisteredAddress(ctx, contact.DigitalAddress)
+	if err != nil {
+		return fmt.Errorf("seed: qerds contact %q: %w", contact.Slug, err)
+	}
+	if address == "" {
+		address = contact.DigitalAddress
+	}
 	if _, err := pool.Exec(ctx, `
 		INSERT INTO qerds_contacts (organization_id, name, address) VALUES ($1, $2, $3)
 		ON CONFLICT (organization_id, address) DO NOTHING`,
-		orgID, contact.Name, contact.DigitalAddress); err != nil {
+		orgID, contact.Name, address); err != nil {
 		return fmt.Errorf("seed: qerds contact %q: %w", contact.Slug, err)
 	}
 	return nil
