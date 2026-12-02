@@ -774,6 +774,15 @@ export function yiviDifferences(
   if (need === "faceScores" || need === "selfie") {
     return resolved.faceWhere === "browser" ? [] : ["noSelfie"];
   }
+  return yiviChipItem(need, resolved, keepsFacePhotos);
+}
+
+// How a Yivi session gives an item the Idem app reads off the chip.
+function yiviChipItem(
+  need: Need,
+  resolved: ResolvedFlow,
+  keepsFacePhotos: boolean,
+): YiviDifference[] {
   // Only BRP data carries a BSN; the document photo gives it to every session.
   if (need === "bsn") {
     if (resolved.photo) return [];

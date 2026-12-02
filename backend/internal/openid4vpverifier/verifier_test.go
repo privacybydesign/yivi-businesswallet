@@ -306,14 +306,14 @@ func TestDocumentIsAskedItsIssuingCountry(t *testing.T) {
 		credIDDrivingLicence: ClaimIssuingMemberState,
 	}
 	for _, c := range q.Credentials {
-		var got string
+		var got strings.Builder
 		for _, claim := range c.Claims {
 			if claim.Path[0] == ClaimIssuingCountry || claim.Path[0] == ClaimIssuingMemberState {
-				got += claim.Path[0]
+				got.WriteString(claim.Path[0])
 			}
 		}
-		if got != want[c.ID] {
-			t.Errorf("%s asked issuing country claim %q, want %q", c.ID, got, want[c.ID])
+		if got.String() != want[c.ID] {
+			t.Errorf("%s asked issuing country claim %q, want %q", c.ID, got.String(), want[c.ID])
 		}
 	}
 }

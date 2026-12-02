@@ -1164,26 +1164,24 @@ export function PrivacyEditor({
   }
 
   return (
-    <>
-      <label className={FIELD_LABEL}>
-        {t(`${key}.retention`)}
-        <Select
-          value={String(draft.retentionSeconds)}
-          onChange={(event) =>
-            updateDraft({ retentionSeconds: Number(event.target.value) })
-          }
-        >
-          {retentionChoices(draft.retentionSeconds).map((seconds) => (
-            <option key={seconds} value={seconds}>
-              {retentionLabel(seconds)}
-            </option>
-          ))}
-        </Select>
-        <span className={`${SMALL_HINT} font-normal`}>
-          {t(`${key}.retentionHint`)}
-        </span>
-      </label>
-    </>
+    <label className={FIELD_LABEL}>
+      {t(`${key}.retention`)}
+      <Select
+        value={String(draft.retentionSeconds)}
+        onChange={(event) =>
+          updateDraft({ retentionSeconds: Number(event.target.value) })
+        }
+      >
+        {retentionChoices(draft.retentionSeconds).map((seconds) => (
+          <option key={seconds} value={seconds}>
+            {retentionLabel(seconds)}
+          </option>
+        ))}
+      </Select>
+      <span className={`${SMALL_HINT} font-normal`}>
+        {t(`${key}.retentionHint`)}
+      </span>
+    </label>
   );
 }
 

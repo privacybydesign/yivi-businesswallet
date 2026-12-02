@@ -74,6 +74,33 @@ function sentences(...parts: (string | false)[]): string {
   return parts.filter(Boolean).join(" ");
 }
 
+// Who reads or shares the document, and how.
+function documentActor(
+  step: Extract<JourneyStep, { kind: "document" }>,
+  { t, resolved }: JourneyContext,
+): { actor: string; action: string } {
+  const key = "identityProofingFlows.wizard.journey" as const;
+  const brp = resolved.personalData;
+  if (!step.viaIdem) {
+    return {
+      actor: t(`${key}.actors.yivi`),
+      action: t(brp ? `${key}.document.shareBrp` : `${key}.document.share`),
+    };
+  }
+  if (!step.yivi) {
+    return {
+      actor: t(`${key}.actors.idem`),
+      action: t(`${key}.document.read`),
+    };
+  }
+  return {
+    actor: t(`${key}.actors.idemOrYivi`),
+    action: t(
+      brp ? `${key}.document.readOrShareBrp` : `${key}.document.readOrShare`,
+    ),
+  };
+}
+
 function documentView(
   step: Extract<JourneyStep, { kind: "document" }>,
   ctx: JourneyContext,
@@ -81,20 +108,7 @@ function documentView(
   const { t, resolved, draft, sealed } = ctx;
   const key = "identityProofingFlows.wizard.journey" as const;
   const brp = resolved.personalData;
-  let actor: string = t(`${key}.actors.yivi`);
-  let action: string = t(
-    brp ? `${key}.document.shareBrp` : `${key}.document.share`,
-  );
-  if (step.viaIdem) {
-    actor = t(step.yivi ? `${key}.actors.idemOrYivi` : `${key}.actors.idem`);
-    let read = `${key}.document.read` as const;
-    if (step.yivi) {
-      read = brp
-        ? (`${key}.document.readOrShareBrp` as typeof read)
-        : (`${key}.document.readOrShare` as typeof read);
-    }
-    action = t(read);
-  }
+  const { actor, action } = documentActor(step, ctx);
   const both = step.viaIdem && step.yivi;
   const idemChecks =
     resolved.chip &&
