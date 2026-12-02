@@ -20,7 +20,7 @@ const (
 	EventAcceptanceRejected  = "acceptance_rejected"
 )
 
-const erdsEventPrefix = "http://uri.etsi.org/19522/Event/"
+const erdsEventPrefix = "http://uri.etsi.org/19522/Event/" // NOSONAR an ETSI identifier, never fetched; the standard fixes the http scheme
 
 // erdsEvents maps each event type to its EN 319 522-3 Table 2 event (CS-15 §15.2).
 var erdsEvents = map[string]string{

@@ -45,35 +45,10 @@ func TestUpRelabelsQerdsEvidenceToCS15(t *testing.T) {
 		}
 	}
 
-	check := func(want map[string]string) {
-		t.Helper()
-		rows, err := conn.Query(ctx, `SELECT evidence_type, raw_evidence FROM qerds_evidence`)
-		if err != nil {
-			t.Fatalf("query: %v", err)
-		}
-		defer rows.Close()
-		seen := 0
-		for rows.Next() {
-			var label string
-			var raw []byte
-			if err := rows.Scan(&label, &raw); err != nil {
-				t.Fatalf("scan: %v", err)
-			}
-			from := string(bytes.TrimPrefix(raw, []byte("raw ")))
-			if want[from] != label {
-				t.Errorf("row seeded as %q is labelled %q, want %q", from, label, want[from])
-			}
-			seen++
-		}
-		if seen != len(old) {
-			t.Errorf("rows = %d, want %d", seen, len(old))
-		}
-	}
-
 	if err := migrate.UpTo(ctx, dsn, qerdsEvidenceTypesVersion); err != nil {
 		t.Fatalf("migrate up: %v", err)
 	}
-	check(map[string]string{
+	checkEvidenceLabels(t, conn, map[string]string{
 		"submission-acceptance": "submission_accepted",
 		"relay":                 "relay_accepted",
 		"delivery":              "delivery_confirmed",
@@ -88,5 +63,32 @@ func TestUpRelabelsQerdsEvidenceToCS15(t *testing.T) {
 	for _, label := range old {
 		identity[label] = label
 	}
-	check(identity)
+	checkEvidenceLabels(t, conn, identity)
+}
+
+// checkEvidenceLabels checks each row, keyed by the label it was seeded with,
+// carries the wanted label, and that no row is missing.
+func checkEvidenceLabels(t *testing.T, conn *pgx.Conn, want map[string]string) {
+	t.Helper()
+	rows, err := conn.Query(context.Background(), `SELECT evidence_type, raw_evidence FROM qerds_evidence`)
+	if err != nil {
+		t.Fatalf("query: %v", err)
+	}
+	defer rows.Close()
+	seen := 0
+	for rows.Next() {
+		var label string
+		var raw []byte
+		if err := rows.Scan(&label, &raw); err != nil {
+			t.Fatalf("scan: %v", err)
+		}
+		from := string(bytes.TrimPrefix(raw, []byte("raw ")))
+		if want[from] != label {
+			t.Errorf("row seeded as %q is labelled %q, want %q", from, label, want[from])
+		}
+		seen++
+	}
+	if seen != len(want) {
+		t.Errorf("rows = %d, want %d", seen, len(want))
+	}
 }
