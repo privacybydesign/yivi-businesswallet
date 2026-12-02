@@ -38,8 +38,8 @@ func TestWithLevelNeeds(t *testing.T) {
 	}
 	if !slices.Equal(sub.Steps, []string{stepDocumentPhoto, stepFaceVerification, stepDocumentCapture, stepNFCRead}) ||
 		!slices.Equal(sub.RequiredChecks, substantialChecks) || sub.FaceProvider != faceProviderRegula ||
-		sub.CheckThresholds[checkFaceMatch] != substantialFaceMatchFloor || !slices.Contains(sub.Apps, appIdem) {
-		t.Errorf("substantial = %+v; want the chip read, every check, Regula, the threshold at its floor and the Idem app", sub)
+		sub.CheckThresholds[checkFaceMatch] != substantialFaceMatchFloor || !slices.Equal(sub.Apps, []string{appYivi}) {
+		t.Errorf("substantial = %+v; want the chip read, every check, Regula, the threshold at its floor and the Yivi app kept alone", sub)
 	}
 
 	// The Yivi app reaches low: a Yivi-only flow on its personal data stays so.

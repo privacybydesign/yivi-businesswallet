@@ -164,12 +164,12 @@ func TestQueryForScope(t *testing.T) {
 	}
 }
 
-// Proofing asks for the passport, id-card or residence permit, with no email
+// Proofing asks for the passport, id-card, residence permit or driving licence, with no email
 // or phone, and its photo only when the caller asks it.
 func TestProofingQueryAsksPhotoOnlyWhenAsked(t *testing.T) {
 	q := stagingVCTs.queryFor(ScopeProofing, nil)
-	if len(q.Credentials) != 3 || len(q.CredentialSets) != 1 || len(q.CredentialSets[0].Options) != 3 {
-		t.Fatalf("proofing query = %+v, want passport OR idcard OR residencepermit only", q)
+	if len(q.Credentials) != 4 || len(q.CredentialSets) != 1 || len(q.CredentialSets[0].Options) != 4 {
+		t.Fatalf("proofing query = %+v, want passport OR idcard OR residencepermit OR drivinglicence only", q)
 	}
 	asksPhoto := func(c dcqlCredential) bool {
 		return slices.ContainsFunc(c.Claims, func(cl dcqlClaim) bool { return cl.Path[0] == ClaimPhoto })
@@ -216,7 +216,7 @@ func TestProofingQueryAsksAgeInsteadOfBirthDate(t *testing.T) {
 // in the production scheme whatever the configured one.
 func TestProofingAddressQueryRequiresRegisteredAddress(t *testing.T) {
 	q := stagingVCTs.queryFor(ScopeProofingAddress, nil)
-	if len(q.Credentials) != 4 || len(q.CredentialSets) != 2 {
+	if len(q.Credentials) != 5 || len(q.CredentialSets) != 2 {
 		t.Fatalf("proofing address query = %+v, want the identity and the address", q)
 	}
 	identity, address := q.CredentialSets[0], q.CredentialSets[1]
@@ -226,14 +226,15 @@ func TestProofingAddressQueryRequiresRegisteredAddress(t *testing.T) {
 	if address.Required != nil || !slices.Equal(address.Options[0], []string{credIDAddress}) {
 		t.Errorf("address set = %+v, want the address, required", address)
 	}
-	c := q.Credentials[3]
+	c := q.Credentials[4]
 	if c.ID != credIDAddress || !slices.Equal(c.Meta.VctValues, []string{"pbdf.gemeente.address"}) || len(c.Claims) != 4 {
 		t.Errorf("address credential = %+v, want pbdf.gemeente.address with four claims", c)
 	}
 }
 
 // A proofing request offers exactly the sources the flow accepts, any one of
-// them; none is the passport, id-card or residence permit.
+// them; none is every document: the passport, id-card, residence permit or
+// driving licence.
 func TestProofingRequestOffersTheAcceptedSources(t *testing.T) {
 	q := stagingVCTs.proofingRequestQuery(ProofingRequest{Sources: []string{SourceIdentityCard}})
 	if len(q.Credentials) != 1 || q.Credentials[0].ID != credIDIDCard || len(q.CredentialSets[0].Options) != 1 {
@@ -248,8 +249,8 @@ func TestProofingRequestOffersTheAcceptedSources(t *testing.T) {
 		t.Errorf("personal data vct = %v", got)
 	}
 	q = stagingVCTs.proofingRequestQuery(ProofingRequest{})
-	if len(q.Credentials) != 3 || len(q.CredentialSets[0].Options) != 3 {
-		t.Errorf("no sources = %+v, want the passport, id card or residence permit", q)
+	if len(q.Credentials) != 4 || len(q.CredentialSets[0].Options) != 4 || q.Credentials[3].ID != credIDDrivingLicence {
+		t.Errorf("no sources = %+v, want the passport, id card, residence permit or driving licence", q)
 	}
 }
 
@@ -264,15 +265,71 @@ func TestDrivingLicenceIsNotAskedNationality(t *testing.T) {
 		}
 		return names
 	}
-	if got, want := claimNames(q.Credentials[0]), []string{ClaimGivenNames, ClaimFamilyName, ClaimNationality, ClaimPhoto, "over18"}; !slices.Equal(got, want) {
+	if got, want := claimNames(q.Credentials[0]), []string{ClaimGivenNames, ClaimFamilyName, ClaimNationality, ClaimDateOfExpiry, ClaimIssuingCountry, ClaimPhoto, "over18"}; !slices.Equal(got, want) {
 		t.Errorf("passport claims = %v, want %v", got, want)
 	}
 	licence := q.Credentials[1]
 	if !slices.Equal(licence.Meta.VctValues, []string{"pbdf-staging.pbdf.drivinglicence"}) {
 		t.Errorf("licence vct = %v", licence.Meta.VctValues)
 	}
-	if got, want := claimNames(licence), []string{ClaimGivenNames, ClaimFamilyName, ClaimPhoto, "over18"}; !slices.Equal(got, want) {
+	if got, want := claimNames(licence), []string{ClaimGivenNames, ClaimFamilyName, ClaimDateOfExpiry, ClaimIssuingMemberState, ClaimPhoto, "over18"}; !slices.Equal(got, want) {
 		t.Errorf("licence claims = %v, want %v", got, want)
+	}
+}
+
+// Every document is asked its expiry date, so an expired one can be refused;
+// the personal data has none.
+func TestDocumentIsAskedItsExpiryDate(t *testing.T) {
+	q := stagingVCTs.proofingRequestQuery(ProofingRequest{
+		Sources: []string{SourcePassport, SourceIdentityCard, SourceResidencePermit, SourceDrivingLicence, SourcePersonalData},
+		Claims:  []string{"over18"},
+	})
+	if len(q.Credentials) != 5 {
+		t.Fatalf("credentials = %d, want 5", len(q.Credentials))
+	}
+	for _, c := range q.Credentials {
+		asked := slices.ContainsFunc(c.Claims, func(claim dcqlClaim) bool { return claim.Path[0] == ClaimDateOfExpiry })
+		if want := c.ID != credIDPersonalData; asked != want {
+			t.Errorf("%s asked its expiry date = %v, want %v", c.ID, asked, want)
+		}
+	}
+}
+
+// Every document is asked its issuing country, which a flow may restrict; the
+// driving licence names it differently and the personal data has none.
+func TestDocumentIsAskedItsIssuingCountry(t *testing.T) {
+	q := stagingVCTs.proofingRequestQuery(ProofingRequest{
+		Sources: []string{SourcePassport, SourceIdentityCard, SourceResidencePermit, SourceDrivingLicence, SourcePersonalData},
+	})
+	want := map[string]string{
+		credIDPassport: ClaimIssuingCountry, credIDIDCard: ClaimIssuingCountry, credIDResidencePermit: ClaimIssuingCountry,
+		credIDDrivingLicence: ClaimIssuingMemberState,
+	}
+	for _, c := range q.Credentials {
+		var got string
+		for _, claim := range c.Claims {
+			if claim.Path[0] == ClaimIssuingCountry || claim.Path[0] == ClaimIssuingMemberState {
+				got += claim.Path[0]
+			}
+		}
+		if got != want[c.ID] {
+			t.Errorf("%s asked issuing country claim %q, want %q", c.ID, got, want[c.ID])
+		}
+	}
+}
+
+// The chip check is asked of a document only: the personal data has none, and
+// asking it would keep the holder from sharing the personal data at all.
+func TestPersonalDataIsNotAskedTheChipCheck(t *testing.T) {
+	q := stagingVCTs.proofingRequestQuery(ProofingRequest{
+		Sources: []string{SourcePassport, SourcePersonalData},
+		Claims:  []string{ClaimActiveAuthentication},
+	})
+	for _, c := range q.Credentials {
+		asked := slices.ContainsFunc(c.Claims, func(claim dcqlClaim) bool { return claim.Path[0] == ClaimActiveAuthentication })
+		if want := c.ID == credIDPassport; asked != want {
+			t.Errorf("%s asked the chip check = %v, want %v", c.ID, asked, want)
+		}
 	}
 }
 
@@ -284,7 +341,7 @@ func TestPersonalDataSource(t *testing.T) {
 	for _, c := range q.Credentials[0].Claims {
 		names = append(names, c.Path[0])
 	}
-	want := []string{ClaimPersonalFirstNames, ClaimPersonalPrefix, ClaimPersonalFamilyName, ClaimPersonalDateOfBirth, "over18"}
+	want := []string{ClaimPersonalFirstNames, ClaimPersonalPrefix, ClaimPersonalFamilyName, ClaimPersonalDateOfBirth, ClaimPersonalDigidLevel, "over18"}
 	if !slices.Equal(names, append(slices.Clone(want), ClaimPersonalNationality)) {
 		t.Errorf("claims = %v, want %v and the nationality", names, want)
 	}
@@ -480,8 +537,8 @@ func TestIdentityIssuedAtReadsTheIssuerJWT(t *testing.T) {
 	}
 
 	// The id-card and residence permit are the other options of the identity
-	// credential set.
-	for _, id := range []string{credIDIDCard, credIDResidencePermit} {
+	// credential set, the driving licence one of a proofing request's.
+	for _, id := range []string{credIDIDCard, credIDResidencePermit, credIDDrivingLicence} {
 		tok := issuerJWT(t, obtained) + "~" + disclosure(t, ClaimFamilyName, "Owner") + "~"
 		if got := identityIssuedAt(map[string][]string{id: {tok}}); got.Unix() != obtained {
 			t.Errorf("identityIssuedAt(%s) = %v, want unix %d", id, got, obtained)

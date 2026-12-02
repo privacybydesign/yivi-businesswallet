@@ -235,7 +235,11 @@ type BsnPolicy = (typeof BSN_POLICIES)[number];
 // A new flow leaves the BSN out. A stored flow without a policy is shown as
 // what the proofing engine does with it (an unset policy leaves the BSN out,
 // privacy.DefaultBSNPolicy), so the editor says what the engine does.
-const NEW_FLOW_BSN_POLICY: BsnPolicy = "omit";
+export const BSN_POLICY_OMIT: BsnPolicy = "omit";
+export const BSN_POLICY_FULL: BsnPolicy = "retrieve";
+// What a flow that asks for the BSN keeps until the organisation picks.
+export const BSN_POLICY_ASKED: BsnPolicy = "mask";
+const NEW_FLOW_BSN_POLICY: BsnPolicy = BSN_POLICY_OMIT;
 const UNSET_BSN_POLICY: BsnPolicy = "omit";
 
 // The kinds of document the editor lets a flow accept, saved as the proofing

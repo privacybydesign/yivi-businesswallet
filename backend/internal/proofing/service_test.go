@@ -1855,6 +1855,33 @@ func TestYiviAgeCheckAsksAgeClaim(t *testing.T) {
 	}
 }
 
+// A flow with the chip-copy check asks the Yivi app whether the issuer ran it;
+// one without does not.
+func TestYiviChipCheckAsksActiveAuthentication(t *testing.T) {
+	for name, tc := range map[string]struct {
+		checks []string
+		attrs  []string
+		want   []string
+	}{
+		"chip-copy check":         {[]string{"nfc.passive_auth", "nfc.chip_auth"}, []string{attributeDocument}, []string{openid4vpverifier.ClaimActiveAuthentication}},
+		"chip check results kept": {[]string{"nfc.passive_auth"}, []string{attributeDocument, attributeChipChecks}, []string{openid4vpverifier.ClaimActiveAuthentication}},
+		"without either":          {[]string{"nfc.passive_auth"}, []string{attributeDocument}, nil},
+	} {
+		f := newFixture()
+		sent := f.sendYivi(t)
+		f.ips.flowVersions = []proofingprovider.Flow{{
+			FlowSpec: proofingprovider.FlowSpec{RequestedAttributes: tc.attrs, RequiredChecks: tc.checks},
+			ID:       sent.Request.FlowID, Version: sent.Request.FlowVersion, Active: true,
+		}}
+		if _, err := f.svc.StartYivi(context.Background(), testOrg.ID, sent.Request.ID, nil); err != nil {
+			t.Fatalf("%s: StartYivi: %v", name, err)
+		}
+		if got := f.verifier.claims[len(f.verifier.claims)-1]; !slices.Equal(got, tc.want) {
+			t.Errorf("%s: claims = %v, want %v", name, got, tc.want)
+		}
+	}
+}
+
 // AlwaysReviewed answers for the flow version a request in review pinned,
 // not the flow's active one.
 func TestAlwaysReviewed(t *testing.T) {
@@ -1951,9 +1978,10 @@ func TestYiviDisclosureOpenID4VP(t *testing.T) {
 		t.Fatal("a pending disclosure reached IPS")
 	}
 
+	issuedAt := time.Date(2026, 9, 1, 0, 0, 0, 0, time.UTC)
 	f.verifier.presentation = &openid4vpverifier.Presentation{ByCredential: map[string]map[string]string{
 		"idcard": {openid4vpverifier.ClaimGivenNames: "Anna", openid4vpverifier.ClaimPhoto: "cGhvdG8="},
-	}}
+	}, IdentityIssuedAt: issuedAt}
 	disclosure, err := f.svc.YiviDisclosure(ctx, testOrg.ID, sent.Request.ID, nil)
 	if err != nil || !disclosure.OK {
 		t.Fatalf("YiviDisclosure = %+v, %v", disclosure, err)
@@ -1963,10 +1991,11 @@ func TestYiviDisclosureOpenID4VP(t *testing.T) {
 	}
 	want := proofingprovider.Reference{
 		Credential: "pbdf-staging.pbdf.idcard", Photo: "cGhvdG8=",
-		Attributes: map[string]string{openid4vpverifier.ClaimGivenNames: "Anna"},
+		Attributes: map[string]string{openid4vpverifier.ClaimGivenNames: "Anna"}, IssuedAt: issuedAt,
 	}
 	if len(f.ips.references) != 1 || f.ips.references[0].Credential != want.Credential ||
-		f.ips.references[0].Photo != want.Photo || !maps.Equal(f.ips.references[0].Attributes, want.Attributes) {
+		f.ips.references[0].Photo != want.Photo || !maps.Equal(f.ips.references[0].Attributes, want.Attributes) ||
+		!f.ips.references[0].IssuedAt.Equal(want.IssuedAt) {
 		t.Fatalf("references = %+v, want %+v", f.ips.references, want)
 	}
 }

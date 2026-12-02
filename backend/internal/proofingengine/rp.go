@@ -538,6 +538,7 @@ type resultView struct {
 		FaceCheck  *faceCheckInfo `json:"faceCheck"`
 		Disclosure *struct {
 			Source     string            `json:"source"`
+			Credential string            `json:"credential"`
 			Attributes map[string]string `json:"attributes"`
 		} `json:"disclosure"`
 		AgeOver           *pp.AgeOver        `json:"ageOver"`
@@ -658,10 +659,20 @@ func (s *Server) SessionIdentity(ctx context.Context, t pp.Tenant, id, token str
 	if err != nil {
 		return pp.Identity{}, err
 	}
-	if out.Asked, err = s.sessionAsked(ctx, sess); err != nil {
+	res := v.Result
+	shared := ""
+	if res != nil && res.Disclosure != nil && disclosesPersonalData(disclosureInfo{Credential: res.Disclosure.Credential}) {
+		shared = flow.DocumentKindPersonalData
+	} else if res != nil && res.Document != nil {
+		shared = res.Document.Kind
+	} else if res != nil && res.Disclosure != nil {
+		// A flow asking no document details releases no document; the
+		// credential still tells which kind was shared.
+		shared = documentFromDisclosure(disclosureInfo{Credential: res.Disclosure.Credential}).Kind
+	}
+	if out.Asked, err = s.sessionAsked(ctx, sess, shared); err != nil {
 		return pp.Identity{}, err
 	}
-	res := v.Result
 	if res == nil {
 		return out, nil
 	}
@@ -676,6 +687,9 @@ func (s *Server) SessionIdentity(ctx context.Context, t pp.Tenant, id, token str
 		// them as the Yivi app gave them (DD-MM-YYYY): read as the spec says.
 		out.BirthDate, out.Nationality, out.PersonalNumber = isoDisclosedDate(doc.DateOfBirth), doc.Nationality, doc.PersonalNumber
 		ev.DocumentType, ev.DocumentKind, ev.IssuingState, ev.ExpiryDate = doc.Type, doc.Kind, doc.IssuingState, isoDisclosedDate(doc.DateOfExpiry)
+	}
+	if ev.DocumentKind == "" && res.Disclosure != nil && shared != flow.DocumentKindPersonalData {
+		ev.DocumentKind = shared
 	}
 	if chip := res.ChipChecks; chip != nil {
 		if p := chip.Passive; p != nil {
@@ -945,13 +959,14 @@ func needsReferencePhoto(fd *flow.FlowDefinition) bool {
 }
 
 // yiviFits refuses the Yivi method on fd where it does not fit. The Yivi
-// method is the disclosure, with no face check and no chip read: it reaches
-// eIDAS low and matches no reference photo. The wallet offers it only where
-// that fits (yiviAppAvailable); the engine refuses the rest too.
+// method is the disclosure, with no face check and no chip read here: it
+// reaches eIDAS substantial at most (yiviAssurance) and matches no reference
+// photo. The wallet offers it only where that fits (yiviAppAvailable); the
+// engine refuses the rest too.
 func yiviFits(fd *flow.FlowDefinition) error {
 	switch {
-	case !flow.MeetsLevel(flow.AssuranceLevelLow, fd.RequiredAssuranceLevel):
-		return rejected(http.StatusBadRequest, "the Yivi method reaches eIDAS low only, below the flow's required level")
+	case !flow.MeetsLevel(flow.AssuranceLevelSubstantial, fd.RequiredAssuranceLevel):
+		return rejected(http.StatusBadRequest, "the Yivi method reaches eIDAS substantial at most, below the flow's required level")
 	case needsReferencePhoto(fd):
 		return rejected(http.StatusBadRequest, "the Yivi method runs no face check, so it matches no reference photo")
 	}

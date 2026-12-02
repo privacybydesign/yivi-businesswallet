@@ -54,7 +54,7 @@ func TestNeedsReferencePhoto(t *testing.T) {
 		"chip only":            {chipFlow, false, true, true},
 		"browser selfie":       {browserFlow, false, false, true},
 		"requires low":         {withRequiredLevel(appFlow, eidasLow), false, true, true},
-		"requires substantial": {withRequiredLevel(appFlow, eidasSubstantial), false, true, false},
+		"requires substantial": {withRequiredLevel(appFlow, eidasSubstantial), false, true, true},
 		"requires high":        {withRequiredLevel(appFlow, eidasHigh), false, true, false},
 		"checks 18 or older":   {withAgeCheck(appFlow, 18), false, true, true},
 		"checks 17 or older":   {withAgeCheck(appFlow, 17), false, true, false},

@@ -57,7 +57,7 @@ func attributesForSteps(steps []flow.Step) []string {
 // Result attributes a flow can request (requestedAttributes).
 const (
 	attrDocument      = "dg1"        // document/MRZ fields, holder identity, validity
-	attrDG11          = "dg11"       // DG11 extras: personalNumber, placeOfBirth
+	attrDG11          = "dg11"       // DG11 extras: personalNumber
 	attrDG2           = "dg2"        // raw face image off the chip
 	attrFaceImage     = "face_image" // alias for attrDG2
 	attrChipChecks    = "chip_checks"
@@ -96,12 +96,11 @@ func buildResult(sess session.Session, req appResultRequest, verifiedChipChecks 
 	if req.Document != nil && attrRequested(sess, attrDocument) {
 		doc := *req.Document
 		applyBSNPolicy(&doc, bsnPolicy)
+		// The place of birth is never released.
+		doc.PlaceOfBirth = ""
 		// A photo's BSN follows the BSN policy alone; a chip's comes with DG11.
-		if !attrRequested(sess, attrDG11) {
-			doc.PlaceOfBirth = ""
-			if chipRead(sess) {
-				doc.PersonalNumber = ""
-			}
+		if !attrRequested(sess, attrDG11) && chipRead(sess) {
+			doc.PersonalNumber = ""
 		}
 		// The age check wins over the document data: the date of birth it
 		// answers from is never released next to it.

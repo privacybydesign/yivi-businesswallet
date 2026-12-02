@@ -57,7 +57,16 @@ link and QR; the transaction id stays in `yivi_transaction_id`), and polls
   `document_not_accepted` when the document breaks the flow's restrictions.
 - No face check runs: the Yivi app vouches for its holder (the passport issuer
   checks the face when the credential is added), so the method needs no
-  Regula and the session is eIDAS low with no tier (`boundLoginAssurance`).
+  Regula. The session has no tier; its eIDAS level is substantial when a
+  passport, ID card, residence permit or driving licence credential shows its
+  issuer's checks
+  (issued since `yiviFaceCheckSince`, 24 Aug 2026 09:09 UTC, the end of the
+  prod deploy after which the issuer refuses a failed face check; `activeAuthentication` yes; an expiry date),
+  else low (`yiviAssurance`). The personal data is substantial when loaded
+  with DigiD Substantieel or Hoog (`digidlevel`, written by the issuer;
+  2015/1502 annex 2.1.2, substantial point 4), else low. The issue date is the credential's `iat`
+  (`Reference.IssuedAt`); the credential does not say the face check ran
+  (YIV-458).
 - The photo is asked only when the flow keeps the face photos and releases
   one (`keepsFacePhoto`, `disclosedPhoto`).
 
@@ -399,7 +408,8 @@ documented under the `idem-app` tag, though only the app calls them), and the de
       permit), and an unknown code offers all. With one kind and no matching
       document saved on the phone, the app skips the document choice.
   - **Whose identity:** the engine reads the document (name, number, dates,
-    nationality, DG11's full name, BSN and place of birth) off the chip
+    nationality, DG11's full name and BSN; the place of birth is never
+    released) off the chip
     evidence itself, `documentFromEvidence` in `proofingengine/chipdocument.go`:
     a passport's or ID card's DG1 MRZ and DG11 through gmrtd, a driving
     licence's ISO/IEC 18013-2 DG1. The `document` the app posts on
@@ -496,7 +506,8 @@ documented under the `idem-app` tag, though only the app calls them), and the de
     send (`required_assurance_level`, `enforceAssurance`): an approval below it
     becomes `rejected` with `ASSURANCE_NOT_MET`. A Yivi-method session is
     approved by the engine without comparing (create already refused it on
-    a flow above low); one reported with no level counts as low
+    a flow above substantial), so a Yivi session below a substantial flow's
+    level ends here; one reported with no level counts as low
     (`yiviEIDASLevel`).
   - Privacy and timing, always saved explicitly by the editor:
     - BSN policy, "Leave it out" (`omit`, a new flow's), "Keep the last 3
@@ -546,8 +557,14 @@ documented under the `idem-app` tag, though only the app calls them), and the de
   The subject picks the Yivi app or the Idem app on the verify page
   (`yiviAppAvailable`, the same name in the backend and the frontend), unless the flow
   matches against a reference photo, which only the Idem app does, or
-  requires more than low, the level a Yivi session
-  reaches (`yiviEIDASLevel`; it would only end `ASSURANCE_NOT_MET`). A face step without `nfc_read` needs a
+  requires more than substantial, the most a Yivi session
+  reaches (`yiviMaxEIDASLevel`; it would only end `ASSURANCE_NOT_MET`). Data
+  a Yivi session cannot share (the selfie, the face scores, the BSN outside
+  BRP data, the chip photo unless the flow keeps face photos) leaves it on:
+  the wizard's review says per app what the org gets (`yiviDifferences`), and
+  an org that needs the data turns the Yivi app off itself. A level needs the
+  checks to have run, never that the org receives or keeps the selfie or the
+  scores (`flowLevelNeeds` forces steps and checks, no data items). A face step without `nfc_read` needs a
   per-session reference photo (§14): such a flow is not `completable` for
   members, but it is `externalCompletable`, so an admin or an API key may send it
   to an external person (only the API carries the photo). A flow with
@@ -1907,12 +1924,22 @@ Everything this feature does not do yet, in one place.
   through Active Authentication only (`chip_verify.go`), so a chip with
   Chip Authentication and no AA key is not proven genuine against cloning.
 - **Yivi app:**
-  - It reaches low only, so it is offered on no flow requiring substantial;
-    a Yivi path to substantial is planned.
-  - Its disclosure (`proofingQuery`, `dcql.go`) asks no document code,
-    issuing country or expiry, so a flow that restricts the country, or the
-    document codes, refuses every Yivi disclosure; one listing kinds, as the
-    editor saves them, is held to the credential's kind.
+  - It reaches substantial only through the credential's issue date
+    (`yiviFaceCheckSince`): if the issuer ever switches its face check off,
+    credentials issued then look the same. A "face checked" attribute in the
+    credential (YIV-458) would replace the date. A credential issued before
+    the date reaches low, so on a substantial flow it ends
+    `ASSURANCE_NOT_MET` after the person shared; so does BRP data loaded
+    with DigiD Basis or Midden.
+  - Its disclosure (`proofingQuery`, `dcql.go`) asks the document's expiry
+    date, so an expired document is refused (`DOC_EXPIRED`). A flow with
+    the chip-copy check also asks `activeAuthentication`, shown as the chip
+    check (`addDisclosedChipCheck`): Yes is passed, No is a chip without
+    one. The chip's signature shows as checked with it: these are the
+    issuer's checks, not run here. It asks no
+    document code or issuing country, so a flow that restricts the country,
+    or the document codes, refuses every Yivi disclosure; one listing kinds,
+    as the editor saves them, is held to the credential's kind.
 - **Yivi route end to end.** It does not work end to end yet. Still to do:
   - require the device token on the Yivi routes, as on the Idem ones;
   - give a failed hosted Yivi session a restart (R26);
@@ -2915,9 +2942,26 @@ other choice offered.
   `openid4vpverifier.ProofingRequest`): "Which documents" decides it. Only
   the ID card ticked asks the ID card alone; several ticked offer the person
   any one of them, never all. A flow accepting any document asks the
-  passport, ID card or residence permit, as before; a stored MRZ code (`P`)
+  passport, ID card, residence permit or driving licence
+  (`defaultProofingSources`); a stored MRZ code (`P`)
   asks every document, the engine then holding the disclosed one to the
   flow.
+  Each document is also asked its issuing country (`country`, the licence's
+  `issuingMemberState`), which the result shows; a licence shows no
+  nationality (`askedOf`).
+- **One setting per item in the wizard** (`wizardDraft`): asking for the
+  selfie or the chip photo keeps the face photos (`keepFacePhotos`), asking
+  for the BSN keeps it (`askedBsnPolicy`: last 3 digits, or in full), and a
+  document photo has its BSN blurred unless the flow keeps it in full
+  (`blurBsn`). The wizard has no separate switch for these. A stored flow
+  that asked for an item its second switch withheld opens without that item
+  (`wizardStateFromDraft`), which shows as a change.
+- **Opening a stored flow in the wizard keeps its steps**
+  (`wizardStateFromDraft`): a BSN forces no chip read where the flow
+  photographs the document, and the document image counts as asked only with
+  a document photo step. The changes box compares with the flow as stored
+  (`wizardChanged`), so a flow the wizard would save differently says so on
+  open.
   - The driving licence asks `<scheme>.pbdf.drivinglicence`, a vct not yet
     confirmed against the scheme, with the passport's claim names.
 - **Persoonsgegevens** is one more box in "Which documents"
@@ -2965,8 +3009,10 @@ other choice offered.
     BSN per the flow), held to the flow's document rules; the BRP data stays
     in `disclosure.attributes`. Without a document photo there is no
     document to check, and `document` holds the BRP name and date of birth.
-  - The session stays eIDAS low: neither the BRP data nor the ID scan's face
-    match against a photographed portrait reaches a higher level.
+  - The session's eIDAS level comes from the DigiD level the BRP data was
+    loaded with (`digidlevel`): substantial for Substantieel or Hoog, else low
+    (`yiviAssurance`). The ID scan's face match against a photographed
+    portrait does not raise it.
 
 ## 20. One document upload step
 

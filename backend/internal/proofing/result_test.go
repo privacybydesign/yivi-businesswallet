@@ -187,3 +187,23 @@ func TestAPIResultShowsWhatTheFlowAskedFor(t *testing.T) {
 		}
 	}
 }
+
+// A Yivi document carries the chip check its issuer ran, shown as a chip
+// read's when the session asked for it.
+func TestAPIResultShowsTheYiviChipCheck(t *testing.T) {
+	identity := proofingprovider.Identity{
+		Result: proofingprovider.Result{Status: proofingprovider.StatusApproved},
+		Asked:  &proofingprovider.Asked{ChipChecks: true},
+		Evidence: &proofingprovider.Evidence{
+			Type: proofingprovider.EvidenceYivi, PassiveAuth: proofingprovider.CheckValid, ActiveAuth: proofingprovider.CheckValid,
+		},
+	}
+	out := newAPIResultResponse(Request{ID: uuid.New(), Status: StatusApproved}, identity, time.Now())
+	entry := out.Evidence[0]
+	if v := entry.PassiveAuth.Value(); v == nil || *v != proofingprovider.CheckValid {
+		t.Errorf("passiveAuth = %v, want %s", v, proofingprovider.CheckValid)
+	}
+	if v := entry.ActiveAuth.Value(); v == nil || *v != proofingprovider.CheckValid {
+		t.Errorf("activeAuth = %v, want %s", v, proofingprovider.CheckValid)
+	}
+}

@@ -6,11 +6,15 @@ import type {
 } from "../api/identity-proofing";
 import {
   AGE_OVER_CHOICES,
+  BSN_POLICY_ASKED,
+  BSN_POLICY_FULL,
+  BSN_POLICY_OMIT,
   FACE_PROVIDERS,
   FACE_PROVIDER_ID_SCAN,
   emptyFlowDraft,
   faceMatchFloor,
   flowDraftError,
+  flowSpecFromDraft,
   identityRequired,
   missingReasonLocales,
   scansFace,
@@ -39,6 +43,7 @@ export type WizardStep = (typeof WIZARD_STEPS)[number];
 
 // The parts of the review that open in place instead of as a step.
 export const REVIEW_SECTIONS = [
+  "apps",
   "how",
   "documents",
   "privacy",
@@ -97,8 +102,8 @@ export function needReasonRequired(need: Need): boolean {
   return NEED_ATTRIBUTES[need] !== undefined;
 }
 
-// Needs only the chip read gives.
-const CHIP_NEEDS: readonly Need[] = ["bsn", "chipChecks", "chipPhoto"];
+// Needs only the chip read gives; the BSN is also read off a document photo.
+const CHIP_NEEDS: readonly Need[] = ["chipChecks", "chipPhoto"];
 
 export const DOC_FORKS = ["chip", "photo", "both", "none"] as const;
 // How the person shows their document; none compares a selfie with a photo
@@ -123,7 +128,6 @@ export interface WizardChoices {
   faceWhere: FaceWhere;
   yivi: boolean;
   idem: boolean;
-  extraFace: boolean;
   chipAuth: boolean;
   reviewAddress: boolean;
   reviewDiploma: boolean;
@@ -150,7 +154,6 @@ const BASE_CHOICES: WizardChoices = {
   faceWhere: "app",
   yivi: true,
   idem: true,
-  extraFace: false,
   chipAuth: false,
   reviewAddress: false,
   reviewDiploma: false,
@@ -213,9 +216,26 @@ export function wizardStateFromDraft(
   draft: ProofingFlowDraft,
   modes: FlowModes,
 ): WizardState {
+  const photoOnly = draft.documentPhoto && !draft.documentAndChip;
   const needs = new Set<Need>(
     NEEDS.filter((need) => {
       const attribute = NEED_ATTRIBUTES[need];
+      // The chip scan releases its own document image: only a flow that
+      // photographs the document asks for the photos.
+      if (need === "docImages" && !draft.documentPhoto) return false;
+      // A flow that leaves the BSN out does not ask for it; a document photo
+      // gives the BSN it keeps whether or not the item was ticked.
+      if (need === "bsn") {
+        if (draft.bsnPolicy === BSN_POLICY_OMIT) return false;
+        if (photoOnly) return true;
+      }
+      // A face photo the flow does not keep was never given.
+      if (
+        (need === "selfie" || need === "chipPhoto") &&
+        !draft.keepFacePhotos
+      ) {
+        return false;
+      }
       return (
         attribute !== undefined && draft.requestedAttributes.has(attribute)
       );
@@ -242,7 +262,6 @@ export function wizardStateFromDraft(
       faceWhere: scansFace(draft) ? "browser" : "app",
       yivi: draft.yiviApp,
       idem: draft.idemApp,
-      extraFace: false,
       chipAuth: draft.chipAuthentication,
       reviewAddress: modes.address === "always_review",
       reviewDiploma: modes.diplomas === "always_review",
@@ -259,9 +278,7 @@ export function wizardStateFromDraft(
 // Why the chip is read: the level, a chip-only item, or the sender's choice.
 export type ChipReason = "level" | "items" | "chosen";
 // Why the Yivi app cannot run the flow.
-// appStep: the Yivi app does its own chip and face checks but shares no proof
-// of them, so a Yivi session is approved without checks the flow asks for.
-export type YiviBlock = "level" | "reference" | "age" | "appStep";
+export type YiviBlock = "reference" | "age";
 // Why the Idem app cannot run the flow.
 export type IdemBlock = "noStep" | "personalData";
 
@@ -342,10 +359,10 @@ function selfieWhere(
   return photo && chosen === "browser" ? "browser" : "app";
 }
 
-// The apps the flow runs in: the chosen ones that can, and one that can when
-// a step needs an app and none was chosen. Without such a step only the
-// personal data needs the Yivi app; a chosen app adds nothing. The service's
-// check (withCheck) has the last word.
+// The apps the flow runs in: the chosen ones that can, and every one that can
+// when a step needs an app and none was chosen (a stored browser-only flow
+// chose none). Without such a step only the personal data needs the Yivi app;
+// a chosen app adds nothing. The service's check (withCheck) has the last word.
 function pickApps(
   choices: WizardChoices,
   nativeStep: boolean,
@@ -356,9 +373,8 @@ function pickApps(
   if (!nativeStep) return { yivi: personalData, idem: false };
   const yivi = yiviBlock === null && choices.yivi;
   const idem = idemBlock === null && choices.idem;
-  if (!nativeStep || yivi || idem) return { yivi, idem };
-  if (idemBlock === null) return { yivi, idem: true };
-  return { yivi: yiviBlock === null, idem };
+  if (yivi || idem) return { yivi, idem };
+  return { yivi: yiviBlock === null, idem: idemBlock === null };
 }
 
 export function resolveFlow(state: WizardState): ResolvedFlow {
@@ -372,7 +388,9 @@ export function resolveFlow(state: WizardState): ResolvedFlow {
   }
   const levelSet = choices.level !== "";
   const substantial = choices.level === "substantial";
-  const chipItems = CHIP_NEEDS.some((need) => needs.has(need));
+  const chipItems =
+    CHIP_NEEDS.some((need) => needs.has(need)) ||
+    (needs.has("bsn") && choices.docFork !== "photo");
   const chipForced = levelSet || chipItems;
   const photoForced = needs.has("docImages");
   const docDataNeeded = needs.has("details") || needs.has("age");
@@ -388,7 +406,7 @@ export function resolveFlow(state: WizardState): ResolvedFlow {
 
   const faceNeeded =
     substantial || refOnly || FACE_NEEDS.some((need) => needs.has(need));
-  const face = faceNeeded || choices.extraFace;
+  const face = faceNeeded;
   const faceWhere = selfieWhere(face && !substantial && !refOnly, {
     chip,
     photo,
@@ -399,11 +417,11 @@ export function resolveFlow(state: WizardState): ResolvedFlow {
 
   const ageForYivi =
     !needs.has("age") || AGE_OVER_CHOICES.includes(Number(draft.ageOver));
+  // A selfie in the app and data the Yivi app cannot share leave it on, as the
+  // backend does (yiviAppAvailable); the review says so per app.
   const yiviBlock = firstBlock<YiviBlock>([
-    [substantial, "level"],
     [reference, "reference"],
     [!ageForYivi, "age"],
-    [(face && faceWhere === "app") || chipItems, "appStep"],
   ]);
   const physical =
     draft.documentKinds.size > 0 || draft.otherDocumentTypes.length > 0;
@@ -451,6 +469,16 @@ export function resolveFlow(state: WizardState): ResolvedFlow {
   };
 }
 
+// Whether the person can be given a choice of app: a step needs an app, and
+// both can run the flow.
+export function appsChoosable(resolved: ResolvedFlow): boolean {
+  return (
+    !resolved.browserOnly &&
+    resolved.yiviBlock === null &&
+    resolved.idemBlock === null
+  );
+}
+
 // resolved with the service's answer on its apps (useProofingFlowCheckQuery):
 // what saving would do wins over the wizard's own reading.
 export function withCheck(
@@ -465,6 +493,17 @@ export function withCheck(
     idem: check.idemApp,
     noApp: !check.browserOnly && !check.yiviApp && !check.idemApp,
   };
+}
+
+// What the flow does with the BSN: left out unless the flow asks for it.
+export function askedBsnPolicy(
+  draft: ProofingFlowDraft,
+  asked: boolean,
+): ProofingFlowDraft["bsnPolicy"] {
+  if (!asked) return BSN_POLICY_OMIT;
+  return draft.bsnPolicy === BSN_POLICY_OMIT
+    ? BSN_POLICY_ASKED
+    : draft.bsnPolicy;
 }
 
 // The draft the wizard saves.
@@ -482,6 +521,7 @@ export function wizardDraft(
     }),
   );
   const threshold = draft.faceMatchThreshold;
+  const bsnPolicy = askedBsnPolicy(draft, resolved.needs.has("bsn"));
   return {
     ...draft,
     documentAndChip: resolved.chip,
@@ -498,6 +538,17 @@ export function wizardDraft(
     yiviApp: resolved.yivi,
     personalData: resolved.personalData,
     requestedAttributes,
+    // The item is the one setting: asking for it keeps it. A stored flow
+    // that keeps the portrait on its document photos stays so.
+    keepFacePhotos:
+      resolved.needs.has("selfie") ||
+      resolved.needs.has("chipPhoto") ||
+      (draft.keepFacePhotos && resolved.photo),
+    bsnPolicy,
+    // A document photo shows the BSN only where the flow keeps it in full.
+    blackOutBsn: resolved.photo
+      ? bsnPolicy !== BSN_POLICY_FULL
+      : draft.blackOutBsn,
     assuranceLevel: choices.level,
     faceMatchThreshold:
       threshold === null
@@ -550,6 +601,7 @@ export interface ErrorTarget {
 
 const DOCUMENTS: ErrorTarget = { step: "review", section: "documents" };
 const HOW: ErrorTarget = { step: "review", section: "how" };
+const APPS: ErrorTarget = { step: "review", section: "apps" };
 
 const ERROR_TARGETS: Record<FlowDraftError, ErrorTarget> = {
   name: { step: "start" },
@@ -560,8 +612,8 @@ const ERROR_TARGETS: Record<FlowDraftError, ErrorTarget> = {
   issuingCountries: DOCUMENTS,
   faceMatchThreshold: HOW,
   ageOver: { step: "needs" },
-  apps: HOW,
-  appsNeeded: HOW,
+  apps: APPS,
+  appsNeeded: APPS,
   personalDataYivi: DOCUMENTS,
   personalDataDocument: DOCUMENTS,
   personalDataAge: DOCUMENTS,
@@ -579,16 +631,13 @@ export function errorTarget(
 }
 
 // Why the face check runs; the first reason that holds.
-export type FaceReason = "level" | "reference" | "holder" | "results" | "added";
+export type FaceReason = "level" | "reference" | "holder" | "results";
 
 export function faceReason(resolved: ResolvedFlow, level: string): FaceReason {
   if (level === "substantial") return "level";
   if (resolved.refOnly) return "reference";
   if (resolved.needs.has("holder")) return "holder";
-  if (resolved.needs.has("faceScores") || resolved.needs.has("selfie")) {
-    return "results";
-  }
-  return "added";
+  return "results";
 }
 
 // One step of the flow as the person takes it, with where its data goes.
@@ -596,7 +645,7 @@ export type JourneyStep =
   | { kind: "document"; viaIdem: boolean; yivi: boolean }
   | { kind: "photo" }
   | { kind: "face"; inApp: boolean }
-  | { kind: "address" }
+  | { kind: "address"; yivi: boolean; yiviOnly: boolean }
   | { kind: "upload"; document: "diploma" | "employment" };
 
 export function flowJourney(resolved: ResolvedFlow): JourneyStep[] {
@@ -609,13 +658,18 @@ export function flowJourney(resolved: ResolvedFlow): JourneyStep[] {
     });
   }
   if (resolved.photo) steps.push({ kind: "photo" });
-  if (resolved.face) {
+  const faceInApp = resolved.refOnly || resolved.faceWhere === "app";
+  // The Idem app takes the selfie in the app: without it there is no such step.
+  if (resolved.face && (!faceInApp || resolved.idem)) {
+    steps.push({ kind: "face", inApp: faceInApp });
+  }
+  if (resolved.needs.has("address")) {
     steps.push({
-      kind: "face",
-      inApp: resolved.refOnly || resolved.faceWhere === "app",
+      kind: "address",
+      yivi: resolved.yivi,
+      yiviOnly: resolved.yivi && !resolved.idem,
     });
   }
-  if (resolved.needs.has("address")) steps.push({ kind: "address" });
   if (resolved.needs.has("diploma")) {
     steps.push({ kind: "upload", document: "diploma" });
   }
@@ -636,31 +690,37 @@ export function flowDelivery(resolved: ResolvedFlow): Delivery {
     : "any";
 }
 
-// A value as JSON, with a set as its sorted members.
+// A value as JSON, with a list in sorted order.
 function comparable(value: unknown): string {
   return JSON.stringify(value, (_key, inner: unknown) =>
-    inner instanceof Set
-      ? [...(inner as Set<unknown>)]
-          .map(String)
+    Array.isArray(inner)
+      ? inner
+          .map((item) => JSON.stringify(item))
           .sort((a, b) => a.localeCompare(b))
       : inner,
   );
 }
 
-// Whether saving after would store something other than before.
+// Whether saving after would store something other than the flow before was
+// read from: its draft as stored, not as the wizard would build it again.
 export function wizardChanged(
   before: WizardState,
   after: WizardState,
 ): boolean {
-  const saved = (state: WizardState): string => {
-    const resolved = resolveFlow(state);
-    const draft = wizardDraft(state, resolved);
-    return comparable({
-      draft: { ...draft, name: draft.name.trim() },
-      modes: wizardModes(state, resolved),
-    });
-  };
-  return saved(before) !== saved(after);
+  const saved = (draft: ProofingFlowDraft, modes: FlowModes): string =>
+    comparable({ spec: flowSpecFromDraft(draft), modes });
+  const { choices } = before;
+  const resolved = resolveFlow(after);
+  return (
+    saved(before.draft, {
+      address: stepMode(choices.needs.has("address"), choices.reviewAddress),
+      diplomas: stepMode(choices.needs.has("diploma"), choices.reviewDiploma),
+      employment: stepMode(
+        choices.needs.has("employment"),
+        choices.reviewEmployment,
+      ),
+    }) !== saved(wizardDraft(after, resolved), wizardModes(after, resolved))
+  );
 }
 
 // The needs a reason must still be given for in one of locales.
@@ -680,25 +740,113 @@ export function needsMissingReason(
   });
 }
 
+// How an item the organisation receives differs in the Yivi app from the
+// Idem app, where the flow runs in it.
+export type YiviDifference =
+  | "personalData"
+  | "faceCheck"
+  | "registeredAddress"
+  | "noSelfie"
+  | "notShared"
+  | "bsnBrp"
+  | "appPhoto"
+  | "issuerChecks";
+
+// yiviDifferences is how a Yivi session gives need: BRP data has no
+// document at all, a selfie in the app does not run in a Yivi session, where
+// the issuer checked the face when the document was added, and the address is
+// the registered one from the app instead of a typed one.
+export function yiviDifferences(
+  need: Need,
+  resolved: ResolvedFlow,
+  keepsFacePhotos = false,
+): YiviDifference[] {
+  if (!resolved.yivi) return [];
+  if (need === "details") {
+    // idemBlock "personalData": the flow accepts the BRP data and no document.
+    return resolved.personalData ? ["personalData"] : [];
+  }
+  if (need === "holder" && resolved.face && resolved.faceWhere === "app") {
+    return ["faceCheck"];
+  }
+  if (need === "address") return ["registeredAddress"];
+  // A selfie taken in the browser is part of a Yivi session too.
+  if (need === "faceScores" || need === "selfie") {
+    return resolved.faceWhere === "browser" ? [] : ["noSelfie"];
+  }
+  // Only BRP data carries a BSN; the document photo gives it to every session.
+  if (need === "bsn") {
+    if (resolved.photo) return [];
+    return resolved.personalData ? ["bsnBrp"] : ["notShared"];
+  }
+  // No session gives the chip photo unless the flow keeps it.
+  if (need === "chipPhoto") {
+    return keepsFacePhotos ? ["appPhoto"] : [];
+  }
+  if (need === "chipChecks") return ["issuerChecks"];
+  return [];
+}
+
+// Whether a Yivi session passes the flow's selfie in the app unchecked: only
+// at Substantial is the credential held to its issuer's face check.
+export function yiviSkipsFaceCheck(
+  state: WizardState,
+  resolved: ResolvedFlow,
+): boolean {
+  return (
+    resolved.yivi &&
+    resolved.face &&
+    resolved.faceWhere === "app" &&
+    state.choices.level !== "substantial"
+  );
+}
+
+// The asked items a Yivi session cannot give at all.
+export function yiviCannotGive(
+  resolved: ResolvedFlow,
+  keepsFacePhotos = false,
+): Need[] {
+  return NEEDS.filter(
+    (need) =>
+      resolved.needs.has(need) &&
+      yiviDifferences(need, resolved, keepsFacePhotos).some(
+        (difference) => difference === "noSelfie" || difference === "notShared",
+      ),
+  );
+}
+
+// Who ran the flow's chip and face checks in a Yivi session: the issuer, when
+// the document was added (the face too where the flow takes the selfie in the
+// app), and DigiD for BRP data, which has no document.
+export type YiviCheckNote = "issuerChip" | "issuerChipFace" | "digid";
+
+export function yiviCheckNotes(
+  resolved: ResolvedFlow,
+  substantial = true,
+): YiviCheckNote[] {
+  if (!resolved.yivi) return [];
+  const notes: YiviCheckNote[] = [];
+  // idemBlock "personalData": no document, so no chip or face check either.
+  if (resolved.chip && resolved.idemBlock !== "personalData") {
+    notes.push(
+      resolved.face && resolved.faceWhere === "app" && substantial
+        ? "issuerChipFace"
+        : "issuerChip",
+    );
+  }
+  if (resolved.personalData) notes.push("digid");
+  return notes;
+}
+
 // What a choice switched off or rules out, said once where it applies.
-export type FlowNotice =
-  | "substantialYivi"
-  | "ageYivi"
-  | "appStepYivi"
-  | "ageNoSelfie"
-  | "noMail";
+export type FlowNotice = "ageYivi" | "ageNoSelfie" | "noMail";
 
 export function flowNotices(
   state: WizardState,
   resolved: ResolvedFlow,
 ): FlowNotice[] {
   const notices: [boolean, FlowNotice][] = [
-    [resolved.yiviBlock === "level" && state.choices.yivi, "substantialYivi"],
     [resolved.yiviBlock === "age" && state.choices.yivi, "ageYivi"],
-    [
-      resolved.yiviBlock === "appStep" && state.choices.yivi && !resolved.noApp,
-      "appStepYivi",
-    ],
     [resolved.needs.has("age") && !resolved.face, "ageNoSelfie"],
     [flowDelivery(resolved) === "page", "noMail"],
   ];
@@ -739,7 +887,6 @@ export function templateLevel(
 export const ADDONS = [
   "photoToo",
   "chipAuth",
-  "face",
   "review",
   "reviewAddress",
   "reviewDiploma",
@@ -765,7 +912,6 @@ export function flowAddons(
       resolved.chip && choices.level !== "substantial",
       choices.chipAuth,
     ],
-    ["face", !resolved.faceNeeded && !resolved.refOnly, choices.extraFace],
     ["review", true, draft.alwaysReview],
     ["reviewAddress", resolved.needs.has("address"), choices.reviewAddress],
     ["reviewDiploma", resolved.needs.has("diploma"), choices.reviewDiploma],

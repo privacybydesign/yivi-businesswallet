@@ -449,10 +449,12 @@ const (
 // MethodYivi session. Credential is the credential's vct (e.g.
 // pbdf-staging.pbdf.passport), Photo its photo claim as base64 when it was
 // asked, Attributes the identity claims disclosed with it, by claim name.
+// IssuedAt is when the document credential was issued, zero when unknown.
 type Reference struct {
 	Credential string
 	Photo      string
 	Attributes map[string]string
+	IssuedAt   time.Time
 }
 
 // AttributeDutchNationality is the Reference attribute holding the registered

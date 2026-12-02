@@ -970,14 +970,18 @@ export function SessionEmployment({
 
 // A document as the session log names it: its MRZ code, else its kind.
 function documentLabel(
-  evidence: { documentType?: string; documentKind?: string },
+  evidence: { type: string; documentType?: string; documentKind?: string },
   t: TFunction,
 ): string | undefined {
   if (evidence.documentType) {
     return evidence.documentType;
   }
   const kind = evidence.documentKind && documentKindOf(evidence.documentKind);
-  return kind ? t(`identityProofingFlows.editor.documents.${kind}`) : undefined;
+  if (kind) return t(`identityProofingFlows.editor.documents.${kind}`);
+  // A Yivi share without a document is the BRP data.
+  return evidence.type === "yivi_disclosure"
+    ? t("identityProofing.sessions.identity.personalData")
+    : undefined;
 }
 
 // What the document scan found: its verdict and score, whether the printed
@@ -1081,22 +1085,30 @@ function IdentityRows({
   const { identity } = result.data;
   const ageOver = ageOverFact(identity, t);
   const evidence = result.data.evidence.at(0);
+  // A flow that did not ask the name or the date of birth releases neither.
+  const name = [identity?.givenName, identity?.familyName]
+    .filter(Boolean)
+    .join(" ");
   return (
     <>
       {identity ? (
         <>
-          <dt className="text-muted">
-            {t("identityProofing.sessions.identity.name")}
-          </dt>
-          <dd>
-            {[identity.givenName, identity.familyName]
-              .filter(Boolean)
-              .join(" ") || "—"}
-          </dd>
-          <dt className="text-muted">
-            {t("identityProofing.sessions.identity.birthDate")}
-          </dt>
-          <dd>{identity.birthDate || "—"}</dd>
+          {name && (
+            <>
+              <dt className="text-muted">
+                {t("identityProofing.sessions.identity.name")}
+              </dt>
+              <dd>{name}</dd>
+            </>
+          )}
+          {identity.birthDate && (
+            <>
+              <dt className="text-muted">
+                {t("identityProofing.sessions.identity.birthDate")}
+              </dt>
+              <dd>{identity.birthDate}</dd>
+            </>
+          )}
           {asksNationality(identity) && (
             <>
               <dt className="text-muted">
@@ -1139,6 +1151,14 @@ function IdentityRows({
                   .filter(Boolean)
                   .join(" · ") || evidence.type}
           </dd>
+          {evidence.expiryDate && (
+            <>
+              <dt className="text-muted">
+                {t("identityProofing.sessions.identity.expiryDate")}
+              </dt>
+              <dd>{evidence.expiryDate}</dd>
+            </>
+          )}
           {evidence.documentCheck && (
             <DocumentCheckRows
               check={evidence.documentCheck}
@@ -1160,6 +1180,14 @@ function IdentityRows({
                 {t("identityProofing.sessions.identity.passiveAuth")}
               </dt>
               <dd>{check(evidence.passiveAuth ?? undefined)}</dd>
+            </>
+          )}
+          {evidence.activeAuth !== undefined && (
+            <>
+              <dt className="text-muted">
+                {t("identityProofing.sessions.identity.activeAuth")}
+              </dt>
+              <dd>{check(evidence.activeAuth ?? undefined)}</dd>
             </>
           )}
           {evidence.faceMatch !== undefined && (
