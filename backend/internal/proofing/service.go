@@ -908,7 +908,7 @@ func checkYiviOnly(in proofingprovider.FlowSpec) error {
 		return nil
 	}
 	if len(in.Apps) == 1 && in.Apps[0] == appYivi && !yiviAppAvailable(proofingprovider.Flow{FlowSpec: in}) {
-		return fmt.Errorf("%w: the Yivi app cannot run this flow (a face check without the chip read, or a level above low), so it cannot be its only app", ErrInvalidInput)
+		return fmt.Errorf("%w: the Yivi app cannot run this flow (a face check without the chip read, or a level above substantial), so it cannot be its only app", ErrInvalidInput)
 	}
 	return nil
 }
@@ -2407,12 +2407,16 @@ func (s *Service) sessionFlow(ctx context.Context, req Request) (proofingprovide
 
 // yiviClaims are the claims flow f's Yivi disclosure asks for besides the
 // identity: the document's photo when the flow keeps it (personal data has
-// none, so its credential is not asked it), and an age check's age claim in
+// none, so its credential is not asked it), whether the issuer ran the
+// chip-copy check when the flow has it, and an age check's age claim in
 // place of the date of birth.
 func yiviClaims(f proofingprovider.Flow) ([]string, error) {
 	var claims []string
 	if keepsFacePhoto(f) {
 		claims = append(claims, openid4vpverifier.ClaimPhoto)
+	}
+	if slices.Contains(f.RequiredChecks, checkChipAuth) || slices.Contains(f.RequestedAttributes, attributeChipChecks) {
+		claims = append(claims, openid4vpverifier.ClaimActiveAuthentication)
 	}
 
 	if !slices.Contains(f.RequestedAttributes, attributeAgeOver) {
@@ -2473,6 +2477,7 @@ func (s *Service) yiviDisclosure(ctx context.Context, req Request, sess *ipsSess
 	delete(attributes, openid4vpverifier.ClaimPhoto)
 	disclosure, err := s.ips.SubmitReference(ctx, tenant, sess.ID, sess.Token, proofingprovider.Reference{
 		Credential: doc.Credential, Photo: doc.Claims[openid4vpverifier.ClaimPhoto], Attributes: attributes,
+		IssuedAt: presentation.IdentityIssuedAt,
 	})
 	// The page shows the Yivi request only once the document photo is in, so
 	// this is a disclosure from a page that skipped it.

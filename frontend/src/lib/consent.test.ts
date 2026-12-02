@@ -195,7 +195,7 @@ describe("consentLabelKey", () => {
     expect(consentLabelKey("dg1", ["dg1"], "document")).toBeUndefined();
   });
 
-  it("names a mixed flow's BSN alone when the place of birth was not requested", () => {
+  it("names a mixed flow's BSN alone when the chip's BSN was not requested", () => {
     expect(consentLabelKey("dg11", ["dg1"], "mixed")).toBe("labels.bsn");
     expect(consentLabelKey("dg11", ["dg1", "dg11"], "mixed")).toBeUndefined();
   });

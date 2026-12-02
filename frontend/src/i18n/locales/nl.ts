@@ -944,9 +944,9 @@ export const nl: Translation<typeof en> = {
         dg11: {
           registered: "Je burgerservicenummer (BSN) uit de BRP.",
           document:
-            "Je geboorteplaats en persoonsnummer (BSN), als je {{documents}} die op de chip heeft staan.",
+            "Je persoonsnummer (BSN), als je {{documents}} dat op de chip heeft staan.",
           mixed:
-            "Je BSN uit de BRP. Met je {{documents}} je geboorteplaats en BSN, als de chip die heeft staan.",
+            "Je BSN uit de BRP. Met je {{documents}} je BSN, als de chip dat heeft staan.",
           mixedBsnOnly: "Je BSN, als je je persoonsgegevens uit de BRP deelt.",
         },
         ageOver: {
@@ -1155,7 +1155,10 @@ export const nl: Translation<typeof en> = {
         ageOverYes: "Ja",
         ageOverNo: "Nee",
         document: "Document",
+        expiryDate: "Document geldig tot",
         passiveAuth: "Echtheid chip",
+        activeAuth: "Chip is geen kopie",
+        personalData: "Persoonsgegevens (BRP)",
         faceMatch: "Gezichtsvergelijking",
         liveness: "Echtheid persoon",
         documentCheck: "Documentcontrole",
@@ -1979,8 +1982,7 @@ export const nl: Translation<typeof en> = {
           items: {
             documentIdentity:
               "Documentidentiteit (naam, geboortedatum, documentnummer, vervaldatum)",
-            additionalDetails:
-              "Aanvullende persoonsgegevens (persoonsnummer, geboorteplaats)",
+            additionalDetails: "Aanvullende persoonsgegevens (persoonsnummer)",
             facePhoto: "Je pasfoto uit de chip van het document",
             chipChecks: "Controles op de echtheid van het document",
             biometrics: "Resultaat van de gezichtsverificatie",
@@ -2069,7 +2071,7 @@ export const nl: Translation<typeof en> = {
     attributes: {
       dg1: "Naam en documentgegevens",
       age_over: "Leeftijdscontrole",
-      dg11: "Geboorteplaats en persoonsnummer (BSN)",
+      dg11: "Persoonsnummer (BSN)",
       dg2: "Pasfoto van de chip",
       chip_checks: "Uitkomst chipcontroles",
       document_image: "Foto's van het document",
@@ -2080,7 +2082,7 @@ export const nl: Translation<typeof en> = {
       dg1: "Naam, geboortedatum, nationaliteit, en het type, nummer en de vervaldatum van het document.",
       age_over:
         "Alleen of de persoon de minimumleeftijd of ouder is, bepaald uit de geboortedatum op de chip of de documentfoto. Nooit de datum zelf: aangevinkt met Naam en documentgegevens komen die zonder geboortedatum.",
-      dg11: "Alleen als de chip ze bevat; veel chips niet.",
+      dg11: "Alleen als de chip het bevat; veel chips niet.",
       dg2: "De pasfoto van de houder op de chip, getoond naast de selfie.",
       chip_checks: "Of de chip echt bleek en geen kopie.",
       document_image:
@@ -2144,13 +2146,13 @@ export const nl: Translation<typeof en> = {
             title: "Ken je klant",
             hint: "Een rekening of contract openen. Naam, documentgegevens en een controle dat de persoon de houder is.",
             name: "Klant aanmelden",
-            tag: "Idem-app",
+            tag: "Idem- of Yivi-app",
           },
           employee: {
             title: "Nieuwe medewerker",
             hint: "Identiteit plus een diploma en een werkgeversverklaring, elk gecontroleerd bij de uitgever.",
             name: "Medewerker aanmelden",
-            tag: "Idem-app · browser",
+            tag: "Idem- of Yivi-app · browser",
           },
           address: {
             title: "Identiteit en adres",
@@ -2173,18 +2175,12 @@ export const nl: Translation<typeof en> = {
         },
       },
       notices: {
-        substantialYivi:
-          "De Yivi-app staat uit: eIDAS Substantieel vraagt de Idem-app.",
-        substantialYiviAction: "Kies eIDAS Laag",
         ageYivi:
           "De Yivi-app staat uit: die beantwoordt alleen 12, 16, 18, 21 en 65.",
         ageYiviAction: "Gebruik 18",
-        appStepYivi:
-          "De Yivi-app staat uit: die doet zijn eigen chip- en gezichtscontroles maar deelt ze niet, dus je zou van die controles geen bewijs zien.",
-        appStepYiviAction: "Selfie in de browser maken",
         ageNoSelfie:
           "Iedereen met een echt document van iemand die oud genoeg is komt erdoor, ook met dat van een ander.",
-        ageNoSelfieAction: "Selfie toevoegen",
+        ageNoSelfieAction: "Gezichtscontrole toevoegen",
         noMailPhoto:
           "Deze flow kan niet per e-mail: de foto van het document gebeurt op de pagina die de persoon opent.",
         noMailStep:
@@ -2223,8 +2219,8 @@ export const nl: Translation<typeof en> = {
             example: "",
           },
           bsn: {
-            title: "Geboorteplaats en BSN",
-            hint: "Alleen als de chip ze bevat; veel chips doen dat niet.",
+            title: "BSN",
+            hint: "Alleen als de chip het bevat; veel chips doen dat niet.",
             example: "Om je aan te melden bij de Belastingdienst.",
           },
           address: {
@@ -2249,7 +2245,7 @@ export const nl: Translation<typeof en> = {
           },
           faceScores: {
             title: "Scores van de gezichtscontrole",
-            hint: "Hoe goed het gezicht overeenkwam, en of het een levend persoon was.",
+            hint: "Hoe goed het gezicht overeenkwam, en of het een levend persoon was. Je krijgt de scores, niet de selfie.",
             example: "Om te laten zien dat jij het echt was.",
           },
           chipPhoto: {
@@ -2259,12 +2255,12 @@ export const nl: Translation<typeof en> = {
           },
           selfie: {
             title: "De selfie",
-            hint: "De foto die tijdens de gezichtscontrole is gemaakt.",
+            hint: "De foto die tijdens de gezichtscontrole is gemaakt. Alleen deze optie bewaart de selfie; zonder wordt de selfie na de gezichtsvergelijking verwijderd.",
             example: "Om hem aan de balie te vergelijken.",
           },
           docImages: {
             title: "Foto's van het document",
-            hint: "Voor- en achterkant, zoals gefotografeerd. Het BSN is zwart gemaakt tenzij je het bewaart.",
+            hint: "Voor- en achterkant, zoals gefotografeerd. Het BSN is vervaagd tenzij je het volledig bewaart.",
             example: "Om een kopie te bewaren voor de wet.",
           },
         },
@@ -2317,6 +2313,7 @@ export const nl: Translation<typeof en> = {
             plain:
               "Alleen de stappen die je kiest lopen. Over het document wordt niets bewezen.",
             apps: "Elke app, of de browser",
+            yivi: "",
             asks: "",
             does: "alleen de stappen die je koos.",
           },
@@ -2326,6 +2323,7 @@ export const nl: Translation<typeof en> = {
             plain:
               "Het document is echt en ongewijzigd. Het bewijst niet dat wie het vasthoudt de eigenaar is.",
             apps: "Idem-app of Yivi-app",
+            yivi: "",
             asks: "een echt document.",
             does: "chip gelezen, handtekening van de uitgever gecontroleerd.",
           },
@@ -2333,8 +2331,9 @@ export const nl: Translation<typeof en> = {
             title: "Het document is echt, en de persoon is de houder",
             ref: "eIDAS Substantieel",
             plain:
-              "Het document is echt, en een live selfie bewijst dat de persoon de eigenaar is.",
-            apps: "Alleen de Idem-app",
+              "Het document is echt, en een gezichtscontrole bewijst dat de persoon de eigenaar is.",
+            apps: "Idem-app of Yivi-app",
+            yivi: "Yivi-app: alleen met een document dat sinds 24 augustus 2026 aan de app is toegevoegd, of BRP-gegevens opgehaald met DigiD Substantieel of Hoog.",
             asks: "Laag, plus bewijs dat de persoon het document in handen heeft, en maatregelen tegen iemand die een document gebruikt dat niet van hem is.",
             does: "chip gelezen, kopiecontrole, live selfie vergeleken met de chipfoto ({{min}} of hoger), verlopen documenten geweigerd.",
           },
@@ -2344,6 +2343,7 @@ export const nl: Translation<typeof en> = {
             plain:
               "De uitgever bevestigt ook dat het document nog geldig is. Nog niet beschikbaar.",
             apps: "",
+            yivi: "",
             asks: "Substantieel, plus het document als geldig bevestigd door het register van de uitgever, en het gezicht vergeleken met een officiële bron.",
             does: "het gezicht wordt al vergeleken met de chipfoto die de uitgever ondertekende, maar controleren dat het document nog geldig is vraagt het register van de uitgever, waar we geen toegang toe hebben.",
           },
@@ -2452,13 +2452,9 @@ export const nl: Translation<typeof en> = {
           both: "Beide aangevinkt: de persoon kiest. Er blijft er minstens één aangevinkt.",
           notPossible: "Hier niet mogelijk: {{reason}}",
           yiviBlocks: {
-            level:
-              "Deelt zijn eigen chip- en gezichtscontroles niet met de flow, dus deze controles kunnen niet lopen.",
             reference:
               "Kan een selfie niet vergelijken met een foto die jij stuurt.",
             age: "Beantwoordt alleen de leeftijden 12, 16, 18, 21 en 65.",
-            appStep:
-              "Doet zijn eigen chip- en gezichtscontroles maar deelt ze niet, dus je zou van die controles geen bewijs zien.",
           },
           idemBlocks: {
             noStep:
@@ -2470,18 +2466,16 @@ export const nl: Translation<typeof en> = {
         worksIn: {
           both: "Mensen kiezen de Yivi-app of de Idem-app.",
           browser: "In de browser. Geen app nodig.",
-          idemLevel:
-            "Mensen hebben de Idem-app nodig. Kies eIDAS Laag om de Yivi-app ook toe te staan.",
           idemReference:
             "Mensen hebben de Idem-app nodig: alleen die vergelijkt een selfie met jouw foto.",
           idemAge:
             "Mensen hebben de Idem-app nodig. Kies 12, 16, 18, 21 of 65 als leeftijd om de Yivi-app ook toe te staan.",
-          idemAppStep:
-            "Mensen hebben de Idem-app nodig: de Yivi-app deelt zijn eigen chip- en gezichtscontroles niet.",
           idemOff: "Mensen hebben de Idem-app nodig. Je zette de Yivi-app uit.",
           yiviOff: "Mensen hebben de Yivi-app nodig. Je zette de Idem-app uit.",
           yiviOnly:
             "Mensen hebben de Yivi-app nodig: geen stap van deze flow gebruikt de Idem-app.",
+          yiviPersonalData:
+            "Mensen hebben de Yivi-app nodig: deze flow accepteert alleen BRP-gegevens, en die staan in de Yivi-app.",
         },
         addons: {
           costLabel: "Dan:",
@@ -2494,14 +2488,6 @@ export const nl: Translation<typeof en> = {
             title: "Controleren dat de chip geen kopie is",
             hint: "Active Authentication: weigert een gekopieerde chip. Optioneel in de chipstandaard, dus niet elk document heeft het.",
             cost: "een chip zonder deze functie slaagt nog steeds; de controle wordt alleen overgeslagen.",
-          },
-          face: {
-            title: "Een selfiecontrole toevoegen",
-            hintChip:
-              "Een live selfie in de app, vergeleken met de foto in de chip.",
-            hintBrowser:
-              "Een live selfie in de browser, vergeleken met het gefotografeerde document.",
-            cost: "de persoon is iets langer bezig.",
           },
           review: {
             title: "Een collega keurt elke identiteitscontrole goed",
@@ -2521,14 +2507,6 @@ export const nl: Translation<typeof en> = {
             hint: "Ook als het zegel en de naam kloppen.",
           },
         },
-        keepFace: {
-          title: "Gezichtsfoto's bewaren na de vergelijking",
-          hint: "Uit: de chipfoto en de selfie worden verwijderd zodra de vergelijking klaar is; de uitkomsten blijven.",
-        },
-        blurBsn:
-          "Het BSN en de handtekening zwart maken op foto's van het document",
-        blurBsnHint:
-          "Op Nederlandse documenten. Foto's uit andere landen blijven zoals ze zijn gemaakt.",
         retention: "Hoe lang bewaar je deze gegevens?",
         retentionHint: "Daarna wist de business wallet ze.",
         retentionDefault: "Standaard van de organisatie ({{days}} dagen)",
@@ -2598,6 +2576,8 @@ export const nl: Translation<typeof en> = {
           browser: "Browser",
         },
         sealed: "Versleuteld bewaard voor {{keep}}, daarna gewist.",
+        onlyYivi: "Alleen Yivi-app",
+        onlyIdem: "Alleen Idem-app",
         document: {
           readOrShare:
             "De Idem-app leest de chip, of de Yivi-app deelt de documentgegevens",
@@ -2613,8 +2593,13 @@ export const nl: Translation<typeof en> = {
             "De Yivi-app neemt de plaats in van het lezen van de chip.",
           service: "Yivi-verifier",
           serviceInfo: "Controleert wat de Yivi-app deelt.",
-          gets: "Alleen wat deze flow vraagt.",
+          gets: "Alleen de gegevens die deze flow vraagt, vanuit de Yivi-app.",
           returns: "De gedeelde gegevens, ondertekend door de uitgever.",
+          yiviChecks: "Weigert verlopen documenten.",
+          yiviChecksSubstantial:
+            "Weigert verlopen documenten, en documenten die zonder chip- en gezichtscontrole van de uitgever zijn toegevoegd.",
+          yiviChecksBrp:
+            "BRP-gegevens tellen alleen als ze met DigiD Substantieel of Hoog zijn opgehaald.",
           checksChip: "Controleert de handtekening van de chip.",
           checksChipCopy:
             "Controleert de handtekening van de chip en dat die geen kopie is.",
@@ -2632,22 +2617,24 @@ export const nl: Translation<typeof en> = {
           gets: "De foto's van het document.",
           returns: "De gelezen velden en een score voor echtheid.",
           returnsBlurred:
-            "De gelezen velden en een score voor echtheid; foto's met het BSN zwart gemaakt.",
+            "De gelezen velden en een score voor echtheid; foto's met het BSN vervaagd.",
           checks: "Controleert de uitkomst.",
           keepsPhotos: "Bewaart de foto's voor jou.",
         },
         face: {
           action: "Maakt een live selfie",
           short: "Selfie maken",
+          skippedInYivi:
+            "In de Yivi-app is het gezicht al vergeleken toen het document werd toegevoegd.",
           reasons: {
             level: "Nodig om te laten zien dat de persoon de houder is.",
             reference: "Je koos ervoor te vergelijken met je eigen foto.",
             holder: "Je wilt weten dat ze de houder zijn.",
             results: "Je vroeg om uitkomsten van de gezichtscontrole.",
-            added: "Je voegde het toe.",
           },
-          serviceApp: "Regula",
-          serviceAppInfo: "Vergelijkt de selfie met de chipfoto.",
+          serviceApp: "Externe gezichtscontrole",
+          serviceAppInfo:
+            "Een externe partij controleert of de persoon live is en vergelijkt de selfie met de chipfoto.",
           serviceBrowser: "CM.com ID Scan",
           serviceBrowserInfo:
             "Controleert foto's van een document, en vergelijkt de selfie ermee.",
@@ -2665,6 +2652,11 @@ export const nl: Translation<typeof en> = {
         address: {
           action: "Vult zijn adres in",
           short: "Adres invullen",
+          actionBoth:
+            "Vult zijn adres in, of deelt het geregistreerde adres uit de Yivi-app",
+          shortBoth: "Adres invullen of delen",
+          actionYivi: "Deelt zijn geregistreerde adres",
+          shortYivi: "Adres delen",
           why: "Je vroeg om hun adres.",
           service: "BAG",
           serviceInfo: "Het Nederlandse adressenregister.",
@@ -2745,12 +2737,12 @@ export const nl: Translation<typeof en> = {
           details: {
             age: "Ja of nee: of de persoon minstens de leeftijd is die je koos.",
             details:
-              "Naam, geboortedatum, nationaliteit, en het soort document, het nummer en de vervaldatum.",
+              "Naam, geboortedatum, nationaliteit, en het soort document, het land van afgifte en de vervaldatum.",
             detailsNoBirthDate:
-              "Naam, nationaliteit, en het soort document, het nummer en de vervaldatum. Zonder geboortedatum, omdat je ook de leeftijdscheck vraagt.",
+              "Naam, nationaliteit, en het soort document, het land van afgifte en de vervaldatum. Zonder geboortedatum, omdat je ook de leeftijdscheck vraagt.",
             holder:
               "Of de selfie overeenkwam met het document en een levend persoon was: geslaagd of niet.",
-            bsn: "Geboorteplaats en BSN, als de chip ze heeft. Het BSN zoals je BSN-instelling toestaat.",
+            bsn: "Het BSN, als de chip het heeft, zoals je BSN-instelling toestaat.",
             address:
               "Het adres dat de persoon invulde, en of de BAG het bevestigde (Nederlandse adressen).",
             diploma:
@@ -2765,7 +2757,34 @@ export const nl: Translation<typeof en> = {
             chipPhoto: "De foto uit de chip.",
             selfie: "De selfie die tijdens de gezichtscontrole is gemaakt.",
             docImages:
-              "Voor- en achterkant van het document, het BSN zwart gemaakt tenzij je het bewaart.",
+              "Voor- en achterkant van het document, het BSN vervaagd tenzij je het volledig bewaart.",
+          },
+          apps: { idem: "Idem-app:", yivi: "Yivi-app:" },
+          idem: {
+            checks: "De app doet deze controles tijdens de sessie.",
+          },
+          yivi: {
+            personalData:
+              "Met BRP-gegevens: de naam, de geboortedatum en of de persoon Nederlander is. Geen document.",
+            holder:
+              "Geen gezichtscontrole tijdens de sessie: het gezicht of de identiteit is gecontroleerd toen het document of de BRP-gegevens aan de app werden toegevoegd.",
+            holderDocument:
+              "Geen gezichtscontrole tijdens de sessie: het gezicht is gecontroleerd toen het document aan de app werd toegevoegd.",
+            address:
+              "Het geregistreerde adres uit de BRP, gedeeld vanuit de app, in plaats van een adres dat de persoon intypt. Staat het nog niet in de app, dan voegt de persoon het daar eerst toe.",
+            noSelfie:
+              "Niet gedeeld: de Yivi-app bewaart de selfie en de scores niet na de gezichtsvergelijking.",
+            notShared: "Niet gedeeld: dit staat niet in de Yivi-app.",
+            bsnBrp: "Het BSN alleen met BRP-gegevens.",
+            appPhoto: "De pasfoto uit het document in de app.",
+            issuerChecks:
+              "De chipcontrole die de uitgever deed toen het document aan de app werd toegevoegd. Met BRP-gegevens geen, want er is geen document.",
+            issuerChip:
+              "De uitgever deed de chipcontroles toen het document aan de app werd toegevoegd, niet tijdens de sessie.",
+            issuerChipFace:
+              "De uitgever deed de chip- en gezichtscontroles toen het document aan de app werd toegevoegd, niet tijdens de sessie.",
+            digid:
+              "Met BRP-gegevens is er geen document: DigiD controleerde de identiteit toen de gegevens werden opgehaald.",
           },
           notReceived: "Je ontvangt niet",
           nothing: "Persoonsgegevens: alleen de uitkomst.",
@@ -2776,6 +2795,13 @@ export const nl: Translation<typeof en> = {
             "De foto's van het document (zet aan onder Bewijs voor je administratie).",
           chipPhoto:
             "De foto uit de chip (zet aan onder Bewijs voor je administratie).",
+        },
+        apps: {
+          title: "Apps",
+          yiviNoFaceCheck:
+            "De Yivi-app doet geen gezichtscontrole tijdens de sessie. Onder Substantieel komt een document dat vóór 24 aug 2026 aan de app is toegevoegd er zonder gezichtscontrole door; kies Substantieel of zet de Yivi-app uit om dat uit te sluiten.",
+          yiviCannot: "De Yivi-app geeft je niet: {{items}}.",
+          idemCannot: "De Idem-app leest geen BRP-gegevens.",
         },
         strength: {
           title: "Sterkte",
@@ -2824,7 +2850,7 @@ export const nl: Translation<typeof en> = {
             retrieve: "Het volledige BSN bewaard.",
           },
           blurOn:
-            "BSN en handtekening zwart gemaakt op foto's van Nederlandse documenten.",
+            "BSN en handtekening vervaagd op foto's van Nederlandse documenten.",
           blurOff:
             "Foto's van het document bewaard zoals gemaakt, BSN zichtbaar.",
           keepFace: "Gezichtsfoto's bewaard na de vergelijking.",

@@ -923,9 +923,9 @@ export const en = {
         dg11: {
           registered: "Your citizen service number (BSN) from the BRP.",
           document:
-            "Your place of birth and personal number (BSN), if your {{documents}} stores them on its chip.",
+            "Your personal number (BSN), if your {{documents}} stores it on its chip.",
           mixed:
-            "Your BSN from the BRP. With your {{documents}}, your place of birth and BSN if its chip stores them.",
+            "Your BSN from the BRP. With your {{documents}}, your BSN if its chip stores it.",
           mixedBsnOnly:
             "Your BSN, if you share your personal data from the BRP.",
         },
@@ -1131,7 +1131,10 @@ export const en = {
         ageOverYes: "Yes",
         ageOverNo: "No",
         document: "Document",
+        expiryDate: "Document valid until",
         passiveAuth: "Chip authenticity",
+        activeAuth: "Chip is not a copy",
+        personalData: "Personal data (BRP)",
         faceMatch: "Face match",
         liveness: "Liveness",
         documentCheck: "Document check",
@@ -1938,8 +1941,7 @@ export const en = {
           items: {
             documentIdentity:
               "Document identity (name, date of birth, document number, expiry)",
-            additionalDetails:
-              "Additional personal details (personal number, place of birth)",
+            additionalDetails: "Additional personal details (personal number)",
             facePhoto: "Your face photo from the document chip",
             chipChecks: "Document authenticity checks",
             biometrics: "Face verification result",
@@ -2028,7 +2030,7 @@ export const en = {
     attributes: {
       dg1: "Name and document details",
       age_over: "Age check",
-      dg11: "Place of birth and personal number (BSN)",
+      dg11: "Personal number (BSN)",
       dg2: "Personal photo from the chip",
       chip_checks: "Chip check results",
       document_image: "Photos of the document",
@@ -2039,7 +2041,7 @@ export const en = {
       dg1: "Name, date of birth, nationality, and the document's type, number and expiry date.",
       age_over:
         "Only whether the person is the minimum age or older, worked out from the date of birth on the chip or the document photo. Never the date itself: ticked with Name and document details, those come without the date of birth.",
-      dg11: "Only when the chip stores them; many do not.",
+      dg11: "Only when the chip stores it; many do not.",
       dg2: "The holder's passport photo stored on the chip, shown next to the selfie.",
       chip_checks: "Whether the chip proved genuine and not copied.",
       document_image:
@@ -2101,13 +2103,13 @@ export const en = {
             title: "Know your customer",
             hint: "Opening an account or contract. Name, document details and a check that the person is the holder.",
             name: "Customer onboarding",
-            tag: "Idem app",
+            tag: "Idem or Yivi app",
           },
           employee: {
             title: "New employee",
             hint: "Identity plus a diploma and an employment statement, each checked against its issuer.",
             name: "Employee onboarding",
-            tag: "Idem app · browser",
+            tag: "Idem or Yivi app · browser",
           },
           address: {
             title: "Identity and address",
@@ -2130,17 +2132,11 @@ export const en = {
         },
       },
       notices: {
-        substantialYivi:
-          "The Yivi app is off: eIDAS Substantial needs the Idem app.",
-        substantialYiviAction: "Choose eIDAS Low instead",
         ageYivi: "The Yivi app is off: it only answers 12, 16, 18, 21 and 65.",
         ageYiviAction: "Use 18",
-        appStepYivi:
-          "The Yivi app is off: it does its own chip and face checks but does not share them, so you would see no proof of those checks.",
-        appStepYiviAction: "Take the selfie in the browser",
         ageNoSelfie:
           "Anyone holding a genuine document of someone old enough passes, also someone else’s.",
-        ageNoSelfieAction: "Add a selfie",
+        ageNoSelfieAction: "Add a face check",
         noMailPhoto:
           "This flow cannot be sent by e-mail: the document photo happens on the page the person opens.",
         noMailStep:
@@ -2179,8 +2175,8 @@ export const en = {
             example: "",
           },
           bsn: {
-            title: "Place of birth and BSN",
-            hint: "Only when the chip stores them; many do not.",
+            title: "BSN",
+            hint: "Only when the chip stores it; many do not.",
             example: "To register you with the tax office.",
           },
           address: {
@@ -2205,7 +2201,7 @@ export const en = {
           },
           faceScores: {
             title: "Face check scores",
-            hint: "How closely the face matched, and whether it was a live person.",
+            hint: "How closely the face matched, and whether it was a live person. You get the scores, not the selfie.",
             example: "To show it was really you.",
           },
           chipPhoto: {
@@ -2215,12 +2211,12 @@ export const en = {
           },
           selfie: {
             title: "The selfie",
-            hint: "The photo taken during the face check.",
+            hint: "The photo taken during the face check. Only this option keeps the selfie; without it the selfie is removed after the face match.",
             example: "To compare it at the desk.",
           },
           docImages: {
             title: "Photos of the document",
-            hint: "Front and back, as photographed. The BSN is blacked out unless you keep it.",
+            hint: "Front and back, as photographed. The BSN is blurred unless you keep it in full.",
             example: "To keep a copy for the law.",
           },
         },
@@ -2273,6 +2269,7 @@ export const en = {
             plain:
               "Only the steps you choose run. Nothing is proven about the document.",
             apps: "Any app, or the browser",
+            yivi: "",
             asks: "",
             does: "only the steps you chose.",
           },
@@ -2282,6 +2279,7 @@ export const en = {
             plain:
               "The document is real and unchanged. It does not prove the person holding it is its owner.",
             apps: "Idem app or Yivi app",
+            yivi: "",
             asks: "a genuine document.",
             does: "chip read, issuer’s signature checked.",
           },
@@ -2289,8 +2287,9 @@ export const en = {
             title: "The document is genuine, and the person is its holder",
             ref: "eIDAS Substantial",
             plain:
-              "The document is real, and a live selfie proves the person is its owner.",
-            apps: "Idem app only",
+              "The document is real, and a face check proves the person is its owner.",
+            apps: "Idem app or Yivi app",
+            yivi: "Yivi app: only with a document added to the app since 24 August 2026, or BRP data loaded with DigiD Substantieel or Hoog.",
             asks: "Low, plus proof that the person holds the document, and steps against someone using a document that is not theirs.",
             does: "chip read, copy check, live selfie matched to the chip photo ({{min}} or more), expired documents refused.",
           },
@@ -2300,6 +2299,7 @@ export const en = {
             plain:
               "The issuer also confirms the document is still valid. Not available yet.",
             apps: "",
+            yivi: "",
             asks: "Substantial, plus the document confirmed as valid by the issuer’s register, and the face compared against an official source.",
             does: "the face is already matched to the chip photo the issuer signed, but checking that the document is still valid needs the issuer’s register, which we have no access to.",
           },
@@ -2408,12 +2408,8 @@ export const en = {
           both: "Both ticked: the person picks. At least one stays ticked.",
           notPossible: "Not possible here: {{reason}}",
           yiviBlocks: {
-            level:
-              "Does not share its own chip and face checks with the flow, so these checks cannot run.",
             reference: "Cannot compare a selfie with a photo you send.",
             age: "Only answers the ages 12, 16, 18, 21 and 65.",
-            appStep:
-              "Does its own chip and face checks but does not share them, so you would see no proof of those checks.",
           },
           idemBlocks: {
             noStep:
@@ -2424,18 +2420,16 @@ export const en = {
         worksIn: {
           both: "People choose the Yivi app or the Idem app.",
           browser: "In the browser. No app needed.",
-          idemLevel:
-            "People need the Idem app. To allow the Yivi app too, choose eIDAS Low.",
           idemReference:
             "People need the Idem app: only it compares a selfie with your photo.",
           idemAge:
             "People need the Idem app. To allow the Yivi app too, pick 12, 16, 18, 21 or 65 as the age.",
-          idemAppStep:
-            "People need the Idem app: the Yivi app does not share its own chip and face checks.",
           idemOff: "People need the Idem app. You turned the Yivi app off.",
           yiviOff: "People need the Yivi app. You turned the Idem app off.",
           yiviOnly:
             "People need the Yivi app: no step of this flow uses the Idem app.",
+          yiviPersonalData:
+            "People need the Yivi app: this flow accepts only BRP data, which is in the Yivi app.",
         },
         addons: {
           costLabel: "Then:",
@@ -2448,14 +2442,6 @@ export const en = {
             title: "Check that the chip is not a copy",
             hint: "Active Authentication: refuses a copied chip. Optional in the chip standard, so not every document has it.",
             cost: "a chip without it still passes; it is only skipped.",
-          },
-          face: {
-            title: "Add a selfie check",
-            hintChip:
-              "A live selfie in the app, compared with the photo on the chip.",
-            hintBrowser:
-              "A live selfie in the browser, compared with the photographed document.",
-            cost: "the person needs a little longer.",
           },
           review: {
             title: "A colleague approves every identity check",
@@ -2475,13 +2461,6 @@ export const en = {
             hint: "Also when its seal and name check out.",
           },
         },
-        keepFace: {
-          title: "Keep face photos after the match",
-          hint: "Off: the chip portrait and the selfie are removed once the match ran; the results stay.",
-        },
-        blurBsn: "Black out the BSN and signature on document photos",
-        blurBsnHint:
-          "On Dutch documents. Other countries' photos are kept as taken.",
         retention: "How long do you keep this data?",
         retentionHint: "After this the business wallet erases it.",
         retentionDefault: "Organisation default ({{days}} days)",
@@ -2551,6 +2530,8 @@ export const en = {
           browser: "Browser",
         },
         sealed: "Kept encrypted for {{keep}}, then erased.",
+        onlyYivi: "Yivi app only",
+        onlyIdem: "Idem app only",
         document: {
           readOrShare:
             "Idem app reads the chip, or the Yivi app shares the document data",
@@ -2565,8 +2546,13 @@ export const en = {
           yiviInstead: "The Yivi app takes the chip read’s place.",
           service: "Yivi verifier",
           serviceInfo: "Checks what the Yivi app shares.",
-          gets: "Only what this flow asks for.",
+          gets: "Only the data this flow asks for, from the Yivi app.",
           returns: "The shared data, signed by its issuer.",
+          yiviChecks: "Refuses expired documents.",
+          yiviChecksSubstantial:
+            "Refuses expired documents, and documents added without the issuer’s chip and face check.",
+          yiviChecksBrp:
+            "BRP data counts only when loaded with DigiD Substantieel or Hoog.",
           checksChip: "Checks the chip’s signature.",
           checksChipCopy: "Checks the chip’s signature and that it is no copy.",
           dropsBirthDate: "Works out the age, then drops the date of birth.",
@@ -2581,22 +2567,24 @@ export const en = {
           gets: "The document photos.",
           returns: "The fields it read and a genuineness score.",
           returnsBlurred:
-            "The fields it read and a genuineness score; photos with the BSN blacked out.",
+            "The fields it read and a genuineness score; photos with the BSN blurred.",
           checks: "Checks the result.",
           keepsPhotos: "Keeps the photos for you.",
         },
         face: {
           action: "Takes a live selfie",
           short: "Take a selfie",
+          skippedInYivi:
+            "In the Yivi app the face was already matched when the document was added.",
           reasons: {
             level: "Needed to show the person is the holder.",
             reference: "You chose to compare with your own photo.",
             holder: "You want to know they are the holder.",
             results: "You asked for face check results.",
-            added: "You added it.",
           },
-          serviceApp: "Regula",
-          serviceAppInfo: "Compares the selfie with the chip photo.",
+          serviceApp: "Third-party face check",
+          serviceAppInfo:
+            "A third party checks that the person is live and compares the selfie with the chip photo.",
           serviceBrowser: "CM.com ID Scan",
           serviceBrowserInfo:
             "Checks photos of a document, and compares the selfie with them.",
@@ -2613,6 +2601,11 @@ export const en = {
         address: {
           action: "Types their address",
           short: "Type the address",
+          actionBoth:
+            "Types their address, or shares the registered one from the Yivi app",
+          shortBoth: "Type or share the address",
+          actionYivi: "Shares their registered address",
+          shortYivi: "Share the address",
           why: "You asked for their address.",
           service: "BAG",
           serviceInfo: "The Dutch address register.",
@@ -2691,12 +2684,12 @@ export const en = {
           details: {
             age: "Yes or no: whether the person is at least the age you chose.",
             details:
-              "Name, date of birth, nationality, and the document type, number and expiry date.",
+              "Name, date of birth, nationality, and the document type, issuing country and expiry date.",
             detailsNoBirthDate:
-              "Name, nationality, and the document type, number and expiry date. Without the date of birth, as you also ask the age check.",
+              "Name, nationality, and the document type, issuing country and expiry date. Without the date of birth, as you also ask the age check.",
             holder:
               "Whether the selfie matched the document and was a live person: passed or failed.",
-            bsn: "Place of birth and BSN, when the chip has them. The BSN as your BSN setting allows.",
+            bsn: "The BSN, when the chip has it, as your BSN setting allows.",
             address:
               "The address the person typed, and whether the BAG confirmed it (Dutch addresses).",
             diploma:
@@ -2710,7 +2703,34 @@ export const en = {
             chipPhoto: "The portrait from the chip.",
             selfie: "The selfie taken during the face check.",
             docImages:
-              "Front and back of the document, the BSN blacked out unless you keep it.",
+              "Front and back of the document, the BSN blurred unless you keep it in full.",
+          },
+          apps: { idem: "Idem app:", yivi: "Yivi app:" },
+          idem: {
+            checks: "The app runs these checks during the session.",
+          },
+          yivi: {
+            personalData:
+              "With BRP data: the name, the date of birth and whether the person is Dutch. No document.",
+            holder:
+              "No face check during the session: the face or the identity was checked when the document or the BRP data was added to the app.",
+            holderDocument:
+              "No face check during the session: the face was checked when the document was added to the app.",
+            address:
+              "The registered address from the BRP, shared from the app, instead of an address the person types. If it isn't in the app yet, the person adds it there first.",
+            noSelfie:
+              "Not shared: the Yivi app does not keep the selfie or the scores after its face match.",
+            notShared: "Not shared: this is not in the Yivi app.",
+            bsnBrp: "The BSN only with BRP data.",
+            appPhoto: "The passport photo from the document in the app.",
+            issuerChecks:
+              "The chip check the issuer ran when the document was added to the app. None with BRP data, as there is no document.",
+            issuerChip:
+              "The issuer ran the chip checks when the document was added to the app, not during the session.",
+            issuerChipFace:
+              "The issuer ran the chip and face checks when the document was added to the app, not during the session.",
+            digid:
+              "With BRP data there is no document: DigiD checked the identity when the data was loaded.",
           },
           notReceived: "You do not receive",
           nothing: "Any personal data: only the outcome.",
@@ -2721,6 +2741,13 @@ export const en = {
             "The photos of the document (turn on under Proof for your records).",
           chipPhoto:
             "The photo from the chip (turn on under Proof for your records).",
+        },
+        apps: {
+          title: "Apps",
+          yiviNoFaceCheck:
+            "The Yivi app runs no face check during the session. Below Substantial a document added to the app before 24 Aug 2026 passes without any face check; choose Substantial or turn the Yivi app off to rule that out.",
+          yiviCannot: "The Yivi app does not give you: {{items}}.",
+          idemCannot: "The Idem app does not read BRP data.",
         },
         strength: {
           title: "Strength",
@@ -2767,7 +2794,7 @@ export const en = {
             mask: "Only the last 3 digits of the BSN kept.",
             retrieve: "The full BSN kept.",
           },
-          blurOn: "BSN and signature blacked out on Dutch document photos.",
+          blurOn: "BSN and signature blurred on Dutch document photos.",
           blurOff: "Document photos kept as taken, BSN visible.",
           keepFace: "Face photos kept after the match.",
           dropFace: "Face photos removed after the match.",

@@ -839,8 +839,8 @@ func newAPIResultResponse(req Request, identity proofingprovider.Identity, now t
 			PassiveAuth: askedField[string](want.ChipChecks, nil), ActiveAuth: askedField[string](want.ChipChecks, nil),
 			DocumentCheck: askedField[apiDocumentCheck](want.DocumentCheck, nil),
 		}
-		// Only a chip read has chip checks; on other evidence they never apply.
-		if ev.Type == proofingprovider.EvidenceEMRTD {
+		// Only a chip read, or a Yivi document its issuer read, has chip checks.
+		if ev.Type == proofingprovider.EvidenceEMRTD || ev.Type == proofingprovider.EvidenceYivi {
 			entry.PassiveAuth, entry.ActiveAuth = askedString(want.ChipChecks, ev.PassiveAuth), askedString(want.ChipChecks, ev.ActiveAuth)
 		}
 		if ev.DocumentVerdict != "" {

@@ -878,10 +878,13 @@ var faceProviders = []string{faceProviderRegula, faceProviderIDScan}
 // matches the face against the sender's reference photo (the Yivi app runs no
 // face check), checks an age the Yivi credentials carry no claim for
 // (openid4vpverifier.AgeClaim), or requires a level above what a Yivi session
-// reaches (yiviEIDASLevel), which enforceAssurance would only reject at the
-// end. A flow the browser runs alone (BrowserOnly) needs no app at all.
+// can reach (yiviMaxEIDASLevel), which enforceAssurance would only reject at
+// the end. Data a Yivi session cannot share (the selfie, the face scores)
+// leaves it on: the flow's review shows it per app. A flow the browser runs
+// alone (BrowserOnly) needs no app at all.
 func yiviAppAvailable(f proofingprovider.Flow) bool {
-	return !f.BrowserOnly && allowsApp(f, appYivi) && !flowNeedsReferencePhoto(f) && yiviAnswersAge(f) && meetsAssurance(yiviEIDASLevel, f.RequiredAssuranceLevel)
+	return !f.BrowserOnly && allowsApp(f, appYivi) && !flowNeedsReferencePhoto(f) && yiviAnswersAge(f) &&
+		meetsAssurance(yiviMaxEIDASLevel, f.RequiredAssuranceLevel)
 }
 
 // idemAppAvailable reports whether flow f can run in the Idem app: a flow
@@ -1025,9 +1028,13 @@ const (
 var eidasLevels = []string{eidasLow, eidasSubstantial, eidasHigh}
 
 // yiviEIDASLevel is an approved Yivi session's level when the engine reports
-// none: the face matched the credential's photo without liveness, which is
-// low.
+// none: a session decided before the engine scored Yivi sessions, which is low.
 const yiviEIDASLevel = eidasLow
+
+// yiviMaxEIDASLevel is the most a Yivi session reaches: substantial, when the
+// document credential shows its issuer's chip and face checks (the engine's
+// yiviAssurance); a session that falls short is held to the flow's level.
+const yiviMaxEIDASLevel = eidasSubstantial
 
 // errorAssuranceNotMet: the engine approved below the flow's required level,
 // so the request is rejected, never recorded as a pass at the lower level.

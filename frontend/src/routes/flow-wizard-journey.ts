@@ -62,12 +62,43 @@ export interface JourneyView {
     gets: string;
     returns: string;
     keeps?: string;
+    // Set when the flow runs in both apps and only one passes this service.
+    only?: string;
   };
+  // What the business wallet does, when it differs per app.
+  serverApps?: { idem: string; yivi: string };
   server: string;
 }
 
 function sentences(...parts: (string | false)[]): string {
   return parts.filter(Boolean).join(" ");
+}
+
+// Who reads or shares the document, and how.
+function documentActor(
+  step: Extract<JourneyStep, { kind: "document" }>,
+  { t, resolved }: JourneyContext,
+): { actor: string; action: string } {
+  const key = "identityProofingFlows.wizard.journey" as const;
+  const brp = resolved.personalData;
+  if (!step.viaIdem) {
+    return {
+      actor: t(`${key}.actors.yivi`),
+      action: t(brp ? `${key}.document.shareBrp` : `${key}.document.share`),
+    };
+  }
+  if (!step.yivi) {
+    return {
+      actor: t(`${key}.actors.idem`),
+      action: t(`${key}.document.read`),
+    };
+  }
+  return {
+    actor: t(`${key}.actors.idemOrYivi`),
+    action: t(
+      brp ? `${key}.document.readOrShareBrp` : `${key}.document.readOrShare`,
+    ),
+  };
 }
 
 function documentView(
@@ -77,20 +108,25 @@ function documentView(
   const { t, resolved, draft, sealed } = ctx;
   const key = "identityProofingFlows.wizard.journey" as const;
   const brp = resolved.personalData;
-  let actor: string = t(`${key}.actors.yivi`);
-  let action: string = t(
-    brp ? `${key}.document.shareBrp` : `${key}.document.share`,
+  const { actor, action } = documentActor(step, ctx);
+  const both = step.viaIdem && step.yivi;
+  const idemChecks =
+    resolved.chip &&
+    t(
+      draft.chipAuthentication
+        ? `${key}.document.checksChipCopy`
+        : `${key}.document.checksChip`,
+    );
+  const yiviChecks = sentences(
+    t(
+      ctx.level === "substantial"
+        ? `${key}.document.yiviChecksSubstantial`
+        : `${key}.document.yiviChecks`,
+    ),
+    brp && ctx.level === "substantial" && t(`${key}.document.yiviChecksBrp`),
   );
-  if (step.viaIdem) {
-    actor = t(step.yivi ? `${key}.actors.idemOrYivi` : `${key}.actors.idem`);
-    let read = `${key}.document.read` as const;
-    if (step.yivi) {
-      read = brp
-        ? (`${key}.document.readOrShareBrp` as typeof read)
-        : (`${key}.document.readOrShare` as typeof read);
-    }
-    action = t(read);
-  }
+  let checks: string | false = false;
+  if (!both) checks = step.viaIdem ? idemChecks : yiviChecks;
   return {
     actor,
     action,
@@ -108,15 +144,12 @@ function documentView(
           info: t(`${key}.document.serviceInfo`),
           gets: t(`${key}.document.gets`),
           returns: t(`${key}.document.returns`),
+          only: both ? t(`${key}.onlyYivi`) : undefined,
         }
       : undefined,
+    serverApps: both ? { idem: idemChecks || "", yivi: yiviChecks } : undefined,
     server: sentences(
-      resolved.chip &&
-        t(
-          draft.chipAuthentication
-            ? `${key}.document.checksChipCopy`
-            : `${key}.document.checksChip`,
-        ),
+      checks,
       resolved.needs.has("age") && t(`${key}.document.dropsBirthDate`),
       sealed,
     ),
@@ -165,6 +198,8 @@ function faceView(
   const { t, resolved, draft, sealed } = ctx;
   const key = "identityProofingFlows.wizard.journey" as const;
   const browser = t(`${key}.actors.browser`);
+  // At Substantial the Yivi app skips this step: its issuer checked the face.
+  const skippedInYivi = step.inApp && resolved.yivi;
   let gets = `${key}.face.getsBrowser` as const;
   if (step.inApp) {
     gets = resolved.reference
@@ -175,7 +210,10 @@ function faceView(
     actor: step.inApp ? t(`${key}.actors.idem`) : browser,
     action: t(`${key}.face.action`),
     short: t(`${key}.face.short`),
-    why: t(`${key}.face.reasons.${faceReason(resolved, ctx.level)}`),
+    why: sentences(
+      t(`${key}.face.reasons.${faceReason(resolved, ctx.level)}`),
+      skippedInYivi && t(`${key}.face.skippedInYivi`),
+    ),
     service: {
       name: t(
         step.inApp ? `${key}.face.serviceApp` : `${key}.face.serviceBrowser`,
@@ -188,6 +226,7 @@ function faceView(
       gets: t(gets),
       returns: t(`${key}.face.returns`),
       keeps: step.inApp ? t(`${key}.face.keepsApp`) : undefined,
+      only: skippedInYivi ? t(`${key}.onlyIdem`) : undefined,
     },
     server: sentences(
       t(`${key}.face.keepsScores`),
@@ -216,10 +255,19 @@ function stepView(
     case "face":
       return faceView(step, ctx);
     case "address":
+      if (step.yiviOnly) {
+        return {
+          actor: t(`${key}.actors.yivi`),
+          action: t(`${key}.address.actionYivi`),
+          short: t(`${key}.address.shortYivi`),
+          why: t(`${key}.address.why`),
+          server: t(`${key}.address.server`, { keep }),
+        };
+      }
       return {
         actor: browser,
-        action: t(`${key}.address.action`),
-        short: t(`${key}.address.short`),
+        action: t(`${key}.address.${step.yivi ? "actionBoth" : "action"}`),
+        short: t(`${key}.address.${step.yivi ? "shortBoth" : "short"}`),
         why: t(`${key}.address.why`),
         service: {
           name: t(`${key}.address.service`),
@@ -337,13 +385,16 @@ export function worksInText(
   if (resolved.browserOnly) return t(`${key}.browser`);
   if (resolved.yivi && resolved.idem) return t(`${key}.both`);
   if (resolved.idem) {
-    if (resolved.yiviBlock === "level") return t(`${key}.idemLevel`);
     if (resolved.yiviBlock === "reference") return t(`${key}.idemReference`);
     if (resolved.yiviBlock === "age") return t(`${key}.idemAge`);
-    if (resolved.yiviBlock === "appStep") return t(`${key}.idemAppStep`);
     return t(`${key}.idemOff`);
   }
-  return t(resolved.idemBlock === null ? `${key}.yiviOff` : `${key}.yiviOnly`);
+  if (resolved.idemBlock === null) return t(`${key}.yiviOff`);
+  return t(
+    resolved.idemBlock === "personalData"
+      ? `${key}.yiviPersonalData`
+      : `${key}.yiviOnly`,
+  );
 }
 
 // The face match threshold in words: looser, standard or stricter than the
@@ -585,25 +636,10 @@ export function useExtraChecks({
     photoToo: () =>
       setChoices({ docFork: resolved.docFork === "both" ? "chip" : "both" }),
     chipAuth: () => setChoices({ chipAuth: !choices.chipAuth }),
-    face: () => setChoices({ extraFace: !choices.extraFace }),
   };
   return flowAddons(state, resolved).flatMap(({ addon, on }): ExtraCheck[] => {
     const toggle = toggles[addon];
     if (toggle === undefined) return [];
-    if (addon === "face") {
-      return [
-        {
-          id: addon,
-          on,
-          title: t(`${key}.face.title`),
-          hint: t(
-            resolved.chip ? `${key}.face.hintChip` : `${key}.face.hintBrowser`,
-          ),
-          cost: resolved.chip ? t(`${key}.face.cost`) : undefined,
-          toggle,
-        },
-      ];
-    }
     const id = addon as "photoToo" | "chipAuth";
     return [
       {

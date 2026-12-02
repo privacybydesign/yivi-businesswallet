@@ -314,8 +314,8 @@ tags:
       | Level | What the flow gets | Apps |
       |---|---|---|
       | `none` (or leave it out) | nothing: any steps, no level required | any |
-      | `low` | the document scan and chip read (`document_capture`, `nfc_read`), and the check that the chip's data is genuine (`nfc.passive_auth`) | Idem app, or the Yivi app, whose sessions count as `low` |
-      | `substantial` | `low`, plus a live face check (`face_verification`) matched by Regula against the chip's photo, at a face match threshold of at least 0.75 (a lower one is raised), and the check that the chip is not a copy (`nfc.chip_auth`, `face.match`, `face.liveness`) | Idem app only: the Yivi app is not offered |
+      | `low` | the document scan and chip read (`document_capture`, `nfc_read`), and the check that the chip's data is genuine (`nfc.passive_auth`) | Idem app, or the Yivi app |
+      | `substantial` | `low`, plus a live face check (`face_verification`) matched by Regula against the chip's photo, at a face match threshold of at least 0.75 (a lower one is raised), and the check that the chip is not a copy (`nfc.chip_auth`, `face.match`, `face.liveness`) | Idem app or Yivi app. A Yivi session has no selfie or face scores (`selfie`, `biometrics`) to release; the flow still runs in it without them. A Yivi session reaches `substantial` on its credential: the personal data loaded with DigiD Substantieel or Hoog (`digidlevel`), or a passport, ID card, residence permit or driving licence issued after its issuer began checking the face, with the chip not a copy and not expired. One that falls short is rejected `ASSURANCE_NOT_MET` |
       | `high` | refused (400 `invalid_input`): no check here reaches it | |
 
       A document photo stays when you add it, at any level: on `substantial` its face check
@@ -17569,7 +17569,9 @@ components:
           description: >-
             Only for an approved session. `nationality`, `bsn` and `dutchNationality`, like
             the evidence's checks, are absent when the session's flow does not ask for them,
-            and null when it asked and got nothing.
+            and null when it asked and got nothing. A Yivi session asks only what the
+            credential it shared can give: no `nationality` from a driving licence, `bsn`
+            only from the personal data or a document photo, and no face check in the app.
           properties:
             givenName:
               type: string
@@ -17636,8 +17638,9 @@ components:
                 nullable: true
                 enum: [valid, invalid, not_performed]
                 description: >-
-                  The chip's signature check, for a flow that reads the chip in the Idem app;
-                  absent otherwise, null when the chip was not read.
+                  The chip's signature check, for a flow that reads the chip: in the Idem app,
+                  or by the issuer of a document shared from the Yivi app; absent otherwise,
+                  null when the chip was not read.
               activeAuth:
                 type: string
                 nullable: true
@@ -20336,8 +20339,6 @@ components:
           type: string
           description: YYYY-MM-DD.
         personalNumber:
-          type: string
-        placeOfBirth:
           type: string
         validity:
           type: object

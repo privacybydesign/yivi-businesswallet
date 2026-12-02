@@ -5,10 +5,15 @@ import { DOCUMENT_KINDS, draftReason } from "../lib/identity-proofing";
 import type { ProofingFlowDraft } from "../lib/identity-proofing";
 import {
   NEEDS,
+  appsChoosable,
   flowAddons,
   explainedNeeds,
   flowDelivery,
   needReasonKey,
+  yiviCannotGive,
+  yiviCheckNotes,
+  yiviDifferences,
+  yiviSkipsFaceCheck,
 } from "../lib/flow-wizard";
 import type {
   Need,
@@ -35,6 +40,7 @@ import {
 } from "./flow-wizard-parts";
 import { Icon } from "../ui";
 import {
+  AppsChoice,
   DocumentsEditor,
   ExtraChecks,
   HowEditor,
@@ -116,6 +122,11 @@ export function JourneyTable({
                     </InfoTip>
                   )}
                 </span>
+                {step.service.only && (
+                  <span className="text-[11.5px] font-semibold">
+                    {step.service.only}
+                  </span>
+                )}
                 <span>
                   <span className="font-semibold">{t(`${key}.gets`)}</span>{" "}
                   {step.service.gets}
@@ -151,7 +162,16 @@ export function JourneyTable({
               <span className="text-[13px] font-bold">
                 ↓ {t(`${key}.serverName`)}
               </span>
-              <span>{step.server}</span>
+              {step.serverApps &&
+                (["idem", "yivi"] as const).map((app) => (
+                  <span key={app}>
+                    <span className="font-semibold">
+                      {t(`${RECEIVE_KEY}.apps.${app}`)}
+                    </span>{" "}
+                    {step.serverApps?.[app]}
+                  </span>
+                ))}
+              {step.server && <span>{step.server}</span>}
             </div>
           ))}
         </div>
@@ -204,6 +224,70 @@ function receiveDetail(
   return t(`${key}.${need}`);
 }
 
+const RECEIVE_KEY = "identityProofingFlows.wizard.review.receive" as const;
+
+// The Yivi app's text for need; empty when it gives what the Idem app does.
+function yiviDetail(
+  need: Need,
+  resolved: ResolvedFlow,
+  draft: ProofingFlowDraft,
+  t: TFunction,
+): string {
+  const text = {
+    personalData: "personalData",
+    faceCheck: resolved.personalData ? "holder" : "holderDocument",
+    registeredAddress: "address",
+    noSelfie: "noSelfie",
+    notShared: "notShared",
+    bsnBrp: "bsnBrp",
+    appPhoto: "appPhoto",
+    issuerChecks: "issuerChecks",
+  } as const;
+  const differences: string[] = yiviDifferences(
+    need,
+    resolved,
+    draft.keepFacePhotos,
+  ).map((difference) => t(`${RECEIVE_KEY}.yivi.${text[difference]}`));
+  // A flow that also accepts documents gives a document's details as well.
+  if (
+    need === "details" &&
+    differences.length > 0 &&
+    resolved.idemBlock !== "personalData"
+  ) {
+    differences.unshift(receiveDetail(need, resolved, draft, t));
+  }
+  return differences.join(" ");
+}
+
+// PerApp says idem and yivi each for its app where both run and they differ,
+// and only the text of the app that runs otherwise.
+function PerApp({
+  idem,
+  yivi,
+  resolved,
+}: Readonly<{
+  idem: string;
+  yivi: string;
+  resolved: ResolvedFlow;
+}>): React.JSX.Element {
+  const { t } = useTranslation();
+  const text = "text-ink-soft text-[13px] leading-[19px]";
+  if (yivi === "") return <span className={text}>{idem}</span>;
+  if (!resolved.idem) return <span className={text}>{yivi}</span>;
+  return (
+    <>
+      <span className={text}>
+        <span className="font-semibold">{t(`${RECEIVE_KEY}.apps.idem`)}</span>{" "}
+        {idem}
+      </span>
+      <span className={text}>
+        <span className="font-semibold">{t(`${RECEIVE_KEY}.apps.yivi`)}</span>{" "}
+        {yivi}
+      </span>
+    </>
+  );
+}
+
 function notReceived(resolved: ResolvedFlow, t: TFunction): string[] {
   const key = "identityProofingFlows.wizard.review.receive" as const;
   const { needs } = resolved;
@@ -213,9 +297,13 @@ function notReceived(resolved: ResolvedFlow, t: TFunction): string[] {
   } else if (!needs.has("details")) {
     items.push(t(`${key}.onlyAge`));
   }
-  if (resolved.face && !needs.has("selfie")) items.push(t(`${key}.selfie`));
+  // idemBlock "personalData": no document, so no selfie or chip to keep.
+  const document = resolved.idemBlock !== "personalData";
+  if (resolved.face && document && !needs.has("selfie")) {
+    items.push(t(`${key}.selfie`));
+  }
   if (resolved.photo && !needs.has("docImages")) items.push(t(`${key}.photos`));
-  if (resolved.chip && !needs.has("chipPhoto")) {
+  if (resolved.chip && document && !needs.has("chipPhoto")) {
     items.push(t(`${key}.chipPhoto`));
   }
   return items;
@@ -261,9 +349,11 @@ function ReceiveRows({
           <span className="font-semibold">
             {t(`identityProofingFlows.wizard.needs.items.${need}.title`)}
           </span>
-          <span className="text-ink-soft text-[13px] leading-[19px]">
-            {receiveDetail(need, resolved, draft, t)}
-          </span>
+          <PerApp
+            idem={receiveDetail(need, resolved, draft, t)}
+            yivi={yiviDetail(need, resolved, draft, t)}
+            resolved={resolved}
+          />
         </div>
       ))}
       {missing.length > 0 && (
@@ -282,6 +372,37 @@ function ReceiveRows({
   );
 }
 
+// What each app that runs cannot give of this flow, in red.
+function AppLimits({
+  state,
+  resolved,
+  draft,
+}: Readonly<{
+  state: WizardState;
+  resolved: ResolvedFlow;
+  draft: ProofingFlowDraft;
+}>): React.JSX.Element | null {
+  const { t } = useTranslation();
+  const key = "identityProofingFlows.wizard.review.apps" as const;
+  const items = yiviCannotGive(resolved, draft.keepFacePhotos)
+    .map((need) => t(`identityProofingFlows.wizard.needs.items.${need}.title`))
+    .join(", ");
+  const lines: string[] = [];
+  if (yiviSkipsFaceCheck(state, resolved))
+    lines.push(t(`${key}.yiviNoFaceCheck`));
+  if (items) lines.push(t(`${key}.yiviCannot`, { items }));
+  if (resolved.idem && resolved.personalData)
+    lines.push(t(`${key}.idemCannot`));
+  if (lines.length === 0) return null;
+  return (
+    <ul className="text-error flex flex-col gap-0.5 px-4 pb-3 text-[13px] leading-[19px]">
+      {lines.map((line) => (
+        <li key={line}>{line}</li>
+      ))}
+    </ul>
+  );
+}
+
 // The checks that run, each marked when the strength requires it.
 function StrengthChecks({
   state,
@@ -296,15 +417,17 @@ function StrengthChecks({
   const key = "identityProofingFlows.wizard.review.strength" as const;
   const level = state.choices.level;
   const substantial = level === "substantial";
+  // idemBlock "personalData": no document, so no chip, expiry or face check.
+  const document = resolved.idemBlock !== "personalData";
   const rows: { text: string; locked: boolean }[] = [
-    ...(resolved.chip
+    ...(resolved.chip && document
       ? [{ text: t(`${key}.passiveAuth`), locked: level !== "" }]
       : []),
-    { text: t(`${key}.expired`), locked: false },
-    ...(draft.chipAuthentication
+    ...(document ? [{ text: t(`${key}.expired`), locked: false }] : []),
+    ...(draft.chipAuthentication && document
       ? [{ text: t(`${key}.chipAuth`), locked: substantial }]
       : []),
-    ...(resolved.face
+    ...(resolved.face && document
       ? [
           {
             text: t(`${key}.faceMatch`, {
@@ -318,20 +441,34 @@ function StrengthChecks({
       ? [{ text: t(`${key}.liveness`), locked: substantial }]
       : []),
   ];
+  const yivi = yiviCheckNotes(resolved, substantial)
+    .map((note) => t(`${RECEIVE_KEY}.yivi.${note}`))
+    .join(" ");
   return (
-    <ul className={LIST}>
-      {rows.map((row) => (
-        <li key={row.text}>
-          {row.text}{" "}
-          {row.locked && (
-            <span className={`${PILL} inline-flex items-center gap-1`}>
-              <Icon name="lock" size={LOCK_SIZE} />
-              {t(`${key}.required`)}
-            </span>
-          )}
-        </li>
-      ))}
-    </ul>
+    <>
+      <ul className={LIST}>
+        {rows.map((row) => (
+          <li key={row.text}>
+            {row.text}{" "}
+            {row.locked && (
+              <span className={`${PILL} inline-flex items-center gap-1`}>
+                <Icon name="lock" size={LOCK_SIZE} />
+                {t(`${key}.required`)}
+              </span>
+            )}
+          </li>
+        ))}
+      </ul>
+      {yivi && (
+        <div className="flex flex-col gap-0.5">
+          <PerApp
+            idem={t(`${RECEIVE_KEY}.idem.checks`)}
+            yivi={yivi}
+            resolved={resolved}
+          />
+        </div>
+      )}
+    </>
   );
 }
 
@@ -412,6 +549,19 @@ export function Review(
       </ReviewSection>
 
       <ReviewSection
+        title={t(`${key}.apps.title`)}
+        id={`flow-section-apps`}
+        open={openSection === "apps"}
+        onChange={appsChoosable(resolved) ? toggle("apps") : undefined}
+        editor={<AppsChoice {...props} />}
+      >
+        <p className="px-4 py-3 text-[14px] font-semibold">
+          {worksInText(state, resolved, t)}
+        </p>
+        <AppLimits state={state} resolved={resolved} draft={draft} />
+      </ReviewSection>
+
+      <ReviewSection
         title={t(`${key}.person.title`)}
         id={`flow-section-how`}
         open={openSection === "how"}
@@ -419,9 +569,6 @@ export function Review(
         editor={<HowEditor {...props} />}
       >
         <div className="flex flex-col gap-1 px-4 pt-3">
-          <p className="text-[14px] font-semibold">
-            {worksInText(state, resolved, t)}
-          </p>
           <p className="text-ink-soft text-[13px] leading-[19px]">
             {t("identityProofingFlows.wizard.journey.hint")}
           </p>
@@ -617,6 +764,7 @@ export function FlowSummary({
                   </span>
                   <span className="bg-highlight text-link rounded-full px-1.5 font-semibold">
                     {step.service.name}
+                    {step.service.only && ` · ${step.service.only}`}
                   </span>
                 </>
               )}

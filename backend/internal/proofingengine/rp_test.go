@@ -220,13 +220,13 @@ func testChooseMethodYiviNoClaim(t *testing.T) {
 
 func testChooseMethodYiviRefused(t *testing.T) {
 	ctx, tenant := context.Background(), pp.Tenant{ID: "org"}
-	sess := pendingChoice("ps_substantial")
-	substantial := choiceFlow
-	substantial.RequiredAssuranceLevel = flow.AssuranceLevelSubstantial
+	sess := pendingChoice("ps_high")
+	high := choiceFlow
+	high.RequiredAssuranceLevel = flow.AssuranceLevelHigh
 	store := newMemSessions(sess)
-	s := New(DefaultConfig(), store, singleFlow{fd: substantial}, nil, nil)
+	s := New(DefaultConfig(), store, singleFlow{fd: high}, nil, nil)
 	if _, err := s.ChooseMethod(ctx, tenant, sess.ID, sess.Token, pp.MethodYivi); refusedStatus(err) != http.StatusBadRequest {
-		t.Errorf("ChooseMethod(yivi) on a substantial flow = %v, want 400", err)
+		t.Errorf("ChooseMethod(yivi) on a high flow = %v, want 400", err)
 	}
 	if stored, _ := store.Get("org", sess.ID); stored.Method != session.MethodPending {
 		t.Errorf("stored method = %q, want still pending", stored.Method)

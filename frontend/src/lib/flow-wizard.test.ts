@@ -17,6 +17,10 @@ import {
   wizardModes,
   wizardStateFromDraft,
   withCheck,
+  yiviCheckNotes,
+  yiviCannotGive,
+  yiviDifferences,
+  yiviSkipsFaceCheck,
 } from "./flow-wizard";
 import type { Need, WizardState } from "./flow-wizard";
 import {
@@ -54,7 +58,7 @@ describe("templates", () => {
     ).toBeNull();
   });
 
-  it("Know your customer reads the chip and matches a live selfie in the Idem app", () => {
+  it("Know your customer reads the chip and matches a live selfie, in the Idem app or the Yivi app", () => {
     const draft = wizardDraft(newWizardState("kyc"));
     expect(draftSteps(draft)).toEqual([
       "document_capture",
@@ -64,7 +68,7 @@ describe("templates", () => {
     expect(draft.chipAuthentication).toBe(true);
     expect(draft.liveness).toBe(true);
     expect(draft.idemApp).toBe(true);
-    expect(draft.yiviApp).toBe(false);
+    expect(draft.yiviApp).toBe(true);
     expect([...draft.requestedAttributes]).toEqual(["dg1"]);
   });
 
@@ -166,7 +170,8 @@ describe("editing", () => {
 });
 
 describe("editing", () => {
-  const original = newWizardState("kyc");
+  const fresh = newWizardState("kyc");
+  const original = wizardStateFromDraft(wizardDraft(fresh), wizardModes(fresh));
 
   it("counts only a change that saves differently", () => {
     const edited = withNeeds(original, ["details", "holder", "address"]);
@@ -188,6 +193,70 @@ describe("editing", () => {
       flowAddons(state).map(({ addon }) => addon);
     expect(addons(original)).not.toContain("chipAuth");
     expect(addons(newWizardState("address"))).toContain("chipAuth");
+  });
+});
+
+describe("a stored browser-only flow", () => {
+  // Like "Id. scan test": only the document photo, so no app runs it.
+  const draft = {
+    ...emptyFlowDraft(),
+    name: "x",
+    documentAndChip: false,
+    documentPhoto: true,
+    faceVerification: false,
+    idemApp: false,
+    yiviApp: false,
+  };
+  const modes = {
+    address: "off",
+    diplomas: "off",
+    employment: "off",
+  } as const;
+
+  it("runs in both apps once Substantial adds an app step", () => {
+    const stored = wizardStateFromDraft(draft, modes);
+    const substantial: WizardState = {
+      ...stored,
+      choices: { ...stored.choices, level: "substantial" },
+    };
+    const resolved = resolveFlow(substantial);
+    expect(resolved.yivi).toBe(true);
+    expect(resolved.idem).toBe(true);
+  });
+});
+
+describe("a stored flow keeps its steps when opened", () => {
+  const modes = {
+    address: "off",
+    diplomas: "off",
+    employment: "off",
+  } as const;
+
+  it("adds no chip read to a photo flow that asks the BSN", () => {
+    const draft = {
+      ...emptyFlowDraft(),
+      name: "x",
+      documentAndChip: false,
+      documentPhoto: true,
+      faceVerification: false,
+      requestedAttributes: new Set(["dg1", "dg11"]),
+      bsnPolicy: "retrieve" as const,
+    };
+    const resolved = resolveFlow(wizardStateFromDraft(draft, modes));
+    expect(resolved.needs.has("bsn")).toBe(true);
+    expect([resolved.chip, resolved.photo]).toEqual([false, true]);
+  });
+
+  it("adds no document photo to a chip flow whose scan releases the document image", () => {
+    const draft = {
+      ...emptyFlowDraft(),
+      name: "x",
+      documentAndChip: true,
+      documentPhoto: false,
+      requestedAttributes: new Set(["dg1", "document_image"]),
+    };
+    const resolved = resolveFlow(wizardStateFromDraft(draft, modes));
+    expect([resolved.chip, resolved.photo]).toEqual([true, false]);
   });
 });
 
@@ -214,6 +283,13 @@ describe("a stored photo flow matched against the sender's photo", () => {
       flowSpecFromDraft(draft),
     );
     expect(resolveFlow(stored).reference).toBe(true);
+  });
+
+  it("counts what opening alone would save differently as a change", () => {
+    const both = wizardStateFromDraft({ ...draft, yiviApp: true }, modes);
+    expect(wizardDraft(both).yiviApp).toBe(false);
+    expect(wizardChanged(both, both)).toBe(true);
+    expect(wizardChanged(stored, stored)).toBe(false);
   });
 
   it("moves the selfie to the browser when chosen, as a change", () => {
@@ -270,18 +346,21 @@ describe("apps", () => {
     expect(withCheck(resolved, undefined)).toBe(resolved);
   });
 
-  it("keeps the Yivi app off where it would skip the selfie or the chip", () => {
+  it("keeps the Yivi app on below Substantial with a selfie in the app, and says it runs no face check", () => {
     const kyc = newWizardState("kyc");
     const low: WizardState = {
       ...kyc,
       choices: { ...kyc.choices, level: "low" },
     };
-    expect(resolveFlow(low).yiviBlock).toBe("appStep");
-    expect(resolveFlow(low).yivi).toBe(false);
+    expect(resolveFlow(low).yiviBlock).toBeNull();
+    expect(resolveFlow(low).yivi).toBe(true);
+    expect(yiviSkipsFaceCheck(low, resolveFlow(low))).toBe(true);
+    expect(yiviSkipsFaceCheck(kyc, resolveFlow(kyc))).toBe(false);
+    expect(yiviCheckNotes(resolveFlow(low), false)).toEqual(["issuerChip"]);
     expect(resolveFlow(newWizardState("address")).yivi).toBe(true);
   });
 
-  it("asks for a document when only BRP data meets a selfie in the app", () => {
+  it("keeps BRP data below Substantial with a selfie in the app, as the backend does", () => {
     const kyc = newWizardState("kyc");
     const brpOnly: WizardState = {
       ...kyc,
@@ -293,8 +372,25 @@ describe("apps", () => {
         documentKinds: new Set(),
       },
     };
-    expect(resolveFlow(brpOnly).personalData).toBe(false);
-    expect(wizardError(brpOnly, LOCALES)).toBe("documentTypes");
+    expect(resolveFlow(brpOnly).personalData).toBe(true);
+    expect(resolveFlow(brpOnly).yivi).toBe(true);
+    expect(wizardError(brpOnly, LOCALES)).not.toBe("documentTypes");
+  });
+
+  it("keeps BRP data at Substantial, which its DigiD level can reach", () => {
+    const kyc = newWizardState("kyc");
+    const brpOnly: WizardState = {
+      ...kyc,
+      draft: {
+        ...kyc.draft,
+        name: "x",
+        personalData: true,
+        documentKinds: new Set(),
+      },
+    };
+    expect(kyc.choices.level).toBe("substantial");
+    expect(resolveFlow(brpOnly).personalData).toBe(true);
+    expect(resolveFlow(brpOnly).yivi).toBe(true);
   });
 });
 
@@ -317,10 +413,36 @@ describe("review", () => {
     );
   });
 
-  it("says Substantial turned the Yivi app off", () => {
+  it("keeps the Yivi app at Substantial, whose credential shows the chip and face checks", () => {
     const kyc = newWizardState("kyc");
-    expect(flowNotices(kyc, resolveFlow(kyc))).toContain("substantialYivi");
+    const resolved = resolveFlow(kyc);
+    expect(kyc.choices.level).toBe("substantial");
+    expect(resolved.yiviBlock).toBeNull();
+    expect(resolved.yivi).toBe(true);
   });
+
+  it.each(["faceScores", "selfie"] as const)(
+    "keeps the Yivi app at Substantial when the flow asks for the %s, and says it is not shared",
+    (need) => {
+      const asks = withNeeds(newWizardState("kyc"), [
+        "details",
+        "holder",
+        need,
+      ]);
+      const resolved = resolveFlow(asks);
+      expect(resolved.yiviBlock).toBeNull();
+      expect(resolved.yivi).toBe(true);
+      expect(yiviDifferences(need, resolved)).toEqual(["noSelfie"]);
+    },
+  );
+
+  it.each(["bsn", "chipPhoto", "chipChecks"] as const)(
+    "keeps the Yivi app when the flow asks for the %s",
+    (need) => {
+      const asks = withNeeds(newWizardState("empty"), ["details", need]);
+      expect(resolveFlow(asks).yivi).toBe(true);
+    },
+  );
 
   it("lists each item still without a reason", () => {
     const kyc = newWizardState("kyc");
@@ -332,5 +454,228 @@ describe("review", () => {
     expect(
       needsMissingReason(wizardDraft(done), resolveFlow(done), LOCALES),
     ).toEqual([]);
+  });
+});
+
+describe("one setting per item", () => {
+  it("adds a face check only through the holder item", () => {
+    const low = withNeeds(newWizardState("empty"), ["details"]);
+    const offered = flowAddons({
+      ...low,
+      choices: { ...low.choices, level: "low" },
+    }).map(({ addon }) => addon as string);
+    expect(offered).not.toContain("face");
+  });
+
+  it.each(["selfie", "chipPhoto"] as const)(
+    "keeps the face photos when the flow asks for the %s",
+    (need) => {
+      const asks = withNeeds(newWizardState("kyc"), [
+        "details",
+        "holder",
+        need,
+      ]);
+      expect(wizardDraft(asks).keepFacePhotos).toBe(true);
+      expect(wizardDraft(newWizardState("kyc")).keepFacePhotos).toBe(false);
+    },
+  );
+
+  it("keeps the BSN when the flow asks for it, and leaves it out otherwise", () => {
+    const asks = withNeeds(newWizardState("kyc"), ["details", "holder", "bsn"]);
+    expect(wizardDraft(asks).bsnPolicy).toBe("mask");
+    const full = { ...asks, draft: { ...asks.draft, bsnPolicy: "retrieve" } };
+    expect(wizardDraft(full as WizardState).bsnPolicy).toBe("retrieve");
+    const dropped = withNeeds(full as WizardState, ["details", "holder"]);
+    expect(wizardDraft(dropped).bsnPolicy).toBe("omit");
+  });
+
+  it("blurs the BSN on document photos unless the flow keeps the full BSN", () => {
+    const photos = withNeeds(newWizardState("kyc"), [
+      "details",
+      "holder",
+      "docImages",
+      "bsn",
+    ]);
+    expect(wizardDraft(photos).blackOutBsn).toBe(true);
+    const full: WizardState = {
+      ...photos,
+      draft: { ...photos.draft, bsnPolicy: "retrieve" },
+    };
+    expect(wizardDraft(full).blackOutBsn).toBe(false);
+  });
+
+  it("keeps the BSN of a stored BRP flow that asks no chip BSN", () => {
+    const stored = {
+      ...wizardDraft(newWizardState("kyc")),
+      personalData: true,
+      bsnPolicy: "retrieve" as const,
+    };
+    const opened = wizardStateFromDraft(stored, {
+      address: "off",
+      diplomas: "off",
+      employment: "off",
+    });
+    expect(opened.choices.needs.has("bsn")).toBe(true);
+    expect(wizardDraft(opened).bsnPolicy).toBe("retrieve");
+  });
+
+  it("reads a stored flow that leaves the BSN out as not asking for it", () => {
+    const stored = wizardDraft(
+      withNeeds(newWizardState("kyc"), ["details", "holder", "bsn"]),
+    );
+    const opened = wizardStateFromDraft(
+      { ...stored, bsnPolicy: "omit" },
+      { address: "off", diplomas: "off", employment: "off" },
+    );
+    expect(opened.choices.needs.has("bsn")).toBe(false);
+  });
+});
+
+describe("what differs with the Yivi app", () => {
+  it("the same document details, and at Substantial no face check in the session", () => {
+    const resolved = resolveFlow(newWizardState("kyc"));
+    expect(resolved.yivi && resolved.idem).toBe(true);
+    expect(yiviDifferences("details", resolved)).toEqual([]);
+    expect(yiviDifferences("holder", resolved)).toEqual(["faceCheck"]);
+    expect(yiviDifferences("age", resolved)).toEqual([]);
+  });
+
+  it("what the Yivi app gives of the chip items", () => {
+    const resolved = resolveFlow(
+      withNeeds(newWizardState("empty"), [
+        "details",
+        "bsn",
+        "chipPhoto",
+        "chipChecks",
+      ]),
+    );
+    expect(yiviDifferences("bsn", resolved)).toEqual(["notShared"]);
+    expect(yiviDifferences("chipPhoto", resolved, true)).toEqual(["appPhoto"]);
+    expect(yiviDifferences("chipChecks", resolved)).toEqual(["issuerChecks"]);
+  });
+
+  it("no difference for a chip photo no app keeps", () => {
+    const resolved = resolveFlow(
+      withNeeds(newWizardState("empty"), ["details", "chipPhoto"]),
+    );
+    expect(yiviDifferences("chipPhoto", resolved, false)).toEqual([]);
+    expect(yiviCannotGive(resolved, false)).toEqual([]);
+  });
+
+  it("no document at all with BRP data", () => {
+    const kyc = newWizardState("kyc");
+    const brp: WizardState = {
+      ...kyc,
+      draft: { ...kyc.draft, personalData: true },
+    };
+    expect(yiviDifferences("details", resolveFlow(brp))).toEqual([
+      "personalData",
+    ]);
+  });
+
+  it("nothing where the Yivi app does not run, or both run the same face check", () => {
+    const kyc = newWizardState("kyc");
+    const idemOnly: WizardState = {
+      ...kyc,
+      choices: { ...kyc.choices, yivi: false },
+    };
+    expect(resolveFlow(idemOnly).yivi).toBe(false);
+    expect(yiviDifferences("details", resolveFlow(idemOnly))).toEqual([]);
+    expect(yiviDifferences("holder", resolveFlow(idemOnly))).toEqual([]);
+
+    const browserSelfie = resolveFlow({
+      ...kyc,
+      choices: {
+        ...kyc.choices,
+        level: "low",
+        docFork: "both",
+        faceWhere: "browser",
+      },
+    });
+    expect(browserSelfie.yivi && browserSelfie.faceWhere).toBe("browser");
+    expect(yiviDifferences("holder", browserSelfie)).toEqual([]);
+  });
+
+  it("only the BRP data where the flow accepts no document", () => {
+    const address = newWizardState("address");
+    const brpOnly: WizardState = {
+      ...address,
+      draft: {
+        ...address.draft,
+        personalData: true,
+        documentKinds: new Set(),
+      },
+    };
+    expect(resolveFlow(brpOnly).personalData).toBe(true);
+    expect(yiviDifferences("details", resolveFlow(brpOnly))).toEqual([
+      "personalData",
+    ]);
+  });
+
+  it("nothing for a selfie taken in the browser or a BSN read off the document photo", () => {
+    const empty = newWizardState("empty");
+    const resolved = resolveFlow({
+      ...empty,
+      choices: {
+        ...empty.choices,
+        needs: new Set<Need>(["details", "bsn", "selfie", "faceScores"]),
+        docFork: "both",
+        faceWhere: "browser",
+      },
+    });
+    expect(resolved.yivi && resolved.photo).toBe(true);
+    expect(resolved.faceWhere).toBe("browser");
+    expect(yiviDifferences("selfie", resolved)).toEqual([]);
+    expect(yiviDifferences("faceScores", resolved)).toEqual([]);
+    expect(yiviDifferences("bsn", resolved)).toEqual([]);
+  });
+
+  it("only DigiD checked where the flow accepts no document", () => {
+    const kyc = newWizardState("kyc");
+    const brpOnly = resolveFlow({
+      ...kyc,
+      draft: { ...kyc.draft, personalData: true, documentKinds: new Set() },
+    });
+    expect(brpOnly.idemBlock).toBe("personalData");
+    expect(yiviCheckNotes(brpOnly)).toEqual(["digid"]);
+  });
+
+  it("lists the items the Yivi app cannot give", () => {
+    const asks = resolveFlow(
+      withNeeds(newWizardState("kyc"), ["details", "holder", "selfie", "bsn"]),
+    );
+    expect(asks.yivi).toBe(true);
+    expect(yiviCannotGive(asks)).toEqual(["bsn", "selfie"]);
+    expect(yiviCannotGive(resolveFlow(newWizardState("kyc")))).toEqual([]);
+  });
+
+  it("the registered address from the app instead of a typed one", () => {
+    const resolved = resolveFlow(newWizardState("address"));
+    expect(resolved.yivi).toBe(true);
+    expect(yiviDifferences("address", resolved)).toEqual(["registeredAddress"]);
+  });
+
+  it("the checks ran at the issuer, or at DigiD for BRP data", () => {
+    const kyc = newWizardState("kyc");
+    expect(yiviCheckNotes(resolveFlow(kyc))).toEqual(["issuerChipFace"]);
+    const brp: WizardState = {
+      ...kyc,
+      draft: { ...kyc.draft, personalData: true },
+    };
+    expect(yiviCheckNotes(resolveFlow(brp))).toEqual([
+      "issuerChipFace",
+      "digid",
+    ]);
+    const low: WizardState = {
+      ...kyc,
+      choices: { ...kyc.choices, level: "low", needs: new Set(["details"]) },
+    };
+    expect(resolveFlow(low).yivi).toBe(true);
+    expect(yiviCheckNotes(resolveFlow(low))).toEqual(["issuerChip"]);
+    const idemOnly: WizardState = {
+      ...kyc,
+      choices: { ...kyc.choices, yivi: false },
+    };
+    expect(yiviCheckNotes(resolveFlow(idemOnly))).toEqual([]);
   });
 });

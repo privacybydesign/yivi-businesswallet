@@ -140,29 +140,10 @@ export function noticeViews(
   t: TFunction,
 ): NoticeView[] {
   const key = "identityProofingFlows.wizard.notices" as const;
-  // Only the selfie can move: a chip-only item keeps the chip.
-  const selfieMoves =
-    resolved.face && resolved.photo && resolved.chipReason !== "items";
   const views: Record<FlowNotice, NoticeView> = {
-    substantialYivi: {
-      text: t(`${key}.substantialYivi`),
-      action: {
-        label: t(`${key}.substantialYiviAction`),
-        run: () => setChoices({ level: "low" }),
-      },
-    },
     ageYivi: {
       text: t(`${key}.ageYivi`),
       action: { label: t(`${key}.ageYiviAction`), run: () => setAge("18") },
-    },
-    appStepYivi: {
-      text: t(`${key}.appStepYivi`),
-      action: selfieMoves
-        ? {
-            label: t(`${key}.appStepYiviAction`),
-            run: () => setChoices({ faceWhere: "browser" }),
-          }
-        : undefined,
     },
     ageNoSelfie: {
       text: t(`${key}.ageNoSelfie`),

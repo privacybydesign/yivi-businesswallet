@@ -84,6 +84,28 @@ func TestYiviSources(t *testing.T) {
 	}
 }
 
+// On a substantial flow the Yivi app offers every source the flow accepts:
+// each can reach substantial, a document on its issue date and the personal
+// data on the DigiD level it was loaded with. A flow on personal data alone
+// may run in the Yivi app only.
+func TestYiviAtSubstantialOffersEverySource(t *testing.T) {
+	spec := proofingprovider.FlowSpec{
+		Name: "S", Steps: []string{stepDocumentCapture, stepNFCRead, stepFaceVerification},
+		RequiredAssuranceLevel: eidasSubstantial, AcceptedDocumentTypes: []string{"passport", "personal_data", "drivers_license"},
+	}
+	f := proofingprovider.Flow{FlowSpec: spec}
+	want := []string{openid4vpverifier.SourcePassport, openid4vpverifier.SourcePersonalData, openid4vpverifier.SourceDrivingLicence}
+	if got := yiviSources(f); !slices.Equal(got, want) || !yiviAppAvailable(f) || !acceptsPersonalData(f) {
+		t.Errorf("yiviSources = %v, available %v, personal data %v; want %v, the Yivi app and the personal data offered",
+			got, yiviAppAvailable(f), acceptsPersonalData(f), want)
+	}
+	only := spec
+	only.AcceptedDocumentTypes, only.Apps = []string{"personal_data"}, []string{appYivi}
+	if err := checkYiviOnly(only); err != nil {
+		t.Errorf("Yivi-only substantial flow on personal data = %v, want accepted", err)
+	}
+}
+
 // The registered personal data reaches the engine under the document
 // credentials' claim names, the prefix in the surname; a disclosed document
 // goes as it is.
@@ -91,14 +113,16 @@ func TestDisclosedIdentityMapsPersonalData(t *testing.T) {
 	p := openid4vpverifier.Presentation{ByCredential: map[string]map[string]string{"personaldata": {
 		openid4vpverifier.ClaimPersonalFirstNames: "Anna Maria", openid4vpverifier.ClaimPersonalPrefix: "de",
 		openid4vpverifier.ClaimPersonalFamilyName: "Vries", openid4vpverifier.ClaimPersonalDateOfBirth: "10-03-1990",
+		openid4vpverifier.ClaimPersonalDigidLevel: "Substantieel",
 	}}}
 	doc, err := disclosedIdentity(p)
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The DigiD level goes as it is: the engine sets the session's level by it.
 	want := map[string]string{
 		openid4vpverifier.ClaimGivenNames: "Anna Maria", openid4vpverifier.ClaimFamilyName: "de Vries",
-		openid4vpverifier.ClaimDateOfBirth: "10-03-1990",
+		openid4vpverifier.ClaimDateOfBirth: "10-03-1990", openid4vpverifier.ClaimPersonalDigidLevel: "Substantieel",
 	}
 	for k, v := range want {
 		if doc.Claims[k] != v {
@@ -163,7 +187,7 @@ func TestCheckFlow(t *testing.T) {
 }
 
 // The Yivi app answers an age check only at an age its credentials carry a
-// claim for, and reaches level low alone.
+// claim for, and reaches level substantial at most.
 func TestYiviAppAvailableAgeAndLevel(t *testing.T) {
 	chip := proofingprovider.FlowSpec{Name: "Chip", Steps: []string{"document_capture", "nfc_read"}}
 	for _, tc := range []struct {
@@ -174,8 +198,18 @@ func TestYiviAppAvailableAgeAndLevel(t *testing.T) {
 		{"age 18", func(s *proofingprovider.FlowSpec) { s.RequestedAttributes, s.AgeOver = []string{attributeAgeOver}, 18 }, true},
 		{"age 17", func(s *proofingprovider.FlowSpec) { s.RequestedAttributes, s.AgeOver = []string{attributeAgeOver}, 17 }, false},
 		{"level low", func(s *proofingprovider.FlowSpec) { s.RequiredAssuranceLevel = "low" }, true},
-		{"level substantial", func(s *proofingprovider.FlowSpec) { s.RequiredAssuranceLevel = "substantial" }, false},
+		{"level substantial", func(s *proofingprovider.FlowSpec) { s.RequiredAssuranceLevel = "substantial" }, true},
 		{"level high", func(s *proofingprovider.FlowSpec) { s.RequiredAssuranceLevel = "high" }, false},
+		// Data a Yivi session cannot share leaves the app on; the org sees it per app.
+		{"substantial, asks the face scores", func(s *proofingprovider.FlowSpec) {
+			s.RequiredAssuranceLevel, s.RequestedAttributes = "substantial", []string{attributeBiometrics}
+		}, true},
+		{"substantial, asks the selfie", func(s *proofingprovider.FlowSpec) {
+			s.RequiredAssuranceLevel, s.RequestedAttributes = "substantial", []string{attributeSelfie}
+		}, true},
+		{"low, asks the face scores", func(s *proofingprovider.FlowSpec) {
+			s.RequiredAssuranceLevel, s.RequestedAttributes = "low", []string{attributeBiometrics}
+		}, true},
 	} {
 		spec := chip
 		tc.edit(&spec)

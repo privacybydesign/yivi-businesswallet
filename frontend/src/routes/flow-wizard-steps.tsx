@@ -5,6 +5,7 @@ import type { ProofingSettings } from "../api/identity-proofing";
 import {
   AGE_OVER_CHOICES,
   BSN_POLICIES,
+  BSN_POLICY_OMIT,
   DOCUMENT_KINDS,
   FOLLOW_ORG,
   MAX_ATTRIBUTE_REASON_CHARS,
@@ -20,6 +21,8 @@ import type { ProofingFlowDraft } from "../lib/identity-proofing";
 import {
   FLOW_TEMPLATES,
   NEEDS,
+  appsChoosable,
+  askedBsnPolicy,
   flowAddons,
   explainedNeeds,
   needReasonKey,
@@ -216,6 +219,7 @@ export function LevelStep({
           const ref = t(`${key}.items.${level}.ref`);
           const asks = t(`${key}.items.${level}.asks`);
           const apps = t(`${key}.items.${level}.apps`);
+          const yivi = t(`${key}.items.${level}.yivi`);
           const isRecommended =
             recommended !== null &&
             (recommended === "" ? "none" : recommended) === level;
@@ -267,6 +271,11 @@ export function LevelStep({
                   {apps && (
                     <span className="flex">
                       <span className={PILL}>{apps}</span>
+                    </span>
+                  )}
+                  {yivi && (
+                    <span className="text-ink-soft text-[12.5px] leading-[18px]">
+                      {yivi}
                     </span>
                   )}
                 </span>
@@ -403,7 +412,7 @@ function BsnPolicy({
     <label className={`${FIELD_LABEL} ${indent ? "sm:ml-[30px]" : ""}`}>
       {t("identityProofingFlows.wizard.needs.bsn")}
       <Select
-        value={draft.bsnPolicy}
+        value={askedBsnPolicy(draft, true)}
         onChange={(event) =>
           updateDraft({
             bsnPolicy:
@@ -412,11 +421,13 @@ function BsnPolicy({
           })
         }
       >
-        {BSN_POLICIES.map((policy) => (
-          <option key={policy} value={policy}>
-            {t(`identityProofingFlows.bsnPolicies.${policy}`)}
-          </option>
-        ))}
+        {BSN_POLICIES.filter((policy) => policy !== BSN_POLICY_OMIT).map(
+          (policy) => (
+            <option key={policy} value={policy}>
+              {t(`identityProofingFlows.bsnPolicies.${policy}`)}
+            </option>
+          ),
+        )}
       </Select>
     </label>
   );
@@ -834,7 +845,7 @@ function DocForkChoice({
   );
 }
 
-function AppsChoice({
+export function AppsChoice({
   state,
   resolved,
   setChoices,
@@ -843,14 +854,7 @@ function AppsChoice({
 >): React.JSX.Element | null {
   const { t } = useTranslation();
   const key = "identityProofingFlows.wizard.how.apps" as const;
-  // No step needs an app, or only one app can run the flow: nothing to choose.
-  if (
-    resolved.browserOnly ||
-    resolved.yiviBlock !== null ||
-    resolved.idemBlock !== null
-  ) {
-    return null;
-  }
+  if (!appsChoosable(resolved)) return null;
   const apps = [
     { id: "yivi" as const, on: resolved.yivi, other: resolved.idem },
     { id: "idem" as const, on: resolved.idem, other: resolved.yivi },
@@ -910,7 +914,6 @@ export function HowEditor(props: Readonly<StepProps>): React.JSX.Element {
           ))}
         </Fork>
       )}
-      <AppsChoice state={state} resolved={resolved} setChoices={setChoices} />
       {resolved.face && (
         <div className="border-line rounded-yivi border px-4 py-3.5">
           <FaceMatchThreshold draft={draft} update={updateDraft} />
@@ -1138,7 +1141,6 @@ export function DocumentsEditor({
 }
 
 export function PrivacyEditor({
-  resolved,
   draft,
   updateDraft,
   settings,
@@ -1162,49 +1164,24 @@ export function PrivacyEditor({
   }
 
   return (
-    <>
-      <label className={FIELD_LABEL}>
-        {t(`${key}.retention`)}
-        <Select
-          value={String(draft.retentionSeconds)}
-          onChange={(event) =>
-            updateDraft({ retentionSeconds: Number(event.target.value) })
-          }
-        >
-          {retentionChoices(draft.retentionSeconds).map((seconds) => (
-            <option key={seconds} value={seconds}>
-              {retentionLabel(seconds)}
-            </option>
-          ))}
-        </Select>
-        <span className={`${SMALL_HINT} font-normal`}>
-          {t(`${key}.retentionHint`)}
-        </span>
-      </label>
-      {resolved.needs.has("bsn") && (
-        <BsnPolicy draft={draft} updateDraft={updateDraft} />
-      )}
-      {resolved.photo && (
-        <OptionRow
-          id="flow-blur-bsn"
-          checked={draft.blackOutBsn}
-          label={t(`${key}.blurBsn`)}
-          hint={t(`${key}.blurBsnHint`)}
-          onChange={() => updateDraft({ blackOutBsn: !draft.blackOutBsn })}
-        />
-      )}
-      {resolved.face && (
-        <OptionRow
-          id="flow-keep-face"
-          checked={draft.keepFacePhotos}
-          label={t(`${key}.keepFace.title`)}
-          hint={t(`${key}.keepFace.hint`)}
-          onChange={() =>
-            updateDraft({ keepFacePhotos: !draft.keepFacePhotos })
-          }
-        />
-      )}
-    </>
+    <label className={FIELD_LABEL}>
+      {t(`${key}.retention`)}
+      <Select
+        value={String(draft.retentionSeconds)}
+        onChange={(event) =>
+          updateDraft({ retentionSeconds: Number(event.target.value) })
+        }
+      >
+        {retentionChoices(draft.retentionSeconds).map((seconds) => (
+          <option key={seconds} value={seconds}>
+            {retentionLabel(seconds)}
+          </option>
+        ))}
+      </Select>
+      <span className={`${SMALL_HINT} font-normal`}>
+        {t(`${key}.retentionHint`)}
+      </span>
+    </label>
   );
 }
 

@@ -538,6 +538,7 @@ type resultView struct {
 		FaceCheck  *faceCheckInfo `json:"faceCheck"`
 		Disclosure *struct {
 			Source     string            `json:"source"`
+			Credential string            `json:"credential"`
 			Attributes map[string]string `json:"attributes"`
 		} `json:"disclosure"`
 		AgeOver           *pp.AgeOver        `json:"ageOver"`
@@ -646,6 +647,42 @@ func (s *Server) SessionResult(_ context.Context, t pp.Tenant, id, token string)
 	return res, nil
 }
 
+// sharedKind is the kind of document v's session shared, the personal data
+// for BRP data, or "" when nothing was shared.
+func sharedKind(v resultView) string {
+	res := v.Result
+	switch {
+	case res == nil:
+		return ""
+	case res.Disclosure != nil && disclosesPersonalData(disclosureInfo{Credential: res.Disclosure.Credential}):
+		return flow.DocumentKindPersonalData
+	case res.Document != nil:
+		return res.Document.Kind
+	case res.Disclosure != nil:
+		// A flow asking no document details releases no document; the
+		// credential still tells which kind was shared.
+		return documentFromDisclosure(disclosureInfo{Credential: res.Disclosure.Credential}).Kind
+	}
+	return ""
+}
+
+// addChipEvidence sets ev's chip checks from v's result.
+func addChipEvidence(ev *pp.Evidence, v resultView) {
+	res := v.Result
+	if chip := res.ChipChecks; chip != nil {
+		if p := chip.Passive; p != nil {
+			ev.PassiveAuth = checkOf(allTrue(p.SODSignatureValid, p.DataGroupHashesValid, p.CSCATrustChainValid))
+		}
+		if a := chip.Active; a != nil && a.Attempted != nil && *a.Attempted {
+			ev.ActiveAuth = checkOf(a.Passed)
+		}
+	} else if ev.Type == pp.EvidenceEMRTD {
+		// chip_checks not released: the assurance still scored them.
+		ev.PassiveAuth = res.Assurance.check(flow.CheckNFCPassiveAuth)
+		ev.ActiveAuth = res.Assurance.check(flow.CheckNFCChipAuth)
+	}
+}
+
 // SessionIdentity reads who was proofed and on what evidence: never the
 // document number or place of birth.
 func (s *Server) SessionIdentity(ctx context.Context, t pp.Tenant, id, token string) (pp.Identity, error) {
@@ -658,10 +695,11 @@ func (s *Server) SessionIdentity(ctx context.Context, t pp.Tenant, id, token str
 	if err != nil {
 		return pp.Identity{}, err
 	}
-	if out.Asked, err = s.sessionAsked(ctx, sess); err != nil {
+	res := v.Result
+	shared := sharedKind(v)
+	if out.Asked, err = s.sessionAsked(ctx, sess, shared); err != nil {
 		return pp.Identity{}, err
 	}
-	res := v.Result
 	if res == nil {
 		return out, nil
 	}
@@ -677,18 +715,10 @@ func (s *Server) SessionIdentity(ctx context.Context, t pp.Tenant, id, token str
 		out.BirthDate, out.Nationality, out.PersonalNumber = isoDisclosedDate(doc.DateOfBirth), doc.Nationality, doc.PersonalNumber
 		ev.DocumentType, ev.DocumentKind, ev.IssuingState, ev.ExpiryDate = doc.Type, doc.Kind, doc.IssuingState, isoDisclosedDate(doc.DateOfExpiry)
 	}
-	if chip := res.ChipChecks; chip != nil {
-		if p := chip.Passive; p != nil {
-			ev.PassiveAuth = checkOf(allTrue(p.SODSignatureValid, p.DataGroupHashesValid, p.CSCATrustChainValid))
-		}
-		if a := chip.Active; a != nil && a.Attempted != nil && *a.Attempted {
-			ev.ActiveAuth = checkOf(a.Passed)
-		}
-	} else if ev.Type == pp.EvidenceEMRTD {
-		// chip_checks not released: the assurance still scored them.
-		ev.PassiveAuth = res.Assurance.check(flow.CheckNFCPassiveAuth)
-		ev.ActiveAuth = res.Assurance.check(flow.CheckNFCChipAuth)
+	if ev.DocumentKind == "" && res.Disclosure != nil && shared != flow.DocumentKindPersonalData {
+		ev.DocumentKind = shared
 	}
+	addChipEvidence(ev, v)
 	if b := res.Biometrics; b != nil {
 		ev.FaceMatch, ev.Liveness = b.FaceMatchScore, b.LivenessResult
 	} else if f := res.FaceCheck; f != nil {
@@ -945,13 +975,14 @@ func needsReferencePhoto(fd *flow.FlowDefinition) bool {
 }
 
 // yiviFits refuses the Yivi method on fd where it does not fit. The Yivi
-// method is the disclosure, with no face check and no chip read: it reaches
-// eIDAS low and matches no reference photo. The wallet offers it only where
-// that fits (yiviAppAvailable); the engine refuses the rest too.
+// method is the disclosure, with no face check and no chip read here: it
+// reaches eIDAS substantial at most (yiviAssurance) and matches no reference
+// photo. The wallet offers it only where that fits (yiviAppAvailable); the
+// engine refuses the rest too.
 func yiviFits(fd *flow.FlowDefinition) error {
 	switch {
-	case !flow.MeetsLevel(flow.AssuranceLevelLow, fd.RequiredAssuranceLevel):
-		return rejected(http.StatusBadRequest, "the Yivi method reaches eIDAS low only, below the flow's required level")
+	case !flow.MeetsLevel(flow.AssuranceLevelSubstantial, fd.RequiredAssuranceLevel):
+		return rejected(http.StatusBadRequest, "the Yivi method reaches eIDAS substantial at most, below the flow's required level")
 	case needsReferencePhoto(fd):
 		return rejected(http.StatusBadRequest, "the Yivi method runs no face check, so it matches no reference photo")
 	}

@@ -195,7 +195,7 @@ function photosDetailKey(
 }
 
 // The BSN item's text: from the BRP, a document, or either, where a mixed
-// flow that did not request the place of birth gets the BSN from the BRP
+// flow that did not request the chip's BSN gets the BSN from the BRP
 // alone.
 function bsnDetailKey(
   requested: readonly string[],
@@ -228,7 +228,7 @@ export function consentDocuments(
 
 // The label key of an item the BRP names its own way; undefined keeps the
 // item's usual label. The data is personal data wherever the BRP may give
-// it, and the BSN alone, without the place of birth, is the BSN item of the
+// it, and the BSN from the BRP alone is the BSN item of the
 // personal data, or of a mixed flow that did not request it.
 export function consentLabelKey(
   value: string,
