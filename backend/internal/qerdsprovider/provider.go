@@ -9,21 +9,14 @@ package qerdsprovider
 
 import "time"
 
-// Evidence-type constants model the ERDS evidence set (eIDAS Art 44 /
-// ETSI EN 319 522). Each piece of evidence carries a qualified timestamp.
-const (
-	EvidenceSubmissionAcceptance = "submission-acceptance"
-	EvidenceRelay                = "relay"
-	EvidenceDelivery             = "delivery"
-	EvidenceNonDelivery          = "non-delivery"
-)
-
 // Delivery-status constants a provider reports for a submitted message.
 const (
 	StatusSubmitted = "submitted"
 	StatusAccepted  = "accepted"
 	StatusDelivered = "delivered"
+	StatusRead      = "read"
 	StatusFailed    = "failed"
+	StatusExpired   = "expired"
 )
 
 // Address is a QERDS unique digital address (eIDAS Art 6(1)(j)).

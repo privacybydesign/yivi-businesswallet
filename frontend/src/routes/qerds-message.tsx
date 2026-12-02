@@ -17,6 +17,7 @@ import { accessMessage } from "../lib/access-message";
 import {
   credentialOfferStatusTone,
   decodeEvidence,
+  evidenceTypeKey,
   formatBytes,
   qerdsStatusTone,
 } from "../lib/qerds";
@@ -118,18 +119,8 @@ function OfferCard({
 }
 
 function evidenceTypeLabel(type: string, t: TFunction): string {
-  switch (type) {
-    case "submission-acceptance":
-      return t("qerds.evidence.types.submission");
-    case "delivery":
-      return t("qerds.evidence.types.delivery");
-    case "relay":
-      return t("qerds.evidence.types.relay");
-    case "non-delivery":
-      return t("qerds.evidence.types.nonDelivery");
-    default:
-      return type;
-  }
+  const key = evidenceTypeKey(type);
+  return key ? t(key) : type;
 }
 
 function DetailRow({

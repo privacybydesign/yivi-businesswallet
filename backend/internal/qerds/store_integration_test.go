@@ -53,8 +53,8 @@ func TestSelfSendReachesInbox(t *testing.T) {
 		ProviderRef: ref,
 		Status:      qerdsprovider.StatusDelivered,
 		Evidence: []qerdsprovider.Evidence{
-			{Type: qerdsprovider.EvidenceSubmissionAcceptance, ProviderRef: ref, QualifiedTimestamp: ts, Raw: []byte("{}")},
-			{Type: qerdsprovider.EvidenceDelivery, ProviderRef: ref, QualifiedTimestamp: ts, Raw: []byte("{}")},
+			{Type: qerdsprovider.EventSubmissionAccepted, ProviderRef: ref, QualifiedTimestamp: ts, Raw: []byte("{}")},
+			{Type: qerdsprovider.EventDeliveryConfirmed, ProviderRef: ref, QualifiedTimestamp: ts, Raw: []byte("{}")},
 		},
 	}); err != nil {
 		t.Fatalf("RecordSent: %v", err)
@@ -67,7 +67,7 @@ func TestSelfSendReachesInbox(t *testing.T) {
 		Subject:     "hello",
 		Body:        "world",
 		Evidence: []qerdsprovider.Evidence{
-			{Type: qerdsprovider.EvidenceDelivery, ProviderRef: ref, QualifiedTimestamp: ts, Raw: []byte("{}")},
+			{Type: qerdsprovider.EventDeliveryConfirmed, ProviderRef: ref, QualifiedTimestamp: ts, Raw: []byte("{}")},
 		},
 	}
 
@@ -269,12 +269,17 @@ func TestSendAndReceiveByEbcoreID(t *testing.T) {
 	if _, err := svc.Send(ctx, orgA, "", ebcoreB, "hello", "world", nil); err != nil {
 		t.Fatalf("Send to %s: %v", ebcoreB, err)
 	}
-	if received, err := svc.Poll(ctx, orgB); err != nil || received != 1 {
-		t.Fatalf("B's poll = %d, %v; want the message", received, err)
-	}
-	inbox, err := store.List(ctx, orgB)
-	if err != nil {
-		t.Fatal(err)
+	// Send's own local fetch races this poll for the message, so check that it
+	// lands in B's inbox rather than which of the two fetched it.
+	var inbox []qerds.Message
+	for deadline := time.Now().Add(5 * time.Second); len(inbox) == 0 && time.Now().Before(deadline); {
+		if _, err := svc.Poll(ctx, orgB); err != nil {
+			t.Fatalf("B's poll: %v", err)
+		}
+		var err error
+		if inbox, err = store.List(ctx, orgB); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if len(inbox) != 1 || inbox[0].SenderAddress != ebcoreA || inbox[0].RecipientAddress != ebcoreB {
 		t.Fatalf("B's inbox = %+v; want the message from %s to %s", inbox, ebcoreA, ebcoreB)

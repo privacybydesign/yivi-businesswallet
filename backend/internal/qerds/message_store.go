@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -70,22 +69,9 @@ func (s *Store) CreateOutbound(ctx context.Context, orgID uuid.UUID, sender, rec
 // status, stamps the qualified send timestamp, and appends the returned
 // evidence — all atomically.
 func (s *Store) RecordSent(ctx context.Context, messageID uuid.UUID, receipt qerdsprovider.SendReceipt) error {
-	status := StatusAccepted
-	var deliveredAt *time.Time
-	if receipt.Status == qerdsprovider.StatusDelivered {
+	status, deliveredAt, qualifiedTS := qerdsprovider.OutboundStatus(receipt.Evidence)
+	if status == StatusAccepted && receipt.Status == qerdsprovider.StatusDelivered {
 		status = StatusDelivered
-	}
-
-	var qualifiedTS *time.Time
-	for _, e := range receipt.Evidence {
-		if e.Type == qerdsprovider.EvidenceSubmissionAcceptance {
-			ts := e.QualifiedTimestamp
-			qualifiedTS = &ts
-		}
-		if e.Type == qerdsprovider.EvidenceDelivery {
-			ts := e.QualifiedTimestamp
-			deliveredAt = &ts
-		}
 	}
 
 	return database.InTx(ctx, s.db, func(q database.Querier) error {
