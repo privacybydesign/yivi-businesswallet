@@ -49,8 +49,8 @@ func (p *StubProvider) Send(_ context.Context, msg OutboundMessage) (SendReceipt
 	ref := p.ref()
 	ts := p.now()
 
-	submission := p.evidence(EvidenceSubmissionAcceptance, ref, ts)
-	delivery := p.evidence(EvidenceDelivery, ref, ts)
+	submission := p.evidence(EventSubmissionAccepted, ref, ts)
+	delivery := p.evidence(EventDeliveryConfirmed, ref, ts)
 
 	p.inbox[msg.Recipient] = append(p.inbox[msg.Recipient], InboundMessage{
 		ProviderRef: ref,

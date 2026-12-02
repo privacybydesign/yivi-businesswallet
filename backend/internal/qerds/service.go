@@ -186,14 +186,7 @@ func (s *Service) Send(ctx context.Context, orgID uuid.UUID, from, recipient, su
 
 	// Reflect the receipt in the returned message without a re-read.
 	msg.ProviderRef = receipt.ProviderRef
-	msg.Status = StatusAccepted
-	for _, e := range receipt.Evidence {
-		if e.Type == qerdsprovider.EvidenceDelivery {
-			ts := e.QualifiedTimestamp
-			msg.Status = StatusDelivered
-			msg.DeliveredAt = &ts
-		}
-	}
+	msg.Status, msg.DeliveredAt, _ = qerdsprovider.OutboundStatus(receipt.Evidence)
 	return msg, nil
 }
 

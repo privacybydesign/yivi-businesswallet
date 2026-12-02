@@ -44,8 +44,8 @@ receiving that is tamper-evident and admissible.
 
 Two consequences:
 
-1. **The evidence is the product, not a side-effect.** Delivery evidence (submission, relay,
-   delivery, non-delivery receipts) is what gives a message its legal effect. It is stored
+1. **The evidence is the product, not a side-effect.** Delivery evidence (the CS-15 events below)
+   is what gives a message its legal effect. It is stored
    **immutable / append-only** — first-class business data, not an ops log. (Same philosophy as
    `internal/audit`, different purpose.)
 2. **Recipients are resolved through a directory, not free text.** Art 6(1)(j) assigns each owner
@@ -142,7 +142,12 @@ edge.
   / per-message / count limits are enforced in the handler.
 - **`qerds_evidence`** — **append-only**. `(id, message_id FK, evidence_type, provider_ref,
   qualified_timestamp, raw_evidence bytea, verified_at, created_at)`. Never updated, only inserted.
-  Backs the Art 5(1)(n) "access, store and verify" dashboard.
+  Backs the Art 5(1)(n) "access, store and verify" dashboard. `evidence_type` is one of the 13
+  WE BUILD CS-15 §15.2 events (`qerdsprovider/events.go`: `submission_accepted` …
+  `acceptance_rejected`), each with its EN 319 522 `ERDSEventId` (`ERDSEventID`). An unknown type is
+  stored and shown as received. Migration `20261202120000` relabelled the four types used before
+  (the one update this table had; `raw_evidence` untouched). Verifying evidence signatures and
+  timestamps (§15.5) and the consignment modes wait on a WMP driver (YIV-524/525).
 
 ### 4.1 One address per org: its ebcore id (WE BUILD)
 
@@ -168,7 +173,10 @@ identifier, its company number as an ebcore party id, `ebcore:iso6523:<ICD>:<id>
 ### Delivery state machine (`status.go`)
 
 Outbound: `draft → submitted → accepted → delivered → read` with terminal `failed` / `expired`.
-Each transition is ideally anchored to a piece of evidence carrying its qualified timestamp.
+`qerdsprovider.OutboundStatus` derives it from a receipt's evidence: `delivery_confirmed` →
+`delivered`; `retrieval_confirmed`/`acceptance_confirmed` → `read`; `delivery_expired` → `expired`;
+any rejection, `delivery_failed` or `retrieval_timeout` → `failed`; anything else stays `accepted`.
+The furthest status wins whatever the order, a failure over any progress.
 Inbound: `received → read`. Transitions are idempotent (webhooks retry; dedupe on `provider_ref`).
 
 ---

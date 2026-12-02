@@ -343,7 +343,7 @@ func (s *Service) depositAttestation(ctx context.Context, orgID uuid.UUID, recip
 		Subject:     "KVK registration attestation — " + att.LegalName,
 		Body:        body,
 		Evidence: []qerdsprovider.Evidence{{
-			Type:               qerdsprovider.EvidenceDelivery,
+			Type:               qerdsprovider.EventDeliveryConfirmed,
 			ProviderRef:        ref,
 			QualifiedTimestamp: now,
 			Raw:                []byte(body),

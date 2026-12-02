@@ -53,8 +53,8 @@ func TestSelfSendReachesInbox(t *testing.T) {
 		ProviderRef: ref,
 		Status:      qerdsprovider.StatusDelivered,
 		Evidence: []qerdsprovider.Evidence{
-			{Type: qerdsprovider.EvidenceSubmissionAcceptance, ProviderRef: ref, QualifiedTimestamp: ts, Raw: []byte("{}")},
-			{Type: qerdsprovider.EvidenceDelivery, ProviderRef: ref, QualifiedTimestamp: ts, Raw: []byte("{}")},
+			{Type: qerdsprovider.EventSubmissionAccepted, ProviderRef: ref, QualifiedTimestamp: ts, Raw: []byte("{}")},
+			{Type: qerdsprovider.EventDeliveryConfirmed, ProviderRef: ref, QualifiedTimestamp: ts, Raw: []byte("{}")},
 		},
 	}); err != nil {
 		t.Fatalf("RecordSent: %v", err)
@@ -67,7 +67,7 @@ func TestSelfSendReachesInbox(t *testing.T) {
 		Subject:     "hello",
 		Body:        "world",
 		Evidence: []qerdsprovider.Evidence{
-			{Type: qerdsprovider.EvidenceDelivery, ProviderRef: ref, QualifiedTimestamp: ts, Raw: []byte("{}")},
+			{Type: qerdsprovider.EventDeliveryConfirmed, ProviderRef: ref, QualifiedTimestamp: ts, Raw: []byte("{}")},
 		},
 	}
 
