@@ -57,18 +57,20 @@ const LEVEL_NEEDS = {
 } as const;
 type Level = keyof typeof LEVEL_NEEDS;
 
-function specOf(flow: WizardState): ReturnType<typeof flowSpecFromDraft> {
-  const resolved = resolveFlow(flow);
-  return flowSpecFromDraft(
-    wizardDraft(flow, resolved),
-    askedStepReasons(wizardModes(flow, resolved)),
-  );
+// A saved flow: the choices it was made with, how the wizard resolved them,
+// and what it stores.
+interface SavedFlow {
+  state: WizardState;
+  resolved: ReturnType<typeof resolveFlow>;
+  modes: ReturnType<typeof wizardModes>;
+  spec: ReturnType<typeof flowSpecFromDraft>;
 }
 
-// Every flow the wizard saves at level: each set of items, document choice,
-// selfie place and app choice.
-function flowsAt(level: Level): WizardState[] {
-  const flows: WizardState[] = [];
+// Every distinct flow the wizard saves at level: each set of items, document
+// choice, selfie place and app choice, kept once per stored flow, as many
+// choices store the same one.
+function flowsAt(level: Level): SavedFlow[] {
+  const flows = new Map<string, SavedFlow>();
   for (let mask = 0; mask < 1 << ITEMS.length; mask++) {
     const needs = new Set(ITEMS.filter((_item, i) => mask & (1 << i)));
     for (const docFork of DOC_FORKS)
@@ -88,78 +90,100 @@ function flowsAt(level: Level): WizardState[] {
                 ...apps,
               },
             };
+            const resolved = resolveFlow(state);
             const attributeReasons = Object.fromEntries(
-              [...wizardDraft(state).requestedAttributes].map((item) => [
-                item,
-                { en: "Why", nl: "Waarom" },
-              ]),
+              [...wizardDraft(state, resolved).requestedAttributes].map(
+                (item) => [item, { en: "Why", nl: "Waarom" }],
+              ),
             );
             const explained = {
               ...state,
               draft: { ...state.draft, attributeReasons },
             };
-            if (wizardError(explained, ["en", "nl"]) === null) {
-              flows.push(explained);
+            if (wizardError(explained, ["en", "nl"]) !== null) continue;
+            const modes = wizardModes(explained, resolved);
+            const spec = flowSpecFromDraft(
+              wizardDraft(explained, resolved),
+              askedStepReasons(modes),
+            );
+            const key = JSON.stringify([spec, apps, modes]);
+            if (!flows.has(key)) {
+              flows.set(key, { state: explained, resolved, modes, spec });
             }
           }
   }
-  return flows;
+  return [...flows.values()];
+}
+
+// The flows for which wrong holds, named by their stored steps and items, so
+// one assertion reports them all.
+function failing(
+  flows: SavedFlow[],
+  wrong: (flow: SavedFlow) => boolean,
+): string[] {
+  return flows
+    .filter(wrong)
+    .map(({ spec }) =>
+      JSON.stringify([spec.steps, spec.requestedAttributes, spec.apps]),
+    );
 }
 
 describe.each(["low", "substantial"] as const)(
   "every eIDAS %s flow the wizard saves",
   (level) => {
     const flows = flowsAt(level);
+    const needs = LEVEL_NEEDS[level];
+    const floor = faceMatchFloor(level);
 
     it("exists for each app choice", () => {
       for (const apps of APPS) {
         expect(
           flows.some(
-            ({ choices }) =>
-              choices.yivi === apps.yivi && choices.idem === apps.idem,
+            ({ state }) =>
+              state.choices.yivi === apps.yivi &&
+              state.choices.idem === apps.idem,
           ),
         ).toBe(true);
       }
     });
 
     it("has the steps and checks the level needs", () => {
-      for (const flow of flows) {
-        const spec = specOf(flow);
-        expect(spec.requiredAssuranceLevel).toBe(level);
-        expect(spec.steps).toEqual(
-          expect.arrayContaining([...LEVEL_NEEDS[level].steps]),
-        );
-        expect(spec.requiredChecks).toEqual(
-          expect.arrayContaining([...LEVEL_NEEDS[level].checks]),
-        );
-        if (level === "substantial") {
-          expect(spec.faceProvider).toBe(FACE_PROVIDERS[0]);
-          expect(
-            spec.checkThresholds?.[CHECK_FACE_MATCH] ?? faceMatchFloor(level),
-          ).toBeGreaterThanOrEqual(faceMatchFloor(level));
-        }
-      }
+      expect(
+        failing(
+          flows,
+          ({ spec }) =>
+            spec.requiredAssuranceLevel !== level ||
+            !needs.steps.every((step) => spec.steps.includes(step)) ||
+            !needs.checks.every((check) =>
+              (spec.requiredChecks ?? []).includes(check),
+            ) ||
+            (level === "substantial" &&
+              (spec.faceProvider !== FACE_PROVIDERS[0] ||
+                (spec.checkThresholds?.[CHECK_FACE_MATCH] ?? floor) < floor)),
+        ),
+      ).toEqual([]);
     });
 
     it("runs in exactly the apps the organisation chose", () => {
-      for (const flow of flows) {
-        const resolved = resolveFlow(flow);
-        expect([resolved.yivi, resolved.idem]).toEqual([
-          flow.choices.yivi,
-          flow.choices.idem,
-        ]);
-        expect(resolved.browserOnly).toBe(false);
-      }
+      expect(
+        failing(
+          flows,
+          ({ state, resolved }) =>
+            resolved.yivi !== state.choices.yivi ||
+            resolved.idem !== state.choices.idem ||
+            resolved.browserOnly,
+        ),
+      ).toEqual([]);
     });
 
     it("opens unchanged in the editor", () => {
-      for (const flow of flows) {
-        const resolved = resolveFlow(flow);
-        const modes = wizardModes(flow, resolved);
-        const stored = specOf(flow) as unknown as EditableFlow;
-        const opened = wizardStateFromDraft(draftFromFlow(stored), modes);
-        expect(wizardChanged(opened, opened)).toBe(false);
-      }
+      expect(
+        failing(flows, ({ spec, modes }) => {
+          const stored = spec as unknown as EditableFlow;
+          const opened = wizardStateFromDraft(draftFromFlow(stored), modes);
+          return wizardChanged(opened, opened);
+        }),
+      ).toEqual([]);
     });
   },
 );

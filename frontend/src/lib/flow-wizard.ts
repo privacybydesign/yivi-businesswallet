@@ -224,10 +224,10 @@ export function wizardStateFromDraft(
       // photographs the document asks for the photos.
       if (need === "docImages" && !draft.documentPhoto) return false;
       // A flow that leaves the BSN out does not ask for it; a document photo
-      // gives the BSN it keeps whether or not the item was ticked.
+      // and BRP data give the BSN it keeps whether or not the item was ticked.
       if (need === "bsn") {
         if (draft.bsnPolicy === BSN_POLICY_OMIT) return false;
-        if (photoOnly) return true;
+        if (photoOnly || draft.personalData) return true;
       }
       // A face photo the flow does not keep was never given.
       if (
