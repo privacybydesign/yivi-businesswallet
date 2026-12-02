@@ -503,6 +503,65 @@ way from `insertEvidence` to the container. Nothing in the export is dropped for
 size, evidence included. `ProviderRef` on messages, addresses and evidence is exported
 deliberately: it is what lets a receiving system correlate with the QTSP's own records.
 
+## 10b. WMP driver toward a QTSP (CS-15): spike decisions (YIV-524)
+
+WE BUILD's four-corner model puts the wallet (C1) behind its own QTSP (C2) over CS-15: the
+Wallet Messaging Protocol (WMP) with MLS end-to-end encryption. Only QTSPs speak AS4 to each
+other (CS-16). Today the wallet is its own AS4 access point (C1 and C2 at once). Checked on
+2026-12-02 against go-wmp v0.17.0 and the CS-15 spec.
+
+**go-wmp** (`github.com/sirosfoundation/go-wmp`, BSD-2, Go 1.26, deps: gorilla/websocket and a
+JSON-schema validator) is the WMP library to build on.
+
+- `pkg/wmp/qerds.Send` is a complete **send**: session create (mTLS or the per-request proof),
+  recipient and KeyPackage resolve, MLS group create, `wmp.message.deliver` with the content
+  signature and the `x509_chain` identity assertion, then polling the evidence repository. Its
+  evidence event types are the CS-15 names this slice stores (`qerdsprovider/events.go`).
+- It has **no receive profile**. Taking messages in (a session with our own QTSP, publishing
+  KeyPackages, joining from a Welcome, decrypting, `wmp.message.ack` → `retrieval_confirmed` /
+  `acceptance_confirmed`) is ours to build on `pkg/wmp` and `pkg/wmp/mls`.
+- It does **not verify evidence**. Checking the notification's JWS and `x5c` against the trusted
+  list, the RFC 3161 token, the content hash and the record's JAdES seal (CS-15 §15.5) is ours.
+  That is YIV-527 point 2.
+- `pkg/wmp/evidence.go` still carries an older event list (`delivered`, `retrieved`, …) next to
+  the CS-15 names its `qerds` package uses. Use the `qerds` package's names.
+
+**MLS engine.** go-wmp brings none (`qerds.GroupProvider`; `mls.NoopMLSHandler` is passthrough,
+not encryption). Candidate: `github.com/thomas-vilte/mls-go` (MIT, pure Go, RFC 9420, X.509
+credentials, interop-tested against mlspp and OpenMLS). It is a one-person project, so pin it and
+keep it behind `qerds.GroupProvider`, where another engine can replace it.
+
+**Where the keys live.**
+- The MLS **signature** key is the subscriber-certificate key (CS-15 §8.4: WSCA, QSCD or HSM).
+  It only signs, so the WSCA can hold it, as it does the holder keys.
+- The MLS **HPKE** keys (KeyPackage init keys, leaf encryption keys) and the group epoch secrets
+  must decrypt, and the WSCA only signs. They live in the backend, encrypted at rest under the
+  deployment KEK, like `internal/wsca/store.go` keeps the activation secret.
+
+**Attachments and evidence.** The QTSP only sees ciphertext. The wallet decrypts on receipt and
+stores attachments as today. What `qerds.Sent` returns (the outer `Content`, its `Signature` and
+the `Plaintext`) must be kept as long as the evidence, since the content hash in every evidence
+record is over that content object. Without it the evidence cannot be verified later.
+
+**Domibus.** Stays, as a second driver behind the existing `QERDS_PROVIDER` switch: the ver.iD
+exchange runs over it today, and the two-gateway bench (§9) is the only end-to-end test of the
+QERDS slice. A `wmp` driver is added next to it, not instead of it.
+
+**Which QTSP.** Not chosen yet (YIV-298, §11). Everything above holds for any CS-15 QTSP; the
+driver needs only its endpoint and our subscriber certificate from it.
+
+**QTSP sandbox.** None found. No public CS-15 endpoint is listed by WE BUILD (wp4-qtsp-group,
+wp4-architecture) or SIROS (go-wmp's `relay` and examples carry no evidence). A CS-15 QTSP is
+reached through WE BUILD (YIV-518). Until then a local stand-in on go-wmp's server side is the
+only way to test, and SIROS' `wmp` repo has test vectors (`vectors/`) for the wire format.
+
+**Follow-up work** (not yet issues):
+1. `wmp` driver, send side, on `qerds.Send` with mls-go behind `GroupProvider`.
+2. `wmp` driver, receive side: session, KeyPackages, Welcome, decrypt, ack.
+3. Evidence verification (YIV-527 point 2), with the kept `Sent` content.
+4. A local CS-15 QTSP stand-in for tests, until WE BUILD gives a sandbox.
+5. Onboarding at the QTSP (YIV-525): CSR from the WSCA key, subscriber certificate.
+
 ## 11. Open questions / follow-ups
 
 - Which NL QTSP to partner with (drives the concrete `qerdsprovider` driver + auth shape).
