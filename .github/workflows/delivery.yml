@@ -49,6 +49,8 @@ jobs:
       image-name: ghcr.io/${{ github.repository }}/${{ matrix.component }}
       context: ${{ matrix.context }}
       dockerfile: ${{ matrix.dockerfile }}
+      # Re-runs the OS upgrade layer in the backend and sidecar images (see their Dockerfiles).
+      build-args: OS_UPGRADE_RUN=${{ github.run_id }}-${{ github.run_attempt }}
       # The old Delivery tagged :latest on every stable release; keep doing so.
       tag-latest: true
       # The EU issuer's upstream 0.9.4 image ships CVEs we cannot fix without

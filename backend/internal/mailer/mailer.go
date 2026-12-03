@@ -331,13 +331,14 @@ func writeAttachment(b *strings.Builder, att Attachment) {
 func writeAlternative(b *strings.Builder, msg Message) {
 	fmt.Fprintf(b, "Content-Type: multipart/alternative; boundary=%s\r\n\r\n", altBoundary)
 
+	// Base64, so a body line that repeats a boundary cannot start a part of its own.
 	fmt.Fprintf(b, "--%s\r\n", altBoundary)
-	b.WriteString("Content-Type: text/plain; charset=UTF-8\r\n\r\n")
-	fmt.Fprintf(b, "%s\r\n\r\n", msg.TextBody)
+	b.WriteString("Content-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n")
+	fmt.Fprintf(b, "%s\r\n\r\n", wrapBase64([]byte(msg.TextBody)))
 
 	fmt.Fprintf(b, "--%s\r\n", altBoundary)
-	b.WriteString("Content-Type: text/html; charset=UTF-8\r\n\r\n")
-	fmt.Fprintf(b, "%s\r\n\r\n", msg.HTMLBody)
+	b.WriteString("Content-Type: text/html; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n")
+	fmt.Fprintf(b, "%s\r\n\r\n", wrapBase64([]byte(msg.HTMLBody)))
 
 	fmt.Fprintf(b, "--%s--\r\n", altBoundary)
 }

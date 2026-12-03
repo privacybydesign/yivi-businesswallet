@@ -2,6 +2,10 @@ package mailer
 
 import (
 	"encoding/base64"
+	"io"
+	"mime"
+	"mime/multipart"
+	"net/mail"
 	"strings"
 	"testing"
 )
@@ -29,7 +33,7 @@ func TestBuildMIMEPlainMessageIsAlternativeOnly(t *testing.T) {
 	if strings.Contains(mime, "multipart/related") {
 		t.Errorf("plain message should not carry a related wrapper:\n%s", mime)
 	}
-	if !strings.Contains(mime, "plain body") || !strings.Contains(mime, "<p>html body</p>") {
+	if !strings.Contains(mime, base64.StdEncoding.EncodeToString([]byte("plain body"))) || !strings.Contains(mime, base64.StdEncoding.EncodeToString([]byte("<p>html body</p>"))) {
 		t.Errorf("plain message is missing a part:\n%s", mime)
 	}
 }
@@ -83,5 +87,37 @@ func TestWrapBase64FoldsLines(t *testing.T) {
 		if len(line) > 76 {
 			t.Errorf("base64 line exceeds 76 chars (%d): %q", len(line), line)
 		}
+	}
+}
+
+// A body line that repeats a boundary must not end the text part and add a part
+// of its own: the bodies are base64, so they come back out exactly as sent.
+func TestBuildMIMEBodyCannotInjectParts(t *testing.T) {
+	injected := "hi\r\n--" + altBoundary + "\r\nContent-Type: text/html\r\n\r\n<a href=\"https://evil.example\">pay</a>\r\n"
+	raw := buildMIME(testCfg, Message{To: "user@example.com", Subject: "Hi", TextBody: injected, HTMLBody: "<p>ok</p>"})
+
+	msg, err := mail.ReadMessage(strings.NewReader(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, params, err := mime.ParseMediaType(msg.Header.Get("Content-Type"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := multipart.NewReader(msg.Body, params["boundary"])
+	var bodies []string
+	for {
+		p, err := r.NextPart()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, _ := io.ReadAll(base64.NewDecoder(base64.StdEncoding, p))
+		bodies = append(bodies, strings.TrimRight(string(b), "\r\n"))
+	}
+	if len(bodies) != 2 || bodies[0] != strings.TrimRight(injected, "\r\n") || bodies[1] != "<p>ok</p>" {
+		t.Fatalf("got %d parts %q, want the text and HTML body unchanged", len(bodies), bodies)
 	}
 }
