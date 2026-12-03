@@ -18,29 +18,28 @@ FROM upstream
 
 # Security fixes Debian has published since upstream built the image. The
 # workflows give OS_UPGRADE_RUN a new value per run, so this layer is not cached.
+# Then make room for the interpreter and pip of the newer patch release, copied
+# over upstream's 3.13.12 below. pytest is a test tool the issuer never runs.
 ARG OS_UPGRADE_RUN
 RUN apt-get update \
     && apt-get upgrade -y \
-    && rm -rf /var/lib/apt/lists/*
-
-# The interpreter and pip of the newer patch release, over upstream's 3.13.12.
-# pytest is a test tool the issuer never runs.
-RUN pip uninstall -y --root-user-action=ignore pip pytest pytest-cov
+    && rm -rf /var/lib/apt/lists/* \
+    && pip uninstall -y --root-user-action=ignore pip pytest pytest-cov
 COPY --from=python /usr/local/ /usr/local/
 
 # Fixed versions of the vulnerable packages upstream pins. cryptography and cbor2
 # stay: upstream's signing libraries (cwt, pyhpke, pymdoccbor) pin the old ones,
 # and Authlib 1.9 needs the newer cryptography. See README.md.
 # The import fails the build when a package no longer fits the interpreter.
-RUN pip install --no-cache-dir --root-user-action=ignore \
-        pillow==13.0.0 \
-        PyJWT==2.15.1 \
-        Authlib==1.6.12 \
-        urllib3==2.8.0 \
+RUN pip install --no-cache-dir --only-binary :all: --root-user-action=ignore \
+        authlib==1.6.12 \
         certifi==2026.10.23 \
-        Werkzeug==3.1.9 \
-        jwcrypto==1.5.7 \
         idna==3.20 \
+        jwcrypto==1.5.7 \
+        pillow==13.0.0 \
+        pyjwt==2.15.1 \
+        urllib3==2.8.0 \
+        werkzeug==3.1.9 \
     && pip check \
     && python -c "import PIL, jwt, authlib, jwcrypto, cryptography, cbor2, pymdoccbor, flask"
 
