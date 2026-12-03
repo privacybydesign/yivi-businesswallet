@@ -171,25 +171,7 @@ func TestIssueTwoPowersLinksBothToTheMandate(t *testing.T) {
 		t.Fatalf("issued %d, failed %+v; want 2 issued", len(out.Issued), out.Failed)
 	}
 	for i, iss := range out.Issued {
-		if iss.MandateID == nil || *iss.MandateID != w.mandateID {
-			t.Errorf("issued %d MandateID = %v", i, iss.MandateID)
-		}
-		if iss.RecipientUserID == nil || *iss.RecipientUserID != w.member {
-			t.Errorf("issued %d recipient = %v, want the grantee", i, iss.RecipientUserID)
-		}
-		powers, _ := iss.Attributes["scope_of_representation_powers"].([]any)
-		if len(powers) != 1 || powers[0] != eupoa.Powers[[]int{0, 2}[i]] {
-			t.Errorf("issued %d powers = %v", i, powers)
-		}
-		if iss.Attributes["principal_date_of_birth"] != "1980-03-22" {
-			t.Errorf("principal DOB = %v, want the KVK date", iss.Attributes["principal_date_of_birth"])
-		}
-		if iss.Attributes["attorney_full_name"] != "Maria Schmidt" || iss.Attributes["attorney_date_of_birth"] != "1985-07-10" {
-			t.Errorf("attorney = %v / %v", iss.Attributes["attorney_full_name"], iss.Attributes["attorney_date_of_birth"])
-		}
-		if iss.Attributes["euid_reference"] != "NLNHR.12345678" || iss.Attributes["company_statutory_full_name"] != "FictiveCo B.V." {
-			t.Errorf("company claims = %v / %v", iss.Attributes["euid_reference"], iss.Attributes["company_statutory_full_name"])
-		}
+		checkIssuedEUPoA(t, w, iss, eupoa.Powers[[]int{0, 2}[i]])
 	}
 
 	listed, err := w.attStore.ListIssued(ctx, w.org.ID)
@@ -198,6 +180,32 @@ func TestIssueTwoPowersLinksBothToTheMandate(t *testing.T) {
 	}
 	if len(listed) != 2 || listed[0].MandateID == nil || *listed[0].MandateID != w.mandateID {
 		t.Fatalf("ledger = %+v, want both rows carrying the mandate", listed)
+	}
+}
+
+func checkIssuedEUPoA(t *testing.T, w world, iss attestation.IssueResult, power string) {
+	t.Helper()
+	if iss.MandateID == nil || *iss.MandateID != w.mandateID {
+		t.Errorf("MandateID = %v", iss.MandateID)
+	}
+	if iss.RecipientUserID == nil || *iss.RecipientUserID != w.member {
+		t.Errorf("recipient = %v, want the grantee", iss.RecipientUserID)
+	}
+	powers, _ := iss.Attributes["scope_of_representation_powers"].([]any)
+	if len(powers) != 1 || powers[0] != power {
+		t.Errorf("powers = %v, want [%s]", powers, power)
+	}
+	want := map[string]string{
+		"principal_date_of_birth":     "1980-03-22",
+		"attorney_full_name":          "Maria Schmidt",
+		"attorney_date_of_birth":      "1985-07-10",
+		"euid_reference":              "NLNHR.12345678",
+		"company_statutory_full_name": "FictiveCo B.V.",
+	}
+	for claim, v := range want {
+		if iss.Attributes[claim] != v {
+			t.Errorf("%s = %v, want %s", claim, iss.Attributes[claim], v)
+		}
 	}
 }
 

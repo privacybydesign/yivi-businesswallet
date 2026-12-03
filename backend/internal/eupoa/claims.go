@@ -5,6 +5,7 @@ package eupoa
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -120,9 +121,7 @@ func BuildClaims(in Input, m Mandate, issuerName string, today time.Time) ([]map
 	out := make([]map[string]any, 0, len(in.Powers))
 	for _, power := range in.Powers {
 		claims := make(map[string]any, len(base)+1)
-		for k, v := range base {
-			claims[k] = v
-		}
+		maps.Copy(claims, base)
 		claims["scope_of_representation_powers"] = []any{power}
 		out = append(out, claims)
 	}

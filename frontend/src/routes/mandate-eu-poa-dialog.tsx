@@ -292,13 +292,15 @@ export function EuPoaDialog({
         </>
       }
     >
-      {prefill.isPending ? (
+      {prefill.isPending && (
         <p className="text-ink-soft text-[13px]">{t("euPoa.loading")}</p>
-      ) : prefill.isError ? (
+      )}
+      {prefill.isError && (
         <p role="alert" className="text-error text-[13px]">
           {t("euPoa.loadError", { message: prefill.error.message })}
         </p>
-      ) : (
+      )}
+      {prefill.isSuccess && (
         <form
           id={FORM_ID}
           onSubmit={handleSubmit}
