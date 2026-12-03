@@ -11,6 +11,14 @@ COPY issuer-state-in-take.patch .
 RUN patch -p1 < issuer-state-in-take.patch
 
 FROM upstream
+
+# Security fixes Debian has published since upstream built the image. The
+# workflows give OS_UPGRADE_RUN a new value per run, so this layer is not cached.
+ARG OS_UPGRADE_RUN
+RUN apt-get update \
+    && apt-get upgrade -y \
+    && rm -rf /var/lib/apt/lists/*
+
 COPY --from=patched /src/app/formatter_func.py /src/app/dynamic_func.py /app/app/
 
 # The issuer writes its Flask instance and file sessions under /app.
