@@ -57,6 +57,10 @@ func eudiStub(t *testing.T, trusted testSigner, got *eudiOfferPayload) *httptest
 	t.Helper()
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /credentialOfferReq2", func(w http.ResponseWriter, r *http.Request) {
+		if r.FormValue("request") == "" {
+			http.Error(w, `{"error":"invalid_request","error_description":"Missing request JWT"}`, http.StatusBadRequest)
+			return
+		}
 		var claims struct {
 			jwt.RegisteredClaims
 			eudiOfferPayload
@@ -91,9 +95,6 @@ func eudiStub(t *testing.T, trusted testSigner, got *eudiOfferPayload) *httptest
 				"tx_code":             map[string]any{"length": 5, "input_mode": "numeric", "value": 12345},
 			}},
 		})
-	})
-	mux.HandleFunc("GET /.well-known/openid-credential-issuer", func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = w.Write([]byte("{}"))
 	})
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
@@ -255,5 +256,24 @@ func TestRulebookRouterRoutesRevocations(t *testing.T) {
 	router.Rulebooks = router.Rulebooks.WithStatusList(fakeEntries{})
 	if !router.RulebookStatusList() {
 		t.Error("RulebookStatusList = false with a status list")
+	}
+}
+
+// Upstream 0.11 serves no health route and leaves its metadata to the frontend,
+// so Ping asks for an offer without a request: 400 means the issuer is up and
+// takes offer requests, 403 that they are switched off.
+func TestEudiIssuerPing(t *testing.T) {
+	var sent eudiOfferPayload
+	srv := eudiStub(t, testOfferSigner(t), &sent)
+	if err := NewEudiIssuer(srv.URL, nil, srv.Client()).Ping(context.Background()); err != nil {
+		t.Errorf("ping a running issuer: %v", err)
+	}
+
+	off := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		http.Error(w, "Credential offer requests are disabled", http.StatusForbidden)
+	}))
+	t.Cleanup(off.Close)
+	if err := NewEudiIssuer(off.URL, nil, off.Client()).Ping(context.Background()); err == nil {
+		t.Error("ping an issuer with offer requests off succeeded")
 	}
 }
