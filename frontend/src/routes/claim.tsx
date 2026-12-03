@@ -80,6 +80,13 @@ export default function Claim(): React.JSX.Element {
             title={t("claim.claimedTitle")}
             message={t("claim.claimedHint")}
           />
+        ) : claim.data.status !== OFFERED_STATUS ? (
+          <Outcome
+            tone="error"
+            icon="warning"
+            title={t("claim.unavailableTitle")}
+            message={t("claim.unavailableHint")}
+          />
         ) : (
           <>
             <h1 className="mt-6 text-center text-[22px] font-bold">
@@ -123,11 +130,9 @@ export default function Claim(): React.JSX.Element {
               >
                 {t("claim.openWallet")}
               </a>
-              {claim.data.status === OFFERED_STATUS && (
-                <p className="text-muted text-center text-[12px]">
-                  {t("claim.waiting")}
-                </p>
-              )}
+              <p className="text-muted text-center text-[12px]">
+                {t("claim.waiting")}
+              </p>
             </div>
           </>
         )}

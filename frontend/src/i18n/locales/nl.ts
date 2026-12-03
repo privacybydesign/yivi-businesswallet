@@ -186,6 +186,9 @@ export const nl: Translation<typeof en> = {
     claimedHint: "Dit credential is aan je wallet toegevoegd.",
     notFoundTitle: "Credential niet gevonden",
     notFoundHint: "Deze claimlink is ongeldig of verlopen.",
+    unavailableTitle: "Credential niet beschikbaar",
+    unavailableHint:
+      "De organisatie heeft dit aanbod ingetrokken, dus het kan niet meer worden geclaimd. Neem contact met hen op als je een credential verwachtte.",
     errorTitle: "Er is iets misgegaan",
     errorHint: "Dit credential kon niet worden geladen. Probeer het opnieuw.",
   },

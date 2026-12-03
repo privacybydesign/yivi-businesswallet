@@ -174,6 +174,9 @@ export const en = {
     claimedHint: "This credential has been added to your wallet.",
     notFoundTitle: "Credential not found",
     notFoundHint: "This claim link is not valid or has expired.",
+    unavailableTitle: "Credential not available",
+    unavailableHint:
+      "The organization withdrew this offer, so it can no longer be claimed. Contact them if you expected a credential.",
     errorTitle: "Something went wrong",
     errorHint: "This credential could not be loaded. Please try again.",
   },

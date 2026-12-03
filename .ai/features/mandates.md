@@ -253,7 +253,10 @@ events to the attestation that authorised them (part 3); the org's own e-seal on
 WE BUILD CS-04); `limited` substitution; a QR delivery option (offers are e-mailed). A grantee whose user
 is purged takes the mandate with it, and `mandate_id` goes NULL, so that EU-PoA is no longer reconciled.
 A cancelled offer is not withdrawn at the issuer (`Cancel` is local, as for every attestation), so one
-redeemed after the cancel is not on any list. The generic Issue wizard refuses the EU-PoA template
+redeemed after the cancel is not on any list. What the cancel does stop is the e-mailed claim link:
+`ClaimStatus` returns `offerUri` and `txCode` only while the row is offered (or claimed), and the claim
+page says the offer is unavailable. An attorney who had already opened the offer in a wallet before the
+cancel is not stopped. The generic Issue wizard refuses the EU-PoA template
 (`attestation.ErrMandateRequired`, 409 `mandate_required`), so every EU-PoA has a mandate. The wizard
 still lists the template; hiding it is not done.
 

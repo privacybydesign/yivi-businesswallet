@@ -37,7 +37,9 @@ recipient step and the delivery route. On issue, the created offer is persisted
     - It carries the offer's SHA-256, never the offer: the deeplink is a bearer token.
 - Both link to a **public claim page** (`GET /api/v1/attestations/claim/{token}`,
   unauthenticated, opaque-token-keyed) that renders the QR + open-wallet link and
-  polls to `claimed`. Delivery failures are non-fatal (the issuing UI still shows the
+  polls to `claimed`. It hands out the offer only while the row is `offered`; a
+  cancelled, declined, failed or revoked row returns the status alone, since `Cancel`
+  does not reach the issuer. Delivery failures are non-fatal (the issuing UI still shows the
   QR). Delivery routing + the claim flow are integration-tested.
 
 **Divergences from the v1 design below (deliberate):**
