@@ -16,7 +16,7 @@ import (
 
 const issuedColumns = `id, organization_id, template_id, schema_vct, recipient_kind,
 	recipient_user_id, recipient_ref, attributes, qualified, status, delivery, issuance_id,
-	credential_uuid, issued_by_user_id, claimed_at, expires_at, revoked_at, cancelled_at, created_at, updated_at, revocation_reason`
+	credential_uuid, issued_by_user_id, claimed_at, expires_at, revoked_at, cancelled_at, created_at, updated_at, revocation_reason, mandate_id`
 
 func scanIssued(row rowScanner) (Issued, error) {
 	var (
@@ -28,7 +28,7 @@ func scanIssued(row rowScanner) (Issued, error) {
 		&i.ID, &i.OrganizationID, &i.TemplateID, &i.SchemaVCT, &i.RecipientKind,
 		&i.RecipientUserID, &i.RecipientRef, &attrsRaw, &i.Qualified, &i.Status, &i.Delivery, &i.IssuanceID,
 		&i.CredentialUUID, &i.IssuedByUserID, &i.ClaimedAt, &i.ExpiresAt, &i.RevokedAt, &i.CancelledAt, &i.CreatedAt, &i.UpdatedAt,
-		&reason,
+		&reason, &i.MandateID,
 	); err != nil {
 		return Issued{}, err
 	}
@@ -93,13 +93,13 @@ func (s *Store) CreateOffered(ctx context.Context, orgID uuid.UUID, in IssueInpu
 	err = database.InTx(ctx, s.db, func(q database.Querier) error {
 		const insert = `INSERT INTO issued_attestations
 			(organization_id, template_id, schema_vct, recipient_kind, recipient_user_id,
-			 recipient_ref, attributes, qualified, status, delivery, claim_token, issued_by_user_id, expires_at)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+			 recipient_ref, attributes, qualified, status, delivery, claim_token, issued_by_user_id, expires_at, mandate_id)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
 			RETURNING ` + issuedColumns
 		var err error
 		out, err = scanIssued(q.QueryRow(ctx, insert,
 			orgID, in.TemplateID, detail.SchemaVCT, in.Recipient.Kind, in.Recipient.UserID,
-			in.Recipient.Ref, attrs, detail.Qualified, StatusOffered, delivery, claimToken, issuedBy, expiresAt))
+			in.Recipient.Ref, attrs, detail.Qualified, StatusOffered, delivery, claimToken, issuedBy, expiresAt, in.MandateID))
 		if err != nil {
 			return fmt.Errorf("attestation: create offered org %s: %w", orgID, err)
 		}

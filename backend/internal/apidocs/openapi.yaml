@@ -2070,7 +2070,7 @@ paths:
     post:
       tags: [attestation]
       summary: Issue an attestation
-      description: Requires an administrator role in the organisation.
+      description: Requires an administrator role in the organisation. An EU-PoA template is refused with 409 `mandate_required`; it is issued from a mandate (`POST /orgs/{slug}/mandates/{id}/eu-poa`).
       requestBody:
         required: true
         content:
@@ -4763,6 +4763,92 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           description: The mandate has already been revoked or has expired.
+  /api/v1/orgs/{slug}/mandates/{id}/eu-poa:
+    parameters:
+      - name: slug
+        in: path
+        required: true
+        schema:
+          type: string
+        description: Organisation slug.
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+        description: Mandate id.
+    post:
+      tags: [organizations]
+      summary: Issue a mandate as EU-PoA
+      description: >-
+        Issues one EU Power of Attorney attestation (WE BUILD rb-eu-poa) per chosen
+        power to the mandate's grantee. Only the mandate's grantor, while a legal
+        representative or full-mandate holder, may issue it. The body carries the
+        powers, the substitution choice, validUntil (YYYY-MM-DD, within the mandate)
+        and the claims the wallet does not hold. When a later power fails, the
+        earlier ones stay issued and the response names the failed power.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: JSON request payload; see the endpoint description.
+      responses:
+        '201':
+          description: The issued attestations, and the failed power if any.
+          content:
+            application/json:
+              schema:
+                description: Response payload; shape depends on the endpoint.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: >-
+            The mandate is not active, the grantee is no longer a member or has no
+            verified identity, or the org has no EU-PoA template.
+  /api/v1/orgs/{slug}/mandates/{id}/eu-poa/prefill:
+    parameters:
+      - name: slug
+        in: path
+        required: true
+        schema:
+          type: string
+        description: Organisation slug.
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+        description: Mandate id.
+    get:
+      tags: [organizations]
+      summary: Read what an EU-PoA would be prefilled with
+      description: >-
+        The names, dates of birth, company identifiers and mandate window the issue
+        form shows read-only, and the code of the rule that would refuse the issue,
+        if any. Only the mandate's grantor.
+      responses:
+        '200':
+          description: Successful response.
+          content:
+            application/json:
+              schema:
+                description: Response payload; shape depends on the endpoint.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /api/v1/orgs/{slug}/member-insights:
     parameters:
       - name: slug

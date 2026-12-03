@@ -246,6 +246,9 @@ func (s *Service) Issue(ctx context.Context, orgID uuid.UUID, issuedBy *uuid.UUI
 	if err != nil {
 		return IssueResult{}, err
 	}
+	if detail.SchemaRulebook == RulebookEUPoA && in.MandateID == nil {
+		return IssueResult{}, ErrMandateRequired
+	}
 	if err := checkRecipientKind(detail.SubjectType, in.Recipient.Kind); err != nil {
 		return IssueResult{}, err
 	}

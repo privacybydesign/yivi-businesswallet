@@ -140,6 +140,17 @@ type Handler struct {
 	appBaseURL     string
 	requireUser    func(http.Handler) http.Handler
 	admins         auth.PlatformAdmins
+	basisEnded     func(ctx context.Context, orgID uuid.UUID)
+}
+
+// SetBasisEndedHook is called after a mandate is revoked or a member removed, so
+// what was issued on that basis (EU-PoAs) is withdrawn at once.
+func (h *Handler) SetBasisEndedHook(fn func(ctx context.Context, orgID uuid.UUID)) { h.basisEnded = fn }
+
+func (h *Handler) notifyBasisEnded(ctx context.Context, orgID uuid.UUID) {
+	if h.basisEnded != nil {
+		h.basisEnded(ctx, orgID)
+	}
 }
 
 func NewHandler(store repository, service inviter, screening screener, reader auditReader, issuer sessionIssuer, mailer inviteMailer, appBaseURL string, requireUser func(http.Handler) http.Handler, admins auth.PlatformAdmins, defaultAddress defaultAddressResolver) *Handler {

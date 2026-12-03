@@ -69,6 +69,7 @@ import type {
   UploadVogResult,
 } from "./organization";
 import { RARELY_CHANGING_STALE_TIME_MS } from "./stale-time";
+import { issuedAttestationsQueryKey } from "./attestations.queries";
 import { toast } from "../lib/toast";
 
 export const organizationsQueryKey = ["organizations"] as const;
@@ -466,6 +467,10 @@ export function useRemoveMemberMutation(
       toast.success(t("toasts.memberRemoved"));
       void queryClient.invalidateQueries({
         queryKey: organizationMembersQueryKey(slug),
+      });
+      // Removing a member withdraws the EU-PoAs they held.
+      void queryClient.invalidateQueries({
+        queryKey: issuedAttestationsQueryKey(slug),
       });
       void queryClient.invalidateQueries({
         queryKey: organizationMemberQueryKey(slug, userId),

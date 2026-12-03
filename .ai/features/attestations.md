@@ -119,6 +119,7 @@ recipient step and the delivery route. On issue, the created offer is persisted
   LEI claims are `sd: never`, as its rulebook says.
 - Holder: nested claim labels come back as `nestedLabels`. The held detail view says
   whether a rulebook-type credential matches its rulebook (`rulebookViolations`).
+- Issuing an EU-PoA from a granted mandate (claims filled in, revoked with the mandate): see `.ai/features/mandates.md` §6b.
 - Real issuance needs each rulebook's credential config (`we-build-<id>`) on the Veramo
   instance, through the generated GitOps bundle. Until then only the stub issuer issues them.
 **Regulation:** COM(2025) 838 Art 5(1)(a), (f), (g), (h), Art 6(1)(a), (b), (k), (l),

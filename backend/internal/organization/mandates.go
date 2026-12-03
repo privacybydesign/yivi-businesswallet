@@ -150,6 +150,7 @@ func (h *Handler) revokeMandate(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return mandateError(err, "revoking mandate")
 	}
+	h.notifyBasisEnded(r.Context(), org.ID)
 
 	respond.JSON(w, r, http.StatusOK, revoked)
 	return nil

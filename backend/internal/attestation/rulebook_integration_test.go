@@ -165,3 +165,20 @@ func TestOnboardingRefusesRulebookTemplates(t *testing.T) {
 		t.Errorf("err = %v, want ErrOnboardingRulebook", err)
 	}
 }
+
+// TestEUPoARefusedWithoutMandate: an EU-PoA needs a mandate behind it (rb-eu-poa
+// IR-03), so the generic issue path refuses it.
+func TestEUPoARefusedWithoutMandate(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	_, tmpl := rulebookTemplate(t, ctx, e, "eu-poa")
+	rb, _ := rulebook.Get("eu-poa")
+	_, err := e.service.Issue(ctx, e.orgID, &e.actorID, "Caesar", attestation.IssueInput{
+		TemplateID: tmpl.ID,
+		Recipient:  attestation.Recipient{Kind: attestation.RecipientExternal, Ref: "maria@example.test"},
+		Attributes: rb.Sample(),
+	})
+	if !errors.Is(err, attestation.ErrMandateRequired) {
+		t.Errorf("err = %v, want ErrMandateRequired", err)
+	}
+}
