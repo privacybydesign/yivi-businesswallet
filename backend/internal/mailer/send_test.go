@@ -228,3 +228,21 @@ func TestSendGivesUpOnASilentServer(t *testing.T) {
 		t.Fatalf("Send took %s, want it to stop near its %s deadline", waited, timeout)
 	}
 }
+
+// The recipient comes from user input: anything but exactly one address (a list,
+// a display name) is refused before dialing, so it never reaches the To header.
+func TestSendRefusesARecipientThatIsNotOneAddress(t *testing.T) {
+	server := newFakeSMTP(t)
+	host, port := server.hostPort(t)
+
+	for _, to := range []string{"a@example.org, b@example.org", "Mallory <a@example.org>", "not-an-address"} {
+		err := New().Send(Config{Host: host, Port: port, FromAddress: "no-reply@acme.example"},
+			Message{To: to, Subject: "Hello"})
+		if err == nil {
+			t.Errorf("Send(To: %q) = nil, want an error", to)
+		}
+	}
+	if server.sawCommand("EHLO") {
+		t.Error("the transport dialed before validating the recipient")
+	}
+}

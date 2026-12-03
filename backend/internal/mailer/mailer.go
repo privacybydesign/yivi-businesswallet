@@ -16,6 +16,7 @@ import (
 	"fmt"
 	"mime"
 	"net"
+	"net/mail"
 	"net/smtp"
 	"strconv"
 	"strings"
@@ -178,6 +179,12 @@ func (s SMTPSender) Send(cfg Config, msg Message) error {
 	if err := cfg.validate(); err != nil {
 		return err
 	}
+	// The recipient is user input; only a single bare address may reach the To header.
+	to, err := mail.ParseAddress(msg.To)
+	if err != nil || to.Name != "" {
+		return fmt.Errorf("mailer: recipient %q is not one email address", msg.To)
+	}
+	msg.To = to.Address
 	addr := net.JoinHostPort(cfg.Host, strconv.Itoa(cfg.Port))
 
 	conn, err := net.DialTimeout("tcp", addr, dialTimeout)
@@ -257,14 +264,13 @@ const (
 // wrap the whole body in a multipart/mixed with each file as a disposition:attachment
 // part.
 func buildMIME(cfg Config, msg Message) string {
-	from := cfg.FromAddress
-	if cfg.FromName != "" {
-		from = fmt.Sprintf("%s <%s>", cfg.FromName, cfg.FromAddress)
-	}
+	// mail.Address and QEncoding quote and RFC 2047-encode names and subjects with
+	// commas, quotes or non-ASCII, which the wire format cannot carry raw.
+	from := (&mail.Address{Name: cfg.FromName, Address: cfg.FromAddress}).String()
 	var b strings.Builder
 	fmt.Fprintf(&b, "From: %s\r\n", headerReplacer.Replace(from))
 	fmt.Fprintf(&b, "To: %s\r\n", headerReplacer.Replace(msg.To))
-	fmt.Fprintf(&b, "Subject: %s\r\n", headerReplacer.Replace(msg.Subject))
+	fmt.Fprintf(&b, "Subject: %s\r\n", mime.QEncoding.Encode("utf-8", headerReplacer.Replace(msg.Subject)))
 	b.WriteString("MIME-Version: 1.0\r\n")
 
 	if len(msg.Attachments) == 0 {
