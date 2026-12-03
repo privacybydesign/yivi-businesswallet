@@ -865,12 +865,7 @@ export function flowNotices(
 // What the flow checks, for its heading: built from the needs, as a saved
 // flow has no example.
 export type FlowCheck =
-  | "identity"
-  | "age"
-  | "selfie"
-  | "address"
-  | "diploma"
-  | "employment";
+  "identity" | "age" | "selfie" | "address" | "diploma" | "employment";
 
 export function flowChecks(resolved: ResolvedFlow): FlowCheck[] {
   const { needs } = resolved;

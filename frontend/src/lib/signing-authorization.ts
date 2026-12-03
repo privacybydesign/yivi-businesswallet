@@ -13,12 +13,7 @@ const NOT_FOUND_STATUS = 404;
 // - expired: the id is unknown or ran out, so there is nowhere to go;
 // - error: the authorization cannot be read.
 export type AuthorizationView =
-  | "loading"
-  | "pending"
-  | "leaving"
-  | "denied"
-  | "expired"
-  | "error";
+  "loading" | "pending" | "leaving" | "denied" | "expired" | "error";
 
 // Where the browser goes without asking: on approval, and after the signer's
 // own cancel, which needs no explaining. Any other denial waits for the

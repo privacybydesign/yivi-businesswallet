@@ -30,9 +30,7 @@ export type CredentialRequestError =
   | "tooManyClaims";
 
 export type TemplateNameError =
-  | "templateNameRequired"
-  | "templateNameTooLong"
-  | "templateNameTaken";
+  "templateNameRequired" | "templateNameTooLong" | "templateNameTaken";
 
 export interface CredentialRequestErrors {
   recipient?: CredentialRequestError;
