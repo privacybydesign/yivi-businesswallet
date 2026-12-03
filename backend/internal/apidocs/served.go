@@ -140,51 +140,62 @@ func deleteKey(m *yaml.Node, key string) {
 	}
 }
 
+// componentsRef is the prefix of a $ref to a component.
+const componentsRef = "#/components/"
+
 // keepReferenced drops every component (schema, response, parameter, ...)
 // that nothing outside components references, directly or through another
 // kept component, so the internal routes' definitions leave with them.
 func keepReferenced(root, components *yaml.Node) {
 	used := map[string]bool{}
-	var walk func(n *yaml.Node)
-	walk = func(n *yaml.Node) {
-		for i := 0; i < len(n.Content); i++ {
-			c := n.Content[i]
-			if n.Kind == yaml.MappingNode && i%2 == 0 && c.Value == "$ref" && i+1 < len(n.Content) {
-				ref := n.Content[i+1].Value
-				if !used[ref] {
-					used[ref] = true
-					if target := component(components, ref); target != nil {
-						walk(target)
-					}
-				}
-			}
-			walk(c)
-		}
-	}
 	for i := 0; i+1 < len(root.Content); i += 2 {
 		if root.Content[i].Value != "components" {
-			walk(root.Content[i+1])
+			collectRefs(root.Content[i+1], components, used)
 		}
 	}
 	for i := 0; i+1 < len(components.Content); i += 2 {
-		kind, entries := components.Content[i].Value, components.Content[i+1]
-		if kind == "securitySchemes" {
+		if kind := components.Content[i].Value; kind != "securitySchemes" {
+			dropUnused(components.Content[i+1], componentsRef+kind+"/", used)
+		}
+	}
+}
+
+// collectRefs adds to used every $ref under n, and the refs of the components
+// those name.
+func collectRefs(n, components *yaml.Node, used map[string]bool) {
+	for i, c := range n.Content {
+		if n.Kind == yaml.MappingNode && i%2 == 0 && c.Value == "$ref" && i+1 < len(n.Content) {
+			ref := n.Content[i+1].Value
+			if target := component(components, ref); !used[ref] && target != nil {
+				used[ref] = true
+				collectRefs(target, components, used)
+			}
+			used[ref] = true
+		}
+		collectRefs(c, components, used)
+	}
+}
+
+// dropUnused removes from entries every component whose ref (prefix plus its
+// name) is not in used.
+func dropUnused(entries *yaml.Node, prefix string, used map[string]bool) {
+	for j := 0; j+1 < len(entries.Content); {
+		if !used[prefix+entries.Content[j].Value] {
+			entries.Content = slices.Delete(entries.Content, j, j+2)
 			continue
 		}
-		for j := 0; j+1 < len(entries.Content); {
-			if !used["#/components/"+kind+"/"+entries.Content[j].Value] {
-				entries.Content = slices.Delete(entries.Content, j, j+2)
-				continue
-			}
-			j += 2
-		}
+		j += 2
 	}
 }
 
 // component is the component ref names, nil when it is none.
 func component(components *yaml.Node, ref string) *yaml.Node {
-	kind, name, ok := strings.Cut(strings.TrimPrefix(ref, "#/components/"), "/")
-	if !ok || !strings.HasPrefix(ref, "#/components/") {
+	rest, ok := strings.CutPrefix(ref, componentsRef)
+	if !ok {
+		return nil
+	}
+	kind, name, ok := strings.Cut(rest, "/")
+	if !ok {
 		return nil
 	}
 	return mapValue(mapValue(components, kind), name)
