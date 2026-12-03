@@ -2,6 +2,7 @@ package mailer
 
 import (
 	"bufio"
+	"encoding/base64"
 	"fmt"
 	"net"
 	"strconv"
@@ -137,7 +138,7 @@ func TestSendDeliversWithoutAuthentication(t *testing.T) {
 	if server.sawCommand("AUTH") {
 		t.Error("an unauthenticated send issued an AUTH command")
 	}
-	if !strings.Contains(server.message(), "plain body") {
+	if !strings.Contains(server.message(), base64.StdEncoding.EncodeToString([]byte("plain body"))) {
 		t.Errorf("the relay did not receive the body:\n%s", server.message())
 	}
 }
