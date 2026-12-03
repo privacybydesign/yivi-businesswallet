@@ -2,7 +2,6 @@ package openid4vciissuer
 
 import (
 	"context"
-	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -10,6 +9,9 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
+
+	"github.com/golang-jwt/jwt/v5"
 )
 
 const (
@@ -23,19 +25,22 @@ const (
 	// configuration does not list it.
 	eudiEvidenceCountry = "NL"
 	offerURIScheme      = "openid-credential-offer://?credential_offer="
+	// eudiOfferRequestLifetime is how long a signed offer request is valid; the
+	// issuer accepts at most an hour.
+	eudiOfferRequestLifetime = 5 * time.Minute
 )
 
 // EudiIssuer talks to the EU reference issuer (eudi-srv-web-issuing-eudiw-py),
 // which issues the WE BUILD rulebook credentials under the EUDI profile (HAIP).
-// It has no admin API: offers are created over its unauthenticated
-// /credentialOfferReq2 endpoint, it keeps no queryable offer state and it runs no
-// status list.
+// It has no admin API: offers are created over its /credentialOfferReq2 endpoint
+// with a request signed by a certificate the issuer trusts, it keeps no queryable
+// offer state and it runs no status list.
 //
-// Supported: issuer v0.9.4 up to v0.10.1. From v0.11.0 /credentialOfferReq2 is a
-// test feature that wants a signed request and returns the offer and tx_code
-// separately, which this client does not do yet.
+// Supported: issuer v0.11, with the test features credential_offer_request and
+// tx_code_in_offer on.
 type EudiIssuer struct {
 	baseURL string
+	signer  OfferSigner
 	http    *http.Client
 	// entries is the status list the issuer reserves its entries in; nil when it
 	// issues without one.
@@ -55,8 +60,14 @@ func EudiIssuanceID(issuerState string) string { return eudiIDPrefix + issuerSta
 // issuer.
 func IsEudiIssuance(issuanceID string) bool { return strings.HasPrefix(issuanceID, eudiIDPrefix) }
 
-func NewEudiIssuer(baseURL string, httpClient *http.Client) *EudiIssuer {
-	return &EudiIssuer{baseURL: strings.TrimRight(baseURL, "/"), http: httpClient}
+// OfferSigner signs the offer requests: ES256 with its certificate chain in the
+// x5c header, as walletunit.Signer does.
+type OfferSigner interface {
+	Sign(typ string, claims jwt.MapClaims) (string, error)
+}
+
+func NewEudiIssuer(baseURL string, signer OfferSigner, httpClient *http.Client) *EudiIssuer {
+	return &EudiIssuer{baseURL: strings.TrimRight(baseURL, "/"), signer: signer, http: httpClient}
 }
 
 // WithStatusList has the issuer reserve an entry in entries for every credential
@@ -99,15 +110,16 @@ func (c *EudiIssuer) CreateOffer(ctx context.Context, req OfferRequest) (Offer, 
 	if _, ok := data["issuing_country"]; !ok {
 		data["issuing_country"] = eudiEvidenceCountry
 	}
-	payload, err := json.Marshal(eudiOfferPayload{Credentials: []eudiOfferCredential{
-		{CredentialConfigurationID: req.CredentialConfigID, Data: data},
-	}})
+	now := time.Now()
+	request, err := c.signer.Sign("JWT", jwt.MapClaims{
+		"credentials": []eudiOfferCredential{{CredentialConfigurationID: req.CredentialConfigID, Data: data}},
+		"iat":         now.Unix(),
+		"exp":         now.Add(eudiOfferRequestLifetime).Unix(),
+	})
 	if err != nil {
-		return Offer{}, fmt.Errorf("openid4vciissuer: marshal eudi offer: %w", err)
+		return Offer{}, fmt.Errorf("openid4vciissuer: sign eudi offer request: %w", err)
 	}
-	// The issuer decodes only the payload segment of this unsigned JWT.
-	jwt := base64.RawURLEncoding.EncodeToString([]byte("{}")) + "." + base64.RawURLEncoding.EncodeToString(payload) + "."
-	form := url.Values{"request": {jwt}}
+	form := url.Values{"request": {request}}
 
 	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+eudiOfferPath, strings.NewReader(form.Encode()))
 	if err != nil {

@@ -606,6 +606,8 @@ func TestLoadRulebookStatusList(t *testing.T) {
 		envAttestationRulebookStatusListAPIKey: "key",
 		envAttestationRulebookIssuerCert:       "cert",
 		envAttestationRulebookIssuerKey:        "pem",
+		envAttestationRulebookOfferCert:        "offer-cert",
+		envAttestationRulebookOfferKey:         "offer-pem",
 	}
 	t.Run("all set", func(t *testing.T) {
 		cfg, err := loadWith(t, all)
@@ -617,6 +619,34 @@ func TestLoadRulebookStatusList(t *testing.T) {
 		}
 	})
 	for _, drop := range []string{envAttestationRulebookIssuerURL, envAttestationRulebookStatusListAPIKey, envAttestationRulebookIssuerCert, envAttestationRulebookIssuerKey} {
+		t.Run("without "+drop, func(t *testing.T) {
+			env := maps.Clone(all)
+			delete(env, drop)
+			if _, err := loadWith(t, env); err == nil {
+				t.Errorf("loaded without %s, want an error", drop)
+			}
+		})
+	}
+}
+
+// The rulebook issuer only takes signed offer requests, so it needs the offer
+// signer, and the signer is of no use without it.
+func TestLoadRulebookOfferSigner(t *testing.T) {
+	all := map[string]string{
+		envAttestationRulebookIssuerURL: "https://eudi-issuer.example",
+		envAttestationRulebookOfferCert: "cert",
+		envAttestationRulebookOfferKey:  "pem",
+	}
+	t.Run("all set", func(t *testing.T) {
+		cfg, err := loadWith(t, all)
+		if err != nil {
+			t.Fatalf("loading the rulebook issuer with its offer signer: %v", err)
+		}
+		if cfg.AttestationRulebookOfferCert != "cert" || cfg.AttestationRulebookOfferKey != "pem" {
+			t.Errorf("offer signer = %q, %q", cfg.AttestationRulebookOfferCert, cfg.AttestationRulebookOfferKey)
+		}
+	})
+	for _, drop := range []string{envAttestationRulebookIssuerURL, envAttestationRulebookOfferCert, envAttestationRulebookOfferKey} {
 		t.Run("without "+drop, func(t *testing.T) {
 			env := maps.Clone(all)
 			delete(env, drop)

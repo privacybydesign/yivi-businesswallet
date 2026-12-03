@@ -385,7 +385,11 @@ func newAttestationIssuer(cfg config.Config, entries openid4vciissuer.StatusEntr
 	if err != nil || cfg.AttestationRulebookIssuerURL == "" {
 		return iss, err
 	}
-	rulebooks := openid4vciissuer.NewEudiIssuer(cfg.AttestationRulebookIssuerURL, &http.Client{Timeout: issuerHTTPTimeout})
+	offerSigner, err := walletunit.LoadSigner([]byte(cfg.AttestationRulebookOfferCert), []byte(cfg.AttestationRulebookOfferKey))
+	if err != nil {
+		return nil, fmt.Errorf("rulebook issuer offer signer: %w", err)
+	}
+	rulebooks := openid4vciissuer.NewEudiIssuer(cfg.AttestationRulebookIssuerURL, offerSigner, &http.Client{Timeout: issuerHTTPTimeout})
 	if entries != nil {
 		rulebooks = rulebooks.WithStatusList(entries)
 	}

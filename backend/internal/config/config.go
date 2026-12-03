@@ -207,9 +207,14 @@ const (
 	envAttestationStubClaimDelay = "ATTESTATION_STUB_CLAIM_DELAY"
 	envAttestationPingCredential = "ATTESTATION_ISSUER_PING_CREDENTIAL"
 	// envAttestationRulebookIssuerURL is the EU reference issuer that issues the
-	// WE BUILD rulebook credentials, v0.9.4 up to v0.10.1 (see EudiIssuer). Empty
-	// sends them to the issuer above.
+	// WE BUILD rulebook credentials, v0.11 (see EudiIssuer). Empty sends them to
+	// the issuer above.
 	envAttestationRulebookIssuerURL = "ATTESTATION_RULEBOOK_ISSUER_URL"
+	// The certificate (PEM chain, leaf first) and P-256 key that sign the offer
+	// requests to that issuer, which trusts the certificate for them. Required
+	// with it.
+	envAttestationRulebookOfferCert = "ATTESTATION_RULEBOOK_OFFER_CERT"
+	envAttestationRulebookOfferKey  = "ATTESTATION_RULEBOOK_OFFER_KEY"
 	// The status list this backend keeps for that issuer: the API key the issuer
 	// reserves entries with, and the issuer's own certificate (PEM chain, leaf
 	// first) and key, which sign the lists. All three or none.
@@ -620,6 +625,9 @@ type Config struct {
 	// AttestationRulebookIssuerURL is the EU reference issuer for WE BUILD
 	// rulebook credentials; empty sends them to AttestationIssuer.
 	AttestationRulebookIssuerURL string
+	// AttestationRulebookOfferCert and Key are envAttestationRulebookOffer*.
+	AttestationRulebookOfferCert string
+	AttestationRulebookOfferKey  string
 	// AttestationRulebookStatusListAPIKey, Cert and Key are the envAttestationRulebook*
 	// status list settings; set means rulebook credentials are revocable.
 	AttestationRulebookStatusListAPIKey string
@@ -1074,6 +1082,9 @@ func loadAttestationIssuer(c *Config) error {
 	if err := loadRulebookStatusList(c); err != nil {
 		return err
 	}
+	if err := loadRulebookOfferSigner(c); err != nil {
+		return err
+	}
 	if c.AttestationIssuer == IssuerStub {
 		if c.AttestationIssuerStatusList {
 			return fmt.Errorf("config: %s=true needs a real issuer: %s=%q keeps no status list", envAttestationIssuerStatusList, envAttestationIssuer, IssuerStub)
@@ -1106,6 +1117,19 @@ func loadRulebookStatusList(c *Config) error {
 		return fmt.Errorf("config: %s, %s and %s must be set together", envAttestationRulebookStatusListAPIKey, envAttestationRulebookIssuerCert, envAttestationRulebookIssuerKey)
 	case c.AttestationRulebookIssuerURL == "":
 		return fmt.Errorf("config: the rulebook status list needs %s", envAttestationRulebookIssuerURL)
+	}
+	return nil
+}
+
+func loadRulebookOfferSigner(c *Config) error {
+	c.AttestationRulebookOfferCert = os.Getenv(envAttestationRulebookOfferCert)
+	c.AttestationRulebookOfferKey = os.Getenv(envAttestationRulebookOfferKey)
+	signer := c.AttestationRulebookOfferCert != "" || c.AttestationRulebookOfferKey != ""
+	switch {
+	case c.AttestationRulebookIssuerURL == "" && signer:
+		return fmt.Errorf("config: %s and %s need %s", envAttestationRulebookOfferCert, envAttestationRulebookOfferKey, envAttestationRulebookIssuerURL)
+	case c.AttestationRulebookIssuerURL != "" && (c.AttestationRulebookOfferCert == "" || c.AttestationRulebookOfferKey == ""):
+		return fmt.Errorf("config: %s needs %s and %s", envAttestationRulebookIssuerURL, envAttestationRulebookOfferCert, envAttestationRulebookOfferKey)
 	}
 	return nil
 }
