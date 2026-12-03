@@ -10,6 +10,10 @@ COPY --from=upstream /app/app/formatter_func.py /app/app/dynamic_func.py app/
 COPY issuer-state-in-take.patch .
 RUN patch -p1 < issuer-state-in-take.patch
 
+# Upstream's base, at a newer patch release. Stay on 3.13: upstream's packages
+# are installed for that version.
+FROM python:3.13.18-slim-trixie@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7 AS python
+
 FROM upstream
 
 # Security fixes Debian has published since upstream built the image. The
@@ -18,6 +22,11 @@ ARG OS_UPGRADE_RUN
 RUN apt-get update \
     && apt-get upgrade -y \
     && rm -rf /var/lib/apt/lists/*
+
+# The interpreter and pip of the newer patch release, over upstream's 3.13.12.
+# pytest is a test tool the issuer never runs.
+RUN pip uninstall -y --root-user-action=ignore pip pytest pytest-cov
+COPY --from=python /usr/local/ /usr/local/
 
 COPY --from=patched /src/app/formatter_func.py /src/app/dynamic_func.py /app/app/
 
