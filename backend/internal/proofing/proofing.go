@@ -84,8 +84,8 @@ var SessionTTLOptions = []time.Duration{2 * time.Minute, 5 * time.Minute, Sessio
 // DisplayName signs them ("" is the org's name), SupportContact and PrivacyURL
 // are added ("" leaves each out), HidePoweredBy leaves the "powered by" line
 // off the hosted pages, and ShowTheme puts the theme on the Idem app and the
-// hosted page (off keeps their own look). PrimaryColor and HasLogo are a flow's
-// own colour and logo over the theme's (FlowBranding); an org's are never set.
+// hosted page (off keeps their own look). PrimaryColor and HasLogo are a brand's
+// colour and logo over the theme's (Brand.over); an org's are never set.
 type Branding struct {
 	DisplayName    string
 	PrimaryColor   string

@@ -11,10 +11,10 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// The served docs show identity proofing as the one API an integrator uses:
-// its tab holds only the public routes, the wallet's own proofing routes are
-// left out, and every other tab stays.
-func TestServedDocsShowOneProofingAPI(t *testing.T) {
+// The served docs show only the public API: the routes an organisation's own
+// software calls with its API key, every one of them, and no route of the
+// wallet's frontend, the Idem app or the issuer.
+func TestServedDocsShowOnlyThePublicAPI(t *testing.T) {
 	full, err := openapi3.NewLoader().LoadFromData(Spec())
 	if err != nil {
 		t.Fatalf("load the spec: %v", err)
@@ -27,36 +27,65 @@ func TestServedDocsShowOneProofingAPI(t *testing.T) {
 		t.Fatalf("the served docs are not a valid OpenAPI 3 document: %v", err)
 	}
 
-	if len(doc.Tags) != len(full.Tags)-len(hiddenTags) || doc.Tags.Get(internalProofingTag) != nil || doc.Tags.Get(platformAdminTag) != nil {
-		t.Errorf("served %d of %d tags; want all but %v", len(doc.Tags), len(full.Tags), hiddenTags)
+	var tags []string
+	for _, tag := range doc.Tags {
+		tags = append(tags, tag.Name)
 	}
-	if publicProofingRoutes(t, doc) == 0 {
-		t.Error("the identity proofing tab holds no route")
+	slices.Sort(tags)
+	if want := slices.Sorted(slices.Values(publicTags)); !slices.Equal(tags, want) {
+		t.Errorf("served tags %v, want %v", tags, publicTags)
+	}
+	if len(doc.Security) != 0 {
+		t.Errorf("served default security %v, want none: every public route names its own", doc.Security)
+	}
+	for name := range doc.Components.SecuritySchemes {
+		if name != publicScheme {
+			t.Errorf("served security scheme %s, which no public route takes", name)
+		}
+	}
+	operations := 0
+	for path, item := range doc.Paths.Map() {
+		for method, op := range item.Operations() {
+			operations++
+			if !takesOnlyAPIKey(op) {
+				t.Errorf("%s %s is served but does not take the API key alone", method, path)
+			}
+			if slices.Contains(op.Tags, "identity-proofing") && !strings.HasPrefix(path, "/api/v1/proofing/") {
+				t.Errorf("%s %s is in the identity proofing tab but not the public API", method, path)
+			}
+		}
+	}
+	for path, item := range full.Paths.Map() {
+		for method, op := range item.Operations() {
+			if takesOnlyAPIKey(op) && doc.Paths.Find(path).GetOperation(method) == nil {
+				t.Errorf("%s %s takes the API key but is not served", method, path)
+			}
+		}
+	}
+	if operations == 0 {
+		t.Error("the served docs hold no route")
 	}
 	if _, ok := doc.Extensions["x-webhooks"]; !ok {
 		t.Error("the webhook is missing")
 	}
-}
-
-// publicProofingRoutes counts doc's routes in the identity proofing tab,
-// refusing one of the wallet's own and one outside the public API.
-func publicProofingRoutes(t *testing.T, doc *openapi3.T) int {
-	t.Helper()
-	public := 0
-	for path, item := range doc.Paths.Map() {
-		for method, op := range item.Operations() {
-			switch {
-			case slices.Contains(op.Tags, internalProofingTag):
-				t.Errorf("%s %s is one of the wallet's own proofing routes", method, path)
-			case slices.Contains(op.Tags, "identity-proofing"):
-				public++
-				if !strings.HasPrefix(path, "/api/v1/proofing/") {
-					t.Errorf("%s %s is in the identity proofing tab but not the public API", method, path)
-				}
-			}
+	for _, internal := range []string{"ybw_session", "/api/v1/app/", "/api/v1/orgs/"} {
+		if strings.Contains(string(served), internal) {
+			t.Errorf("the served docs still name %s, which is not the public API", internal)
 		}
 	}
-	return public
+}
+
+// takesOnlyAPIKey is an operation whose one login is the organisation's API key.
+func takesOnlyAPIKey(op *openapi3.Operation) bool {
+	if op.Security == nil || len(*op.Security) == 0 {
+		return false
+	}
+	for _, req := range *op.Security {
+		if _, ok := req[publicScheme]; !ok || len(req) != 1 {
+			return false
+		}
+	}
+	return true
 }
 
 // The served docs hold no route of the wallet's operator, and do not name its
@@ -68,7 +97,7 @@ func TestServedDocsLeaveOutPlatformAdmin(t *testing.T) {
 	}
 	for path, item := range doc.Paths.Map() {
 		for method, op := range item.Operations() {
-			if slices.Contains(op.Tags, platformAdminTag) || strings.HasPrefix(path, "/api/v1/admin/") {
+			if slices.Contains(op.Tags, "platform-admin") || strings.HasPrefix(path, "/api/v1/admin/") {
 				t.Errorf("%s %s is a route of the wallet's operator", method, path)
 			}
 		}
@@ -103,7 +132,10 @@ func compareTexts(t *testing.T, at string, kept, full any) {
 	case []any:
 		f, _ := full.([]any)
 		for i, v := range k {
-			if i < len(f) {
+			// A kept list may leave items out, so a named item is matched by name.
+			if match, ok := namedItem(v, f); ok {
+				compareTexts(t, fmt.Sprintf("%s/%d", at, i), v, match)
+			} else if i < len(f) {
 				compareTexts(t, fmt.Sprintf("%s/%d", at, i), v, f[i])
 			}
 		}
@@ -112,4 +144,22 @@ func compareTexts(t *testing.T, at string, kept, full any) {
 			t.Errorf("%s: served %q, openapi.yaml %q", at, k, full)
 		}
 	}
+}
+
+// namedItem is the item of full with the same name as v, when v has one.
+func namedItem(v any, full []any) (any, bool) {
+	m, ok := v.(map[string]any)
+	if !ok {
+		return nil, false
+	}
+	name, ok := m["name"].(string)
+	if !ok {
+		return nil, false
+	}
+	for _, item := range full {
+		if fm, ok := item.(map[string]any); ok && fm["name"] == name {
+			return item, true
+		}
+	}
+	return nil, false
 }
