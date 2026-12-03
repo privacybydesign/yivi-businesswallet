@@ -225,8 +225,7 @@ export function canCloseDecline(status: MutationStatus): boolean {
 // within the lifetime its session was created with, named when the page has
 // it (a session started before the wallet kept it says "in time").
 export type CheckEndReason =
-  | { kind: "notStarted" }
-  | { kind: "timedOut"; minutes: number | undefined };
+  { kind: "notStarted" } | { kind: "timedOut"; minutes: number | undefined };
 
 export function checkEndReason(
   progress: Pick<ProofingProgress, "started" | "sessionTtlSeconds">,

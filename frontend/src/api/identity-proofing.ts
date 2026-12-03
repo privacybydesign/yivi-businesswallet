@@ -2149,8 +2149,7 @@ export function decideProofingReview(
 // Where a review page reads and decides: the org's own wallet, or a review
 // link the org's software made for a reviewer outside the wallet.
 export type ReviewTarget =
-  | { kind: "org"; slug: string }
-  | { kind: "link"; token: string };
+  { kind: "org"; slug: string } | { kind: "link"; token: string };
 
 // What a review link's page shows: the session as the wallet's review pages
 // read it, its result while its identity waits, and who the link is for.

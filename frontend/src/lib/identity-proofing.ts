@@ -1381,12 +1381,7 @@ export function dataRequestRefusal(
 // photo, the app, its session, then the address, the diploma upload and the
 // Verzekeringsbericht (when the flow has those steps).
 export type VerifyStage =
-  | "overview"
-  | "document"
-  | "method"
-  | "session"
-  | "address"
-  | "documents";
+  "overview" | "document" | "method" | "session" | "address" | "documents";
 
 export function verifyStages({
   app = true,
@@ -1476,11 +1471,7 @@ export function currentStage({
 // owes the statement (employmentOwed): the outcome it hands back is only ever
 // the one read after it.
 export type SessionView =
-  | "address"
-  | "documents"
-  | "outcome"
-  | "expired"
-  | "running";
+  "address" | "documents" | "outcome" | "expired" | "running";
 
 export function sessionView({
   status,
@@ -2329,9 +2320,7 @@ export function listedCount(
 // member's, on a flow no longer offered to members), rather than the org's,
 // which may not be that flow's.
 export type RetentionOf<F> =
-  | { kind: "org" }
-  | { kind: "flow"; flow: F }
-  | { kind: "unknown" };
+  { kind: "org" } | { kind: "flow"; flow: F } | { kind: "unknown" };
 
 export function peopleRetentionOf<F extends { id: string }>(
   flowId: string,
