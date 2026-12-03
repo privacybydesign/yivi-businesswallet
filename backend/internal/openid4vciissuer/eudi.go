@@ -15,8 +15,7 @@ import (
 )
 
 const (
-	eudiOfferPath    = "/credentialOfferReq2"
-	eudiMetadataPath = "/.well-known/openid-credential-issuer"
+	eudiOfferPath = "/credentialOfferReq2"
 	// eudiIDPrefix marks an issuance id as one of this issuer's, so RulebookRouter
 	// can send a status check back to it.
 	eudiIDPrefix = "eudi:"
@@ -184,19 +183,23 @@ func (c *EudiIssuer) RevokeCredential(context.Context, string, string) error {
 	return nil
 }
 
-// Ping checks the issuer serves its credential issuer metadata.
+// Ping checks the issuer is up and takes offer requests. It has no health route
+// and its metadata is the frontend's, so it posts an offer request without a
+// request JWT, which a running issuer refuses with 400 (403 when offer requests
+// are off).
 func (c *EudiIssuer) Ping(ctx context.Context) error {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.baseURL+eudiMetadataPath, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+eudiOfferPath, http.NoBody)
 	if err != nil {
-		return fmt.Errorf("openid4vciissuer: build eudi metadata request: %w", err)
+		return fmt.Errorf("openid4vciissuer: build eudi ping request: %w", err)
 	}
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	resp, err := c.http.Do(req)
 	if err != nil {
-		return fmt.Errorf("openid4vciissuer: eudi metadata request: %w", err)
+		return fmt.Errorf("openid4vciissuer: eudi ping request: %w", err)
 	}
 	defer func() { _ = resp.Body.Close() }()
-	if resp.StatusCode/100 != 2 {
-		return fmt.Errorf("openid4vciissuer: eudi metadata returned status %d", resp.StatusCode)
+	if resp.StatusCode != http.StatusBadRequest {
+		return fmt.Errorf("openid4vciissuer: eudi offer endpoint answered a request without JWT with status %d, want %d", resp.StatusCode, http.StatusBadRequest)
 	}
 	return nil
 }
