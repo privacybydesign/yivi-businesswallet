@@ -148,6 +148,8 @@ jobs:
       image-name: ghcr.io/${{ github.repository }}/${{ matrix.component }}
       context: ${{ matrix.context }}
       dockerfile: ${{ matrix.dockerfile }}
+      # Re-runs the OS upgrade layer in the backend and sidecar images (see their Dockerfiles).
+      build-args: OS_UPGRADE_RUN=${{ github.run_id }}-${{ github.run_attempt }}
       push-image: false
       # See delivery.yml: the EU issuer's upstream CVEs are reported, not blocking.
       scan-fail-build: ${{ matrix.component != 'eudi-issuer' }}

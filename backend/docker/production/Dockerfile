@@ -69,6 +69,8 @@ FROM alpine:3.22
 # Pull in the security fixes Alpine has published since the base image was
 # built. The Grype scan in delivery.yml gates the image on fixable critical
 # CVEs, and the stock base image lags the distro's patched libssl3/libcrypto3.
+# CI passes a new OS_UPGRADE_RUN per run so the GHA cache never reuses this layer.
+ARG OS_UPGRADE_RUN
 RUN apk upgrade --no-cache
 
 COPY --from=build /bin/backend /backend
