@@ -121,3 +121,30 @@ func TestBuildMIMEBodyCannotInjectParts(t *testing.T) {
 		t.Fatalf("got %d parts %q, want the text and HTML body unchanged", len(bodies), bodies)
 	}
 }
+
+// A sender name with quotes or a comma, and non-ASCII in the name or subject,
+// must come back out of a standard parser exactly as given.
+func TestBuildMIMEEncodesHeaders(t *testing.T) {
+	cfg := testCfg
+	cfg.FromName = `Acme, "BV" één`
+	subject := "Factuur – één"
+	raw := buildMIME(cfg, Message{To: "user@example.com", Subject: subject, TextBody: "t", HTMLBody: "h"})
+
+	msg, err := mail.ReadMessage(strings.NewReader(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	from, err := msg.Header.AddressList("From")
+	if err != nil || len(from) != 1 || from[0].Name != cfg.FromName || from[0].Address != cfg.FromAddress {
+		t.Errorf("From = %v (err %v), want %q <%s>", from, err, cfg.FromName, cfg.FromAddress)
+	}
+	if got, err := new(mime.WordDecoder).DecodeHeader(msg.Header.Get("Subject")); err != nil || got != subject {
+		t.Errorf("Subject decodes to %q (err %v), want %q", got, err, subject)
+	}
+	head, _, _ := strings.Cut(raw, "\r\n\r\n")
+	for _, r := range head {
+		if r > 127 {
+			t.Fatalf("headers carry raw non-ASCII %q:\n%s", r, head)
+		}
+	}
+}
