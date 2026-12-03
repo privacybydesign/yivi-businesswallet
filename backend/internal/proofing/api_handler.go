@@ -352,6 +352,10 @@ type apiSessionResponse struct {
 }
 
 func newAPISessionResponse(req Request, now time.Time) apiSessionResponse {
+	// A data request in review holds its proofed name for the reviewer only.
+	if req.FlowKind.dataRequest() && req.Status == StatusNeedsReview {
+		req.ProofedName = ""
+	}
 	return apiSessionResponse{
 		ID: publicSessionID(req.ID), Status: req.EffectiveStatus(now), FlowID: req.FlowID, FlowName: req.FlowName,
 		FlowVersion: req.FlowVersion, Method: string(req.Method), SubjectEmail: req.SubjectEmail, SubjectName: req.SubjectName,
@@ -709,6 +713,12 @@ func sessionResult(ctx context.Context, results resultReader, orgID, id uuid.UUI
 	req, identity, err := results.RequestResult(ctx, orgID, id)
 	if err != nil {
 		return apiResultResponse{}, err
+	}
+	// The engine approved a data request the org still reviews; the person
+	// shows only once the review approves it.
+	if req.FlowKind.dataRequest() && req.Status == StatusNeedsReview {
+		identity = proofingprovider.Identity{Result: identity.Result, Asked: identity.Asked, Evidence: identity.Evidence}
+		identity.Status = proofingprovider.StatusNeedsReview
 	}
 	out := newAPIResultResponse(req, identity, time.Now())
 	diplomas, err := results.RequestDiplomas(ctx, []uuid.UUID{req.ID})
