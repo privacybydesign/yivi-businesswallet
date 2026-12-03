@@ -235,7 +235,7 @@ func TestSendRefusesARecipientThatIsNotOneAddress(t *testing.T) {
 	server := newFakeSMTP(t)
 	host, port := server.hostPort(t)
 
-	for _, to := range []string{"a@example.org, b@example.org", "Mallory <a@example.org>", "not-an-address"} {
+	for _, to := range []string{"a@example.org, b@example.org", "Mallory <a@example.org>", "not-an-address", `"victim@evil.example>, <x"@example.org`} {
 		err := New().Send(Config{Host: host, Port: port, FromAddress: "no-reply@acme.example"},
 			Message{To: to, Subject: "Hello"})
 		if err == nil {

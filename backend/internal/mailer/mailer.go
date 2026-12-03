@@ -181,7 +181,7 @@ func (s SMTPSender) Send(cfg Config, msg Message) error {
 	}
 	// The recipient is user input; only a single bare address may reach the To header.
 	to, err := mail.ParseAddress(msg.To)
-	if err != nil || to.Name != "" {
+	if err != nil || to.Name != "" || (&mail.Address{Address: to.Address}).String() != "<"+to.Address+">" {
 		return fmt.Errorf("mailer: recipient %q is not one email address", msg.To)
 	}
 	msg.To = to.Address
