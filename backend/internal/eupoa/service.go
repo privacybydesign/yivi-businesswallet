@@ -20,6 +20,7 @@ var (
 	ErrMandateNotActive    = errors.New("eupoa: the mandate is not active")
 	ErrAttorneyNotMember   = errors.New("eupoa: the grantee is no longer a member")
 	ErrAttorneyNotVerified = errors.New("eupoa: the grantee has no verified identity")
+	ErrAttorneyBlocked     = errors.New("eupoa: the grantee's identity re-confirmation is overdue")
 	ErrTemplateMissing     = errors.New("eupoa: import the EU-PoA rulebook and create a template first")
 )
 
@@ -28,8 +29,11 @@ type Issuer interface {
 	Issue(ctx context.Context, orgID uuid.UUID, issuedBy *uuid.UUID, orgName string, in attestation.IssueInput) (attestation.IssueResult, error)
 }
 
+// authorities is the org store's view of a member: what they may grant, and
+// whether an overdue identity re-confirmation refuses them credentials.
 type authorities interface {
 	ResolveAuthority(ctx context.Context, orgID, userID uuid.UUID) (organization.Authority, error)
+	IsIdentityBlocked(ctx context.Context, orgID, userID uuid.UUID) (bool, error)
 }
 
 type Service struct {
@@ -102,6 +106,14 @@ func (s *Service) checked(ctx context.Context, orgID, caller, mandateID uuid.UUI
 		return ic, ErrAttorneyNotVerified
 	case ic.TemplateID == nil:
 		return ic, ErrTemplateMissing
+	}
+	// The gate the generic issue handler applies to a member recipient.
+	blocked, err := s.authorities.IsIdentityBlocked(ctx, orgID, ic.GranteeUserID)
+	if err != nil {
+		return ic, fmt.Errorf("eupoa: identity gate: %w", err)
+	}
+	if blocked {
+		return ic, ErrAttorneyBlocked
 	}
 	return ic, nil
 }
@@ -215,5 +227,6 @@ var blockerCodes = map[error]string{
 	ErrMandateNotActive:    "mandate_not_active",
 	ErrAttorneyNotMember:   "attorney_not_member",
 	ErrAttorneyNotVerified: "attorney_not_verified",
+	ErrAttorneyBlocked:     "attorney_identity_blocked",
 	ErrTemplateMissing:     "eu_poa_template_missing",
 }

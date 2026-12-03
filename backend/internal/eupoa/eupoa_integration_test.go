@@ -209,6 +209,20 @@ func checkIssuedEUPoA(t *testing.T, w world, iss attestation.IssueResult, power 
 	}
 }
 
+// blockOverdueAttorney verified the grantee 13 months ago under a 12-month policy
+// that blocks on overdue, the setup the generic Issue screen already refuses.
+func blockOverdueAttorney(t *testing.T, w world) {
+	t.Helper()
+	mustExec(t, w.pool, `UPDATE memberships SET identity_verified_at = now() - interval '13 months' WHERE user_id = $1`, w.member)
+	months := 12
+	if _, err := w.orgs.SaveIdentitySettings(context.Background(), w.org.ID, organization.IdentitySettingsInput{
+		EmployeeIntervalMonths:      &months,
+		OverdueReminderIntervalDays: 7, OverdueReminderMaxCount: 4, OverdueConsequence: organization.OverdueConsequenceBlock,
+	}); err != nil {
+		t.Fatalf("SaveIdentitySettings: %v", err)
+	}
+}
+
 func TestIssueRefusals(t *testing.T) {
 	cases := []struct {
 		name    string
@@ -233,6 +247,10 @@ func TestIssueRefusals(t *testing.T) {
 			mustExec(t, w.pool, `UPDATE memberships SET identity_verified_at = NULL WHERE user_id = $1`, w.member)
 			return w.director
 		}, eupoa.ErrAttorneyNotVerified},
+		{"grantee's identity re-confirmation overdue under a block policy", func(t *testing.T, w world) uuid.UUID {
+			blockOverdueAttorney(t, w)
+			return w.director
+		}, eupoa.ErrAttorneyBlocked},
 		{"no EU-PoA template", func(t *testing.T, w world) uuid.UUID {
 			mustExec(t, w.pool, `DELETE FROM attestation_templates`)
 			return w.director
@@ -292,6 +310,18 @@ func TestPrefillReadsWhatWeHold(t *testing.T) {
 		p.Attorney.FullName != "Maria Schmidt" || p.Attorney.DateOfBirth != "1985-07-10" ||
 		p.Company.EUID != "NLNHR.12345678" || p.Blocker != "" {
 		t.Fatalf("prefill = %+v", p)
+	}
+}
+
+func TestPrefillReportsABlockedAttorney(t *testing.T) {
+	w := setup(t)
+	blockOverdueAttorney(t, w)
+	p, err := w.svc.Prefill(context.Background(), w.org, w.director, w.mandateID)
+	if err != nil {
+		t.Fatalf("Prefill: %v", err)
+	}
+	if p.Blocker != "attorney_identity_blocked" {
+		t.Fatalf("blocker = %q, want attorney_identity_blocked", p.Blocker)
 	}
 }
 

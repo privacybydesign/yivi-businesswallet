@@ -37,6 +37,7 @@ function issueError(error: Error, t: TFunction): string {
     case "mandate_not_active":
     case "attorney_not_member":
     case "attorney_not_verified":
+    case "attorney_identity_blocked":
     case "eu_poa_template_missing":
       return blockerMessage(errorCode(error) ?? "", t);
     default:
@@ -52,6 +53,8 @@ function blockerMessage(code: string, t: TFunction): string {
       return t("euPoa.blockers.attorney_not_member");
     case "attorney_not_verified":
       return t("euPoa.blockers.attorney_not_verified");
+    case "attorney_identity_blocked":
+      return t("euPoa.blockers.attorney_identity_blocked");
     case "eu_poa_template_missing":
       return t("euPoa.blockers.eu_poa_template_missing");
     default:

@@ -4890,6 +4890,8 @@ export const nl: Translation<typeof en> = {
       attorney_not_member: "De houder is geen lid meer van deze organisatie.",
       attorney_not_verified:
         "De houder heeft de identiteit nog niet geverifieerd. De EU-volmacht moet overeenkomen met het identiteitsbewijs, dus eerst verifiëren.",
+      attorney_identity_blocked:
+        "De identiteitsbevestiging van de houder is verlopen. Die moet opnieuw worden bevestigd voordat de houder credentials kan ontvangen.",
       eu_poa_template_missing:
         "Importeer eerst het EU-PoA-rulebook onder Attestaties en maak er een sjabloon voor.",
     },

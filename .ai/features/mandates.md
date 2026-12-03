@@ -217,9 +217,10 @@ Directive (2017/1132 as amended by 2025/25):
 **Who may issue.** `POST /orgs/{slug}/mandates/{id}/eu-poa` behind `RequireMandateAuthority`. The service
 re-derives the caller's authority and also requires the caller to be **this mandate's grantor**, the
 mandate to be active, the grantee to still be a member with a verified identity (the attorney must match
-their PID, rb-poa-pox §9.13), and an active template of the imported `eu-poa` rulebook. Each refusal is
+their PID, rb-poa-pox §9.13) whose re-confirmation is not overdue under a block policy (the gate the
+generic Issue screen applies), and an active template of the imported `eu-poa` rulebook. Each refusal is
 its own code (`not_grantor`, `mandate_not_active`, `attorney_not_member`, `attorney_not_verified`,
-`eu_poa_template_missing`); `GET .../eu-poa/prefill` returns the same ones as `blocker` so the form can
+`attorney_identity_blocked`, `eu_poa_template_missing`); `GET .../eu-poa/prefill` returns the same ones as `blocker` so the form can
 say why before anyone fills it in.
 
 **Claims.** Built server-side (`BuildClaims`, pure). One credential **per power** (WE BUILD ADR "Atomic

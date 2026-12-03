@@ -4785,6 +4785,8 @@ export const en = {
         "The holder is no longer a member of this organization.",
       attorney_not_verified:
         "The holder has not verified their identity yet. The EU-PoA must match their identity document, so they verify first.",
+      attorney_identity_blocked:
+        "The holder's identity confirmation is overdue. They have to confirm it again before they can receive credentials.",
       eu_poa_template_missing:
         "Import the EU-PoA rulebook under Attestations and create a template for it first.",
     },
