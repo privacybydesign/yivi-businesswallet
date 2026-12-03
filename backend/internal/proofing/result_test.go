@@ -207,3 +207,46 @@ func TestAPIResultShowsTheYiviChipCheck(t *testing.T) {
 		t.Errorf("activeAuth = %v, want %s", v, proofingprovider.CheckValid)
 	}
 }
+
+type heldResultReader struct {
+	req      Request
+	identity proofingprovider.Identity
+}
+
+func (r heldResultReader) RequestResult(context.Context, uuid.UUID, uuid.UUID) (Request, proofingprovider.Identity, error) {
+	return r.req, r.identity, nil
+}
+
+func (heldResultReader) RequestDiplomas(context.Context, []uuid.UUID) (map[uuid.UUID][]Diploma, error) {
+	return nil, nil
+}
+
+// A data request the engine approved waits for the org's review; the API
+// result shows the person only once it is approved.
+func TestAPIResultHidesADataRequestInReview(t *testing.T) {
+	completed := time.Now()
+	reader := heldResultReader{
+		req: Request{ID: uuid.New(), Status: StatusNeedsReview, FlowKind: FlowDataAccess},
+		identity: proofingprovider.Identity{
+			Result:    proofingprovider.Result{Status: proofingprovider.StatusApproved, CompletedAt: &completed},
+			GivenName: "Anna", FamilyName: "Jansen",
+			Photo: &proofingprovider.Image{MimeType: "image/jpeg", Base64: "AAAA"},
+		},
+	}
+	out, err := sessionResult(context.Background(), reader, uuid.New(), reader.req.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.Identity != nil || out.VerifiedAt != nil || out.Photo != nil {
+		t.Errorf("identity %v, verifiedAt %v, photo %v: want none before the review approves it", out.Identity, out.VerifiedAt, out.Photo)
+	}
+}
+
+// The session shows a data request's proofed name only once its review
+// approves it, as the result shows the person.
+func TestAPISessionHidesADataRequestsNameInReview(t *testing.T) {
+	req := Request{ID: uuid.New(), Status: StatusNeedsReview, FlowKind: FlowDataAccess, ProofedName: "Anna Jansen"}
+	if got := newAPISessionResponse(req, time.Now()).ProofedName; got != "" {
+		t.Errorf("proofedName = %q, want none before the review approves it", got)
+	}
+}

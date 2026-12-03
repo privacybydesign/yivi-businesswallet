@@ -40,8 +40,8 @@ type BrandTheme struct {
 }
 
 // Brand is one of an org's brands, for a customer it white-labels for: what
-// a person checked in a session wearing it sees, over the flow's and the org's
-// branding. "Powered by" stays the org's.
+// a person checked in a session wearing it sees, over the org's branding and
+// theme. "Powered by" stays the org's.
 type Brand struct {
 	ID             uuid.UUID
 	DisplayName    string
@@ -312,8 +312,8 @@ func writeBrand(ctx context.Context, q database.Querier, orgID uuid.UUID, b Bran
 }
 
 // Delete removes one of the org's brands and audits
-// identity_proofing.brand_removed. Requests that wore it fall back to their
-// flow's and the org's branding.
+// identity_proofing.brand_removed. Requests that wore it fall back to the
+// org's branding, and flows that had it as their default lose it.
 func (s *BrandStore) Delete(ctx context.Context, orgID, id uuid.UUID) error {
 	return database.InTx(ctx, s.db, func(q database.Querier) error {
 		before, err := getBrand(ctx, q, orgID, id)

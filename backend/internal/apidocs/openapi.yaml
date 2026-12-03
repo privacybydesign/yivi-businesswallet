@@ -6,8 +6,9 @@ info:
   title: Yivi Business Wallet API
   description: |
     HTTP API for the Yivi Business Wallet backend. All endpoints live under the
-    versioned `/api/v1` prefix. Authentication uses the `ybw_session` cookie set
-    by the login flow; endpoints that do not require it are marked with no security.
+    versioned `/api/v1` prefix. Each operation names the login it takes: an
+    organisation's own software calls the identity proofing and signing routes
+    with one of its API keys as a Bearer token.
   version: "1.0.0"
 servers:
   - url: /
@@ -184,8 +185,8 @@ tags:
 
       1. Create a brand once per customer: `POST /proofing/brands`. Keep its `id`.
       2. Then either:
-         - set it on a flow once, `PUT /proofing/flows/{flowID}/brand`, and every session on
-           that flow wears it, or
+         - set it on a flow once, `PUT /proofing/flows/{flowID}/brand`, and every session
+           created on that flow from then on wears it, or
          - name it per session: `brandId` on `POST /proofing/sessions`. This wins over the
            flow's brand.
 
@@ -206,8 +207,8 @@ tags:
         for a flow that keeps them, each `{mimeType, data}` with `data` in base64. With
         "Black out the BSN" on, the BSN is covered in the photos, and only `bsn` carries it;
       - `photo`: the document's portrait from the chip, for a flow that keeps it;
-      - `selfie`: the live face matched against the document, for a flow that keeps the face
-        photos and requests `selfie`;
+      - `selfie`: the live face matched against the document (or the reference photo), for a
+        flow that keeps the face photos and requests `selfie`;
       - `evidence`: what the identity rests on (`emrtd` the chip, `yivi_disclosure` the Yivi
         app, `document_photo` the photographed document) and the checks that ran on it.
 
@@ -259,6 +260,7 @@ tags:
          in hex.
       3. Accept the event when it equals one of the `v1` values, compared in constant time.
          For 24 hours after you rotate the secret there are two `v1` values, one per secret.
+         Rotating again within those 24 hours replaces the older secret at once.
       4. Refuse an event whose `t` is more than a few minutes old.
 
       ```python
@@ -308,7 +310,7 @@ tags:
 
       A flow's `requiredAssuranceLevel` is reached only by the checks that prove it, so a flow
       never claims a level it cannot reach. When you create or edit a flow with a level, the
-      wallet adds what that level needs to what you send, as the wallet's own flow editor
+      wallet adds what that level needs to what you send, as the wallet's own flow wizard
       does. A `name` and a level are enough; anything else you send stays.
 
       | Level | What the flow gets | Apps |
@@ -385,8 +387,12 @@ tags:
       body or field that is not valid, 401 for a missing or wrong API key, 403 for a key
       without the scope, or for creating or starting a session while proofing is paused, 404 for a session that is not the
       organisation's, 422 `flow_not_found` for a flow that is not, 409 and 422 for a call the
-      session or flow does not allow (each route lists its codes), and 429 when you call too
-      often. Act on `code`; `error` is for people and may change.
+      session or flow does not allow (each route lists its codes), 409 `wallet_not_active` for
+      any call other than a read while the organisation's wallet is suspended or revoked, and
+      429 when you call too often. Act on `code`; `error` is for people and may change.
+
+      Every answer to a key of an organisation in test mode carries the header
+      `Test-Mode: true`.
   - name: export
     description: Data portability — the organisation's export bundle (Art 5(1)(l)).
   - name: identity-proofing-internal
@@ -5928,6 +5934,9 @@ paths:
                       diplomaMode: "off"
                       addressMode: "off"
                       needsReferencePhoto: false
+                      browserOnly: false
+                      yiviApp: true
+                      idemApp: true
                       kind: identity
                       hostedEnabled: true
                       retentionDays: 31
@@ -5947,7 +5956,7 @@ paths:
         `requiredChecks`, `checkThresholds`, `requiredAssuranceLevel`, `bsnPolicy`, `keepFacePhotos`,
         `blurBsn`, `retentionOverrideSeconds`, `sessionTtlSeconds` and `alwaysReview` (a session the checks would approve
         goes to `needs_review` instead; a rejection stays one). Face capture is always set to the app (`selfieLocation` is
-        overwritten). An empty `name` or `steps`, an unknown `faceProvider`, any choice the wallet's flow editor does not offer (see `POST /proofing/flows`), or a missing `attributeReasons` entry, is 400
+        overwritten). An empty `name` or `steps`, an unknown `faceProvider`, any choice the wallet's flow wizard does not offer (see `POST /proofing/flows`), or a missing `attributeReasons` entry, is 400
         `invalid_input`. The proofing engine validates the combination (including `regula` on a
         deployment without Regula) and its refusal is returned as 422 `rejected_by_provider`.
         Creates version 1; the answer is the flow with `completable` and `needsReferencePhoto`.
@@ -5994,6 +6003,9 @@ paths:
                     allowed: false
                     default: false
                     needsReferencePhoto: false
+                    browserOnly: false
+                    yiviApp: true
+                    idemApp: true
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -6019,7 +6031,7 @@ paths:
       summary: Check a flow without saving it (create)
       description: >-
         Requires an administrator role in the organisation. Runs every check saving the body
-        as a new flow would, and saves nothing, so the flow editor shows the service's own answer.
+        as a new flow would, and saves nothing, so the flow wizard shows the service's own answer.
         A body saving refuses is refused with the same error.
       requestBody:
         required: true
@@ -6067,7 +6079,7 @@ paths:
       summary: Check a flow without saving it (edit)
       description: >-
         Requires an administrator role in the organisation. Runs every check saving the body
-        as the next version of this flow would, and saves nothing, so the flow editor shows the service's own answer.
+        as the next version of this flow would, and saves nothing, so the flow wizard shows the service's own answer.
         A body saving refuses is refused with the same error.
       requestBody:
         required: true
@@ -6090,8 +6102,18 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/ProofingForbidden'
+        '409':
+          description: The flow is one of the wallet's own data request flows (`data_request_flow`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '422':
-          description: The proofing engine refused the configuration (`rejected_by_provider`).
+          description: >-
+            The flow does not exist (`flow_not_found`), it asks for diplomas or the
+            Verzekeringsbericht and this version no longer reads the name and date of birth they
+            are checked against (`flow_no_identity`), or the proofing engine refused the configuration
+            (`rejected_by_provider`).
           content:
             application/json:
               schema:
@@ -6143,6 +6165,9 @@ paths:
                       allowed: false
                       default: false
                       needsReferencePhoto: false
+                      browserOnly: false
+                      yiviApp: true
+                      idemApp: true
                     - id: 6f1c0d2e-5b0a-4c7e-9f61-2a8d7c3e4b10
                       name: Onboarding
                       steps: [document_capture, nfc_read, face_verification]
@@ -6159,6 +6184,9 @@ paths:
                       allowed: false
                       default: false
                       needsReferencePhoto: false
+                      browserOnly: false
+                      yiviApp: true
+                      idemApp: true
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -6176,7 +6204,7 @@ paths:
         Requires an administrator role in the organisation. Same body as creating a flow; it is
         stored as the next version and made the active one. Requests already sent keep the
         version their session pinned. An empty `name` or `steps`, an unknown `faceProvider`,
-        any choice the wallet's flow editor does not offer (see `POST /proofing/flows`), or a missing `attributeReasons` entry is 400 `invalid_input`. A data request flow, or
+        any choice the wallet's flow wizard does not offer (see `POST /proofing/flows`), or a missing `attributeReasons` entry is 400 `invalid_input`. A data request flow, or
         one requiring diplomas, keeps `dg1` in `requestedAttributes` (422 `flow_no_identity`).
       requestBody:
         required: true
@@ -6207,7 +6235,7 @@ paths:
                   value:
                     id: 6f1c0d2e-5b0a-4c7e-9f61-2a8d7c3e4b10
                     name: Onboarding
-                    steps: [document_capture, nfc_read, document_photo, face_verification]
+                    steps: [document_capture, document_photo, nfc_read, face_verification]
                     requiredChecks: [nfc.passive_auth, nfc.chip_auth, face.match, face.liveness]
                     selfieLocation: native
                     requestedAttributes: [dg1, dg2, selfie]
@@ -6221,6 +6249,9 @@ paths:
                     allowed: false
                     default: false
                     needsReferencePhoto: false
+                    browserOnly: false
+                    yiviApp: true
+                    idemApp: true
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -6295,6 +6326,9 @@ paths:
                     allowed: false
                     default: false
                     needsReferencePhoto: false
+                    browserOnly: false
+                    yiviApp: true
+                    idemApp: true
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -6585,7 +6619,7 @@ paths:
                       flowVersion: 3
                       method: idem_app
                       status: approved
-                      assuranceLevel: substantial
+                      assuranceLevel: perfect
                       eidasLevel: substantial
                       linkExpiresAt: "2026-10-02T09:40:00Z"
                       createdAt: "2026-10-02T09:30:00Z"
@@ -6741,7 +6775,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
         '422':
-          description: The person is not a member (`member_not_found`), the flow does not exist, cannot be completed in the app or is not available to the sender (`flow_not_found`, `flow_not_completable`, `flow_not_allowed`), no flow is named and the organisation has no default (`no_default_flow`), the flow asks for diplomas, the address or the Verzekeringsbericht, or photographs the document, on an e-mailed request (`diplomas_need_page`, `address_needs_page`, `employment_needs_page`, `document_scan_needs_page`), or it needs a reference photo (`reference_photo_required`).
+          description: The person is not a member (`member_not_found`), the flow does not exist, cannot be completed in the app or is not available to the sender (`flow_not_found`, `flow_not_completable`, `flow_not_allowed`), no flow is named and the organisation has no default (`no_default_flow`), the flow asks for diplomas, the address or the Verzekeringsbericht, or photographs the document, on an e-mailed request (`diplomas_need_page`, `address_needs_page`, `employment_needs_page`, `document_scan_needs_page`), it needs a reference photo (`reference_photo_required`), or `brandId` is not one of the organisation's brands (`brand_not_found`).
           content:
             application/json:
               schema:
@@ -6793,7 +6827,7 @@ paths:
                     flowVersion: 3
                     method: idem_app
                     status: approved
-                    assuranceLevel: substantial
+                    assuranceLevel: perfect
                     eidasLevel: substantial
                     linkExpiresAt: "2026-10-02T09:40:00Z"
                     createdAt: "2026-10-02T09:30:00Z"
@@ -7440,7 +7474,7 @@ paths:
         `primaryColor` (buttons), `headerColor` (the top bar of the hosted page and the
         app), `textColor`, `surfaceColor` (background), `linkColor` (each `#rrggbb`),
         `fontFamily` (a CSS font-family list) and a `logo` file (PNG, JPEG, GIF or WebP, at
-        most 512 KiB) or `removeLogo=true`. A field left empty falls back to the flow's and the organisation's branding; "powered by" stays the organisation's. Audited `identity_proofing.brand_created`.
+        most 512 KiB) or `removeLogo=true`. A field left empty falls back to the organisation's branding and theme; "powered by" stays the organisation's. Audited `identity_proofing.brand_created`.
       requestBody:
         required: true
         content:
@@ -7557,7 +7591,7 @@ paths:
       tags: [identity-proofing-internal]
       summary: Remove a brand
       description: >-
-        Requires an administrator role in the organisation. Removes the brand and its logo. Sessions that wore it fall back to their flow's and the organisation's branding. Audited `identity_proofing.brand_removed`.
+        Requires an administrator role in the organisation. Removes the brand and its logo. Sessions that wore it fall back to the organisation's branding, and flows that had it as their default no longer have one. Audited `identity_proofing.brand_removed`.
       responses:
         '204':
           description: Removed.
@@ -7991,7 +8025,7 @@ paths:
                     id: ps_q4r7tz2mxk3vbn6hw5jc2dfa7e
                     status: approved
                     method: idem_app
-                    assuranceLevel: substantial
+                    assuranceLevel: perfect
                     eidasLevel: substantial
                     verifiedAt: "2026-10-02T09:34:12Z"
                     identity:
@@ -9049,7 +9083,7 @@ paths:
         time of the organisation's unpurged external checks, and the engine's retention of
         their sessions follows. `allowedRedirectOrigins` replaces the origins
         (`https://host[:port]`, or `http` on a loopback host; the host a DNS name or an IP
-        address; at most 10) a hosted page may send its subject back to and be embedded on.
+        address; at most 50) a hosted page may send its subject back to and be embedded on.
         Leaving out the origin of a flow's return page is 409 `redirect_origin_in_use`:
         change that flow's return page first.
         An absent field is left as it is; a body with none is 400 `invalid_body`, and a value
@@ -9149,8 +9183,8 @@ paths:
         Requires an administrator role in the organisation. The branding form as the
         organisation's branding save takes it (`displayName`, `supportContact`,
         `privacyUrl`), or with `brand=true` as a brand's (plus
-        `primaryColor`, a `logo` file or `removeLogo=true`, and `brandId` for a saved brand's
-        logo). With `theme=true` it renders in an unsaved
+        `primaryColor`, `textColor`, `surfaceColor`, `linkColor`, `fontFamily`, a `logo` file or
+        `removeLogo=true`, and `brandId` for a saved brand's logo). With `theme=true` it renders in an unsaved
         organisation theme: `themePrimaryColor`, `themeTextColor`, `themeSurfaceColor`,
         `themeBorderColor`, `themeLinkColor`, `themeFontFamily`, and a `themeLogo` file,
         `themeRemoveLogo=true`, or neither to keep the saved logo. `locale` is `en` or `nl`
@@ -9186,6 +9220,18 @@ paths:
           $ref: '#/components/responses/NotFound'
         '413':
           description: The logo is too large (`payload_too_large`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: '`brandId` is not one of the organisation''s brands (`brand_not_found`; checked only when no new `logo` is sent).'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '501':
+          description: This deployment renders no mail preview (`no_mail_preview`).
           content:
             application/json:
               schema:
@@ -9731,7 +9777,7 @@ paths:
         its `name`, `steps`, `requiredChecks`, `requestedAttributes` and the rest of the spec.
         Make it the default with `PUT /proofing/flow-selection`, and set its hosted page and steps
         with the routes under `/proofing/flows/{flowID}`. Takes an `Idempotency-Key`. The flow
-        takes only what the wallet's flow editor offers, and the choices that depend on each other
+        takes only what the wallet's flow wizard offers, and the choices that depend on each other
         the same way; anything else is 400 `invalid_input`:
         `steps` are `document_capture`, `nfc_read`, `document_photo` and `face_verification`, each
         once, stored in the order the app runs them; each item in `requestedAttributes` (`dg1`,
@@ -9741,10 +9787,15 @@ paths:
         `drivers_license` and `personal_data` (all four kinds alone is stored as any document);
         a `face.match` threshold is a whole hundredth; `retentionOverrideSeconds` is 0, or 1, 30 or
         90 days; `legalBasis`, `processingPurpose` and `assuranceTiers` are not set; a flow locked
-        to `apps: [yivi]` must be one the Yivi app runs (no face check without `nfc_read`), and on
-        `substantial` the Idem app is added to its `apps`; `faceProvider: idscan` always requires
-        `face.liveness`. An edit may keep a
-        value the version already has, as the editor does, and leaving out `legalBasis`,
+        to `apps: [yivi]` that needs an app must be one the Yivi app runs (no face match against a
+        reference photo, an `ageOver` the Yivi credentials answer, at most `substantial`);
+        `faceProvider: idscan` needs `document_photo`, and `face.liveness` is added to its
+        `requiredChecks`. The checks must fit the steps, or the flow is 422
+        `rejected_by_provider`: `nfc_read` needs `nfc.passive_auth`, `face_verification` needs
+        `face.match`, every check needs a step that computes it, a `checkThresholds` key must be
+        in `requiredChecks`, `ageOver` needs `age_over` in `requestedAttributes`, and
+        `personal_data` with `document_photo` checks no age. An edit may keep a
+        value the version already has, as the wizard does, and leaving out `legalBasis`,
         `processingPurpose` and `assuranceTiers` keeps the version's.
       security:
         - apiKey: []
@@ -10123,7 +10174,7 @@ paths:
       summary: Edit a flow (public API)
       description: >-
         Authenticated with the organisation's API key as a Bearer token, with `flows:write`. Saves the body as the flow's next version,
-        active at once, as the wallet's flow editor does; sessions already sent keep the version
+        active at once, as the wallet's flow wizard does; sessions already sent keep the version
         they were sent on. A See my data or Delete my data flow cannot be changed
         (`data_request_flow`, 409). Takes an `Idempotency-Key`.
       security:
@@ -10714,7 +10765,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ProofingFlowBrand'
         '400':
-          description: The body is not JSON with `brandId` (`invalid_body`).
+          description: The body is not JSON or has a field other than `brandId` (`invalid_body`). `{}` clears the default, as null does.
           content:
             application/json:
               schema:
@@ -11379,7 +11430,7 @@ paths:
                 $ref: '#/components/schemas/ProofingApiSettings'
         '400':
           description: >-
-            Nothing to change (`invalid_body`), or a field is invalid, such as an origin that is not `https://host[:port]` or more than 10 of them (`invalid_input`). `sessionTtlSeconds` and `dataRetentionDays` are refused too (`invalid_input`): each flow sets its own.
+            Nothing to change (`invalid_body`), or a field is invalid, such as an origin that is not `https://host[:port]` or more than 50 of them (`invalid_input`). `sessionTtlSeconds` and `dataRetentionDays` are refused too (`invalid_input`): each flow sets its own.
           content:
             application/json:
               schema:
@@ -11431,7 +11482,7 @@ paths:
         `primaryColor` (buttons), `headerColor` (the top bar of the hosted page and the
         app), `textColor`, `surfaceColor` (background), `linkColor` (each `#rrggbb`),
         `fontFamily` (a CSS font-family list) and a `logo` file (PNG, JPEG, GIF or WebP, at
-        most 512 KiB) or `removeLogo=true`. A field left empty falls back to the flow's and the organisation's branding; "powered by" stays the organisation's. Audited `identity_proofing.brand_created`.
+        most 512 KiB) or `removeLogo=true`. A field left empty falls back to the organisation's branding and theme; "powered by" stays the organisation's. Audited `identity_proofing.brand_created`.
       security:
         - apiKey: []
       x-codeSamples:
@@ -11577,7 +11628,7 @@ paths:
       tags: [identity-proofing]
       summary: Remove a brand (public API)
       description: >-
-        Authenticated with the organisation's API key as a Bearer token, with `settings:write`. Removes the brand and its logo. Sessions that wore it fall back to their flow's and the organisation's branding. Audited `identity_proofing.brand_removed`.
+        Authenticated with the organisation's API key as a Bearer token, with `settings:write`. Removes the brand and its logo. Sessions that wore it fall back to the organisation's branding, and flows that had it as their default no longer have one. Audited `identity_proofing.brand_removed`.
       security:
         - apiKey: []
       x-codeSamples:
@@ -12012,8 +12063,10 @@ paths:
       summary: List the organisation's recent webhook deliveries (public API)
       description: >-
         Authenticated with the organisation's API key as a Bearer token, with `webhooks:write`. The 20 latest deliveries, newest first: the
-        event, its session, the status, attempts and the endpoint's last answer. A delivered or
-        failed delivery is kept 30 days.
+        event, its session, the status, attempts and the endpoint's last answer, for sessions
+        in the organisation's current mode (test or live), plus those without a session (`test`
+        events, deleted sessions). A delivered or failed delivery is
+        kept 30 days.
       security:
         - apiKey: []
       x-codeSamples:
@@ -13002,7 +13055,8 @@ paths:
       description: >-
         Authenticated with the organisation's API key with `sessions:read`. Only the sessions
         of the organisation the API key belongs to, never another organisation's: your
-        sessions for external people, newest first, as stored (no re-check with the engine),
+        sessions for external people (data requests included), in the organisation's current
+        mode (test or live), newest first, as stored (no re-check with the engine),
         `limit` per page (default 50, at most 100): `{sessions, nextCursor}`. Pass
         `nextCursor` back as `cursor` for the next page; it is null on the last.
       security:
@@ -13080,7 +13134,7 @@ paths:
                         subjectEmail: anna@example.org
                         subjectName: Anna Jansen
                         proofedName: Anna Jansen
-                        assuranceLevel: substantial
+                        assuranceLevel: perfect
                         eidasLevel: substantial
                         expiresAt: "2026-10-02T09:40:00Z"
                         createdAt: "2026-10-02T09:30:00Z"
@@ -13237,6 +13291,7 @@ paths:
                     flowId: 6f1c0d2e-5b0a-4c7e-9f61-2a8d7c3e4b10
                     flowName: Onboarding
                     flowVersion: 3
+                    method: idem_app
                     subjectEmail: anna@example.org
                     subjectName: Anna Jansen
                     expiresAt: "2026-10-02T09:40:00Z"
@@ -13252,6 +13307,8 @@ paths:
                     status: pending
                     flowId: 6f1c0d2e-5b0a-4c7e-9f61-2a8d7c3e4b10
                     flowName: Onboarding
+                    flowVersion: 3
+                    method: idem_app
                     subjectEmail: ""
                     subjectName: Anna de Vries
                     expiresAt: "2026-10-05T09:30:00Z"
@@ -13304,7 +13361,8 @@ paths:
             asks for diplomas, the address or the Verzekeringsbericht, or photographs the document,
             and so needs `hosted: true` (`diplomas_need_page`, `address_needs_page`,
             `employment_needs_page`, `document_scan_needs_page`); no flow is
-            named and the organisation has no default flow (`no_default_flow`); or the
+            named and the organisation has no default flow (`no_default_flow`); `brandId` is
+            not one of the organisation's brands (`brand_not_found`); or the
             `Idempotency-Key` was used with another body (`idempotency_key_reused`).
           content:
             application/json:
@@ -13338,7 +13396,7 @@ paths:
         `ORG_PAUSED` (a review left open when the wallet's operator paused the organisation's proofing) and,
         on sessions from before the Verzekeringsbericht had its own outcome,
         `EMPLOYMENT_NOT_PROVIDED` (no statement kept within an hour of the identity check;
-        `steps` says that now). A
+        the result's and webhook's `steps` say that now). A
         reviewer's rejection names `REVIEW_NOT_HOLDER`, `REVIEW_ALTERED`,
         `EVIDENCE_NOT_AS_REQUESTED` or `MANUAL_REVIEW_REJECTED`. The session itself is rejected, on any flow, for a face that did not match (`FACE_NO_MATCH`)
         or failed liveness (`LIVENESS_FAILED`), `DOC_EXPIRED`, `DOC_TAMPERED`, and for an
@@ -13406,7 +13464,7 @@ paths:
                     subjectEmail: anna@example.org
                     subjectName: Anna Jansen
                     proofedName: Anna Jansen
-                    assuranceLevel: substantial
+                    assuranceLevel: perfect
                     eidasLevel: substantial
                     expiresAt: "2026-10-02T09:40:00Z"
                     createdAt: "2026-10-02T09:30:00Z"
@@ -13673,7 +13731,7 @@ paths:
                     id: ps_q4r7tz2mxk3vbn6hw5jc2dfa7e
                     status: approved
                     method: idem_app
-                    assuranceLevel: substantial
+                    assuranceLevel: perfect
                     eidasLevel: substantial
                     verifiedAt: "2026-10-02T09:34:12Z"
                     identity:
@@ -13756,7 +13814,9 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          description: The session has no outcome yet (`result_not_ready`).
+          description: >-
+            The session has no outcome (`result_not_ready`): not yet, or it expired or was
+            cancelled before it had one. A session that never started is 404.
           content:
             application/json:
               schema:
@@ -14619,6 +14679,12 @@ paths:
       responses:
         '200':
           description: Successful response.
+          headers:
+            Idempotent-Replayed:
+              description: '`true` when this is the stored answer to an earlier call with the same `Idempotency-Key`.'
+              schema:
+                type: string
+                enum: ['true']
           content:
             application/json:
               schema:
@@ -14640,12 +14706,24 @@ paths:
                     cancelledBy: api_key
                     expectedSubject: false
                     flowKind: identity
+        '400':
+          description: The `Idempotency-Key` is over 255 characters, or the body cannot be read (`invalid_input`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '401':
           $ref: '#/components/responses/ApiUnauthorized'
         '403':
           $ref: '#/components/responses/ApiForbidden'
         '429':
           $ref: '#/components/responses/TooManyRequests'
+        '413':
+          description: The request body, sent with an `Idempotency-Key`, is over 1 MiB (`body_too_large`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
@@ -16986,6 +17064,7 @@ x-webhooks:
                     status: pending
                     flowId: 6f1c0d2e-5b0a-4c7e-9f61-2a8d7c3e4b10
                     flowKind: identity
+                    method: idem_app
       responses:
         '200':
           description: Received; any 2xx answer counts.
@@ -16999,6 +17078,7 @@ components:
       type: apiKey
       in: cookie
       name: ybw_session
+      description: The session cookie the wallet's login sets, for the wallet's own routes.
     issuerStatusKey:
       type: apiKey
       in: header
@@ -17376,7 +17456,10 @@ components:
         method:
           type: string
           enum: [idem_app, yivi_app, browser]
-          description: The app the person used; absent while nobody opened the session.
+          description: >-
+            The app the session runs in, set when it is created from the flow (`browser` for a
+            flow that needs no app); absent while the app is still to be chosen, until it is. On
+            a link it is the default app until the person starts it, then the app they chose.
         subjectEmail:
           type: string
         subjectName:
@@ -17386,12 +17469,20 @@ components:
           description: The name read off an approved document, until the organisation's data retention clears it.
         assuranceLevel:
           type: string
+          description: >-
+            The tier of the share of the flow's checks that passed, by default `perfect` (all), `very_high`
+            (80%), `high` (70%), `medium` (50%), `low` (30%) or `super_low`. Not an eIDAS level
+            (that is `eidasLevel`). Absent until the session is scored, and for a Yivi session.
         eidasLevel:
           type: string
           enum: [low, substantial, high]
           description: >-
             The eIDAS level the checks reached, whether or not the flow requires one; a face
-            step lifts it past low only with Regula. Absent when no level was reached.
+            step lifts it past low only with Regula. A Yivi session reaches `substantial` with
+            no face step here when it shares DigiD Substantieel or Hoog personal data, or a
+            document credential (passport, ID card, residence permit or driving licence) issued
+            since 24 August 2026 (when its issuer began requiring a face check), with active
+            authentication and an expiry date; otherwise `low`. Absent when no level was reached.
         errorCode:
           type: string
           example: IDENTITY_MISMATCH
@@ -17403,7 +17494,7 @@ components:
             retention holds every identity check found), `ORG_PAUSED` (a review left open when
             the wallet's operator paused the organisation's proofing) and, on sessions from before the
             Verzekeringsbericht had its own outcome, `EMPLOYMENT_NOT_PROVIDED` (no statement kept
-            in time; `steps` says that now); a reviewer
+            in time; the result's and webhook's `steps` say that now); a reviewer
             `REVIEW_NOT_HOLDER`, `REVIEW_ALTERED`, `EVIDENCE_NOT_AS_REQUESTED` or
             `MANUAL_REVIEW_REJECTED`; others come from
             the session itself
@@ -17542,6 +17633,10 @@ components:
           enum: [idem_app, yivi_app, browser]
         assuranceLevel:
           type: string
+          description: >-
+            The tier of the share of the flow's checks that passed, by default `perfect` (all), `very_high`
+            (80%), `high` (70%), `medium` (50%), `low` (30%) or `super_low`. Not an eIDAS level
+            (that is `eidasLevel`). Absent until the session is scored, and for a Yivi session.
         eidasLevel:
           type: string
           enum: [low, substantial, high]
@@ -17602,7 +17697,9 @@ components:
               type: object
               description: >-
                 For a flow that requests `age_over`: whether the person is `age` or older on the
-                day of the check, derived from the chip's date of birth, which is not released.
+                day of the check, derived from the document's date of birth (the chip, or the
+                document photo's scan) or the age claim the Yivi app shares; the date itself is
+                not released.
               properties:
                 age:
                   type: integer
@@ -17725,7 +17822,8 @@ components:
             - $ref: '#/components/schemas/ProofingImage'
         selfie:
           description: >-
-            The live face matched against the document, for an approval of a flow that keeps
+            The live face matched against the document (or the reference photo, on a flow that
+            matches against one), for an approval of a flow that keeps
             the face photos and requests `selfie`; absent otherwise, and once the engine
             dropped it.
           allOf:
@@ -17819,6 +17917,10 @@ components:
               type: string
             assuranceLevel:
               type: string
+              description: >-
+                The tier of the share of the flow's checks that passed, by default `perfect` (all), `very_high`
+                (80%), `high` (70%), `medium` (50%), `low` (30%) or `super_low`. Not an eIDAS level
+                (that is `eidasLevel`). Absent until the session is scored, and for a Yivi session.
             eidasLevel:
               type: string
             errorCode:
@@ -17919,7 +18021,7 @@ components:
           flowId: 6f1c0d2e-5b0a-4c7e-9f61-2a8d7c3e4b10
           flowKind: identity
           method: idem_app
-          assuranceLevel: substantial
+          assuranceLevel: perfect
           eidasLevel: substantial
     ProofingDiploma:
       type: object
@@ -18126,7 +18228,9 @@ components:
       properties:
         browserOnly:
           type: boolean
-          description: No step needs an app; the browser runs the flow alone.
+          description: >-
+            No step needs an app (no chip read, no face check in the app, no `personal_data`);
+            the browser runs the flow alone, whatever its `apps`.
         yiviApp:
           type: boolean
           description: The Yivi app can run the flow.
@@ -18151,8 +18255,10 @@ components:
             enum: [document_capture, nfc_read, document_photo, face_verification]
           description: >-
             Required, unless `requiredAssuranceLevel` is `low` or `substantial`. What the person
-            does, in order. `document_capture` and `nfc_read` go together: scan the document and
-            read its chip.
+            does, each at most once. The order sent is ignored: steps are stored in the order the
+            app runs them (`document_capture`, `document_photo`, `nfc_read`,
+            `face_verification`). `document_capture` and `nfc_read` go together: scan the
+            document and read its chip.
         requestedAttributes:
           type: array
           items:
@@ -18198,7 +18304,9 @@ components:
             enum: [idem, yivi]
           description: >-
             Optional. The apps a session may run in. Default both. Only `yivi`: the flow cannot
-            be mailed. Only `idem`: the flow needs a step the Idem app runs.
+            be mailed. Apps only say which app may run a step that needs one (the chip read, a
+            face check in the app, or `personal_data`); a flow with no such step runs in the
+            browser (`browserOnly`), whatever its apps.
         acceptedDocumentTypes:
           type: array
           items:
@@ -18221,16 +18329,21 @@ components:
           type: array
           items:
             type: string
+            enum: [nfc.passive_auth, nfc.chip_auth, face.match, face.liveness]
           description: >-
-            Optional. The checks an approval needs, such as `nfc.passive_auth`,
-            `nfc.chip_auth`, `face.match` and `face.liveness`. Default none.
+            Optional. The checks an approval needs, each at most once. Default none, but they
+            must fit the steps or the flow is 422 `rejected_by_provider`: `nfc_read` needs
+            `nfc.passive_auth`, `face_verification` needs `face.match`, and every check needs a
+            step that computes it. A `requiredAssuranceLevel` adds the checks it needs, and
+            `faceProvider: idscan` adds `face.liveness`.
         checkThresholds:
           type: object
           additionalProperties:
             type: number
           description: >-
-            Optional. Only `face.match` takes one: the similarity from 0 to 1 the face must
-            reach. Default the deployment's. At least 0.75 on a flow requiring `substantial`.
+            Optional. Only `face.match` takes one, and only when it is in `requiredChecks`: the
+            similarity from 0 to 1 the face must reach. Default the deployment's. On a flow
+            requiring `substantial` a lower value is raised to 0.75.
         requiredAssuranceLevel:
           type: string
           enum: [none, low, substantial]
@@ -18262,9 +18375,9 @@ components:
             7776000 (1, 30 or 90 days), or 0 to follow the organisation's retention. Default 0.
         sessionTtlSeconds:
           type: integer
-          enum: [120, 300, 600]
-          default: 600
-          description: Optional. How long a session of this flow runs.
+          enum: [0, 120, 300, 600]
+          default: 0
+          description: Optional. How long a session of this flow runs; 0 follows the organisation's session lifetime (10 minutes by default).
         assuranceTiers:
           type: array
           items:
@@ -18297,8 +18410,8 @@ components:
         `addressMode`, `employmentMode`, `kind`, `hostedEnabled`, `hostedReturnUrl` and
         `retentionDays` are only meaningful in a flow list. A single version (create, edit,
         versions, activate) reads `allowed` and `default` false and leaves `diplomaMode`,
-        `addressMode`, `employmentMode`, `kind`, `hostedEnabled`, `hostedReturnUrl` and
-        `retentionDays` out.
+        `addressMode`, `employmentMode`, `kind`, `hostedEnabled`, `hostedReturnUrl`, `brandId`
+        and `retentionDays` out.
       allOf:
         - $ref: '#/components/schemas/ProofingFlowSpec'
         - type: object
@@ -18317,8 +18430,9 @@ components:
             browserOnly:
               type: boolean
               description: >-
-                The page runs every step of the flow by itself, so no app is chosen: a flow of
-                only the document photo, say.
+                The page runs every step of the flow by itself, so no app is chosen, whatever
+                its `apps`: no step needs an app (the chip read, a face check in the app) and it
+                takes no `personal_data`. A flow of only the document photo, say.
             yiviApp:
               type: boolean
               description: The Yivi app can run the flow, as a session's start decides it.
@@ -18382,7 +18496,7 @@ components:
                 retention when it sets one, else the organisation's `dataRetentionDays`, plus
                 the day the proofing engine keeps its copy longer, rounded up to whole days.
                 What the on-screen page tells the person; absent on a single version.
-          required: [id, steps, version, active, createdAt, completable, allowed, default, needsReferencePhoto]
+          required: [id, steps, version, active, createdAt, browserOnly, completable, allowed, default, needsReferencePhoto, yiviApp, idemApp]
     ProofingFlowList:
       type: array
       items:
@@ -18483,6 +18597,10 @@ components:
                 type: string
               assuranceLevel:
                 type: string
+                description: >-
+                  The tier of the share of the flow's checks that passed, by default `perfect` (all), `very_high`
+                  (80%), `high` (70%), `medium` (50%), `low` (30%) or `super_low`. Not an eIDAS level
+                  (that is `eidasLevel`). Absent until the session is scored, and for a Yivi session.
               eidasLevel:
                 type: string
               createdAt:
@@ -18517,7 +18635,8 @@ components:
       type: object
       description: >-
         An approved `data_access` session's data: each session the reviewer approved, with what
-        the check read. Images are named in `imagesHeld`, never included.
+        the check read. Images are named in `imagesHeld`, never included. Sent as a download
+        (`Content-Disposition: attachment`) with `Cache-Control: no-store`.
       properties:
         sessionId:
           type: string
@@ -18540,6 +18659,10 @@ components:
                 type: string
               assuranceLevel:
                 type: string
+                description: >-
+                  The tier of the share of the flow's checks that passed, by default `perfect` (all), `very_high`
+                  (80%), `high` (70%), `medium` (50%), `low` (30%) or `super_low`. Not an eIDAS level
+                  (that is `eidasLevel`). Absent until the session is scored, and for a Yivi session.
               eidasLevel:
                 type: string
               createdAt:
@@ -18591,6 +18714,7 @@ components:
                 $ref: '#/components/schemas/ProofingAddress'
               employment:
                 $ref: '#/components/schemas/ProofingEmployment'
+            required: [sessionId, flow, status, createdAt, match]
       required: [sessionId, exportedAt, sessions]
     ProofingFlowAddress:
       type: object
@@ -18723,6 +18847,10 @@ components:
           enum: [pending, in_progress, approved, rejected, needs_review, expired, cancelled]
         assuranceLevel:
           type: string
+          description: >-
+            The tier of the share of the flow's checks that passed, by default `perfect` (all), `very_high`
+            (80%), `high` (70%), `medium` (50%), `low` (30%) or `super_low`. Not an eIDAS level
+            (that is `eidasLevel`). Absent until the session is scored, and for a Yivi session.
         eidasLevel:
           type: string
           enum: [low, substantial, high]
@@ -18910,6 +19038,9 @@ components:
           type: string
           enum: [pending, done]
           description: The document photo, taken in the browser through `document-scan/start`; absent when the flow takes none.
+        appDone:
+          type: boolean
+          description: An Idem session whose app did its part while the document photo is still to come; absent otherwise.
         expectedSubject:
           type: boolean
         test:
@@ -18991,7 +19122,8 @@ components:
           description: >-
             One of the organisation's brands, for an external person: the link, the mail and
             the Idem app show it over the organisation's branding. Absent takes the flow's
-            default brand.
+            default brand. An unknown brand is `brand_not_found`; a brand on a member's request
+            is `invalid_input`.
     ProofingCreatedRequest:
       allOf:
         - $ref: '#/components/schemas/ProofingRequest'
@@ -19315,7 +19447,10 @@ components:
           type: string
       required: [sessionId, request, reviewer, expiresAt, embedOrigins, organization]
     ProofingAdminResult:
-      description: The API's result plus, for an approval and a check in review, the selfie and the reference photo.
+      description: >-
+        The API's result plus the sender's reference photo and, in the wallet only, the document
+        zones that read differently (`zoneDiffs`). Through the public review route the photos
+        come only while the session is in review.
       allOf:
         - $ref: '#/components/schemas/ProofingApiResult'
         - type: object
@@ -19324,6 +19459,19 @@ components:
               $ref: '#/components/schemas/ProofingImage'
             referencePhoto:
               $ref: '#/components/schemas/ProofingImage'
+            zoneDiffs:
+              type: array
+              description: The fields the document scan's MRZ and printed zones read differently; in the wallet only, never through an API key.
+              items:
+                type: object
+                properties:
+                  field:
+                    type: string
+                  mrz:
+                    type: string
+                  printed:
+                    type: string
+                required: [field, mrz, printed]
     ProofingPause:
       type: object
       properties:
@@ -19382,14 +19530,14 @@ components:
       type: object
       description: >-
         What the proofing mail, hosted page and Idem app say besides the organisation's theme,
-        their one look. The organisation's has no colour or logo; a hosted page's carries its
-        flow's own.
+        their one look. The organisation's has no colour or logo; a hosted page's carries the
+        brand its session wears.
       properties:
         displayName:
           type: string
         primaryColor:
           type: string
-          description: A flow's own colour over the theme's; empty for the organisation's.
+          description: The session's brand's colour over the theme's; empty for the organisation's.
           example: '#1f6feb'
         supportContact:
           type: string
@@ -19576,22 +19724,34 @@ components:
       properties:
         displayName:
           type: string
+          maxLength: 200
         supportContact:
           type: string
+          maxLength: 200
         privacyUrl:
           type: string
-          description: An https URL.
+          maxLength: 2048
+          description: An absolute https URL.
         primaryColor:
           type: string
+          pattern: '^(#[0-9a-fA-F]{6})?$'
           description: '`#rrggbb`; empty falls back.'
         headerColor:
           type: string
+          pattern: '^(#[0-9a-fA-F]{6})?$'
+          description: '`#rrggbb`; empty falls back.'
         textColor:
           type: string
+          pattern: '^(#[0-9a-fA-F]{6})?$'
+          description: '`#rrggbb`; empty falls back.'
         surfaceColor:
           type: string
+          pattern: '^(#[0-9a-fA-F]{6})?$'
+          description: '`#rrggbb`; empty falls back.'
         linkColor:
           type: string
+          pattern: '^(#[0-9a-fA-F]{6})?$'
+          description: '`#rrggbb`; empty falls back.'
         fontFamily:
           type: string
           description: A CSS font-family list.
@@ -19628,7 +19788,7 @@ components:
           items:
             type: string
             enum: [sessions:write, sessions:read, results:read, flows:read, flows:write, settings:read,
-              settings:write, webhooks:write, reviews:read, reviews:write]
+              settings:write, webhooks:write, reviews:read, reviews:write, signing:read, signing:write]
         createdByName:
           type: string
           description: Who created the key; absent once that user is gone.
@@ -19726,7 +19886,7 @@ components:
           sessionId:
             type: string
             example: ps_q4r7tz2mxk3vbn6hw5jc2dfa7e
-            description: The session's `ps_` id, as the delivery's payload carries it; absent for a `test` event.
+            description: The session's `ps_` id, as the delivery's payload carries it; absent for a `test` event and once the session is deleted.
           endpointUrl:
             type: string
           status:
@@ -19803,6 +19963,9 @@ components:
           type: string
           enum: [pending, done]
           description: The document photo, taken in the browser through `document-scan/start`; absent when the flow takes none.
+        appDone:
+          type: boolean
+          description: An Idem session whose app did its part while the document photo is still to come; absent otherwise.
         dataExportUntil:
           type: string
           format: date-time
@@ -19895,13 +20058,15 @@ components:
                   description: >-
                     Whether the Yivi app can run the flow: not when it needs no app
                     (`browserOnly`), matches the face against a reference photo, checks an age the Yivi passport
-                    and ID card carry no claim for (other than 12, 16, 18, 21 and 65), or requires
-                    more than `low`, the level a Yivi session reaches.
+                    and ID card carry no claim for (other than 12, 16, 18, 21 and 65), requires
+                    more than `substantial`, the level a Yivi session reaches, or is locked to the
+                    Idem app (`apps`).
                 idemAvailable:
                   type: boolean
                   description: >-
                     Whether the Idem app can run the flow: not when it needs no app
-                    (`browserOnly`) or is locked to the Yivi app (`apps`).
+                    (`browserOnly`), has no step the Idem app runs (the chip read or a face
+                    check in the app), or is locked to the Yivi app (`apps`).
                 yiviPersonalData:
                   type: boolean
                   description: >-
@@ -19954,10 +20119,10 @@ components:
               type: object
               description: >-
                 The look the page takes, the one the Idem app shows the session in: the
-                proofing look (the flow's own branding over the organisation's) when it has a
-                colour or a font of its own, else the organisation's theme. Colours are `#rrggbb`,
-                `fontFamily` a CSS font-family list; "" keeps the page's own. Absent when neither
-                the organisation's proofing nor its theme set any.
+                organisation's theme, with the colours and font of the brand the session wears
+                over it. Colours are `#rrggbb`, `fontFamily` a CSS font-family list; "" keeps the
+                page's own. Absent when the organisation shows no theme and the session wears no
+                brand, or when neither sets any.
               properties:
                 primaryColor:
                   type: string
@@ -20113,10 +20278,10 @@ components:
       description: >-
         The look of the organisation that requested the session, so the app looks like its own:
         resolved from the session itself. A person it sent the session to who is no member gets the
-        organisation's proofing look when that has a colour or a font of its own (its colours, font and
-        logo); otherwise the organisation's theme under the name its proofing mail signs with, with the
-        proofing logo or else the theme's. A member gets the organisation's theme. Colours are
-        `#rrggbb`; an absent one keeps the app's own. Absent altogether when neither set any.
+        organisation's theme under the name its proofing mail signs with, with the colours, font and
+        logo of the brand the session wears over it. A member gets the organisation's theme. Colours
+        are `#rrggbb`; an absent one keeps the app's own. Absent altogether when the organisation
+        shows no theme and the session wears no brand, or when neither sets any.
       properties:
         name:
           type: string
