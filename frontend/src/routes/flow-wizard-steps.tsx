@@ -1142,6 +1142,7 @@ export function DocumentsEditor({
 
 export function PrivacyEditor({
   draft,
+  resolved,
   updateDraft,
   settings,
 }: Readonly<StepProps>): React.JSX.Element {
@@ -1164,24 +1165,40 @@ export function PrivacyEditor({
   }
 
   return (
-    <label className={FIELD_LABEL}>
-      {t(`${key}.retention`)}
-      <Select
-        value={String(draft.retentionSeconds)}
-        onChange={(event) =>
-          updateDraft({ retentionSeconds: Number(event.target.value) })
-        }
-      >
-        {retentionChoices(draft.retentionSeconds).map((seconds) => (
-          <option key={seconds} value={seconds}>
-            {retentionLabel(seconds)}
-          </option>
-        ))}
-      </Select>
-      <span className={`${SMALL_HINT} font-normal`}>
-        {t(`${key}.retentionHint`)}
-      </span>
-    </label>
+    <div className="flex flex-col gap-4">
+      <label className={FIELD_LABEL}>
+        {t(`${key}.retention`)}
+        <Select
+          value={String(draft.retentionSeconds)}
+          onChange={(event) =>
+            updateDraft({ retentionSeconds: Number(event.target.value) })
+          }
+        >
+          {retentionChoices(draft.retentionSeconds).map((seconds) => (
+            <option key={seconds} value={seconds}>
+              {retentionLabel(seconds)}
+            </option>
+          ))}
+        </Select>
+        <span className={`${SMALL_HINT} font-normal`}>
+          {t(`${key}.retentionHint`)}
+        </span>
+      </label>
+      {resolved.photo && (
+        <label className="flex cursor-pointer items-start gap-3 text-[13px]">
+          <input
+            type="checkbox"
+            className={CHECKBOX}
+            checked={draft.blackOutBsn}
+            onChange={() => updateDraft({ blackOutBsn: !draft.blackOutBsn })}
+          />
+          <span className="flex flex-col gap-0.5">
+            <span className="font-semibold">{t(`${key}.blur`)}</span>
+            <span className={SMALL_HINT}>{t(`${key}.blurHint`)}</span>
+          </span>
+        </label>
+      )}
+    </div>
   );
 }
 

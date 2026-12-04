@@ -2263,7 +2263,7 @@ export const nl: Translation<typeof en> = {
           },
           docImages: {
             title: "Foto's van het document",
-            hint: "Voor- en achterkant, zoals gefotografeerd. Het BSN is vervaagd tenzij je het volledig bewaart.",
+            hint: "Voor- en achterkant, zoals gefotografeerd. Het BSN en de handtekening zijn vervaagd, tenzij je dat uitzet.",
             example: "Om een kopie te bewaren voor de wet.",
           },
         },
@@ -2512,6 +2512,8 @@ export const nl: Translation<typeof en> = {
         },
         retention: "Hoe lang bewaar je deze gegevens?",
         retentionHint: "Daarna wist de business wallet ze.",
+        blur: "Het BSN en de handtekening op documentfoto's vervagen",
+        blurHint: "Vervaagt ook de MRZ, omdat daar soms het BSN in staat.",
         retentionDefault: "Standaard van de organisatie ({{days}} dagen)",
         lifetime: "Hoe lang de QR-code en link geldig blijven",
         lifetimeHint: "Daarna verloopt het verzoek en stuur je een nieuw.",
@@ -2760,7 +2762,7 @@ export const nl: Translation<typeof en> = {
             chipPhoto: "De foto uit de chip.",
             selfie: "De selfie die tijdens de gezichtscontrole is gemaakt.",
             docImages:
-              "Voor- en achterkant van het document, het BSN vervaagd tenzij je het volledig bewaart.",
+              "Voor- en achterkant van het document, het BSN en de handtekening vervaagd, tenzij je dat uitzet.",
           },
           apps: { idem: "Idem-app:", yivi: "Yivi-app:" },
           idem: {
