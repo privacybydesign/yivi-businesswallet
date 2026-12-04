@@ -883,6 +883,35 @@ export function AttestationIssueWizard({
     return true;
   }
 
+  function advanceIf(valid: boolean, to: Phase): void {
+    setAttempted(true);
+    if (valid) {
+      setAttempted(false);
+      setPhase(to);
+    }
+  }
+
+  // Fills a rulebook form's still-empty fields from the chosen organization.
+  function prefillRecipient(): void {
+    const contact = (contacts.data ?? []).find(
+      (c) => c.address === contactAddress,
+    );
+    if (rulebookId !== undefined && contact) {
+      setClaimsForm(applyRecipient(rulebookId, claimsGroup, contact));
+    }
+  }
+
+  function attributesValid(): boolean {
+    if (rulebookId !== undefined) {
+      return claimsValid;
+    }
+    const missing = (template?.attributes ?? []).some(
+      (attribute) =>
+        attribute.required && (values[attribute.key] ?? "").trim() === "",
+    );
+    return !missing && !(needsIdentifier && identifierMissing);
+  }
+
   function next(): void {
     if (phase === "template") {
       if (template) {
@@ -891,39 +920,14 @@ export function AttestationIssueWizard({
       return;
     }
     if (phase === "recipient") {
-      setAttempted(true);
       if (recipientValid) {
-        setAttempted(false);
-        const contact = (contacts.data ?? []).find(
-          (c) => c.address === contactAddress,
-        );
-        if (rulebookId !== undefined && contact) {
-          setClaimsForm(applyRecipient(rulebookId, claimsGroup, contact));
-        }
-        setPhase("attributes");
+        prefillRecipient();
       }
-      return;
-    }
-    if (phase === "attributes" && template && rulebookId !== undefined) {
-      setAttempted(true);
-      if (claimsValid) {
-        setAttempted(false);
-        setPhase("review");
-      }
+      advanceIf(recipientValid, "attributes");
       return;
     }
     if (phase === "attributes" && template) {
-      setAttempted(true);
-      const missing =
-        template.attributes.some(
-          (attribute) =>
-            attribute.required && (values[attribute.key] ?? "").trim() === "",
-        ) ||
-        (needsIdentifier && identifierMissing);
-      if (!missing) {
-        setAttempted(false);
-        setPhase("review");
-      }
+      advanceIf(attributesValid(), "review");
     }
   }
 }

@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { RulebookField } from "../api/attestations";
 import { control } from "../lib/attestation-form";
@@ -23,7 +24,7 @@ interface Context {
 }
 
 // A required or row-count error waits for "Next"; a wrong value shows while typing.
-const DEFERRED_ERRORS: FieldError[] = ["required", "minItems"];
+const DEFERRED_ERRORS = new Set<FieldError>(["required", "minItems"]);
 
 function lockedAt(locked: unknown, key: string): unknown {
   return typeof locked === "object" && locked !== null
@@ -117,15 +118,7 @@ function GroupFields({
   );
 }
 
-function ClaimField({
-  field,
-  label,
-  value,
-  onChange,
-  locked,
-  path,
-  ctx,
-}: Readonly<{
+interface ClaimProps {
   field: RulebookField;
   label: string;
   value: FormValue | undefined;
@@ -133,155 +126,31 @@ function ClaimField({
   locked: unknown;
   path: string[];
   ctx: Context;
-}>): React.JSX.Element {
-  const { t } = useTranslation();
-  const id = fieldId(path);
-  const error = ctx.errors[path.join(".")];
-  const shown =
-    error && (ctx.attempted || !DEFERRED_ERRORS.includes(error))
-      ? t(`attestations.rulebookForm.errors.${error}`)
-      : undefined;
+}
 
+function ClaimField(props: Readonly<ClaimProps>): React.JSX.Element {
+  const { field, label, value, onChange, locked, path } = props;
   if (typeof locked === "string") {
     return (
-      <Field id={id} label={label} required={field.required}>
-        <div className="flex flex-col gap-0.5">
-          <input
-            id={id}
-            readOnly
-            className={`${control(false)} bg-surface-3 h-9`}
-            value={locked}
-          />
-          <span className="text-ink-soft text-[12px]">
-            {t("attestations.rulebookForm.issuerHint")}
-          </span>
-        </div>
-      </Field>
+      <LockedField
+        id={fieldId(path)}
+        label={label}
+        required={field.required}
+        value={locked}
+      />
     );
   }
-
   if (field.type === "object") {
-    const group =
-      typeof value === "object" && !Array.isArray(value)
-        ? value
-        : { values: {}, variant: "" };
-    return (
-      <fieldset className="border-line flex flex-col gap-3 border-l-2 pl-3">
-        <legend className="text-ink mb-1 text-[13.5px] font-semibold">
-          {label}
-          {field.required && (
-            <span aria-hidden className="text-error ml-0.5">
-              *
-            </span>
-          )}
-        </legend>
-        {field.variants && field.variants.length > 0 && (
-          <Field
-            id={`${id}-variant`}
-            label={t("attestations.rulebookForm.variant")}
-          >
-            <Select
-              id={`${id}-variant`}
-              value={group.variant}
-              onChange={(event) =>
-                onChange({ ...group, variant: event.target.value })
-              }
-            >
-              {field.variants.map((variant) => (
-                <option key={variant.key} value={variant.key}>
-                  {ctx.labelOf({
-                    key: variant.key,
-                    label: variant.key,
-                    type: "",
-                  })}
-                </option>
-              ))}
-            </Select>
-          </Field>
-        )}
-        <GroupFields
-          fields={activeFields(field.fields ?? [], field.variants, group)}
-          group={group}
-          onChange={onChange}
-          locked={locked}
-          path={path}
-          ctx={ctx}
-        />
-      </fieldset>
-    );
+    return <ObjectField {...props} />;
   }
-
   if (field.type === "array" && field.item) {
-    const item = field.item;
-    const rows = Array.isArray(value) ? value : [];
-    const setRow = (index: number, next: FormValue): void =>
-      onChange(rows.map((row, i) => (i === index ? next : row)));
-    return (
-      <fieldset className="flex flex-col gap-2">
-        <legend className="text-ink mb-1 text-[13.5px] font-semibold">
-          {label}
-          {field.required && (
-            <span aria-hidden className="text-error ml-0.5">
-              *
-            </span>
-          )}
-        </legend>
-        {rows.map((row, index) => {
-          const rowLabel = t("attestations.rulebookForm.row", {
-            label,
-            index: index + 1,
-          });
-          return (
-            <div
-              key={index}
-              className="flex flex-col items-start gap-1 sm:flex-row sm:gap-2"
-            >
-              <div className="w-full min-w-0 flex-1">
-                <ClaimField
-                  field={item}
-                  label={rowLabel}
-                  value={row}
-                  onChange={(next) => setRow(index, next)}
-                  locked={undefined}
-                  path={[...path, String(index)]}
-                  ctx={ctx}
-                />
-              </div>
-              <Button
-                variant="ghost"
-                size="sm"
-                aria-label={`${t("attestations.rulebookForm.removeRow")} ${rowLabel}`}
-                onClick={() => onChange(rows.filter((_, i) => i !== index))}
-              >
-                {t("attestations.rulebookForm.removeRow")}
-              </Button>
-            </div>
-          );
-        })}
-        <div>
-          <Button
-            variant="secondary"
-            size="sm"
-            icon="add"
-            onClick={() => onChange([...rows, emptyValue(item)])}
-          >
-            {t("attestations.rulebookForm.addRow", { label })}
-          </Button>
-        </div>
-        {shown && (
-          <span role="alert" className="text-error text-[12px]">
-            {shown}
-          </span>
-        )}
-      </fieldset>
-    );
+    return <ArrayField {...props} item={field.item} />;
   }
-
   if (field.type === "boolean") {
     return (
       <label className="text-ink flex items-center gap-2 text-[13.5px]">
         <input
-          id={id}
+          id={fieldId(path)}
           type="checkbox"
           checked={value === true}
           onChange={(event) => onChange(event.target.checked)}
@@ -290,12 +159,210 @@ function ClaimField({
       </label>
     );
   }
+  return <LeafField {...props} />;
+}
 
+function useShownError(ctx: Context, path: string[]): string | undefined {
+  const { t } = useTranslation();
+  const error = ctx.errors[path.join(".")];
+  return error && (ctx.attempted || !DEFERRED_ERRORS.has(error))
+    ? t(`attestations.rulebookForm.errors.${error}`)
+    : undefined;
+}
+
+function Legend({
+  label,
+  required,
+}: Readonly<{ label: string; required?: boolean }>): React.JSX.Element {
+  return (
+    <legend className="text-ink mb-1 text-[13.5px] font-semibold">
+      {label}
+      {required && (
+        <span aria-hidden className="text-error ml-0.5">
+          *
+        </span>
+      )}
+    </legend>
+  );
+}
+
+function LockedField({
+  id,
+  label,
+  required,
+  value,
+}: Readonly<{
+  id: string;
+  label: string;
+  required?: boolean;
+  value: string;
+}>): React.JSX.Element {
+  const { t } = useTranslation();
+  return (
+    <Field id={id} label={label} required={required}>
+      <div className="flex flex-col gap-0.5">
+        <input
+          id={id}
+          readOnly
+          className={`${control(false)} bg-surface-3 h-9`}
+          value={value}
+        />
+        <span className="text-ink-soft text-[12px]">
+          {t("attestations.rulebookForm.issuerHint")}
+        </span>
+      </div>
+    </Field>
+  );
+}
+
+function ObjectField({
+  field,
+  label,
+  value,
+  onChange,
+  locked,
+  path,
+  ctx,
+}: Readonly<ClaimProps>): React.JSX.Element {
+  const { t } = useTranslation();
+  const id = fieldId(path);
+  const group =
+    typeof value === "object" && !Array.isArray(value)
+      ? value
+      : { values: {}, variant: "" };
+  const variants = field.variants ?? [];
+  return (
+    <fieldset className="border-line flex flex-col gap-3 border-l-2 pl-3">
+      <Legend label={label} required={field.required} />
+      {variants.length > 0 && (
+        <Field
+          id={`${id}-variant`}
+          label={t("attestations.rulebookForm.variant")}
+        >
+          <Select
+            id={`${id}-variant`}
+            value={group.variant}
+            onChange={(event) =>
+              onChange({ ...group, variant: event.target.value })
+            }
+          >
+            {variants.map((variant) => (
+              <option key={variant.key} value={variant.key}>
+                {ctx.labelOf({
+                  key: variant.key,
+                  label: variant.key,
+                  type: "",
+                })}
+              </option>
+            ))}
+          </Select>
+        </Field>
+      )}
+      <GroupFields
+        fields={activeFields(field.fields ?? [], field.variants, group)}
+        group={group}
+        onChange={onChange}
+        locked={locked}
+        path={path}
+        ctx={ctx}
+      />
+    </fieldset>
+  );
+}
+
+function ArrayField({
+  field,
+  item,
+  label,
+  value,
+  onChange,
+  path,
+  ctx,
+}: Readonly<ClaimProps & { item: RulebookField }>): React.JSX.Element {
+  const { t } = useTranslation();
+  const shown = useShownError(ctx, path);
+  const rows = Array.isArray(value) ? value : [];
+  // Rows carry no identity of their own, so each gets a key when it is added.
+  const [keys, setKeys] = useState<string[]>(() =>
+    rows.map(() => crypto.randomUUID()),
+  );
+  const add = (): void => {
+    setKeys([...keys, crypto.randomUUID()]);
+    onChange([...rows, emptyValue(item)]);
+  };
+  const remove = (index: number): void => {
+    setKeys(keys.filter((_, i) => i !== index));
+    onChange(rows.filter((_, i) => i !== index));
+  };
+  return (
+    <fieldset className="flex flex-col gap-2">
+      <Legend label={label} required={field.required} />
+      {rows.map((row, index) => {
+        const rowLabel = t("attestations.rulebookForm.row", {
+          label,
+          index: index + 1,
+        });
+        return (
+          <div
+            key={keys[index]}
+            className="flex flex-col items-start gap-1 sm:flex-row sm:gap-2"
+          >
+            <div className="w-full min-w-0 flex-1">
+              <ClaimField
+                field={item}
+                label={rowLabel}
+                value={row}
+                onChange={(next) =>
+                  onChange(rows.map((r, i) => (i === index ? next : r)))
+                }
+                locked={undefined}
+                path={[...path, String(index)]}
+                ctx={ctx}
+              />
+            </div>
+            <Button
+              variant="ghost"
+              size="sm"
+              aria-label={`${t("attestations.rulebookForm.removeRow")} ${rowLabel}`}
+              onClick={() => remove(index)}
+            >
+              {t("attestations.rulebookForm.removeRow")}
+            </Button>
+          </div>
+        );
+      })}
+      <div>
+        <Button variant="secondary" size="sm" icon="add" onClick={add}>
+          {t("attestations.rulebookForm.addRow", { label })}
+        </Button>
+      </div>
+      {shown && (
+        <span role="alert" className="text-error text-[12px]">
+          {shown}
+        </span>
+      )}
+    </fieldset>
+  );
+}
+
+function LeafField({
+  field,
+  label,
+  value,
+  onChange,
+  path,
+  ctx,
+}: Readonly<ClaimProps>): React.JSX.Element {
+  const { t } = useTranslation();
+  const id = fieldId(path);
+  const shown = useShownError(ctx, path);
   const text = typeof value === "string" ? value : "";
   const placeholder = samplePlaceholder(
     ctx.sample,
     path.filter((segment) => !/^\d+$/.test(segment)),
   );
+  const isDate = field.type === "date" || field.type === "datetime";
+  const isNumber = field.type === "number" || field.type === "integer";
   return (
     <Field id={id} label={label} required={field.required} error={shown}>
       {field.enum ? (
@@ -315,14 +382,8 @@ function ClaimField({
       ) : (
         <input
           id={id}
-          type={
-            field.type === "date" || field.type === "datetime" ? "date" : "text"
-          }
-          inputMode={
-            field.type === "number" || field.type === "integer"
-              ? "decimal"
-              : undefined
-          }
+          type={isDate ? "date" : "text"}
+          inputMode={isNumber ? "decimal" : undefined}
           className={`${control(Boolean(shown))} h-9`}
           value={text}
           placeholder={placeholder}

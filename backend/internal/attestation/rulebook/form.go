@@ -108,6 +108,20 @@ func (b formBuilder) field(key string, node any, required bool, depth int) Field
 // variants: a branch with properties of its own, or one that requires some of
 // the node's properties (those then belong to that variant only).
 func (b formBuilder) object(n map[string]any, depth int) ([]Field, []Variant) {
+	props, required := b.allOfMerged(n)
+	variants, inVariant := b.variants(n, props, depth)
+	fields := []Field{}
+	for _, k := range b.keys(props) {
+		if !inVariant[k] {
+			fields = append(fields, b.field(k, props[k], required[k], depth+1))
+		}
+	}
+	return fields, variants
+}
+
+// allOfMerged returns a node's properties and required set with those of its
+// allOf branches added.
+func (b formBuilder) allOfMerged(n map[string]any) (map[string]any, map[string]bool) {
 	props := map[string]any{}
 	maps.Copy(props, properties(n))
 	required := requiredSet(n)
@@ -120,38 +134,40 @@ func (b formBuilder) object(n map[string]any, depth int) ([]Field, []Variant) {
 		}
 		maps.Copy(required, requiredSet(r))
 	}
+	return props, required
+}
 
-	var variants []Variant
+func (b formBuilder) variants(n, props map[string]any, depth int) ([]Variant, map[string]bool) {
+	var out []Variant
 	inVariant := map[string]bool{}
 	for _, kw := range []string{"oneOf", "anyOf"} {
 		for i, raw := range listOf(n[kw]) {
-			branch := resolve(b.doc, raw)
-			if len(properties(branch)) > 0 {
-				fields, _ := b.object(branch, depth+1)
-				variants = append(variants, Variant{Key: variantKey(raw, i), Fields: fields})
-				continue
-			}
-			var fields []Field
-			for _, k := range listOf(branch["required"]) {
-				key, _ := k.(string)
-				if prop, ok := props[key]; ok {
-					inVariant[key] = true
-					fields = append(fields, b.field(key, prop, true, depth+1))
-				}
-			}
-			if len(fields) > 0 {
-				variants = append(variants, Variant{Key: fields[0].Key, Fields: fields})
+			if v, ok := b.variant(raw, i, props, inVariant, depth); ok {
+				out = append(out, v)
 			}
 		}
 	}
+	return out, inVariant
+}
 
-	fields := []Field{}
-	for _, k := range b.keys(props) {
-		if !inVariant[k] {
-			fields = append(fields, b.field(k, props[k], required[k], depth+1))
+func (b formBuilder) variant(raw any, i int, props map[string]any, inVariant map[string]bool, depth int) (Variant, bool) {
+	branch := resolve(b.doc, raw)
+	if len(properties(branch)) > 0 {
+		fields, _ := b.object(branch, depth+1)
+		return Variant{Key: variantKey(raw, i), Fields: fields}, true
+	}
+	var fields []Field
+	for _, k := range listOf(branch["required"]) {
+		key, _ := k.(string)
+		if prop, ok := props[key]; ok {
+			inVariant[key] = true
+			fields = append(fields, b.field(key, prop, true, depth+1))
 		}
 	}
-	return fields, variants
+	if len(fields) == 0 {
+		return Variant{}, false
+	}
+	return Variant{Key: fields[0].Key, Fields: fields}, true
 }
 
 // keys returns property names in the order the schema file lists them.

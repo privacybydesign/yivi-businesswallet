@@ -181,9 +181,29 @@ describe("formErrors", () => {
     const group = filled();
     expect(formErrors(form, group, locked).share_capital).toBeUndefined();
     (group.values.share_capital as FormGroup).values.amount = "";
-    expect(formErrors(form, group, locked)["share_capital.amount"]).toBe(
-      undefined,
-    );
+    expect(
+      formErrors(form, group, locked)["share_capital.amount"],
+    ).toBeUndefined();
+  });
+
+  it("checks an e-mail address", () => {
+    const fields: RulebookField[] = [
+      { key: "email", label: "E-mail", type: "string", format: "email" },
+    ];
+    const errorFor = (email: string): string | undefined =>
+      formErrors(fields, { values: { email }, variant: "" }, {}).email;
+    expect(errorFor("post@example.nl")).toBeUndefined();
+    for (const bad of [
+      "post",
+      "post@",
+      "@example.nl",
+      "post@example",
+      "a@b@c.nl",
+      "a b@c.nl",
+      "post@example.",
+    ]) {
+      expect(errorFor(bad), bad).toBe("email");
+    }
   });
 
   it("asks for the minimum number of rows", () => {

@@ -30,7 +30,6 @@ export type LockedClaims = Record<string, unknown>;
 const DATE_TIME_SUFFIX = "T00:00:00Z";
 const DATE_LENGTH = "YYYY-MM-DD".length;
 // Plausible address checks only; the backend validates the format.
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const URI_PATTERN = /^[a-z][a-z0-9+.-]*:\S+$/i;
 const EUID_COUNTRY_LENGTH = 2;
 
@@ -169,26 +168,45 @@ export function buildClaims(
   return groupClaims(fields, group, locked);
 }
 
+// One "@" with text on both sides, and a dot inside the domain.
+function isEmail(text: string): boolean {
+  const parts = text.split("@");
+  if (parts.length !== 2 || /\s/.test(text)) {
+    return false;
+  }
+  const [local, domain] = parts;
+  const dot = domain.lastIndexOf(".");
+  return local !== "" && dot > 0 && dot < domain.length - 1;
+}
+
+function numberError(field: RulebookField, text: string): FieldError | null {
+  const n = Number(text);
+  if (!Number.isFinite(n)) {
+    return "number";
+  }
+  if (field.type === "integer" && !Number.isInteger(n)) {
+    return "integer";
+  }
+  if (field.minimum !== undefined && n < field.minimum) {
+    return "minimum";
+  }
+  if (field.maximum !== undefined && n > field.maximum) {
+    return "maximum";
+  }
+  return null;
+}
+
 function textError(field: RulebookField, text: string): FieldError | null {
   if (text === "") {
     return field.required ? "required" : null;
   }
   if (field.type === "number" || field.type === "integer") {
-    const n = Number(text);
-    if (!Number.isFinite(n)) {
-      return "number";
-    }
-    if (field.type === "integer" && !Number.isInteger(n)) {
-      return "integer";
-    }
-    if (field.minimum !== undefined && n < field.minimum) {
-      return "minimum";
-    }
-    if (field.maximum !== undefined && n > field.maximum) {
-      return "maximum";
-    }
-    return null;
+    return numberError(field, text);
   }
+  return stringError(field, text);
+}
+
+function stringError(field: RulebookField, text: string): FieldError | null {
   if (field.enum && !field.enum.includes(text)) {
     return "enum";
   }
@@ -198,7 +216,7 @@ function textError(field: RulebookField, text: string): FieldError | null {
   if (field.pattern && !new RegExp(field.pattern, "u").test(text)) {
     return "pattern";
   }
-  if (field.format === "email" && !EMAIL_PATTERN.test(text)) {
+  if (field.format === "email" && !isEmail(text)) {
     return "email";
   }
   if (field.format === "uri" && !URI_PATTERN.test(text)) {
@@ -220,46 +238,62 @@ function collectErrors(
   switch (field.type) {
     case "boolean":
       return;
-    case "object": {
-      const group = asGroup(value);
-      const fields = activeFields(objectFields(field), field.variants, group);
-      // An optional group is checked only once something in it is filled.
-      if (
-        !field.required &&
-        Object.keys(groupClaims(fields, group, locked)).length === 0
-      ) {
-        return;
-      }
-      for (const child of fields) {
-        collectErrors(
-          child,
-          group.values[child.key],
-          lockedChild(locked, child.key),
-          path === "" ? child.key : `${path}.${child.key}`,
-          out,
-        );
-      }
+    case "object":
+      objectErrors(field, asGroup(value), locked, path, out);
       return;
-    }
-    case "array": {
-      const items = asList(value);
-      const min = field.minItems ?? 0;
-      if (items.length < Math.max(min, field.required ? 1 : 0)) {
-        out[path] = min > 0 ? "minItems" : "required";
-      }
-      items.forEach((item, index) => {
-        if (field.item) {
-          collectErrors(field.item, item, undefined, `${path}.${index}`, out);
-        }
-      });
+    case "array":
+      arrayErrors(field, asList(value), path, out);
       return;
-    }
     default: {
       const error = textError(field, asText(value));
       if (error) {
         out[path] = error;
       }
     }
+  }
+}
+
+function objectErrors(
+  field: RulebookField,
+  group: FormGroup,
+  locked: unknown,
+  path: string,
+  out: Record<string, FieldError>,
+): void {
+  const fields = activeFields(objectFields(field), field.variants, group);
+  // An optional group is checked only once something in it is filled.
+  if (
+    !field.required &&
+    Object.keys(groupClaims(fields, group, locked)).length === 0
+  ) {
+    return;
+  }
+  for (const child of fields) {
+    collectErrors(
+      child,
+      group.values[child.key],
+      lockedChild(locked, child.key),
+      `${path}.${child.key}`,
+      out,
+    );
+  }
+}
+
+function arrayErrors(
+  field: RulebookField,
+  items: FormValue[],
+  path: string,
+  out: Record<string, FieldError>,
+): void {
+  const min = field.minItems ?? 0;
+  if (items.length < Math.max(min, field.required ? 1 : 0)) {
+    out[path] = min > 0 ? "minItems" : "required";
+  }
+  const item = field.item;
+  if (item) {
+    items.forEach((value, index) => {
+      collectErrors(item, value, undefined, `${path}.${index}`, out);
+    });
   }
 }
 
@@ -359,7 +393,7 @@ export function applyRecipient(
     for (const key of path.slice(0, -1)) {
       target = asGroup(target.values[key]);
     }
-    const last = path[path.length - 1];
+    const last = path.at(-1) ?? "";
     if (filled !== "" && target.values[last] === "") {
       target.values[last] = filled;
     }
