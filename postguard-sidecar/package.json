@@ -14,13 +14,13 @@
     "typecheck": "tsc --build"
   },
   "dependencies": {
-    "@e4a/pg-js": "^2.2.0",
+    "@e4a/pg-js": "^2.6.0",
     "busboy": "^1.6.0"
   },
   "devDependencies": {
-    "@types/busboy": "^1.5.4",
+    "@types/busboy": "^1.5.5",
     "@types/node": "^22.10.0",
-    "tsx": "^4.19.2",
+    "tsx": "^4.23.15",
     "typescript": "^5.7.2"
   }
 }

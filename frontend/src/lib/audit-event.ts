@@ -21,6 +21,7 @@ const ACTION_VISUAL: Record<string, { icon: IconName; tone: AuditTone }> = {
   "organization.created": { icon: "add", tone: "green" },
   "organization.updated": { icon: "edit", tone: "blue" },
   "organization.test_mode_changed": { icon: "edit", tone: "amber" },
+  "organization.export_requested": { icon: "arrow_front", tone: "amber" },
   "membership.invited": { icon: "email", tone: "amber" },
   "membership.invite_resent": { icon: "email", tone: "amber" },
   "membership.invite_revoked": { icon: "close", tone: "red" },
@@ -160,6 +161,10 @@ const ACTION_VISUAL: Record<string, { icon: IconName; tone: AuditTone }> = {
     icon: "settings",
     tone: "blue",
   },
+  "identity_proofing.flow_brand_configured": { icon: "settings", tone: "blue" },
+  "identity_proofing.brand_created": { icon: "add", tone: "green" },
+  "identity_proofing.brand_updated": { icon: "settings", tone: "blue" },
+  "identity_proofing.brand_removed": { icon: "delete", tone: "red" },
   "identity_proofing.flow_diplomas_configured": {
     icon: "settings",
     tone: "blue",
@@ -250,6 +255,8 @@ export function auditActionLabel(action: string, t: TFunction): string {
       return t("auditLog.actions.orgDeleted");
     case "organization.test_mode_changed":
       return t("auditLog.actions.orgTestModeChanged");
+    case "organization.export_requested":
+      return t("auditLog.actions.exportRequested");
     case "membership.invited":
       return t("auditLog.actions.memberInvited");
     case "membership.invite_resent":
@@ -356,6 +363,8 @@ export function auditActionLabel(action: string, t: TFunction): string {
       return t("auditLog.actions.walletBootstrapped");
     case "wallet.suspended":
       return t("auditLog.actions.walletSuspended");
+    case "wallet.resumed":
+      return t("auditLog.actions.walletResumed");
     case "wallet.revoked":
       return t("auditLog.actions.walletRevoked");
     case "wallet.representation_claimed":
@@ -562,6 +571,14 @@ export function auditActionLabel(action: string, t: TFunction): string {
       return t("auditLog.actions.identityProofingFlowHostedConfigured");
     case "identity_proofing.flow_branding_configured":
       return t("auditLog.actions.identityProofingFlowBrandingConfigured");
+    case "identity_proofing.flow_brand_configured":
+      return t("auditLog.actions.identityProofingFlowBrandConfigured");
+    case "identity_proofing.brand_created":
+      return t("auditLog.actions.identityProofingBrandCreated");
+    case "identity_proofing.brand_updated":
+      return t("auditLog.actions.identityProofingBrandUpdated");
+    case "identity_proofing.brand_removed":
+      return t("auditLog.actions.identityProofingBrandRemoved");
     case "identity_proofing.flow_diplomas_configured":
       return t("auditLog.actions.identityProofingFlowDiplomasConfigured");
     case "identity_proofing.diploma_added":
@@ -599,6 +616,8 @@ export function auditTargetLabel(targetType: string, t: TFunction): string {
   switch (targetType) {
     case "organization":
       return t("auditLog.targets.organization");
+    case "export":
+      return t("auditLog.targets.export");
     case "membership":
       return t("auditLog.targets.member");
     case "department":
@@ -685,6 +704,8 @@ export function auditTargetLabel(targetType: string, t: TFunction): string {
       return t("auditLog.targets.orgIdentityProofingSettings");
     case "identity_proofing_flow":
       return t("auditLog.targets.identityProofingFlow");
+    case "identity_proofing_brand":
+      return t("auditLog.targets.identityProofingBrand");
     case "identity_proofing_request":
       return t("auditLog.targets.identityProofingRequest");
     case "identity_proofing_customer":

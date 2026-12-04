@@ -1,11 +1,14 @@
 package email
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
+	"html"
 	"log/slog"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -67,7 +70,15 @@ type Service struct {
 	// defaultLocale is the deployment's fallback mail language, used when the
 	// recipient's own preference is unknown.
 	defaultLocale Locale
+	// platform is Yivi's own SMTP server, nil when the deployment has none.
+	platform *mailer.Config
 }
+
+// YiviFromName is the sender name of the mail Yivi itself sends.
+const YiviFromName = "Yivi Business Wallet"
+
+// UsePlatformSMTP sets the SMTP server Yivi itself sends from.
+func (s *Service) UsePlatformSMTP(cfg mailer.Config) { s.platform = &cfg }
 
 // NewService builds the mail service. brand may be nil, in which case every
 // message renders in the default Yivi palette. tokens may be nil, in which case
@@ -281,7 +292,21 @@ type ProofingMail struct {
 // org's) and its logo (none is the org's, as the Idem app and hosted page show).
 type ProofingBrand struct {
 	PrimaryColor string
-	Logo         Logo
+	// Seeds are a brand's own text, background, border and link colours and
+	// font; each one empty keeps the org theme's.
+	Seeds Seeds
+	Logo  Logo
+}
+
+// over is seeds with c's colours and font where set.
+func (c ProofingBrand) over(seeds Seeds) Seeds {
+	seeds.PrimaryColor = cmp.Or(c.PrimaryColor, seeds.PrimaryColor)
+	seeds.TextColor = cmp.Or(c.Seeds.TextColor, seeds.TextColor)
+	seeds.SurfaceColor = cmp.Or(c.Seeds.SurfaceColor, seeds.SurfaceColor)
+	seeds.BorderColor = cmp.Or(c.Seeds.BorderColor, seeds.BorderColor)
+	seeds.LinkColor = cmp.Or(c.Seeds.LinkColor, seeds.LinkColor)
+	seeds.FontFamily = cmp.Or(c.Seeds.FontFamily, seeds.FontFamily)
+	return seeds
 }
 
 // SendIdentityProofingRequested asks a person to prove their identity: a QR code
@@ -342,8 +367,8 @@ func (s *Service) PreviewIdentityProofingRequested(ctx context.Context, orgID uu
 // previewBrand is proofingBrand over an unsaved theme.
 func previewBrand(tpl Template, theme PreviewTheme, proofing *ProofingBrand) Brand {
 	seeds := theme.Seeds
-	if proofing != nil && proofing.PrimaryColor != "" {
-		seeds.PrimaryColor = proofing.PrimaryColor
+	if proofing != nil {
+		seeds = proofing.over(seeds)
 	}
 	brand := resolveBrand(seeds)
 	if templateHasLogoBlock(tpl) {
@@ -384,6 +409,113 @@ func (s *Service) SendVogExpired(ctx context.Context, orgID uuid.UUID, to, orgNa
 		varVogURL:  vogURL,
 		varDueDate: dueDate,
 	})
+}
+
+// SendProviderDelisted tells an org's admins its wallet unit was revoked because
+// we as provider are off the trusted list. It goes through Yivi's own SMTP server
+// when there is one, so it reaches orgs without SMTP settings of their own. One
+// failing mailbox does not cost the rest. Returns ErrNotConfigured when neither
+// can send.
+func (s *Service) SendProviderDelisted(ctx context.Context, orgID uuid.UUID, recipients []string, n ProviderNotice) error {
+	return s.sendProviderNotice(ctx, orgID, KindProviderDelisted, recipients, n)
+}
+
+// SendProviderRelisted tells an org's admins its wallet is active again because
+// we are back on the trusted list. Like SendProviderDelisted.
+func (s *Service) SendProviderRelisted(ctx context.Context, orgID uuid.UUID, recipients []string, n ProviderNotice) error {
+	return s.sendProviderNotice(ctx, orgID, KindProviderRelisted, recipients, n)
+}
+
+// ProviderNotice is what a Yivi notice to an org's admins names. PolicyURL may be
+// empty until the revocation policy is published: its paragraph is then left out.
+type ProviderNotice struct {
+	OrgName   string
+	WalletURL string
+	PolicyURL string
+}
+
+// sendProviderNotice sends our notice in our wording and look, never the org's,
+// through our own SMTP server or else the org's.
+func (s *Service) sendProviderNotice(ctx context.Context, orgID uuid.UUID, kind Kind, recipients []string, n ProviderNotice) error {
+	cfg, err := s.providerNoticeConfig(ctx, orgID)
+	if err != nil {
+		return err
+	}
+	locale := s.locale("")
+	tpl, ok := DefaultTemplate(kind, locale)
+	if !ok {
+		return fmt.Errorf("email: no template for kind %q", kind)
+	}
+	brand := resolveBrand(Seeds{})
+	brand.Logo = Logo{Bytes: yiviLogo, ContentType: "image/png"}
+	brand.Wordmark = yiviWordmark
+	body, err := Render(kind, locale, tpl, brand, map[string]string{
+		varOrgName: n.OrgName, varWalletURL: n.WalletURL, varPolicyURL: n.PolicyURL,
+	})
+	if err != nil {
+		return err
+	}
+	return s.deliverEach(cfg, messageOf(body), recipients)
+}
+
+func (s *Service) providerNoticeConfig(ctx context.Context, orgID uuid.UUID) (mailer.Config, error) {
+	if s.platform != nil {
+		return *s.platform, nil
+	}
+	resolved, ok, err := s.settings.configFor(ctx, orgID)
+	if err != nil {
+		return mailer.Config{}, err
+	}
+	if !ok {
+		return mailer.Config{}, ErrNotConfigured
+	}
+	cfg, err := s.authenticate(ctx, resolved)
+	cfg.FromName = YiviFromName
+	return cfg, err
+}
+
+// SendPlatformText mails a plain-text message from Yivi's own SMTP server.
+// Returns ErrNotConfigured when the deployment has none.
+func (s *Service) SendPlatformText(recipients []string, subject, text string) error {
+	if s.platform == nil {
+		return ErrNotConfigured
+	}
+	htmlBody := "<p>" + strings.ReplaceAll(html.EscapeString(text), "\n", "<br>") + "</p>"
+	return s.deliverEach(*s.platform, mailer.Message{Subject: subject, TextBody: text, HTMLBody: htmlBody}, recipients)
+}
+
+func (s *Service) deliverEach(cfg mailer.Config, msg mailer.Message, recipients []string) error {
+	var failures []error
+	var failed []string
+	for _, to := range recipients {
+		msg.To = to
+		if err := s.sender.Send(cfg, msg); err != nil {
+			failures = append(failures, fmt.Errorf("%s: %w", to, err))
+			failed = append(failed, to)
+		}
+	}
+	err := errors.Join(failures...)
+	if err != nil && len(failed) < len(recipients) {
+		return &PartialDeliveryError{Failed: failed, Err: err}
+	}
+	return err
+}
+
+// PartialDeliveryError is a send that reached some recipients but not Failed, so
+// a caller that retries knows the others already have it.
+type PartialDeliveryError struct {
+	Failed []string
+	Err    error
+}
+
+func (e *PartialDeliveryError) Error() string { return e.Err.Error() }
+
+func (e *PartialDeliveryError) Unwrap() error { return e.Err }
+
+// SendWalletCeased tells an org's admins its wallet was revoked because its
+// activity ended. Like SendProviderDelisted.
+func (s *Service) SendWalletCeased(ctx context.Context, orgID uuid.UUID, recipients []string, n ProviderNotice) error {
+	return s.sendProviderNotice(ctx, orgID, KindWalletCeased, recipients, n)
 }
 
 // SendSpecimen sends a sample of one kind to a single address, rendered from the
@@ -472,14 +604,7 @@ func (s *Service) sendToEach(ctx context.Context, orgID uuid.UUID, kind Kind, lo
 	if err != nil {
 		return err
 	}
-	var failures []error
-	for _, to := range recipients {
-		msg.To = to
-		if err := s.sender.Send(cfg, msg); err != nil {
-			failures = append(failures, fmt.Errorf("%s: %w", to, err))
-		}
-	}
-	return errors.Join(failures...)
+	return s.deliverEach(cfg, msg, recipients)
 }
 
 // compose resolves the org's SMTP config, template and branding and renders the
@@ -519,6 +644,10 @@ func (s *Service) composeBranded(ctx context.Context, orgID uuid.UUID, kind Kind
 		return mailer.Config{}, mailer.Message{}, err
 	}
 
+	return cfg, messageOf(body), nil
+}
+
+func messageOf(body Body) mailer.Message {
 	var inline []mailer.InlineImage
 	if body.InlineLogo != nil {
 		inline = append(inline, mailer.InlineImage{
@@ -530,12 +659,12 @@ func (s *Service) composeBranded(ctx context.Context, orgID uuid.UUID, kind Kind
 	for _, img := range body.InlineQR {
 		inline = append(inline, mailer.InlineImage{ContentID: img.ContentID, ContentType: img.ContentType, Bytes: img.Bytes})
 	}
-	return cfg, mailer.Message{
+	return mailer.Message{
 		Subject:  body.Subject,
 		TextBody: body.TextBody,
 		HTMLBody: body.HTMLBody,
 		Inline:   inline,
-	}, nil
+	}
 }
 
 // authenticate completes the wire config with the credential the send presents.
@@ -582,11 +711,7 @@ func (s *Service) templateFor(ctx context.Context, orgID uuid.UUID, kind Kind, l
 // primary colour and logo over them, the logo only when the layout has a logo
 // block.
 func (s *Service) proofingBrand(ctx context.Context, orgID uuid.UUID, tpl Template, c ProofingBrand) Brand {
-	seeds := s.seedsFor(ctx, orgID)
-	if c.PrimaryColor != "" {
-		seeds.PrimaryColor = c.PrimaryColor
-	}
-	brand := resolveBrand(seeds)
+	brand := resolveBrand(c.over(s.seedsFor(ctx, orgID)))
 	if templateHasLogoBlock(tpl) {
 		brand.Logo = c.Logo
 		if !brand.Logo.present() {

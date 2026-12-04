@@ -37,7 +37,9 @@ recipient step and the delivery route. On issue, the created offer is persisted
     - It carries the offer's SHA-256, never the offer: the deeplink is a bearer token.
 - Both link to a **public claim page** (`GET /api/v1/attestations/claim/{token}`,
   unauthenticated, opaque-token-keyed) that renders the QR + open-wallet link and
-  polls to `claimed`. Delivery failures are non-fatal (the issuing UI still shows the
+  polls to `claimed`. It hands out the offer only while the row is `offered`; a
+  cancelled, declined, failed or revoked row returns the status alone, since `Cancel`
+  does not reach the issuer. Delivery failures are non-fatal (the issuing UI still shows the
   QR). Delivery routing + the claim flow are integration-tested.
 
 **Divergences from the v1 design below (deliberate):**
@@ -119,6 +121,7 @@ recipient step and the delivery route. On issue, the created offer is persisted
   LEI claims are `sd: never`, as its rulebook says.
 - Holder: nested claim labels come back as `nestedLabels`. The held detail view says
   whether a rulebook-type credential matches its rulebook (`rulebookViolations`).
+- Issuing an EU-PoA from a granted mandate (claims filled in, revoked with the mandate): see `.ai/features/mandates.md` §6b.
 - Real issuance needs each rulebook's credential config (`we-build-<id>`) on the Veramo
   instance, through the generated GitOps bundle. Until then only the stub issuer issues them.
 **Regulation:** COM(2025) 838 Art 5(1)(a), (f), (g), (h), Art 6(1)(a), (b), (k), (l),
@@ -800,11 +803,11 @@ All org-scoped (`auth.RequireUser` → `organization.Handler.Authorize`, org via
 **Held** (member read; admin delete): `GET .../attestations/held`, `DELETE .../attestations/held/{id}`
 **Inbound offers** (member read; admin decides, §9.6): `GET .../attestations/offers`,
 `POST .../attestations/offers/{id}/accept` → `200` the held row, `POST .../attestations/offers/{id}/decline` → `204`
-**Export** (Art 5(1)(l)): `GET .../attestations/export` — structured, machine-readable
-(issued + held), admin. The bundle contract (manifest schema, format profile,
-container, versioning) is [`export.md`](./export.md); the unified org-scoped endpoint
-is `GET /api/v1/orgs/{slug}/export`, and whether this per-slice route survives
-alongside it is an open decision there (§8).
+**Export** (Art 5(1)(l)): there is **no** per-slice `attestations/export` route. The
+issued + held ledger is a section of the one org-scoped bundle,
+`GET /api/v1/orgs/{slug}/export?sections=attestations` — same ZIP, same manifest,
+fewer writers run. The bundle contract (manifest schema, format profile, container,
+versioning) is [`export.md`](./export.md).
 
 The recipient wallet's OpenID4VCI callbacks hit the **hosted issuer**, not our routes.
 
@@ -858,6 +861,8 @@ invalidation cascades. The screen is the mockup:
 | `ATTESTATION_ISSUER_ADMIN_TOKEN` | Veramo issuer Bearer admin token | when `veramo` |
 | `ATTESTATION_ISSUER_INSTANCE` | Veramo issuer instance name (`issuerName` in the path) | when `veramo` |
 | `ATTESTATION_ISSUER_STATUS_LIST` | `true` when the issuer puts every credential on a Token Status List (§9.4) | outside `DEV_MODE`, to issue a credential valid over 24 h |
+| `ATTESTATION_RULEBOOK_ISSUER_URL` | the EU reference issuer (v0.11) for the rulebook credentials, reached over the cluster service | no; empty sends them to `ATTESTATION_ISSUER` |
+| `ATTESTATION_RULEBOOK_OFFER_CERT` / `_KEY` | certificate (PEM chain) and P-256 key that sign the offer requests (`/credentialOfferReq2`); the issuer trusts the certificate for them (`trusted_CAs_paths.offer_request`) | with the issuer URL |
 | `ATTESTATION_RULEBOOK_STATUS_LIST_API_KEY` | key the rulebook issuer reserves status list entries with (its `revocation.api_key`, §9.4) | outside `DEV_MODE`, to issue rulebook credentials |
 | `ATTESTATION_STATUS_LIST_BASE_URL` | base URL (no `/api/v1`) of the status lists our backend keeps; the dev stack sets `http://host.docker.internal:8080`, since the containers cannot reach `localhost:5173` | no, defaults to `APP_BASE_URL` |
 | `ATTESTATION_RULEBOOK_ISSUER_CERT` / `_KEY` | the rulebook issuer's certificate (PEM chain) and key, which sign its status lists | with the API key |

@@ -1088,6 +1088,8 @@ func (h *Handler) issue(w http.ResponseWriter, r *http.Request) error {
 	switch {
 	case errors.Is(err, ErrTemplateNotFound):
 		return notFound("template_not_found", "template not found")
+	case errors.Is(err, ErrMandateRequired):
+		return &respond.APIError{Status: http.StatusConflict, Code: "mandate_required", Message: "an EU-PoA is issued from a mandate"}
 	case errors.Is(err, ErrRecipientKindMismatch):
 		return badRequest("recipient_kind_mismatch", "recipient kind does not match the schema subject type")
 	case errors.Is(err, ErrUnknownAttribute):

@@ -47,8 +47,6 @@ import type {
 import { EMPLOYMENT_KIND } from "../api/identity-proofing";
 import {
   scanDocumentKinds,
-  ATTRIBUTE_AGE_OVER,
-  ATTRIBUTE_DOCUMENT,
   addressLookup,
   documentRejectionReason,
   documentScanMessage,
@@ -71,6 +69,7 @@ import {
   verifyErrorMessage,
 } from "../lib/identity-proofing";
 import type {
+  DocumentKind,
   RequestedAttribute,
   SessionStage,
 } from "../lib/identity-proofing";
@@ -97,6 +96,15 @@ import {
   StatusText,
 } from "../ui";
 import type { DataDisclosureItem, IconName } from "../ui";
+import {
+  consentDetailKey,
+  consentDocuments,
+  consentItems,
+  consentLabelKey,
+  consentWording,
+  joinSources,
+} from "../lib/consent";
+import type { ConsentBasis, ConsentWording } from "../lib/consent";
 
 // The steps an external person goes through to be verified, shared by the
 // on-screen page a member shows (proofing-verify) and the hosted page a link
@@ -110,6 +118,12 @@ const LINK_BUTTON =
 const STEP_HEADING = "text-ink text-[22px] leading-[30px] font-bold";
 
 const QR_SIZE = 240;
+// An app link leaves a frame the page is embedded in: inside one, the app
+// never opens.
+const APP_LINK_TARGET = "_top";
+// On a phone the QR, which that phone cannot scan, goes below the app button.
+const QR_ON_PHONE =
+  "flex flex-col items-center gap-4 pointer-coarse:order-last";
 
 // Who asks: the org as the steps show it, with its branding.
 export interface VerifyOrg {
@@ -187,6 +201,51 @@ function StepHeading({
   );
 }
 
+// What the consent screen says of a requested item, in the words of the
+// sources the flow accepts (lib/consent.ts).
+function consentText(
+  t: TFunction,
+  value: RequestedAttribute,
+  requested: readonly string[],
+  consent: ConsentNames,
+): { label: string; detail: string } {
+  const { wording, documents } = consent;
+  const labelKey = consentLabelKey(value, requested, wording);
+  const detailKey = consentDetailKey(
+    value,
+    requested,
+    wording,
+    documents,
+    consent.passportBack,
+  );
+  const names = { documents: consent.documentNames };
+  return {
+    label: labelKey
+      ? t(`identityProofing.onScreen.consent.${labelKey}`)
+      : t(`identityProofingFlows.attributes.${value}`),
+    detail: detailKey
+      ? t(`identityProofing.onScreen.consent.${detailKey}`, names)
+      : t(
+          `identityProofing.onScreen.attributeDetails.${value as SourceFreeAttribute}`,
+          names,
+        ),
+  };
+}
+
+// The items that say the same whatever the source.
+type SourceFreeAttribute = Exclude<
+  RequestedAttribute,
+  "dg1" | "dg11" | "age_over" | "document_image"
+>;
+
+// The consent screen's wording, and the documents it names in words.
+interface ConsentNames {
+  wording: ConsentWording;
+  documents: DocumentKind[];
+  documentNames: string;
+  passportBack: boolean;
+}
+
 // What is collected. Continue starts the session, starting while it is
 // created; the app is chosen inside it.
 export function Overview({
@@ -197,6 +256,9 @@ export function Overview({
   cancel,
   starting = false,
   error,
+  embedded = false,
+  followUp = false,
+  consent,
 }: Readonly<{
   org: VerifyOrg;
   flow: VerifyFlowInfo;
@@ -208,33 +270,51 @@ export function Overview({
   cancel?: React.ReactNode;
   starting?: boolean;
   error?: string;
+  // Framed in the org's own page, which already names the org.
+  embedded?: boolean;
+  // Follows another flow for the same person, whose screen already
+  // introduced the check and the org's contact.
+  followUp?: boolean;
+  // What the flow accepts, which the texts follow.
+  consent: ConsentBasis;
 }>): React.JSX.Element {
   const { t, i18n } = useTranslation();
   const name = org.branding.displayName || org.name;
-  const items: DataDisclosureItem[] = (flow.requestedAttributes ?? [])
+  const requested = flow.requestedAttributes ?? [];
+  // The "Why" line of an item, when the flow gives a reason in this language.
+  const why = (key: string): DataDisclosureItem["reason"] => {
+    const text = reasonIn(flow.attributeReasons?.[key], i18n.language);
+    return text === undefined
+      ? undefined
+      : { label: t("identityProofing.onScreen.overview.why"), text };
+  };
+  const sources = joinSources(
+    consent.sources.map((source) =>
+      t(`identityProofing.onScreen.consent.sources.${source}`),
+    ),
+    i18n.language,
+  );
+  const documents = consentDocuments(consent.sources);
+  const documentWords = (kinds: readonly DocumentKind[]): string =>
+    joinSources(
+      kinds.map((kind) =>
+        t(`identityProofing.onScreen.consent.documents.${kind}`),
+      ),
+      i18n.language,
+    );
+  const names: ConsentNames = {
+    wording: consentWording(consent.sources),
+    documents,
+    documentNames: documentWords(documents),
+    passportBack: consent.keepsBsn,
+  };
+  const items: DataDisclosureItem[] = consentItems(requested, consent)
     .filter(isRequestedAttribute)
-    .map((value) => {
-      const reason = reasonIn(flow.attributeReasons?.[value], i18n.language);
-      return {
-        icon: ATTRIBUTE_ICONS[value],
-        label: t(`identityProofingFlows.attributes.${value}`),
-        // The age check withholds the date of birth from the document data.
-        detail:
-          value === ATTRIBUTE_DOCUMENT &&
-          flow.requestedAttributes?.includes(ATTRIBUTE_AGE_OVER)
-            ? t(
-                "identityProofing.onScreen.attributeDetails.dg1WithoutBirthDate",
-              )
-            : t(`identityProofing.onScreen.attributeDetails.${value}`),
-        reason:
-          reason === undefined
-            ? undefined
-            : {
-                label: t("identityProofing.onScreen.overview.why"),
-                text: reason,
-              },
-      };
-    });
+    .map((value) => ({
+      icon: ATTRIBUTE_ICONS[value],
+      ...consentText(t, value, requested, names),
+      reason: why(value),
+    }));
   if (flow.addressMode !== undefined && flow.addressMode !== "off") {
     items.push({
       icon: "personal",
@@ -244,6 +324,7 @@ export function Overview({
         onlyApp === "yivi_app"
           ? t("identityProofing.address.overview.detailYivi")
           : t("identityProofing.address.overview.detail"),
+      reason: why("address"),
     });
   }
   if (flow.diplomaMode !== undefined && flow.diplomaMode !== "off") {
@@ -251,6 +332,7 @@ export function Overview({
       icon: "flag",
       label: t("identityProofing.diplomas.overview.label"),
       detail: t("identityProofing.diplomas.overview.detail"),
+      reason: why("diplomas"),
     });
   }
   if (flow.employmentMode !== undefined && flow.employmentMode !== "off") {
@@ -258,18 +340,31 @@ export function Overview({
       icon: "personal",
       label: t("identityProofing.employment.overview.label"),
       detail: t("identityProofing.employment.overview.detail"),
+      reason: why("employment"),
     });
   }
   const { supportContact, privacyUrl } = org.branding;
+  const support = followUp ? "" : supportContact;
+  let heading: string = t("identityProofing.onScreen.overview.heading", {
+    name,
+  });
+  if (followUp) {
+    heading = t("identityProofing.onScreen.overview.headingFollowUp");
+  } else if (embedded) {
+    heading = t("identityProofing.onScreen.overview.headingEmbedded");
+  }
 
   return (
     <div className="flex flex-col gap-5">
       <div className="flex flex-col gap-1">
-        <StepHeading>
-          {t("identityProofing.onScreen.overview.heading", { name })}
-        </StepHeading>
+        <StepHeading>{heading}</StepHeading>
         <p className={HINT}>
-          {t("identityProofing.onScreen.overview.intro", { name })}
+          {followUp
+            ? t("identityProofing.onScreen.overview.introFollowUp", {
+                name,
+                sources,
+              })
+            : t("identityProofing.onScreen.overview.intro", { name, sources })}
         </p>
         {onlyApp && (
           <p className={HINT}>
@@ -295,12 +390,12 @@ export function Overview({
           </p>
         </>
       )}
-      {(supportContact !== "" || privacyUrl !== "") && (
+      {(support !== "" || privacyUrl !== "") && (
         <div className="flex flex-col gap-1 text-[13px]">
-          {supportContact !== "" && (
+          {support !== "" && (
             <span className="text-ink-soft">
               {t("identityProofing.onScreen.overview.support", {
-                contact: supportContact,
+                contact: support,
               })}
             </span>
           )}
@@ -503,6 +598,7 @@ export function Session({
   methods = [],
   yiviPersonalData = false,
   scanDocuments = [],
+  passportBack = false,
   onStage,
   onMethod,
   onRestart,
@@ -530,6 +626,9 @@ export function Session({
   yiviPersonalData?: boolean;
   // The documents the document photo takes, which its text names; empty is any.
   scanDocuments?: readonly string[];
+  // The document photo takes a passport's back, its BSN page: the flow keeps
+  // the BSN.
+  passportBack?: boolean;
   // Told where the session stands, for the page's stepper.
   onStage?: (stage: SessionStage) => void;
   // Told the app picked in the session (method pending).
@@ -750,6 +849,7 @@ export function Session({
         <DocumentScanStep
           target={target}
           documents={scanDocuments}
+          passportBack={passportBack}
           sessionSecondsLeft={secondsLeft}
         />
       );
@@ -771,11 +871,13 @@ export function Session({
       <StepHeading>
         {t("identityProofing.onScreen.scan.idemHeading")}
       </StepHeading>
-      <QrCode value={link} />
-      <p className={`${HINT} text-center`}>
-        {t("identityProofing.onScreen.scan.idemHint")}
-      </p>
-      <a href={link} className={LINK_BUTTON}>
+      <div className={QR_ON_PHONE}>
+        <QrCode value={link} />
+        <p className={`${HINT} text-center`}>
+          {t("identityProofing.onScreen.scan.idemHint")}
+        </p>
+      </div>
+      <a href={link} target={APP_LINK_TARGET} className={LINK_BUTTON}>
         {t("identityProofing.onScreen.scan.openIdem")}
       </a>
       <Countdown seconds={secondsLeft} />
@@ -839,10 +941,12 @@ export const DOCUMENT_SCAN_WIDE_PAGE =
 function DocumentScanStep({
   target,
   documents,
+  passportBack,
   sessionSecondsLeft,
 }: Readonly<{
   target: VerifyTarget;
   documents: readonly string[];
+  passportBack: boolean;
   sessionSecondsLeft: number;
 }>): React.JSX.Element {
   const { t, i18n } = useTranslation();
@@ -946,12 +1050,14 @@ function DocumentScanStep({
             type: "disjunction",
           }).format(
             kinds.map((kind) =>
-              t(`identityProofing.onScreen.documentScan.sides.${kind}`),
+              kind === "passport" && !passportBack
+                ? t("identityProofing.onScreen.documentScan.passportFront")
+                : t(`identityProofing.onScreen.documentScan.sides.${kind}`),
             ),
           ),
         })}
       </p>
-      {kinds.includes("passport") && (
+      {passportBack && kinds.includes("passport") && (
         <p className={HINT}>
           {t("identityProofing.onScreen.documentScan.passportHint")}
         </p>
@@ -1772,9 +1878,11 @@ function IdemQr({
   return (
     <div className="flex flex-col items-center gap-4">
       <StepHeading>{heading}</StepHeading>
-      <QrCode value={code.deepLink} />
-      <p className={`${HINT} text-center`}>{hint}</p>
-      <a href={code.deepLink} className={LINK_BUTTON}>
+      <div className={QR_ON_PHONE}>
+        <QrCode value={code.deepLink} />
+        <p className={`${HINT} text-center`}>{hint}</p>
+      </div>
+      <a href={code.deepLink} target={APP_LINK_TARGET} className={LINK_BUTTON}>
         {t("identityProofing.onScreen.scan.openIdem")}
       </a>
       <Countdown seconds={seconds} />
@@ -1882,16 +1990,18 @@ function YiviSession({
       <StepHeading>
         {t("identityProofing.onScreen.scan.yiviHeading")}
       </StepHeading>
-      {link === undefined ? (
-        <QrPlaceholder label={t("identityProofing.onScreen.scan.starting")} />
-      ) : (
-        <QrCode value={link} />
-      )}
-      <p className={`${HINT} text-center`}>
-        {t("identityProofing.onScreen.scan.yiviHint")}
-      </p>
+      <div className={QR_ON_PHONE}>
+        {link === undefined ? (
+          <QrPlaceholder label={t("identityProofing.onScreen.scan.starting")} />
+        ) : (
+          <QrCode value={link} />
+        )}
+        <p className={`${HINT} text-center`}>
+          {t("identityProofing.onScreen.scan.yiviHint")}
+        </p>
+      </div>
       {link !== undefined && (
-        <a href={link} className={LINK_BUTTON}>
+        <a href={link} target={APP_LINK_TARGET} className={LINK_BUTTON}>
           {t("identityProofing.onScreen.scan.openYivi")}
         </a>
       )}

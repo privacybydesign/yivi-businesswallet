@@ -23,16 +23,24 @@ import (
 // passport or ID-card credential and hands the engine its claims, with the
 // photo only when the flow keeps it (SubmitReference). The disclosure decides
 // the session: the Yivi app vouches for its holder, so no face check runs
-// here, and the session reaches eIDAS low (boundLoginAssurance).
+// here. The session reaches eIDAS substantial when the credential shows its
+// issuer's chip and face checks, else low (yiviAssurance).
 
 // eventDisclosureReceived marks the engine accepting a disclosure as reference.
 const eventDisclosureReceived = "proofing.disclosure.received"
 
 // Limits and names of a Yivi-method disclosure.
 const (
-	yiviPhotoAttribute        = "photo"      // the passport/idcard credentials' photo claim
-	attrDisclosedAttributes   = "attributes" // requestedAttributes key releasing the disclosed values
-	maxDisclosedPhotoBytes    = 4 << 20      // a passport photo is tens of kB
+	yiviPhotoAttribute      = "photo"      // the passport/idcard credentials' photo claim
+	attrDisclosedAttributes = "attributes" // requestedAttributes key releasing the disclosed values
+	// yiviActiveAuthenticationClaim is a document credential's Yes or No: did
+	// its issuer run the chip-copy check.
+	yiviActiveAuthenticationClaim = "activeAuthentication"
+	// yiviDigidLevelClaim is the personal data's DigiD level: Basis, Midden,
+	// Substantieel or Hoog.
+	yiviDigidLevelClaim       = "digidlevel"
+	activeAuthMethod          = "active_authentication"
+	maxDisclosedPhotoBytes    = 4 << 20 // a passport photo is tens of kB
 	referenceSourceOpenID4VP  = "openid4vp"
 	maxReferenceAttributes    = 20
 	maxReferenceAttrKeyLen    = 40
@@ -139,6 +147,8 @@ func (s *Server) acceptReference(ctx context.Context, sess session.Session, ref 
 	}
 
 	result := buildBoundLoginResult(sess, info, doc, s.disclosedPhoto(sess, ref.Photo, redaction), ageOver)
+	result["assurance"] = yiviAssurance(info, doc, ref.IssuedAt, time.Now())
+	addDisclosedChipCheck(result, sess, info)
 	addDocumentPhoto(result, sess, docRedaction)
 	addDocumentCheck(result, sess)
 	addSelfie(result, sess, selfie, redaction)
@@ -346,6 +356,50 @@ func boundLoginAssurance() assuranceInfo {
 	return assuranceInfo{EIDASLevel: flow.AssuranceLevelLow}
 }
 
+// yiviFaceCheckSince is when the Yivi passport issuer began refusing to issue
+// without a passed face check: the end of the prod deploy of go-passport-issuer
+// 2.0.1 with Regula (go-passport-issuer-ops c2fca6a, run ended 09:08 UTC). The
+// credential does not say it ran (YIV-458), so its issue date stands in for
+// that.
+var yiviFaceCheckSince = time.Date(2026, time.August, 24, 9, 9, 0, 0, time.UTC)
+
+// yiviIssuedAtSkew is how far the issuer's clock may run ahead of ours: the
+// Yivi app can add a document and share it seconds later.
+const yiviIssuedAtSkew = time.Minute
+
+// yiviSubstantialKinds are the document credentials whose issuer checks the
+// chip and the face before issuing.
+var yiviSubstantialKinds = []string{
+	flow.DocumentKindPassport, flow.DocumentKindIdentityCard, flow.DocumentKindResidencePermit, flow.DocumentTypeDrivingLicence,
+}
+
+// yiviSubstantialDigidLevels are the DigiD levels notified at eIDAS
+// substantial or high. Basis and Midden are low.
+var yiviSubstantialDigidLevels = []string{"substantieel", "hoog"}
+
+// yiviAssurance is an approved Yivi-method session's assurance. A document
+// credential shows the checks an Idem session runs itself: issued once its
+// issuer ran the face check (issuedAt), the chip proven not a copy, and an
+// expiry date, which acceptReference has already refused when past. The
+// personal data was loaded with DigiD, whose level carries over when it is
+// substantial or high (2015/1502 annex 2.1.2, substantial point 4). That is
+// substantial; anything less is low (boundLoginAssurance).
+func yiviAssurance(info disclosureInfo, doc documentInfo, issuedAt, now time.Time) assuranceInfo {
+	if disclosesPersonalData(info) {
+		if slices.Contains(yiviSubstantialDigidLevels, strings.ToLower(strings.TrimSpace(info.Attributes[yiviDigidLevelClaim]))) {
+			return assuranceInfo{EIDASLevel: flow.AssuranceLevelSubstantial}
+		}
+		return boundLoginAssurance()
+	}
+	_, hasExpiry := disclosedDate(doc.DateOfExpiry)
+	if !slices.Contains(yiviSubstantialKinds, doc.Kind) || !hasExpiry ||
+		!strings.EqualFold(info.Attributes[yiviActiveAuthenticationClaim], "yes") ||
+		issuedAt.IsZero() || issuedAt.Before(yiviFaceCheckSince) || issuedAt.After(now.Add(yiviIssuedAtSkew)) {
+		return boundLoginAssurance()
+	}
+	return assuranceInfo{EIDASLevel: flow.AssuranceLevelSubstantial}
+}
+
 // buildBoundLoginResult is the released result, gated by requestedAttributes:
 // the session's document (disclosedDocument) and the disclosed claims, the age answer, and photo when the flow
 // keeps it (disclosedPhoto).
@@ -365,6 +419,28 @@ func buildBoundLoginResult(sess session.Session, info disclosureInfo, doc docume
 	}
 	result["assurance"] = boundLoginAssurance()
 	return result
+}
+
+// addDisclosedChipCheck adds the document credential's chip checks to result
+// as chip_checks, when its chip-copy check is shared and they are released.
+// These are its issuer's checks, not run here: the issuer issues nothing
+// unless the chip's signature verifies against its master list, and refuses a
+// chip that has the copy check and fails it, so a no is a chip without one.
+func addDisclosedChipCheck(result map[string]any, sess session.Session, info disclosureInfo) {
+	ran, ok := info.Attributes[yiviActiveAuthenticationClaim]
+	if !ok || !attrRequested(sess, attrChipChecks) {
+		return
+	}
+	verified := true
+	attempted := strings.EqualFold(ran, "yes")
+	aa := &activeAuthInfo{Attempted: &attempted, Method: activeAuthMethod}
+	if attempted {
+		aa.Passed = &attempted
+	}
+	result["chipChecks"] = chipChecksInfo{
+		PassiveAuthentication: &passiveAuthInfo{SODSignatureValid: &verified, DataGroupHashesValid: &verified, CSCATrustChainValid: &verified},
+		ActiveAuthentication:  aa,
+	}
 }
 
 // addDocumentPhoto adds the browser's document photo to result as buildResult
@@ -448,15 +524,24 @@ var yiviDocumentKinds = map[string]string{
 	"drivinglicence":  flow.DocumentTypeDrivingLicence,
 }
 
+// isoDisclosedDate is a disclosed date as YYYY-MM-DD, the form every other
+// source gives the result in; one in no known format stays as disclosed.
+func isoDisclosedDate(raw string) string {
+	if t, ok := disclosedDate(raw); ok {
+		return t.Format(time.DateOnly)
+	}
+	return raw
+}
+
 // documentFromDisclosure maps the passport, idcard or residencepermit claims
-// onto documentInfo.
+// onto documentInfo; a driving licence names its issuing state differently.
 func documentFromDisclosure(info disclosureInfo) documentInfo {
 	a := info.Attributes
 	doc := documentInfo{
 		Type: a["documentType"], Kind: yiviDocumentKinds[info.Credential[strings.LastIndex(info.Credential, ".")+1:]],
-		Number: a["documentNumber"], IssuingState: a["country"], Nationality: a["nationality"],
+		Number: a["documentNumber"], IssuingState: firstNonEmpty(a["country"], a["issuingMemberState"]), Nationality: a["nationality"],
 		FirstName: a["firstName"], LastName: a["lastName"], Sex: a["gender"],
-		DateOfBirth: a["dateOfBirth"], DateOfExpiry: a["dateOfExpiry"],
+		DateOfBirth: isoDisclosedDate(a["dateOfBirth"]), DateOfExpiry: isoDisclosedDate(a["dateOfExpiry"]),
 	}
 	if doc.FirstName == "" && doc.LastName == "" {
 		doc.DisplayName = firstNonEmpty(a["displayName"], a["name"], a["fullName"])

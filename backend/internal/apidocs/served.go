@@ -5,39 +5,34 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 
 	"gopkg.in/yaml.v3"
 )
 
-// internalProofingTag marks the wallet's own identity proofing routes, which
-// only its frontend calls. The docs leave them out, so identity proofing reads
-// as the one API an integrator uses.
-const internalProofingTag = "identity-proofing-internal"
+// publicTags are the API an organisation's own software calls with its API key.
+// The docs show only these: every other route belongs to the wallet's own
+// frontend, the Idem app or the issuer, and an API key cannot call it.
+var publicTags = []string{"identity-proofing", "signing-api"}
 
-// platformAdminTag marks the wallet operator's routes over every organisation,
-// which no user of an organisation can call. The docs leave them out.
-const platformAdminTag = "platform-admin"
+// publicScheme is the one login the public routes take.
+const publicScheme = "apiKey"
 
-// hiddenTags are the tags whose operations the docs leave out.
-var hiddenTags = []string{internalProofingTag, platformAdminTag}
-
-// served is the document the docs page reads: spec without the operations
-// tagged with one of hiddenTags.
+// served is the document the docs page reads: spec with only the operations
+// tagged with one of publicTags.
 var served = mustServed(spec)
 
 func mustServed(full []byte) []byte {
-	out := full
-	for _, tag := range hiddenTags {
-		var err error
-		if out, err = withoutTag(out, tag); err != nil {
-			panic(fmt.Sprintf("apidocs: served spec: %v", err))
-		}
+	out, err := publicOnly(full)
+	if err != nil {
+		panic(fmt.Sprintf("apidocs: served spec: %v", err))
 	}
 	return out
 }
 
-// withoutTag is the document full without tag and the operations under it.
-func withoutTag(full []byte, tag string) ([]byte, error) {
+// publicOnly is the document full with only the operations and tags in
+// publicTags, and only the login they take.
+func publicOnly(full []byte) ([]byte, error) {
 	var doc yaml.Node
 	if err := yaml.Unmarshal(full, &doc); err != nil {
 		return nil, err
@@ -47,13 +42,27 @@ func withoutTag(full []byte, tag string) ([]byte, error) {
 	}
 	root := doc.Content[0]
 	if paths := mapValue(root, "paths"); paths != nil {
-		dropOperations(paths, tag)
+		keepOperations(paths)
 	}
 	if tags := mapValue(root, "tags"); tags != nil {
 		tags.Content = slices.DeleteFunc(tags.Content, func(t *yaml.Node) bool {
 			name := mapValue(t, "name")
-			return name != nil && name.Value == tag
+			return name == nil || !slices.Contains(publicTags, name.Value)
 		})
+	}
+	// The default login is the wallet's cookie; every public route names its own.
+	deleteKey(root, "security")
+	if schemes := mapValue(mapValue(root, "components"), "securitySchemes"); schemes != nil {
+		for i := 0; i+1 < len(schemes.Content); {
+			if schemes.Content[i].Value != publicScheme {
+				schemes.Content = slices.Delete(schemes.Content, i, i+2)
+				continue
+			}
+			i += 2
+		}
+	}
+	if components := mapValue(root, "components"); components != nil {
+		keepReferenced(root, components)
 	}
 	foldedAsLiteral(&doc)
 	var buf bytes.Buffer
@@ -77,9 +86,9 @@ func foldedAsLiteral(n *yaml.Node) {
 	}
 }
 
-// dropOperations removes from paths every operation tagged tag, and every
-// path left without an operation.
-func dropOperations(paths *yaml.Node, tag string) {
+// keepOperations keeps in paths only the operations tagged with one of
+// publicTags, and drops every path left without an operation.
+func keepOperations(paths *yaml.Node) {
 	var kept []*yaml.Node
 	for i := 0; i+1 < len(paths.Content); i += 2 {
 		item := paths.Content[i+1]
@@ -91,7 +100,8 @@ func dropOperations(paths *yaml.Node, tag string) {
 				fields = append(fields, key, value)
 				continue
 			}
-			if tags := mapValue(value, "tags"); tags != nil && slices.ContainsFunc(tags.Content, func(t *yaml.Node) bool { return t.Value == tag }) {
+			tags := mapValue(value, "tags")
+			if tags == nil || !slices.ContainsFunc(tags.Content, func(t *yaml.Node) bool { return slices.Contains(publicTags, t.Value) }) {
 				continue
 			}
 			operations++
@@ -110,10 +120,83 @@ func isOperation(key string) bool {
 }
 
 func mapValue(m *yaml.Node, key string) *yaml.Node {
+	if m == nil {
+		return nil
+	}
 	for i := 0; i+1 < len(m.Content); i += 2 {
 		if m.Content[i].Value == key {
 			return m.Content[i+1]
 		}
 	}
 	return nil
+}
+
+func deleteKey(m *yaml.Node, key string) {
+	for i := 0; i+1 < len(m.Content); i += 2 {
+		if m.Content[i].Value == key {
+			m.Content = slices.Delete(m.Content, i, i+2)
+			return
+		}
+	}
+}
+
+// componentsRef is the prefix of a $ref to a component.
+const componentsRef = "#/components/"
+
+// keepReferenced drops every component (schema, response, parameter, ...)
+// that nothing outside components references, directly or through another
+// kept component, so the internal routes' definitions leave with them.
+func keepReferenced(root, components *yaml.Node) {
+	used := map[string]bool{}
+	for i := 0; i+1 < len(root.Content); i += 2 {
+		if root.Content[i].Value != "components" {
+			collectRefs(root.Content[i+1], components, used)
+		}
+	}
+	for i := 0; i+1 < len(components.Content); i += 2 {
+		if kind := components.Content[i].Value; kind != "securitySchemes" {
+			dropUnused(components.Content[i+1], componentsRef+kind+"/", used)
+		}
+	}
+}
+
+// collectRefs adds to used every $ref under n, and the refs of the components
+// those name.
+func collectRefs(n, components *yaml.Node, used map[string]bool) {
+	for i, c := range n.Content {
+		if n.Kind == yaml.MappingNode && i%2 == 0 && c.Value == "$ref" && i+1 < len(n.Content) {
+			ref := n.Content[i+1].Value
+			if target := component(components, ref); !used[ref] && target != nil {
+				used[ref] = true
+				collectRefs(target, components, used)
+			}
+			used[ref] = true
+		}
+		collectRefs(c, components, used)
+	}
+}
+
+// dropUnused removes from entries every component whose ref (prefix plus its
+// name) is not in used.
+func dropUnused(entries *yaml.Node, prefix string, used map[string]bool) {
+	for j := 0; j+1 < len(entries.Content); {
+		if !used[prefix+entries.Content[j].Value] {
+			entries.Content = slices.Delete(entries.Content, j, j+2)
+			continue
+		}
+		j += 2
+	}
+}
+
+// component is the component ref names, nil when it is none.
+func component(components *yaml.Node, ref string) *yaml.Node {
+	rest, ok := strings.CutPrefix(ref, componentsRef)
+	if !ok {
+		return nil
+	}
+	kind, name, ok := strings.Cut(rest, "/")
+	if !ok {
+		return nil
+	}
+	return mapValue(mapValue(components, kind), name)
 }

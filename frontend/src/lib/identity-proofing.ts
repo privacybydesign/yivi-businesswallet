@@ -17,12 +17,10 @@ import type {
   DiplomaMode,
   EmploymentMode,
   FlowKind,
-  ProofingBranding,
   ProofingChannel,
   ProofingDataMatch,
   ProofingEmployment,
   ProofingFlow,
-  ProofingFlowBranding,
   ProofingFlowHosted,
   ProofingFlowSelection,
   ProofingFlowSpec,
@@ -237,7 +235,11 @@ type BsnPolicy = (typeof BSN_POLICIES)[number];
 // A new flow leaves the BSN out. A stored flow without a policy is shown as
 // what the proofing engine does with it (an unset policy leaves the BSN out,
 // privacy.DefaultBSNPolicy), so the editor says what the engine does.
-const NEW_FLOW_BSN_POLICY: BsnPolicy = "omit";
+export const BSN_POLICY_OMIT: BsnPolicy = "omit";
+export const BSN_POLICY_FULL: BsnPolicy = "retrieve";
+// What a flow that asks for the BSN keeps until the organisation picks.
+export const BSN_POLICY_ASKED: BsnPolicy = "mask";
+const NEW_FLOW_BSN_POLICY: BsnPolicy = BSN_POLICY_OMIT;
 const UNSET_BSN_POLICY: BsnPolicy = "omit";
 
 // The kinds of document the editor lets a flow accept, saved as the proofing
@@ -311,52 +313,10 @@ export function scansFace(draft: ProofingFlowDraft): boolean {
   );
 }
 
-// The service's steps that capture the face (proofing.faceSteps).
-const FACE_STEPS = new Set([
-  "face_verification",
-  "selfie",
-  "liveness",
-  "face_match",
-]);
-// The selfie location that takes the face in the browser
-// (proofing.selfieLocationBrowser).
-const SELFIE_LOCATION_BROWSER = "browser";
-
-// The eIDAS level a Yivi session reaches (proofing.yiviEIDASLevel).
-const YIVI_EIDAS_LEVEL = "low";
-
-// Whether the Yivi app can run a flow (proofing.yiviAppAvailable): unless it
-// matches the face against the sender's reference photo
-// (proofing.NeedsReferencePhoto: a face step without the chip read, outside
-// the browser), where the Yivi app matches against its credential's photo
-// instead, or requires a level above what a Yivi session reaches, or checks an
-// age the Yivi passport and id-card carry no claim for (AGE_OVER_CHOICES). A
-// document photo is taken in the browser, whichever app runs the session; a
-// flow the browser runs alone (browserOnly) needs no app at all.
-export function yiviAppAvailable(flow: {
-  steps: readonly string[];
-  browserOnly?: boolean;
-  apps?: readonly string[];
-  selfieLocation?: string;
-  requiredAssuranceLevel?: string;
-  requestedAttributes?: readonly string[];
-  ageOver?: number;
-}): boolean {
-  const needsReferencePhoto =
-    flow.steps.some((step) => FACE_STEPS.has(step)) &&
-    !flow.steps.includes(STEP_NFC_READ) &&
-    flow.selfieLocation !== SELFIE_LOCATION_BROWSER;
-  const levelMet =
-    !flow.requiredAssuranceLevel ||
-    flow.requiredAssuranceLevel === YIVI_EIDAS_LEVEL;
-  return (
-    !flow.browserOnly &&
-    allowsApp(flow, APP_YIVI) &&
-    !needsReferencePhoto &&
-    (!(flow.requestedAttributes ?? []).includes(ATTRIBUTE_AGE_OVER) ||
-      AGE_OVER_CHOICES.includes(flow.ageOver ?? 0)) &&
-    levelMet
-  );
+// Whether the Yivi app can run a flow, as the service answers it on the
+// flow (yiviApp): its rules live there alone.
+export function yiviAppAvailable(flow: { yiviApp?: boolean }): boolean {
+  return flow.yiviApp === true;
 }
 
 // The apps a flow may lock its sessions to (proofing.appIdem, appYivi).
@@ -371,13 +331,10 @@ export function allowsApp(
   return !flow.apps?.length || flow.apps.includes(app);
 }
 
-// Whether the Idem app can run a flow (proofing.idemAppAvailable): one with an
-// app step that the flow does not lock to the Yivi app.
-export function idemAppAvailable(flow: {
-  browserOnly?: boolean;
-  apps?: readonly string[];
-}): boolean {
-  return !flow.browserOnly && allowsApp(flow, APP_IDEM);
+// Whether the Idem app can run a flow, as the service answers it on the
+// flow (idemApp).
+export function idemAppAvailable(flow: { idemApp?: boolean }): boolean {
+  return flow.idemApp === true;
 }
 
 // The registered personal data (BRP, loaded in the Yivi app with DigiD),
@@ -640,6 +597,18 @@ export function attributeAvailable(
   const steps: readonly string[] = attr.steps;
   return draftSteps(draft).some((step) => steps.includes(step));
 }
+
+// Whether a draft keeps the face photos but releases no selfie: keeping it
+// alone does not hand it out, "selfie" must be ticked too.
+export function keepsSelfieUnreleased(draft: ProofingFlowDraft): boolean {
+  return (
+    draft.keepFacePhotos &&
+    attributeAvailable(draft, ATTRIBUTE_SELFIE) &&
+    !draft.requestedAttributes.has(ATTRIBUTE_SELFIE)
+  );
+}
+
+const ATTRIBUTE_SELFIE = "selfie";
 
 // The requested data a draft collects: ticked, with its step in the draft.
 export function collectedAttributes(draft: ProofingFlowDraft): string[] {
@@ -969,7 +938,10 @@ function acceptedDocuments(draft: ProofingFlowDraft): string[] {
 
 // The request body for a draft, as the service's editor builds it. Call only
 // on a draft flowDraftError accepts.
-export function flowSpecFromDraft(draft: ProofingFlowDraft): ProofingFlowSpec {
+export function flowSpecFromDraft(
+  draft: ProofingFlowDraft,
+  askedSteps: readonly StepReason[] = [],
+): ProofingFlowSpec {
   const requiredChecks = draftRequiredChecks(draft);
   const requestedAttributes = collectedAttributes(draft);
   const spec: ProofingFlowSpec = {
@@ -989,15 +961,16 @@ export function flowSpecFromDraft(draft: ProofingFlowDraft): ProofingFlowSpec {
     keepFacePhotos: draft.keepFacePhotos,
     alwaysReview: draft.alwaysReview,
   };
-  applyDraftOverrides(spec, draft, requestedAttributes);
+  applyDraftOverrides(spec, draft, [...requestedAttributes, ...askedSteps]);
   return spec;
 }
 
-// Sets the spec's fields a draft only sends when it sets them.
+// Sets the spec's fields a draft only sends when it sets them; reasons only
+// for what it collects.
 function applyDraftOverrides(
   spec: ProofingFlowSpec,
   draft: ProofingFlowDraft,
-  requestedAttributes: readonly string[],
+  collected: readonly string[],
 ): void {
   if (draft.faceVerification) {
     spec.faceProvider = scansFace(draft)
@@ -1013,7 +986,7 @@ function applyDraftOverrides(
     spec.checkThresholds = { [CHECK_FACE_MATCH]: draft.faceMatchThreshold };
   }
 
-  const reasons = savedReasons(draft, requestedAttributes);
+  const reasons = savedReasons(draft, collected);
   if (Object.keys(reasons).length > 0) {
     spec.attributeReasons = reasons;
   }
@@ -1303,6 +1276,34 @@ export function addressVerificationNote(
   }
 }
 
+// The rejection code for a check that fell short of its flow's level.
+const ASSURANCE_NOT_MET: ProofingRejectionCode = "ASSURANCE_NOT_MET";
+
+// Why a request was rejected. Falling short of the flow's level names the
+// level it needed and the one the check reached.
+export function requestRejectionReason(
+  request: {
+    errorCode?: string;
+    eidasLevel?: string;
+    requiredAssuranceLevel?: string;
+  },
+  t: TFunction,
+): string {
+  const code = request.errorCode ?? "";
+  const required = request.requiredAssuranceLevel ?? "";
+  if (code !== ASSURANCE_NOT_MET || required === "") {
+    return proofingRejectionReason(code, t);
+  }
+  const key = "identityProofing.rejectionReasons" as const;
+  const needs = assuranceLevelLabel(required, t);
+  return request.eidasLevel
+    ? t(`${key}.assuranceNotMetReached`, {
+        required: needs,
+        reached: assuranceLevelLabel(request.eidasLevel, t),
+      })
+    : t(`${key}.assuranceNotMetNone`, { required: needs });
+}
+
 // Why the proofing service did not approve a session, from its errorCode. An
 // unknown code is shown as is, so a new one still says something.
 export function proofingRejectionReason(code: string, t: TFunction): string {
@@ -1380,12 +1381,7 @@ export function dataRequestRefusal(
 // photo, the app, its session, then the address, the diploma upload and the
 // Verzekeringsbericht (when the flow has those steps).
 export type VerifyStage =
-  | "overview"
-  | "document"
-  | "method"
-  | "session"
-  | "address"
-  | "documents";
+  "overview" | "document" | "method" | "session" | "address" | "documents";
 
 export function verifyStages({
   app = true,
@@ -1475,11 +1471,7 @@ export function currentStage({
 // owes the statement (employmentOwed): the outcome it hands back is only ever
 // the one read after it.
 export type SessionView =
-  | "address"
-  | "documents"
-  | "outcome"
-  | "expired"
-  | "running";
+  "address" | "documents" | "outcome" | "expired" | "running";
 
 export function sessionView({
   status,
@@ -1666,7 +1658,7 @@ const MAX_AGE_OVER = 120;
 // The ages the editor offers: the usual legal limits, as ISO mDL and the EUDI
 // PID name them (age_over_NN), and the ones the Yivi passport and id-card
 // answer (overNN, openid4vpverifier.AgeClaim).
-const AGE_OVER_CHOICES = [12, 16, 18, 21, 65];
+export const AGE_OVER_CHOICES = [12, 16, 18, 21, 65];
 
 // The ages to choose from for a draft: AGE_OVER_CHOICES, plus the draft's own
 // age when a flow was saved with another, so editing it keeps it.
@@ -2040,6 +2032,7 @@ const PROOFING_ERROR_KEYS = {
   // An admin by role whose mandate was withdrawn: the backend refuses every
   // admin call, though the role still shows the admin's tabs.
   mandate_withdrawn: "identityProofing.errors.mandateWithdrawn",
+  wallet_not_active: "toasts.walletNotActive",
   legal_retention: "identityProofing.errors.legalRetention",
   // too_large is a diploma or Verzekeringsbericht upload's,
   // payload_too_large a branding logo's.
@@ -2208,6 +2201,20 @@ export function stepAsked(mode: AddressMode | undefined): boolean {
   return mode !== undefined && mode !== "off";
 }
 
+// The steps after the identity check whose reason, optional, a flow keeps in
+// attributeReasons beside the requested items.
+export const STEP_REASONS = ["address", "diplomas", "employment"] as const;
+export type StepReason = (typeof STEP_REASONS)[number];
+
+// The steps of STEP_REASONS a flow asks.
+export function askedStepReasons(modes: {
+  address: AddressMode;
+  diplomas: DiplomaMode;
+  employment: EmploymentMode;
+}): StepReason[] {
+  return STEP_REASONS.filter((step) => modes[step] !== "off");
+}
+
 // A flow version's steps in words, in the order the app runs them; a step the
 // wallet has no copy for shows as it is.
 export function flowStepLabels(
@@ -2313,9 +2320,7 @@ export function listedCount(
 // member's, on a flow no longer offered to members), rather than the org's,
 // which may not be that flow's.
 export type RetentionOf<F> =
-  | { kind: "org" }
-  | { kind: "flow"; flow: F }
-  | { kind: "unknown" };
+  { kind: "org" } | { kind: "flow"; flow: F } | { kind: "unknown" };
 
 export function peopleRetentionOf<F extends { id: string }>(
   flowId: string,
@@ -2498,35 +2503,6 @@ export function ownEndpointDeliveries(
   return deliveries.filter((d) => d.endpointUrl !== undefined);
 }
 
-// The branding a flow's mail and hosted page wear: its own fields where it is
-// custom and set them, else the org's. "Powered by" stays the org's. Mirrors
-// Branding.over in backend/internal/proofing/flow_branding.go.
-export function effectiveBranding(
-  org: ProofingBranding,
-  own: ProofingFlowBranding,
-): ProofingBranding {
-  if (!own.custom) {
-    return org;
-  }
-  return {
-    ...org,
-    displayName: own.displayName || org.displayName,
-    primaryColor: own.primaryColor || org.primaryColor,
-    supportContact: own.supportContact || org.supportContact,
-    privacyUrl: own.privacyUrl || org.privacyUrl,
-    logoUri: own.logoUri || org.logoUri,
-  };
-}
-
-// Whether saving a flow's Branding tab deletes branding of its own: it was
-// custom and goes back to the organisation's, its fields and logo included.
-export function dropsOwnBranding(
-  saved: ProofingFlowBranding,
-  custom: boolean,
-): boolean {
-  return saved.custom && !custom;
-}
-
 // The languages a hosted page form shows ticked: none saved is every one.
 export function selectedLocales(saved: readonly string[]): string[] {
   return saved.length === 0 ? [...SUPPORTED_LANGUAGES] : [...saved];
@@ -2568,6 +2544,7 @@ export function hostedDraftDirty(
     draft.enabled !== seed.enabled ||
     draft.completion !== seed.completion ||
     savedReturnUrl(draft) !== seed.returnUrl ||
+    draft.followUp !== seed.followUp ||
     draft.locales.join() !== seed.locales.join()
   );
 }
@@ -2860,6 +2837,26 @@ export function isDocumentVerdict(
   value: string,
 ): value is (typeof DOCUMENT_VERDICTS)[number] {
   return (DOCUMENT_VERDICTS as readonly string[]).includes(value);
+}
+
+// The fields a document scan compares between the MRZ and the printed text,
+// as the scan service names them.
+export const ZONE_FIELDS = [
+  "surname",
+  "given_names",
+  "document_number",
+  "date_of_birth",
+  "date_of_expiry",
+  "sex",
+  "nationality_code",
+  "issuing_state_code",
+  "personal_number",
+] as const;
+
+export function isZoneField(
+  value: string,
+): value is (typeof ZONE_FIELDS)[number] {
+  return (ZONE_FIELDS as readonly string[]).includes(value);
 }
 
 export const CHECK_OUTCOMES = [

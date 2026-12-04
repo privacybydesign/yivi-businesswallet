@@ -125,3 +125,14 @@ func TestReadableForegroundAAPrefersTheHigherContrastCandidate(t *testing.T) {
 		t.Errorf("on %s the foreground %q is only %.2f:1", mid, got, contrastRatio(got, mid))
 	}
 }
+
+// A proofing brand's colours and font go over the theme's seeds; what it leaves
+// empty stays the theme's.
+func TestProofingBrandOverSeeds(t *testing.T) {
+	theme := Seeds{PrimaryColor: "#111111", TextColor: "#222222", LinkColor: "#333333", FontFamily: "Arial"}
+	got := ProofingBrand{PrimaryColor: "#0055aa", Seeds: Seeds{LinkColor: "#123456"}}.over(theme)
+	want := Seeds{PrimaryColor: "#0055aa", TextColor: "#222222", LinkColor: "#123456", FontFamily: "Arial"}
+	if got != want {
+		t.Errorf("over = %+v, want %+v", got, want)
+	}
+}

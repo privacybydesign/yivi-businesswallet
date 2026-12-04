@@ -2,32 +2,90 @@ package openid4vciissuer
 
 import (
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"math/big"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/golang-jwt/jwt/v5"
 )
 
-// eudiStub mimics the EU reference issuer's /credentialOfferReq2, keeping the
-// decoded offer payload it was sent.
-func eudiStub(t *testing.T, got *eudiOfferPayload) *httptest.Server {
+// testSigner signs like walletunit.Signer: ES256 with its certificate in x5c.
+type testSigner struct {
+	key  *ecdsa.PrivateKey
+	leaf *x509.Certificate
+}
+
+func (s testSigner) Sign(typ string, claims jwt.MapClaims) (string, error) {
+	token := jwt.NewWithClaims(jwt.SigningMethodES256, claims)
+	token.Header["typ"] = typ
+	token.Header["x5c"] = []string{base64.StdEncoding.EncodeToString(s.leaf.Raw)}
+	return token.SignedString(s.key)
+}
+
+func testOfferSigner(t *testing.T) testSigner {
+	t.Helper()
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tmpl := &x509.Certificate{SerialNumber: big.NewInt(1), NotBefore: time.Now(), NotAfter: time.Now().Add(time.Hour)}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	leaf, err := x509.ParseCertificate(der)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return testSigner{key: key, leaf: leaf}
+}
+
+// eudiStub mimics the EU reference issuer's /credentialOfferReq2: it takes only a
+// request JWT signed by trusted, with exp and iat, and keeps the offer payload.
+func eudiStub(t *testing.T, trusted testSigner, got *eudiOfferPayload) *httptest.Server {
 	t.Helper()
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /credentialOfferReq2", func(w http.ResponseWriter, r *http.Request) {
-		parts := strings.Split(r.FormValue("request"), ".")
-		if len(parts) != 3 {
-			http.Error(w, "bad request", http.StatusBadRequest)
+		if r.FormValue("request") == "" {
+			http.Error(w, `{"error":"invalid_request","error_description":"Missing request JWT"}`, http.StatusBadRequest)
 			return
 		}
-		raw, err := base64.RawURLEncoding.DecodeString(parts[1])
-		if err != nil || json.Unmarshal(raw, got) != nil {
-			http.Error(w, "bad payload", http.StatusBadRequest)
+		var claims struct {
+			jwt.RegisteredClaims
+			eudiOfferPayload
+		}
+		_, err := jwt.ParseWithClaims(r.FormValue("request"), &claims, func(tok *jwt.Token) (any, error) {
+			x5c, _ := tok.Header["x5c"].([]any)
+			if len(x5c) == 0 {
+				return nil, errors.New("no x5c")
+			}
+			der, err := base64.StdEncoding.DecodeString(x5c[0].(string))
+			if err != nil {
+				return nil, err
+			}
+			leaf, err := x509.ParseCertificate(der)
+			if err != nil || !leaf.Equal(trusted.leaf) {
+				return nil, errors.New("untrusted signer")
+			}
+			return leaf.PublicKey, nil
+		}, jwt.WithValidMethods([]string{"ES256"}), jwt.WithExpirationRequired(), jwt.WithIssuedAt())
+		// The issuer also caps the request's lifetime at an hour.
+		if err != nil || claims.IssuedAt == nil || claims.ExpiresAt.Sub(claims.IssuedAt.Time) > time.Hour {
+			http.Error(w, "bad request JWT", http.StatusUnauthorized)
 			return
 		}
+		*got = claims.eudiOfferPayload
 		_ = json.NewEncoder(w).Encode(map[string]any{
 			"credential_issuer":            "https://eudi-issuer.example",
 			"credential_configuration_ids": []string{got.Credentials[0].CredentialConfigurationID},
@@ -38,9 +96,6 @@ func eudiStub(t *testing.T, got *eudiOfferPayload) *httptest.Server {
 			}},
 		})
 	})
-	mux.HandleFunc("GET /.well-known/openid-credential-issuer", func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = w.Write([]byte("{}"))
-	})
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 	return srv
@@ -48,8 +103,9 @@ func eudiStub(t *testing.T, got *eudiOfferPayload) *httptest.Server {
 
 func TestEudiIssuerCreateOffer(t *testing.T) {
 	var sent eudiOfferPayload
-	srv := eudiStub(t, &sent)
-	iss := NewEudiIssuer(srv.URL+"/", srv.Client())
+	signer := testOfferSigner(t)
+	srv := eudiStub(t, signer, &sent)
+	iss := NewEudiIssuer(srv.URL+"/", signer, srv.Client())
 
 	offer, err := iss.CreateOffer(context.Background(), OfferRequest{
 		CredentialConfigID: "we-build-lei",
@@ -81,10 +137,20 @@ func TestEudiIssuerCreateOffer(t *testing.T) {
 	}
 }
 
+func TestEudiIssuerRejectedWithAnotherSigner(t *testing.T) {
+	var sent eudiOfferPayload
+	srv := eudiStub(t, testOfferSigner(t), &sent)
+	_, err := NewEudiIssuer(srv.URL, testOfferSigner(t), srv.Client()).CreateOffer(context.Background(), OfferRequest{CredentialConfigID: "we-build-lei"})
+	if err == nil {
+		t.Fatal("offer signed by an untrusted key was accepted")
+	}
+}
+
 func TestEudiIssuerKeepsAGivenIssuingCountry(t *testing.T) {
 	var sent eudiOfferPayload
-	srv := eudiStub(t, &sent)
-	_, err := NewEudiIssuer(srv.URL, srv.Client()).CreateOffer(context.Background(), OfferRequest{
+	signer := testOfferSigner(t)
+	srv := eudiStub(t, signer, &sent)
+	_, err := NewEudiIssuer(srv.URL, signer, srv.Client()).CreateOffer(context.Background(), OfferRequest{
 		CredentialConfigID: "we-build-eucc",
 		Claims:             map[string]any{"issuing_country": "BE"},
 	})
@@ -97,7 +163,7 @@ func TestEudiIssuerKeepsAGivenIssuingCountry(t *testing.T) {
 }
 
 func TestEudiIssuerHasNoStatusOrRevocation(t *testing.T) {
-	iss := NewEudiIssuer("http://unused", http.DefaultClient)
+	iss := NewEudiIssuer("http://unused", nil, http.DefaultClient)
 	st, err := iss.Status(context.Background(), "", "eudi:state-1")
 	if err != nil || st.Status != StatusPending {
 		t.Errorf("status = %+v, %v", st, err)
@@ -109,8 +175,9 @@ func TestEudiIssuerHasNoStatusOrRevocation(t *testing.T) {
 
 func TestRulebookRouterRoutesRulebookOffers(t *testing.T) {
 	var sent eudiOfferPayload
-	srv := eudiStub(t, &sent)
-	router := RulebookRouter{Default: NewStubIssuer(), Rulebooks: NewEudiIssuer(srv.URL, srv.Client())}
+	signer := testOfferSigner(t)
+	srv := eudiStub(t, signer, &sent)
+	router := RulebookRouter{Default: NewStubIssuer(), Rulebooks: NewEudiIssuer(srv.URL, signer, srv.Client())}
 	ctx := context.Background()
 
 	rb, err := router.CreateOffer(ctx, OfferRequest{CredentialConfigID: "we-build-lei", Rulebook: true})
@@ -147,7 +214,7 @@ func (f fakeEntries) Taken(_ context.Context, issuanceID string) (bool, error) {
 func TestEudiIssuerWithStatusList(t *testing.T) {
 	ctx := context.Background()
 	collected := EudiIssuanceID("state-1")
-	iss := NewEudiIssuer("http://unused", http.DefaultClient).WithStatusList(fakeEntries{collected: true})
+	iss := NewEudiIssuer("http://unused", nil, http.DefaultClient).WithStatusList(fakeEntries{collected: true})
 
 	st, err := iss.Status(ctx, "", collected)
 	if err != nil || st.Status != StatusIssued || st.CredentialUUID != collected {
@@ -175,7 +242,7 @@ func (r *revokeRecorder) RevokeCredential(_ context.Context, _, credentialUUID s
 func TestRulebookRouterRoutesRevocations(t *testing.T) {
 	ctx := context.Background()
 	def := &revokeRecorder{StubIssuer: NewStubIssuer()}
-	router := RulebookRouter{Default: def, Rulebooks: NewEudiIssuer("http://unused", http.DefaultClient)}
+	router := RulebookRouter{Default: def, Rulebooks: NewEudiIssuer("http://unused", nil, http.DefaultClient)}
 
 	if err := router.RevokeCredential(ctx, "", EudiIssuanceID("state-1")); !errors.Is(err, ErrNoStatusListBit) {
 		t.Errorf("rulebook revoke without a status list = %v, want ErrNoStatusListBit", err)
@@ -189,5 +256,24 @@ func TestRulebookRouterRoutesRevocations(t *testing.T) {
 	router.Rulebooks = router.Rulebooks.WithStatusList(fakeEntries{})
 	if !router.RulebookStatusList() {
 		t.Error("RulebookStatusList = false with a status list")
+	}
+}
+
+// Upstream 0.11 serves no health route and leaves its metadata to the frontend,
+// so Ping asks for an offer without a request: 400 means the issuer is up and
+// takes offer requests, 403 that they are switched off.
+func TestEudiIssuerPing(t *testing.T) {
+	var sent eudiOfferPayload
+	srv := eudiStub(t, testOfferSigner(t), &sent)
+	if err := NewEudiIssuer(srv.URL, nil, srv.Client()).Ping(context.Background()); err != nil {
+		t.Errorf("ping a running issuer: %v", err)
+	}
+
+	off := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		http.Error(w, "Credential offer requests are disabled", http.StatusForbidden)
+	}))
+	t.Cleanup(off.Close)
+	if err := NewEudiIssuer(off.URL, nil, off.Client()).Ping(context.Background()); err == nil {
+		t.Error("ping an issuer with offer requests off succeeded")
 	}
 }

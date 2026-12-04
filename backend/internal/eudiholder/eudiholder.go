@@ -33,7 +33,12 @@ var ErrNotConfigured = errors.New("eudiholder: engine not configured")
 
 // ErrOfferUsed means the issuer refused the offer's pre-authorized code: it was
 // already used or has expired, so no retry can redeem the offer.
-var ErrOfferUsed = errors.New("eudiholder: the issuer no longer accepts this offer")
+var (
+	ErrOfferUsed = errors.New("eudiholder: the issuer no longer accepts this offer")
+	// ErrCredentialNotFound is returned when the engine holds no credential material
+	// under a ref.
+	ErrCredentialNotFound = errors.New("eudiholder: credential not found")
+)
 
 // Holder is the per-organization holder-wallet engine seam. Accept the
 // interface; the concrete engine (stub or irmago-backed) is injected at boot.
@@ -85,6 +90,15 @@ type Holder interface {
 	// shows a friendly, localized name and logo without a per-row Claims fetch. An
 	// org that holds nothing yields an empty (non-nil) map.
 	Displays(ctx context.Context, orgID uuid.UUID, lang string) (map[string]HeldDisplay, error)
+
+	// Raw returns the credential material stored under ref: the SD-JWT VC exactly
+	// as its issuer signed it, without the key-binding JWT. The issuer's signature
+	// covers those bytes, so a caller that has to keep the credential verifiable —
+	// the data-portability export — copies them rather than re-encoding what Claims
+	// decoded. Reports ErrCredentialNotFound for a ref the engine does not know;
+	// unlike Claims there is no vct fallback, since a credential's bytes are not
+	// interchangeable with a sibling's the way a display view is.
+	Raw(ctx context.Context, orgID uuid.UUID, ref string) ([]byte, error)
 
 	// Validities resolves, for every credential the organization holds, its expiry
 	// and last known revocation state keyed by the engine credential-instance id —
@@ -153,6 +167,14 @@ type Credential struct {
 	IssuedAt time.Time
 	// ExpiresAt is the exp claim; nil if the credential does not expire.
 	ExpiresAt *time.Time
+	// Status is the credential's status.status_list claim; nil when it has none.
+	Status *StatusReference
+}
+
+// StatusReference is a credential's entry in its issuer's Token Status List.
+type StatusReference struct {
+	URI   string
+	Index uint64
 }
 
 // Redeemed is the outcome of redeeming a credential offer: the fields the caller

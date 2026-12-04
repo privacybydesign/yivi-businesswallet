@@ -66,6 +66,21 @@ func TestEmploymentReviewResult(t *testing.T) {
 	}
 }
 
+// The API carries the selfie the engine released (a flow keeping the face
+// photos and requesting it) for an approval only.
+func TestAPIResultSelfie(t *testing.T) {
+	req := Request{ID: uuid.New(), Status: StatusApproved}
+	selfie := &proofingprovider.Image{MimeType: "image/png", Base64: "c2VsZmll"}
+	identity := proofingprovider.Identity{Result: proofingprovider.Result{Status: proofingprovider.StatusApproved}, Selfie: selfie}
+	if out := newAPIResultResponse(req, identity, time.Now()); out.Selfie == nil || out.Selfie.Data != selfie.Base64 {
+		t.Errorf("approved selfie = %+v, want the released one", out.Selfie)
+	}
+	identity.Status = proofingprovider.StatusNeedsReview
+	if out := newAPIResultResponse(req, identity, time.Now()); out.Selfie != nil {
+		t.Errorf("selfie in review = %+v, want none", out.Selfie)
+	}
+}
+
 // An age_over flow's approval carries the age answer in the identity, and a
 // rejection carries no identity at all.
 func TestAPIResultAgeOver(t *testing.T) {
@@ -170,5 +185,68 @@ func TestAPIResultShowsWhatTheFlowAskedFor(t *testing.T) {
 		if _, ok := entry[key]; ok {
 			t.Errorf("%s present, the flow reads no chip", key)
 		}
+	}
+}
+
+// A Yivi document carries the chip check its issuer ran, shown as a chip
+// read's when the session asked for it.
+func TestAPIResultShowsTheYiviChipCheck(t *testing.T) {
+	identity := proofingprovider.Identity{
+		Result: proofingprovider.Result{Status: proofingprovider.StatusApproved},
+		Asked:  &proofingprovider.Asked{ChipChecks: true},
+		Evidence: &proofingprovider.Evidence{
+			Type: proofingprovider.EvidenceYivi, PassiveAuth: proofingprovider.CheckValid, ActiveAuth: proofingprovider.CheckValid,
+		},
+	}
+	out := newAPIResultResponse(Request{ID: uuid.New(), Status: StatusApproved}, identity, time.Now())
+	entry := out.Evidence[0]
+	if v := entry.PassiveAuth.Value(); v == nil || *v != proofingprovider.CheckValid {
+		t.Errorf("passiveAuth = %v, want %s", v, proofingprovider.CheckValid)
+	}
+	if v := entry.ActiveAuth.Value(); v == nil || *v != proofingprovider.CheckValid {
+		t.Errorf("activeAuth = %v, want %s", v, proofingprovider.CheckValid)
+	}
+}
+
+type heldResultReader struct {
+	req      Request
+	identity proofingprovider.Identity
+}
+
+func (r heldResultReader) RequestResult(context.Context, uuid.UUID, uuid.UUID) (Request, proofingprovider.Identity, error) {
+	return r.req, r.identity, nil
+}
+
+func (heldResultReader) RequestDiplomas(context.Context, []uuid.UUID) (map[uuid.UUID][]Diploma, error) {
+	return nil, nil
+}
+
+// A data request the engine approved waits for the org's review; the API
+// result shows the person only once it is approved.
+func TestAPIResultHidesADataRequestInReview(t *testing.T) {
+	completed := time.Now()
+	reader := heldResultReader{
+		req: Request{ID: uuid.New(), Status: StatusNeedsReview, FlowKind: FlowDataAccess},
+		identity: proofingprovider.Identity{
+			Result:    proofingprovider.Result{Status: proofingprovider.StatusApproved, CompletedAt: &completed},
+			GivenName: "Anna", FamilyName: "Jansen",
+			Photo: &proofingprovider.Image{MimeType: "image/jpeg", Base64: "AAAA"},
+		},
+	}
+	out, err := sessionResult(context.Background(), reader, uuid.New(), reader.req.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.Identity != nil || out.VerifiedAt != nil || out.Photo != nil {
+		t.Errorf("identity %v, verifiedAt %v, photo %v: want none before the review approves it", out.Identity, out.VerifiedAt, out.Photo)
+	}
+}
+
+// The session shows a data request's proofed name only once its review
+// approves it, as the result shows the person.
+func TestAPISessionHidesADataRequestsNameInReview(t *testing.T) {
+	req := Request{ID: uuid.New(), Status: StatusNeedsReview, FlowKind: FlowDataAccess, ProofedName: "Anna Jansen"}
+	if got := newAPISessionResponse(req, time.Now()).ProofedName; got != "" {
+		t.Errorf("proofedName = %q, want none before the review approves it", got)
 	}
 }

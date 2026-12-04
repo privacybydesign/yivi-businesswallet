@@ -18,11 +18,18 @@ import {
   previewBrandingMail,
   type BrandingMailPreview,
   type BrandingMailPreviewInput,
+  createProofingBrand,
+  deleteProofingBrand,
+  getProofingBrands,
+  updateProofingBrand,
+  type ProofingBrand,
+  type ProofingBrandInput,
   activateProofingFlowVersion,
   checkReviewLinkSeals,
   decideReviewLinkItem,
   getReviewLink,
   createProofingFlow,
+  checkProofingFlow,
   createProofingFlowVersion,
   createProofingRequest,
   getProofingSettings,
@@ -58,9 +65,9 @@ import {
   getHostedProofingStatus,
   startHostedProofing,
   declineHostedProofing,
-  getProofingFlowBranding,
+  getProofingFlowBrand,
   getProofingFlowHosted,
-  saveProofingFlowBranding,
+  saveProofingFlowBrand,
   saveProofingFlowHosted,
   saveProofingFlowDiplomas,
   saveProofingFlowAddress,
@@ -88,6 +95,7 @@ import {
   type ProofingSettingsUpdate,
   type ProofingFlow,
   type ProofingFlowSelection,
+  type ProofingFlowCheck,
   type ProofingFlowSpec,
   type ProofingRequest,
   type ProofingRequestInput,
@@ -114,8 +122,7 @@ import {
   type ProofingReviewInput,
   type ProofingResult,
   type ProofingPause,
-  type ProofingFlowBranding,
-  type ProofingFlowBrandingInput,
+  type ProofingFlowBrand,
   type ProofingFlowHosted,
   type DiplomaMode,
   type AddressMode,
@@ -242,6 +249,21 @@ function proofingFlowHostedQueryKey(
   return [...proofingFlowsQueryKey(slug), flowId, "hosted"];
 }
 
+// The service's answer on what saving spec would do. The last answer stays
+// while the next one loads, so the wizard does not flicker.
+export function useProofingFlowCheckQuery(
+  slug: string,
+  flowId: string,
+  spec: ProofingFlowSpec,
+): UseQueryResult<ProofingFlowCheck, Error> {
+  return useQuery({
+    queryKey: [...proofingSettingsQueryKey(slug), "flowCheck", flowId, spec],
+    queryFn: ({ signal }) => checkProofingFlow(slug, flowId, spec, signal),
+    enabled: slug !== "",
+    placeholderData: keepPreviousData,
+  });
+}
+
 export function useProofingFlowHostedQuery(
   slug: string,
   flowId: string,
@@ -270,40 +292,37 @@ export function useSaveFlowHostedMutation(
   });
 }
 
-function proofingFlowBrandingQueryKey(
+function proofingFlowBrandQueryKey(
   slug: string,
   flowId: string,
 ): readonly string[] {
-  return [...proofingFlowsQueryKey(slug), flowId, "branding"];
+  return [...proofingFlowsQueryKey(slug), flowId, "brand"];
 }
 
-export function useProofingFlowBrandingQuery(
+export function useProofingFlowBrandQuery(
   slug: string,
   flowId: string,
-): UseQueryResult<ProofingFlowBranding, Error> {
+): UseQueryResult<ProofingFlowBrand, Error> {
   return useQuery({
-    queryKey: proofingFlowBrandingQueryKey(slug, flowId),
-    queryFn: ({ signal }) => getProofingFlowBranding(slug, flowId, signal),
+    queryKey: proofingFlowBrandQueryKey(slug, flowId),
+    queryFn: ({ signal }) => getProofingFlowBrand(slug, flowId, signal),
     enabled: slug !== "" && flowId !== "",
   });
 }
 
-export function useSaveFlowBrandingMutation(
+export function useSaveFlowBrandMutation(
   slug: string,
   flowId: string,
-): UseMutationResult<ProofingFlowBranding, Error, ProofingFlowBrandingInput> {
+): UseMutationResult<ProofingFlowBrand, Error, string | null> {
   const queryClient = useQueryClient();
   const { t } = useTranslation();
   return useMutation({
-    mutationFn: (input) => saveProofingFlowBranding(slug, flowId, input),
+    mutationFn: (brandId) => saveProofingFlowBrand(slug, flowId, brandId),
     // The form shows a failure itself; the global toast would say it twice.
     meta: { suppressErrorToast: true },
     onSuccess: (saved) => {
       toast.success(t("toasts.identityProofingBrandingSaved"));
-      queryClient.setQueryData(
-        proofingFlowBrandingQueryKey(slug, flowId),
-        saved,
-      );
+      queryClient.setQueryData(proofingFlowBrandQueryKey(slug, flowId), saved);
     },
   });
 }
@@ -623,6 +642,62 @@ export function useBrandingMailPreviewQuery(
     queryFn: ({ signal }) => previewBrandingMail(slug, input, signal),
     enabled: slug !== "",
     placeholderData: keepPreviousData,
+  });
+}
+
+function proofingBrandsQueryKey(slug: string): readonly string[] {
+  return [...proofingSettingsQueryKey(slug), "brands"];
+}
+
+export function useProofingBrandsQuery(
+  slug: string,
+): UseQueryResult<ProofingBrand[], Error> {
+  return useQuery({
+    queryKey: proofingBrandsQueryKey(slug),
+    queryFn: ({ signal }) => getProofingBrands(slug, signal),
+    enabled: slug !== "",
+  });
+}
+
+// Saves a new brand (no id) or replaces one; the list is fetched again.
+export function useSaveBrandMutation(
+  slug: string,
+): UseMutationResult<
+  ProofingBrand,
+  Error,
+  { id?: string; input: ProofingBrandInput }
+> {
+  const queryClient = useQueryClient();
+  const { t } = useTranslation();
+  return useMutation({
+    mutationFn: ({ id, input }) =>
+      id === undefined
+        ? createProofingBrand(slug, input)
+        : updateProofingBrand(slug, id, input),
+    // The form shows a failure itself; the global toast would say it twice.
+    meta: { suppressErrorToast: true },
+    onSuccess: () => {
+      toast.success(t("toasts.identityProofingBrandSaved"));
+      void queryClient.invalidateQueries({
+        queryKey: proofingBrandsQueryKey(slug),
+      });
+    },
+  });
+}
+
+export function useDeleteBrandMutation(
+  slug: string,
+): UseMutationResult<void, Error, string> {
+  const queryClient = useQueryClient();
+  const { t } = useTranslation();
+  return useMutation({
+    mutationFn: (id) => deleteProofingBrand(slug, id),
+    onSuccess: () => {
+      toast.success(t("toasts.identityProofingBrandRemoved"));
+      void queryClient.invalidateQueries({
+        queryKey: proofingBrandsQueryKey(slug),
+      });
+    },
   });
 }
 

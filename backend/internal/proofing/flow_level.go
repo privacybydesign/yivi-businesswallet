@@ -62,7 +62,7 @@ func withLevelNeeds(in proofingprovider.FlowSpec) (proofingprovider.FlowSpec, er
 		in.CheckThresholds[checkFaceMatch] = needs.minFaceMatch
 	}
 	// A level the Yivi app cannot reach runs in the Idem app, which reads the chip.
-	if len(in.Apps) > 0 && !slices.Contains(in.Apps, appIdem) && !meetsAssurance(yiviEIDASLevel, in.RequiredAssuranceLevel) {
+	if len(in.Apps) > 0 && !slices.Contains(in.Apps, appIdem) && !meetsAssurance(yiviMaxEIDASLevel, in.RequiredAssuranceLevel) {
 		in.Apps = append(slices.Clone(in.Apps), appIdem)
 	}
 	return in, nil

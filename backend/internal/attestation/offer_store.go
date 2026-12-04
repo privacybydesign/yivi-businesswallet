@@ -114,12 +114,20 @@ func (s *Store) RecordOffer(ctx context.Context, orgID uuid.UUID, in OfferInput)
 // newest first. Decided offers are not listed: an accepted one is visible as a
 // held credential, a declined one only in the audit log.
 func (s *Store) ListPendingOffers(ctx context.Context, orgID uuid.UUID) ([]CredentialOffer, error) {
-	const query = `SELECT ` + offerColumns + ` FROM credential_offers
-		WHERE organization_id = $1 AND status = $2
-		ORDER BY received_at DESC`
-	rows, err := s.db.Query(ctx, query, orgID, OfferPending)
+	return s.listOffers(ctx, `WHERE organization_id = $1 AND status = $2`, orgID, OfferPending)
+}
+
+// ListOffers returns every offer the organization received, decided ones
+// included, newest first.
+func (s *Store) ListOffers(ctx context.Context, orgID uuid.UUID) ([]CredentialOffer, error) {
+	return s.listOffers(ctx, `WHERE organization_id = $1`, orgID)
+}
+
+func (s *Store) listOffers(ctx context.Context, where string, args ...any) ([]CredentialOffer, error) {
+	query := `SELECT ` + offerColumns + ` FROM credential_offers ` + where + ` ORDER BY received_at DESC`
+	rows, err := s.db.Query(ctx, query, args...)
 	if err != nil {
-		return nil, fmt.Errorf("attestation: list offers org %s: %w", orgID, err)
+		return nil, fmt.Errorf("attestation: list offers org %v: %w", args[0], err)
 	}
 	defer rows.Close()
 

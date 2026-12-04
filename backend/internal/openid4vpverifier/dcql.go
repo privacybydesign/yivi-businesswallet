@@ -145,7 +145,7 @@ const (
 	// and is asked for a VOG, one scan establishes the identity the VOG is then
 	// matched against. Its vog claim list is dynamic like ScopeVog's.
 	ScopeIdentityVog
-	// ScopeProofing discloses a passport, id-card OR residence permit, for the
+	// ScopeProofing discloses a passport, id-card, residence permit OR driving licence, for the
 	// identity proofing Yivi method (internal/proofing): its photo only when the
 	// flow keeps it.
 	ScopeProofing
@@ -282,8 +282,8 @@ const (
 )
 
 // ProofingRequest is an identity proofing disclosure: any one of Sources, the
-// flow's accepted documents (empty is a passport, id-card or residence
-// permit), with the Claims a flow adds to a document (the photo, an age claim)
+// flow's accepted documents (empty is a passport, id-card, residence permit
+// or driving licence), with the Claims a flow adds to a document (the photo, an age claim)
 // and, with Address, the registered address as well. BSN asks the personal
 // data's BSN too.
 type ProofingRequest struct {
@@ -294,34 +294,36 @@ type ProofingRequest struct {
 }
 
 // defaultProofingSources are what a request naming no source asks.
-var defaultProofingSources = []string{SourcePassport, SourceIdentityCard, SourceResidencePermit}
+var defaultProofingSources = []string{SourcePassport, SourceIdentityCard, SourceResidencePermit, SourceDrivingLicence}
 
 // proofingRequestQuery offers the holder each of req's sources as an option of
 // one credential set: they share one. A document credential discloses the
-// name, nationality and date of birth (an age claim replaces it) plus req's
+// name, nationality, its expiry date (the engine refuses an expired one), its
+// issuing country (a flow may restrict it) and date of birth (an age claim replaces it) plus req's
 // claims; the personal data its name and date of birth, which ties a
-// photographed document to the person, an age claim and whether the holder is
-// Dutch, never a photo.
+// photographed document to the person, the DigiD level it was loaded with, an
+// age claim and whether the holder is Dutch, never a photo or the chip check,
+// which it does not have.
 func (v vcts) proofingRequestQuery(req ProofingRequest) dcqlQuery {
 	sources := req.Sources
 	if len(sources) == 0 {
 		sources = defaultProofingSources
 	}
-	names := []string{ClaimGivenNames, ClaimFamilyName, ClaimNationality}
+	names := []string{ClaimGivenNames, ClaimFamilyName, ClaimNationality, ClaimDateOfExpiry}
 	if !slices.ContainsFunc(req.Claims, isAgeClaim) {
 		names = append(names, ClaimDateOfBirth)
 	}
-	documentClaims := claimPaths(append(slices.Clone(names), req.Claims...)...)
+	documentClaims := claimPaths(append(append(slices.Clone(names), ClaimIssuingCountry), req.Claims...)...)
 	// A driving licence has no nationality, so asking it would leave the
 	// holder unable to share one.
 	licenceNames := slices.DeleteFunc(slices.Clone(names), func(c string) bool { return c == ClaimNationality })
-	licenceClaims := claimPaths(append(licenceNames, req.Claims...)...)
-	personalNames := []string{ClaimPersonalFirstNames, ClaimPersonalPrefix, ClaimPersonalFamilyName, ClaimPersonalDateOfBirth}
+	licenceClaims := claimPaths(append(append(licenceNames, ClaimIssuingMemberState), req.Claims...)...)
+	personalNames := []string{ClaimPersonalFirstNames, ClaimPersonalPrefix, ClaimPersonalFamilyName, ClaimPersonalDateOfBirth, ClaimPersonalDigidLevel}
 	if req.BSN {
 		personalNames = append(personalNames, ClaimPersonalBSN)
 	}
 	personalNames = append(personalNames,
-		slices.DeleteFunc(slices.Clone(req.Claims), func(c string) bool { return c == ClaimPhoto })...)
+		slices.DeleteFunc(slices.Clone(req.Claims), func(c string) bool { return c == ClaimPhoto || c == ClaimActiveAuthentication })...)
 
 	var q dcqlQuery
 	var options [][]string

@@ -235,49 +235,6 @@ export function getQerdsAddresses(
   });
 }
 
-export function createQerdsAddress(
-  slug: string,
-  input: { localPart?: string; default?: boolean },
-  signal?: AbortSignal,
-): Promise<QerdsAddress> {
-  return request(`/api/v1/orgs/${encodeURIComponent(slug)}/qerds/addresses`, {
-    schema: qerdsAddressSchema,
-    method: "POST",
-    body: input,
-    signal,
-  });
-}
-
-export function setDefaultQerdsAddress(
-  slug: string,
-  addressId: string,
-  signal?: AbortSignal,
-): Promise<QerdsAddress> {
-  return request(
-    `/api/v1/orgs/${encodeURIComponent(slug)}/qerds/addresses/${encodeURIComponent(addressId)}/default`,
-    {
-      schema: qerdsAddressSchema,
-      method: "POST",
-      signal,
-    },
-  );
-}
-
-export function deleteQerdsAddress(
-  slug: string,
-  addressId: string,
-  signal?: AbortSignal,
-): Promise<void> {
-  return request(
-    `/api/v1/orgs/${encodeURIComponent(slug)}/qerds/addresses/${encodeURIComponent(addressId)}`,
-    {
-      schema: z.void(),
-      method: "DELETE",
-      signal,
-    },
-  );
-}
-
 export function getQerdsContacts(
   slug: string,
   signal?: AbortSignal,

@@ -175,6 +175,9 @@ export const en = {
     claimedHint: "This credential has been added to your wallet.",
     notFoundTitle: "Credential not found",
     notFoundHint: "This claim link is not valid or has expired.",
+    unavailableTitle: "Credential not available",
+    unavailableHint:
+      "The organization withdrew this offer, so it can no longer be claimed. Contact them if you expected a credential.",
     errorTitle: "Something went wrong",
     errorHint: "This credential could not be loaded. Please try again.",
   },
@@ -609,6 +612,10 @@ export const en = {
         "the document photo did not succeed in any of its attempts",
       documentMismatch: "the document photographed is not the one read",
       assuranceNotMet: "below the flow's required assurance level",
+      assuranceNotMetReached:
+        "below the flow's required level: it needs eIDAS {{required}}, this check reached eIDAS {{reached}}",
+      assuranceNotMetNone:
+        "below the flow's required level: it needs eIDAS {{required}}, this check reached no eIDAS level",
       manualReviewRejected: "refused by a reviewer",
       reviewNotHolder: "a reviewer found that what was sent is someone else's",
       reviewAltered: "a reviewer found that what was sent looks altered",
@@ -844,6 +851,10 @@ export const en = {
     },
     send: {
       title: "Verify a person",
+      brand: "Brand",
+      brandOrg: "Your own branding",
+      brandFlow: "The flow's brand: {{name}}",
+      brandHint: "The name, logo and colours the person sees.",
       what: {
         legend: "What do you send?",
         identity: {
@@ -935,8 +946,10 @@ export const en = {
       },
       overview: {
         heading: "{{name}} wants to verify your identity",
-        intro:
-          "You check your identity with your passport or ID card. {{name}} receives:",
+        headingEmbedded: "Confirm your identity",
+        headingFollowUp: "One more step",
+        introFollowUp: "Now with {{sources}}. {{name}} also receives:",
+        intro: "You check your identity with {{sources}}. {{name}} receives:",
         noData: "Only the outcome: whether your identity was verified.",
         why: "Why:",
         retention_one:
@@ -948,19 +961,79 @@ export const en = {
         cancel: "Cancel",
         continue: "Continue",
       },
+      // The texts that follow from what the flow accepts (lib/consent.ts):
+      // the BRP's personal data, which the Yivi app shares, documents, or
+      // either.
+      consent: {
+        sources: {
+          personal_data: "your personal data from the BRP",
+          passport: "your passport",
+          identity_card: "your identity card",
+          residence_permit: "your residence permit",
+          drivers_license: "your driving licence",
+        },
+        documents: {
+          passport: "passport",
+          identity_card: "identity card",
+          residence_permit: "residence permit",
+          drivers_license: "driving licence",
+        },
+        labels: {
+          registeredData: "Name and personal data",
+          bsn: "Citizen service number (BSN)",
+        },
+        dg1: {
+          registered:
+            "Your name and date of birth from the BRP, and whether you have Dutch nationality.",
+          document:
+            "Your name, date of birth and nationality, and the number and expiry date of your {{documents}}.",
+          licence:
+            "Your name and date of birth, and your driving licence's number and expiry date.",
+          mixed:
+            "Your name, date of birth and nationality. With your {{documents}}, also its number and expiry date.",
+        },
+        dg1WithoutBirthDate: {
+          registered:
+            "Your name from the BRP, and whether you have Dutch nationality.",
+          document:
+            "Your name and nationality, and the number and expiry date of your {{documents}}.",
+          licence:
+            "Your name, and your driving licence's number and expiry date.",
+          mixed:
+            "Your name and nationality. With your {{documents}}, also its number and expiry date.",
+        },
+        dg11: {
+          registered: "Your citizen service number (BSN) from the BRP.",
+          document:
+            "Your personal number (BSN), if your {{documents}} stores it on its chip.",
+          mixed:
+            "Your BSN from the BRP. With your {{documents}}, your BSN if its chip stores it.",
+          mixedBsnOnly:
+            "Your BSN, if you share your personal data from the BRP.",
+        },
+        ageOver: {
+          registered:
+            "Only whether you are old enough, worked out from the BRP: not your date of birth.",
+          document:
+            "Only whether you are old enough, worked out from your {{documents}}: not your date of birth.",
+          mixed:
+            "Only whether you are old enough, worked out from the BRP or your {{documents}}: not your date of birth.",
+        },
+        photos: {
+          sides: "Photos of the front and back of your {{documents}}.",
+          sidesWithPassport:
+            "Photos of the front and back of your {{documents}}. A passport's back is the page with your BSN.",
+          sidesPassportFront:
+            "Photos of the front and back of your {{documents}}. Of a passport, the front only.",
+          passportFront: "A photo of the front of your passport.",
+        },
+      },
       attributeDetails: {
-        dg1: "Your name, date of birth and nationality, and the document's number and expiry date.",
-        dg1WithoutBirthDate:
-          "Your name and nationality, and the document's number and expiry date.",
-        age_over:
-          "Only whether you are old enough, worked out from your document: not your date of birth.",
-        dg11: "Your place of birth and personal number (BSN), if your document stores them on its chip.",
-        dg2: "Your passport photo stored on the document's chip.",
+        dg2: "Your passport photo stored on the chip of your {{documents}}.",
         chip_checks: "Whether the chip is genuine and unaltered.",
-        document_image:
-          "Photos of the front and back of your document (only the photo page of a passport).",
         selfie: "A photo of your face taken during the check.",
-        biometrics: "How well your face matches the document photo.",
+        biometrics:
+          "How well your face matches the photo on your {{documents}}.",
       },
       method: {
         heading: "How do you want to verify?",
@@ -987,19 +1060,19 @@ export const en = {
           residence_permit: "Photograph your residence permit",
           drivers_license: "Photograph your driving licence",
         },
-        hint: "Take a photo of {{documents}} in CM.com's secure scan below.",
+        hint: "Take a photo of {{documents}} in the secure scan below.",
         sides: {
-          passport: "the photo page of your passport",
+          passport: "the front and back of your passport",
           identity_card: "the front and back of your ID card",
           residence_permit: "the front and back of your residence permit",
           drivers_license: "the front and back of your driving licence",
         },
-        passportHint:
-          "For a passport, open it like a book and turn it sideways, so the open passport fits the frame.",
-        frameTitle: "CM.com ID scan",
+        passportHint: "A passport's back is the page with your BSN.",
+        passportFront: "the front of your passport",
+        frameTitle: "ID scan",
         start: "Photograph the document",
         finishing: "Adding the photos…",
-        loading: "Loading the secure scan from CM.com…",
+        loading: "Loading the secure scan…",
         cancelled: "The photos were not taken. Try again.",
         retry: "Try again",
       },
@@ -1140,7 +1213,10 @@ export const en = {
         ageOverYes: "Yes",
         ageOverNo: "No",
         document: "Document",
+        expiryDate: "Document valid until",
         passiveAuth: "Chip authenticity",
+        activeAuth: "Chip is not a copy",
+        personalData: "Personal data (BRP)",
         faceMatch: "Face match",
         liveness: "Liveness",
         documentCheck: "Document check",
@@ -1151,6 +1227,19 @@ export const en = {
         },
         documentFields: "Printed data",
         documentZones: "MRZ matches printed text",
+        zonesDiffer: "differs in: {{fields}}",
+        zoneValues: "MRZ: {{mrz}} · printed: {{printed}}",
+        zoneFields: {
+          surname: "surname",
+          given_names: "given names",
+          document_number: "document number",
+          date_of_birth: "date of birth",
+          date_of_expiry: "expiry date",
+          sex: "sex",
+          nationality_code: "nationality",
+          issuing_state_code: "issuing country",
+          personal_number: "BSN",
+        },
         checks: {
           valid: "Valid",
           invalid: "Invalid",
@@ -1307,6 +1396,45 @@ export const en = {
       copied: "Copied",
       done: "I have stored it",
     },
+    brands: {
+      sections: "Branding",
+      sectionOrg: "Your organisation",
+      sectionBrands: "Brands for customers ({{count}})",
+      title: "Brands",
+      hint: "One brand per customer you check people for. A session sent with a brand shows its name, logo and colours on the hosted page, in the mail and in the Idem app. Pick one when you send a session, or pass its id as brandId through the API.",
+      add: "Add brand",
+      none: "No brands yet.",
+      edit: "Edit",
+      remove: "Remove",
+      removeConfirm: {
+        title: "Remove {{name}}?",
+        message:
+          "Sessions that use this brand show your own branding from then on.",
+        confirm: "Remove brand",
+      },
+      newTitle: "New brand",
+      editTitle: "Edit {{name}}",
+      editHint:
+        "What a person sees in a session with this brand. A field left empty uses your organisation's.",
+      namePlaceholder: "The customer's name",
+      nameRequired: "A brand needs a name.",
+      look: "Look",
+      lookHint:
+        "What the person sees in the mail, on the hosted page and in the Idem app. Empty uses your organisation's theme.",
+      font: "Font",
+      orgFont: "Your organisation's",
+      colors: {
+        primary: "Main colour",
+        header: "Header colour",
+        headerHint:
+          "The top of the hosted page opened as a link (not in an iframe) and of the Idem app's screens. Pick a dark colour: the app ignores a light one.",
+        text: "Text",
+        surface: "Background",
+        link: "Links",
+      },
+      back: "Back",
+      save: "Save brand",
+    },
     branding: {
       title: "Your brand",
       hint: "Used in the proofing mail, on the hosted page and in the Idem app, for every flow. A flow can have its own, on its Branding tab.",
@@ -1431,7 +1559,7 @@ export const en = {
     },
     redirectOrigins: {
       title: "Redirect origins",
-      hint: "One per line, such as https://portal.example.com. A hosted page may send its subject back to these origins and be embedded on them.",
+      hint: "One per line, such as https://portal.example.com, or https://*.example.com for every subdomain. A hosted page may send its subject back to these origins and be embedded on them.",
       save: "Save",
     },
     reviews: {
@@ -1849,6 +1977,15 @@ export const en = {
       branding: "Branding",
       hosted: "Hosted page",
     },
+    brand: {
+      title: "Brand for this flow",
+      hint: "Sessions on this flow show this brand in the mail, on the hosted page and in the Idem app. A session sent with another brand shows that one.",
+      label: "Brand",
+      org: "Same as the organisation",
+      none: "You have no brands yet.",
+      override: "When you send a session, you can still pick another brand.",
+      manage: "Manage brands in Settings › Branding",
+    },
     branding: {
       title: "Branding for this flow",
       hint: "Used in this flow's proofing mail, on its hosted page and in the Idem app, for a person outside the organisation.",
@@ -1865,6 +2002,7 @@ export const en = {
       orgEmpty: "Organisation's: empty",
       logoInherited: "The organisation's logo",
       preview: {
+        wallet: "Business wallet",
         caption: "Preview",
         mail: "Proofing mail",
         app: "Idem app",
@@ -1885,8 +2023,7 @@ export const en = {
           items: {
             documentIdentity:
               "Document identity (name, date of birth, document number, expiry)",
-            additionalDetails:
-              "Additional personal details (personal number, place of birth)",
+            additionalDetails: "Additional personal details (personal number)",
             facePhoto: "Your face photo from the document chip",
             chipChecks: "Document authenticity checks",
             biometrics: "Face verification result",
@@ -1909,6 +2046,9 @@ export const en = {
       enabled: "Allow sending this flow as a link",
       enabledHint:
         "Members can then pick “Copy a link” or e-mail when they verify a person.",
+      followUp: "Follows another flow",
+      followUpHint:
+        "For a second flow for the same person, right after a first. Its consent screen is then called “One more step”, skips the introduction and the contact, and lists only what this flow collects.",
       locales: "Languages",
       localesHint:
         "The page opens in the language of the request, otherwise in the person's browser language.",
@@ -1972,7 +2112,7 @@ export const en = {
     attributes: {
       dg1: "Name and document details",
       age_over: "Age check",
-      dg11: "Place of birth and personal number (BSN)",
+      dg11: "Personal number (BSN)",
       dg2: "Personal photo from the chip",
       chip_checks: "Chip check results",
       document_image: "Photos of the document",
@@ -1983,11 +2123,11 @@ export const en = {
       dg1: "Name, date of birth, nationality, and the document's type, number and expiry date.",
       age_over:
         "Only whether the person is the minimum age or older, worked out from the date of birth on the chip or the document photo. Never the date itself: ticked with Name and document details, those come without the date of birth.",
-      dg11: "Only when the chip stores them; many do not.",
+      dg11: "Only when the chip stores it; many do not.",
       dg2: "The holder's passport photo stored on the chip, shown next to the selfie.",
       chip_checks: "Whether the chip proved genuine and not copied.",
       document_image:
-        "The front and back of an ID card or driving licence, or the photo page of a passport.",
+        "The front and back of an ID card or driving licence, and of a passport the front, plus the page with the BSN when the flow keeps the BSN.",
       selfie: "The photo of the person's face taken during the face check.",
       biometrics:
         "How closely the face matched the document photo, and whether it was a live person.",
@@ -2004,114 +2144,808 @@ export const en = {
     },
     new: {
       title: "New flow",
-      editTitle: "Edit {{name}}",
-      name: "Name",
-      namePlaceholder: "NL passport + selfie",
+    },
+    wizard: {
+      title: {
+        new: "New flow",
+        edit: "Edit flow",
+      },
+      editing: {
+        title: "Editing the flow “{{name}}”, version {{version}}",
+        hint: "Saving makes version {{next}}, used for every new request. Requests already sent keep version {{version}}.",
+      },
+      stepsLabel: "Steps",
+      stepNames: {
+        start: "Start",
+        level: "Strength",
+        needs: "What you need",
+        explain: "Explain to the person",
+        create: "Check and create",
+        save: "Check and save",
+      },
+      continue: "Continue",
+      back: "Back",
       create: "Create flow",
-      saveVersion: "Save as version {{version}}",
+      save: "Save as version {{version}}",
+      name: "Flow name",
+      nameHint:
+        "The name of this flow, so you and your colleagues can find it. The example suggests one. The person never sees it.",
+      info: "More about {{item}}",
+      start: {
+        title: "What is this flow for?",
+        hint: "Pick the example closest to what your customer asked for. It only fills in the next steps: you can change every choice there.",
+        templates: {
+          age: {
+            title: "Age check",
+            hint: "Tickets, alcohol, gambling. You learn only that the person is old enough. Without a selfie, someone could use another person’s document.",
+            name: "Age check 18+",
+            tag: "Idem or Yivi app",
+          },
+          kyc: {
+            title: "Know your customer",
+            hint: "Opening an account or contract. Name, document details and a check that the person is the holder.",
+            name: "Customer onboarding",
+            tag: "Idem or Yivi app",
+          },
+          employee: {
+            title: "New employee",
+            hint: "Identity plus a diploma and an employment statement, each checked against its issuer.",
+            name: "Employee onboarding",
+            tag: "Idem or Yivi app · browser",
+          },
+          address: {
+            title: "Identity and address",
+            hint: "Name and an address, a Dutch one checked against the BAG. The document is checked as genuine.",
+            name: "Membership sign-up",
+            tag: "Idem or Yivi app · browser",
+          },
+          browser: {
+            title: "No app needed",
+            hint: "Document photo and selfie in the browser. No strength requirement.",
+            name: "Quick identity check",
+            tag: "Browser",
+          },
+          empty: {
+            title: "Start from scratch",
+            hint: "Only the outcome. Add what you need.",
+            name: "New flow",
+            tag: "",
+          },
+        },
+      },
+      notices: {
+        ageYivi: "The Yivi app is off: it only answers 12, 16, 18, 21 and 65.",
+        ageYiviAction: "Use 18",
+        ageNoSelfie:
+          "Anyone holding a genuine document of someone old enough passes, also someone else’s.",
+        ageNoSelfieAction: "Add a face check",
+        noMailPhoto:
+          "This flow cannot be sent by e-mail: the document photo happens on the page the person opens.",
+        noMailStep:
+          "This flow cannot be sent by e-mail: the address or upload step happens on the page the person opens.",
+      },
+      needs: {
+        title: "What do you need to know about the person?",
+        hint: "Tick only what you need. You explain each item to the person in the next step.",
+        outcome: {
+          title: "The outcome",
+          hint: "Passed or failed, and which checks passed. Always included.",
+        },
+        groups: {
+          person: "About the person",
+          records: "Proof for your records",
+        },
+        tags: {
+          browser: "Browser · no e-mail",
+          chip: "Needs the chip read",
+          selfie: "Adds a selfie",
+        },
+        items: {
+          age: {
+            title: "That they are old enough",
+            hint: "Only yes or no, worked out from the date of birth. Never the date itself.",
+            example: "To check you are 18 or older.",
+          },
+          details: {
+            title: "Their name and document details",
+            hint: "Name, date of birth, nationality, and the document type, number and expiry date.",
+            example: "To put your name on the contract.",
+          },
+          holder: {
+            title: "That they are the document’s holder",
+            hint: "A selfie, checked to be a live person and compared with the document photo. You get the result, not the selfie.",
+            example: "",
+          },
+          bsn: {
+            title: "BSN",
+            hint: "Only when the chip stores it; many do not.",
+            example: "To register you with the tax office.",
+          },
+          address: {
+            title: "Their address",
+            hint: "Typed by the person after the identity check. A Dutch address is checked against the BAG.",
+            example: "To send your order to the right address.",
+          },
+          diploma: {
+            title: "Their diploma",
+            hint: "Uploaded as a PDF after the identity check, checked against its seal and the person’s name and date of birth.",
+            example: "To check the diploma the job asks for.",
+          },
+          employment: {
+            title: "An employment statement",
+            hint: "Uploaded as a PDF after the identity check, checked against its seal and the person’s name and date of birth.",
+            example: "To check your income for the contract.",
+          },
+          chipChecks: {
+            title: "Chip check results",
+            hint: "Whether the chip proved genuine and not copied.",
+            example: "To show the document was checked.",
+          },
+          faceScores: {
+            title: "Face check scores",
+            hint: "How closely the face matched, and whether it was a live person. You get the scores, not the selfie.",
+            example: "To show it was really you.",
+          },
+          chipPhoto: {
+            title: "Personal photo from the chip",
+            hint: "The portrait stored on the chip.",
+            example: "To recognise you at the desk.",
+          },
+          selfie: {
+            title: "The selfie",
+            hint: "The photo taken during the face check. Only this option keeps the selfie; without it the selfie is removed after the face match.",
+            example: "To compare it at the desk.",
+          },
+          docImages: {
+            title: "Photos of the document",
+            hint: "Front and back, as photographed. The BSN is blurred unless you keep it in full.",
+            example: "To keep a copy for the law.",
+          },
+        },
+        notes: {
+          detailsAdded:
+            "Added for you: a diploma or statement is matched on the name and date of birth.",
+          ageOff:
+            "Off: an age check withholds the date of birth that a diploma or statement is matched on.",
+          holderSubstantial: "Needed for the strength you chose.",
+          ageWithDetails:
+            "With both ticked, the name and document details come without the date of birth.",
+          browserStep:
+            "Done in the browser after the identity check: the flow can be shown on screen or sent as a link, not by e-mail.",
+        },
+        changeStrength: "Change strength",
+        records: {
+          title: "Also keep proof for your records",
+          none: "Chip check results, face scores, the chip photo, the selfie, document photos. Off unless you need them.",
+        },
+        decides: {
+          legend: "Who decides if the check passes?",
+          auto: {
+            title: "The checks decide",
+            hint: "A passed check counts right away. A failed check is rejected.",
+          },
+          colleague: {
+            title: "A colleague approves every identity check",
+            hint: "Even a passed check waits in Reviews until a colleague approves it. The person waits too. A failed check is still rejected.",
+          },
+          alsoApprove: "Also approve each of these by hand",
+        },
+        age: "At least",
+        ageOption: "{{age}} years",
+        ageKept:
+          "An age this flow already had. A new age can only be 12, 16, 18, 21 or 65, and the Yivi app only answers those.",
+        bsn: "How much of the BSN you keep",
+      },
+      level: {
+        title: "Strength: how sure must you be that it is really this person?",
+        hint: "Each option is an eIDAS level. Your example already picked the usual one. Click ⓘ for what eIDAS asks and what we check.",
+        asks: "eIDAS asks:",
+        does: "We check:",
+        whyNot: "Why not yet:",
+        notYet: "Not available yet",
+        recommended: "Recommended for {{example}}",
+        items: {
+          none: {
+            title: "No requirement",
+            ref: "No eIDAS level",
+            plain:
+              "Only the steps you choose run. Nothing is proven about the document.",
+            apps: "Any app, or the browser",
+            yivi: "",
+            asks: "",
+            does: "only the steps you chose.",
+          },
+          low: {
+            title: "The document is genuine",
+            ref: "eIDAS Low",
+            plain:
+              "The document is real and unchanged. It does not prove the person holding it is its owner.",
+            apps: "Idem app or Yivi app",
+            yivi: "",
+            asks: "a genuine document.",
+            does: "chip read, issuer’s signature checked.",
+          },
+          substantial: {
+            title: "The document is genuine, and the person is its holder",
+            ref: "eIDAS Substantial",
+            plain:
+              "The document is real, and a face check proves the person is its owner.",
+            apps: "Idem app or Yivi app",
+            yivi: "Yivi app: only with a document added to the app since 24 August 2026, or BRP data loaded with DigiD Substantieel or Hoog.",
+            asks: "Low, plus proof that the person holds the document, and steps against someone using a document that is not theirs.",
+            does: "chip read, copy check, live selfie matched to the chip photo ({{min}} or more), expired documents refused.",
+          },
+          high: {
+            title: "The issuer confirms the document is still valid",
+            ref: "eIDAS High",
+            plain:
+              "The issuer also confirms the document is still valid. Not available yet.",
+            apps: "",
+            yivi: "",
+            asks: "Substantial, plus the document confirmed as valid by the issuer’s register, and the face compared against an official source.",
+            does: "the face is already matched to the chip photo the issuer signed, but checking that the document is still valid needs the issuer’s register, which we have no access to.",
+          },
+        },
+        names: {
+          none: "No eIDAS level",
+          low: "eIDAS Low · The document is genuine",
+          substantial:
+            "eIDAS Substantial · The document is genuine, and the person is its holder",
+        },
+      },
+      explain: {
+        title: "Explain to the person",
+        hint: "Before they start, the person sees each item you asked for and why. Write it for them, in every language your page offers.",
+        preview: "Preview",
+        reads: "What the person sees before they start",
+        mockTitle: "{{org}} wants to check who you are",
+        mockHint: "You will share the items below. Each one says why.",
+        noReason: "No reason yet",
+        nothing:
+          "You only receive the outcome, so there is nothing to explain.",
+        reason: "Why you need it · {{language}}",
+        reasonOptional: "Why you need it · {{language}} (optional)",
+        reasonMissing: "Fill in the reason in {{language}} too.",
+      },
+      edit: {
+        overview: "Overview",
+        changing: "Changing:",
+        done: "Done",
+        changes: {
+          title: "What changes in version {{version}}",
+          none: "No changes yet",
+          noneHint:
+            "Nothing changed yet. Click Change on a part to edit only that part.",
+          keep: "Requests already sent keep version {{version}}.",
+          other: "Other settings changed.",
+          name: "Name: {{from}} → {{to}}",
+          receiveAdded: "You also receive: {{item}}",
+          receiveRemoved: "You no longer receive: {{item}}",
+          level: "Strength: {{from}} → {{to}}",
+          stepAdded: "The person also does: {{step}}",
+          stepRemoved: "The person no longer does: {{step}}",
+          apps: "People use: {{from}} → {{to}}",
+          addonOn: "Turned on: {{addon}}",
+          addonOff: "Turned off: {{addon}}",
+          docAdded: "Also accepted: {{document}}",
+          docRemoved: "No longer accepted: {{document}}",
+          countries: "Issued by: {{from}} → {{to}}",
+          reasons: "The reasons you give changed.",
+          now: "Now: {{text}}",
+        },
+      },
+      how: {
+        docFork: {
+          legend: "How does the person show their document?",
+          chip: {
+            title: "Read the chip with their phone",
+            hint: "Scan the document, then hold it to the phone. The strongest proof; needs an app.",
+          },
+          photo: {
+            title: "Photograph it in the browser",
+            hint: "Front and back, no app needed. Also for documents without a chip.",
+          },
+          both: {
+            title: "Both",
+            hint: "Chip read in the app, plus photos of the document in the browser.",
+          },
+          none: {
+            title: "Not at all: compare a selfie with a photo you send",
+            hint: "For people whose photo you already have. You send it with each request through the API; only the Idem app; no document data.",
+          },
+          notPossible: "Not possible here: {{reason}}",
+          reasons: {
+            level: "Needed for the strength you chose.",
+            items: "Needed for what you ticked from the chip.",
+            chosen: "You chose to read the chip.",
+            photos: "You asked for photos of the document.",
+            data: "You asked for data from the document.",
+          },
+        },
+        faceFork: {
+          legend: "Where is the selfie taken?",
+          app: {
+            title: "In the app",
+            hint: "Matched against the photo on the chip.",
+          },
+          browser: {
+            title: "In the browser",
+            hint: "Matched against the photographed document.",
+          },
+          appReference: {
+            title: "In the Idem app, against a photo you send",
+            hint: "Matched against the photo you send with each request through the API, not against the photographed document.",
+          },
+        },
+        apps: {
+          legend: "Which apps may the person use?",
+          yivi: {
+            title: "Yivi app",
+            hint: "The person shares their data from the Yivi app.",
+          },
+          idem: {
+            title: "Idem app",
+            hint: "The person scans their document with the Idem app.",
+          },
+          both: "Both ticked: the person picks. At least one stays ticked.",
+          notPossible: "Not possible here: {{reason}}",
+          yiviBlocks: {
+            reference: "Cannot compare a selfie with a photo you send.",
+            age: "Only answers the ages 12, 16, 18, 21 and 65.",
+          },
+          idemBlocks: {
+            noStep:
+              "Runs no step of this flow: it needs the chip read or a selfie in the app.",
+            personalData: "Cannot share BRP data, the only thing you accept.",
+          },
+        },
+        worksIn: {
+          both: "People choose the Yivi app or the Idem app.",
+          browser: "In the browser. No app needed.",
+          idemReference:
+            "People need the Idem app: only it compares a selfie with your photo.",
+          idemAge:
+            "People need the Idem app. To allow the Yivi app too, pick 12, 16, 18, 21 or 65 as the age.",
+          idemOff: "People need the Idem app. You turned the Yivi app off.",
+          yiviOff: "People need the Yivi app. You turned the Idem app off.",
+          yiviOnly:
+            "People need the Yivi app: no step of this flow uses the Idem app.",
+          yiviPersonalData:
+            "People need the Yivi app: this flow accepts only BRP data, which is in the Yivi app.",
+        },
+        addons: {
+          costLabel: "Then:",
+          photoToo: {
+            title: "Also photograph the document",
+            hint: "Front and back in the browser, next to the chip read.",
+            cost: "the flow can no longer be sent by e-mail.",
+          },
+          chipAuth: {
+            title: "Check that the chip is not a copy",
+            hint: "Active Authentication: refuses a copied chip. Optional in the chip standard, so not every document has it.",
+            cost: "a chip without it still passes; it is only skipped.",
+          },
+          review: {
+            title: "A colleague approves every identity check",
+            hint: "Even a check that passes waits in Reviews. A failed check is still rejected.",
+            cost: "the person waits for a colleague before the check counts.",
+          },
+          reviewAddress: {
+            title: "A colleague approves every address",
+            hint: "Also when the BAG confirms it.",
+          },
+          reviewDiploma: {
+            title: "A colleague approves every diploma",
+            hint: "Also when its seal and name check out.",
+          },
+          reviewEmployment: {
+            title: "A colleague approves every employment statement",
+            hint: "Also when its seal and name check out.",
+          },
+        },
+        retention: "How long do you keep this data?",
+        retentionHint: "After this the business wallet erases it.",
+        retentionDefault: "Organisation default ({{days}} days)",
+        lifetime: "How long the QR code and link stay valid",
+        lifetimeHint: "After this the request expires and you send a new one.",
+        lifetimeDefault: "Organisation default ({{minutes}} minutes)",
+      },
+      documents: {
+        hints: {
+          passport: "Any country.",
+          identity_card: "Any country.",
+          residence_permit: "With a chip.",
+          drivers_license: "Has a chip, but no nationality.",
+        },
+        personalData: "Personal data from the BRP, with DigiD",
+        personalDataInfo:
+          "BRP: the Dutch population register. DigiD: the Dutch government login.",
+        personalDataHint:
+          "For people without a document above. Shared by the Yivi app only.",
+        personalDataBlocked:
+          "Not possible: this flow does not run in the Yivi app. The Yivi app {{reason}}",
+        personalDataWithDocuments:
+          "In the Yivi app the person may use this instead. In the Idem app they use one of the documents above.",
+        personalDataAlone:
+          "With only BRP data the Idem app is off for this flow.",
+        issuedBy: "Issued by",
+        addPlaceholder: "Add a country…",
+        addHint:
+          "The country that issued the document. Names in the reader's language.",
+      },
+      journey: {
+        hint: "Each column is one step, read top to bottom: what the person does, which outside service sees it, and what the business wallet keeps.",
+        rows: {
+          person: "The person",
+          service: "Outside service",
+          server: "Business wallet",
+        },
+        gets: "Gets:",
+        returns: "Returns:",
+        keeps: "Keeps:",
+        noService: "None: straight to the business wallet",
+        serverName: "Yivi business wallet",
+        you: "You",
+        youNote:
+          "Only what you ticked under What you need reaches you. The business wallet erases everything after {{keep}}.",
+        outputs: {
+          reviews: {
+            title: "Reviews",
+            text: "In the wallet: the result and what you asked for.",
+            textReview:
+              "In the wallet: the result and what you asked for; every check waits for a colleague.",
+          },
+          api: {
+            title: "API",
+            text: "The result and what you asked for, read when you ask.",
+          },
+          webhook: {
+            title: "Webhook",
+            info: "A message to your own system.",
+            text: "Each status change. On approval, also the result.",
+          },
+        },
+        actors: {
+          idemOrYivi: "Phone: Idem or Yivi app",
+          idem: "Phone: Idem app",
+          yivi: "Phone: Yivi app",
+          browser: "Browser",
+        },
+        sealed: "Kept encrypted for {{keep}}, then erased.",
+        onlyYivi: "Yivi app only",
+        onlyIdem: "Idem app only",
+        document: {
+          readOrShare:
+            "Idem app reads the chip, or the Yivi app shares the document data",
+          readOrShareBrp:
+            "Idem app reads the chip, or the Yivi app shares the document data, or BRP data loaded with DigiD",
+          read: "Scans the document and reads the chip",
+          share: "Shares the document data from the Yivi app",
+          shareBrp:
+            "Shares the document data, or BRP data loaded with DigiD, from the Yivi app",
+          shortRead: "Read the chip",
+          shortShare: "Share from the Yivi app",
+          yiviInstead: "The Yivi app takes the chip read’s place.",
+          service: "Yivi verifier",
+          serviceInfo: "Checks what the Yivi app shares.",
+          gets: "Only the data this flow asks for, from the Yivi app.",
+          returns: "The shared data, signed by its issuer.",
+          yiviChecks: "Refuses expired documents.",
+          yiviChecksSubstantial:
+            "Refuses expired documents, and documents added without the issuer’s chip and face check.",
+          yiviChecksBrp:
+            "BRP data counts only when loaded with DigiD Substantieel or Hoog.",
+          checksChip: "Checks the chip’s signature.",
+          checksChipCopy: "Checks the chip’s signature and that it is no copy.",
+          dropsBirthDate: "Works out the age, then drops the date of birth.",
+        },
+        photo: {
+          action: "Photographs the front and back of the document",
+          short: "Photograph the document",
+          chosen: "You chose to photograph the document.",
+          asked: "You asked for photos of the document.",
+          service: "CM.com ID Scan",
+          serviceInfo: "Checks photos of a document for signs of forgery.",
+          gets: "The document photos.",
+          returns: "The fields it read and a genuineness score.",
+          returnsBlurred:
+            "The fields it read and a genuineness score; photos with the BSN blurred.",
+          checks: "Checks the result.",
+          keepsPhotos: "Keeps the photos for you.",
+        },
+        face: {
+          action: "Takes a live selfie",
+          short: "Take a selfie",
+          skippedInYivi:
+            "In the Yivi app the face was already matched when the document was added.",
+          reasons: {
+            level: "Needed to show the person is the holder.",
+            reference: "You chose to compare with your own photo.",
+            holder: "You want to know they are the holder.",
+            results: "You asked for face check results.",
+          },
+          serviceApp: "Third-party face check",
+          serviceAppInfo:
+            "A third party checks that the person is live and compares the selfie with the chip photo.",
+          serviceBrowser: "CM.com ID Scan",
+          serviceBrowserInfo:
+            "Checks photos of a document, and compares the selfie with them.",
+          getsChip: "The selfie, and from the business wallet the chip photo.",
+          getsReference:
+            "The selfie, and from the business wallet the photo you sent.",
+          getsBrowser: "The selfie, in the same scan as the document.",
+          returns: "A match score, and whether the person is live.",
+          keepsApp: "Deleted 15 minutes after the check ends.",
+          keepsScores: "Keeps the scores.",
+          keepsPhotos: "Keeps the face photos, as you chose.",
+          dropsPhotos: "Removes the face photos once the match ran.",
+        },
+        address: {
+          action: "Types their address",
+          short: "Type the address",
+          actionBoth:
+            "Types their address, or shares the registered one from the Yivi app",
+          shortBoth: "Type or share the address",
+          actionYivi: "Shares their registered address",
+          shortYivi: "Share the address",
+          why: "You asked for their address.",
+          service: "BAG",
+          serviceInfo: "The Dutch address register.",
+          gets: "Postal code and house number, Dutch addresses only.",
+          returns: "The addresses at that number.",
+          server: "Keeps the address for {{keep}}, then erases it.",
+        },
+        upload: {
+          diploma: {
+            action: "Uploads their diploma as a PDF",
+            short: "Upload the diploma",
+            why: "You asked for their diploma.",
+          },
+          employment: {
+            action: "Uploads their employment statement as a PDF",
+            short: "Upload the statement",
+            why: "You asked for an employment statement.",
+          },
+          service: "Issuer’s certificate service",
+          gets: "Only the signing certificate’s serial number.",
+          returns: "Whether the certificate is still valid.",
+          server:
+            "Checks the seal and the name. Keeps it for {{keep}}, then erases it.",
+        },
+      },
+      review: {
+        headingNew: "You are creating a flow that checks {{checks}}",
+        headingEdit: "You are editing a flow that checks {{checks}}",
+        checks: {
+          identity: "identity",
+          age: "age",
+          selfie: "a live selfie",
+          address: "the address",
+          diploma: "the diploma",
+          employment: "the employment",
+          nothing: "nothing yet",
+        },
+        story: {
+          label: "What this flow does",
+          person: "The person {{steps}}.",
+          nothing: "The person does nothing.",
+          stepJoin: ", then ",
+          and: " and ",
+          apps: {
+            both: "They use the Yivi app or the Idem app.",
+            browser: "No app needed.",
+            idem: "They need the Idem app.",
+            yivi: "They need the Yivi app.",
+          },
+          receive: "You receive the outcome, {{items}}.",
+          receiveOnly: "You receive only the outcome.",
+          decidesAuto: "The checks decide.",
+          decidesColleague: "A colleague approves every check.",
+          erased: "Everything is erased after {{keep}}.",
+        },
+        problems: "Fix this first",
+        problemReason: "Give the person a reason for: {{item}}.",
+        problemCount_one: "1 thing to fix before you can create this flow.",
+        problemCount_other:
+          "{{count}} things to fix before you can create this flow.",
+        problemCountEdit_one: "1 thing to fix before you can save.",
+        problemCountEdit_other: "{{count}} things to fix before you can save.",
+        change: "Change",
+        done: "Done",
+        changeLabel: "Change {{part}}",
+        receive: {
+          title: "What you receive",
+          hint: "The result of each check, in Reviews and through the API.",
+          outcome: "The outcome",
+          outcomeDetail:
+            "Approved, rejected with the reason, or waiting for a colleague. With each check and whether it passed.",
+          outcomeReview:
+            "Approved, rejected with the reason, or waiting for a colleague (you asked to approve every check). With each check and whether it passed.",
+          levelMust:
+            "Every check for “{{level}}” must pass, or the check is rejected.",
+          details: {
+            age: "Yes or no: whether the person is at least the age you chose.",
+            details:
+              "Name, date of birth, nationality, and the document type, issuing country and expiry date.",
+            detailsNoBirthDate:
+              "Name, nationality, and the document type, issuing country and expiry date. Without the date of birth, as you also ask the age check.",
+            holder:
+              "Whether the selfie matched the document and was a live person: passed or failed.",
+            bsn: "The BSN, when the chip has it, as your BSN setting allows.",
+            address:
+              "The address the person typed, and whether the BAG confirmed it (Dutch addresses).",
+            diploma:
+              "The diploma, and whether its seal and the name and date of birth match.",
+            employment:
+              "The employment statement, and whether its seal and the name and date of birth match.",
+            chipChecks: "Each chip check and its result: genuine data.",
+            chipChecksCopy:
+              "Each chip check and its result: genuine data, not a copy.",
+            faceScores: "The face match score and the liveness result.",
+            chipPhoto: "The portrait from the chip.",
+            selfie: "The selfie taken during the face check.",
+            docImages:
+              "Front and back of the document, the BSN blurred unless you keep it in full.",
+          },
+          apps: { idem: "Idem app:", yivi: "Yivi app:" },
+          idem: {
+            checks: "The app runs these checks during the session.",
+          },
+          yivi: {
+            personalData:
+              "With BRP data: the name, the date of birth and whether the person is Dutch. No document.",
+            holder:
+              "No face check during the session: the face or the identity was checked when the document or the BRP data was added to the app.",
+            holderDocument:
+              "No face check during the session: the face was checked when the document was added to the app.",
+            address:
+              "The registered address from the BRP, shared from the app, instead of an address the person types. If it isn't in the app yet, the person adds it there first.",
+            noSelfie:
+              "Not shared: the Yivi app does not keep the selfie or the scores after its face match.",
+            notShared: "Not shared: this is not in the Yivi app.",
+            bsnBrp: "The BSN only with BRP data.",
+            appPhoto: "The passport photo from the document in the app.",
+            issuerChecks:
+              "The chip check the issuer ran when the document was added to the app. None with BRP data, as there is no document.",
+            issuerChip:
+              "The issuer ran the chip checks when the document was added to the app, not during the session.",
+            issuerChipFace:
+              "The issuer ran the chip and face checks when the document was added to the app, not during the session.",
+            digid:
+              "With BRP data there is no document: DigiD checked the identity when the data was loaded.",
+          },
+          notReceived: "You do not receive",
+          nothing: "Any personal data: only the outcome.",
+          onlyAge:
+            "The name or the date of birth: only whether they are old enough.",
+          selfie: "The selfie itself (turn on under Proof for your records).",
+          photos:
+            "The photos of the document (turn on under Proof for your records).",
+          chipPhoto:
+            "The photo from the chip (turn on under Proof for your records).",
+        },
+        apps: {
+          title: "Apps",
+          yiviNoFaceCheck:
+            "The Yivi app runs no face check during the session. Below Substantial a document added to the app before 24 Aug 2026 passes without any face check; choose Substantial or turn the Yivi app off to rule that out.",
+          yiviCannot: "The Yivi app does not give you: {{items}}.",
+          idemCannot: "The Idem app does not read BRP data.",
+        },
+        strength: {
+          title: "Strength",
+          required: "Required by the strength",
+          passiveAuth: "The chip’s data is genuine and unaltered",
+          expired: "Expired documents are refused",
+          chipAuth: "The chip is not a copy",
+          faceMatch: "The face matches the document photo ({{threshold}})",
+          liveness: "A live person, not a photo or video",
+        },
+        threshold: {
+          looser: "looser · {{value}}",
+          standard: "standard · {{value}}",
+          stricter: "stricter · {{value}}",
+        },
+        person: {
+          title: "What the person does, and where the data goes",
+        },
+        extra: {
+          title: "Extra checks",
+          hint: "Not every organisation needs these. Only the ones that fit your choices are shown.",
+        },
+        decides: {
+          title: "Who decides if the check passes",
+          auto: "The checks decide",
+          colleague: "A colleague approves every identity check",
+          alsoApproved: "Also approved by hand: {{items}}",
+          items: {
+            reviewAddress: "the address",
+            reviewDiploma: "the diploma",
+            reviewEmployment: "the employment statement",
+          },
+        },
+        documents: {
+          title: "Documents the person may use",
+          none: "None yet",
+          issuedBy: "Issued by: {{countries}}",
+        },
+        privacy: {
+          title: "Privacy",
+          retention: "Personal data kept for {{keep}}, then erased.",
+          bsn: {
+            omit: "BSN left out.",
+            mask: "Only the last 3 digits of the BSN kept.",
+            retrieve: "The full BSN kept.",
+          },
+          blurOn: "BSN and signature blurred on Dutch document photos.",
+          blurOff: "Document photos kept as taken, BSN visible.",
+          keepFace: "Face photos kept after the match.",
+          dropFace: "Face photos removed after the match.",
+        },
+        sending: {
+          title: "Sending",
+          api: "Only through the API, to an external person: the request must carry the photo to compare with.",
+          pagePhoto:
+            "On screen or as a link. Not by e-mail: the document photo runs on the page the person opens.",
+          pageStep:
+            "On screen or as a link. Not by e-mail: the address or upload step runs on the page the person opens.",
+          any: "On screen, as a link, or by e-mail.",
+          qr: "The QR code and link stay valid for {{time}}.",
+          qrDefault:
+            "The QR code and link stay valid for the organisation default ({{time}}).",
+        },
+        explain: {
+          title: "Explain to the person",
+          none: "Nothing to explain: you only receive the outcome.",
+        },
+      },
+      summary: {
+        title: "Your flow so far",
+        hint: "Updates as you choose.",
+        journey: "The flow, and where data goes",
+        server: "Business wallet",
+        you: "You",
+        youNote: "Reviews, API and webhook. Erased after {{keep}}.",
+        receive: "You receive",
+        outcome: "The outcome, and which checks passed",
+        worksIn: "Works in",
+        strength: "Strength",
+      },
+      apps: {
+        browser: "the browser",
+        yivi: "the Yivi app",
+        idem: "the Idem app",
+        or: " or ",
+      },
+      orgDefaultTime: "the organisation default",
       errors: {
         name: "Give the flow a name.",
-        steps: "Pick at least one step.",
-        assuranceLevel:
-          "This flow cannot reach the required level: turn on what the level needs, or lower it.",
-        documentTypes: "Tick at least one document type.",
-        issuingCountries: "Add a country, or choose Any country.",
-        faceMatchThreshold: "Pick a face match threshold the level allows.",
-        retentionSeconds: "Enter a whole number of seconds.",
-        ageOver: "Enter a whole number of years from 1 to 120.",
-        apps: "The Idem app has nothing to do in this flow: turn on Scan and read the document or the face check in the app, or untick the Idem app.",
-        appsNeeded:
-          "Scan and read the document and the face check in the app need an app: tick the Yivi app, the Idem app or both.",
-        personalDataYivi:
-          "Personal data come from the Yivi app alone: tick the Yivi app under Apps, or untick personal data.",
-        personalDataDocument:
-          "The Idem app shares no personal data but reads a document: tick a document type too, or untick the Idem app under Apps.",
-        personalDataAge:
-          "With personal data, the document photo is tied to the person by their date of birth, which an age check does not keep: turn off the age check.",
+        steps:
+          "The flow has no step: tick something under What you need, or pick how the person shows their document.",
         identity:
-          "A diploma flow needs the name and date of birth: keep the document scan on and tick Name and document details under What you receive.",
+          "A diploma or employment statement needs the name and date of birth: tick Their name and document details.",
+        assuranceLevel:
+          "This flow cannot reach the strength you chose: pick another under Strength.",
+        documentTypes: "Accept at least one document.",
+        issuingCountries: "Add at least one country, or accept any country.",
+        faceMatchThreshold: "Pick a face match threshold the strength allows.",
+        ageOver: "Enter a whole number of years from 1 to 120.",
+        apps: "The Idem app has nothing to do in this flow: untick it under What the person does.",
+        appsNeeded:
+          "Reading the chip and a selfie in the app need an app: tick the Yivi app, the Idem app or both.",
+        personalDataYivi:
+          "BRP data is shared by the Yivi app alone: let the flow run in it, or untick BRP data.",
+        personalDataDocument:
+          "The Idem app shares no BRP data: accept a document too, or untick the Idem app.",
+        personalDataAge:
+          "With BRP data and a document photo the age check cannot work: the photo is tied to the person by the date of birth, which an age check does not keep.",
+        noApp:
+          "No app can run this flow: the chip and face checks need the Idem app, and the Idem app shares no BRP data. Accept a document too.",
+        reasons: "Give a reason for each item you need, in every language.",
       },
     },
     editor: {
       orgDefault: "Organisation default",
-      nameHint:
-        "Only you and your colleagues see this name. The person being checked never sees it.",
-      level: "Identity proofing level",
-      levelHint:
-        "The identity proofing part of an eIDAS level of assurance (Implementing Regulation 2015/1502).",
-      levels: {
-        none: {
-          title: "None",
-          hint: "No level is required. The person does the steps under Advanced settings; the result says which level they reached.",
-        },
-        low: {
-          title: "Low",
-          hint: "The person scans the chip in their passport or ID card with their phone. No selfie.",
-          caveat:
-            "Shows the document is genuine, not that the person scanning it is its owner or that the chip is the original.",
-        },
-        substantial: {
-          title: "Substantial",
-          hint: "The person scans their passport or ID card, holds it to their phone so the chip is read, and takes a selfie. A check that falls short is rejected.",
-        },
-      },
-      advanced: {
-        title: "Advanced settings",
-        hint: "Steps, documents, what you receive, privacy.",
-      },
-      locks: {
-        required: "Required for {{level}}",
-        mandatory: "This is mandatory for {{level}}",
-        passiveAuth: "Always on when the chip is read",
-        faceMatch: "Always on with the face check",
-        everyFlow: "Always on, for every flow",
-      },
       steps: {
-        title: "What the person does",
-        hint: "Steps in the order they happen.",
-        scanAndRead: "Scan and read the document",
-        scanAndReadHint:
-          "The person scans the code lines of their passport, ID card or Dutch driving licence, then holds it to the phone so the chip is read.",
-        addressHint:
-          "After the identity check, in the browser rather than the Idem app: the person enters their postal address. A Dutch address is checked against the Dutch address register (BAG); any other is kept as they declare it. Such a flow is shown on screen or sent as a hosted link, never mailed.",
-        photoHint:
-          "The front and back of an ID card or driving licence, or the photo page of a passport, taken in the browser with the ID scan. Shown on screen or sent as a hosted link, never by mail.",
-        faceHint:
-          "A selfie, checked to be a live person and compared with the photo on the chip.",
-        faceInScan: "Check the face in the ID scan",
-        faceInScanHint:
-          "Right after the document photo, in the browser: the ID scan checks the person is live and compares their face with the photo on the document. Not the chip photo, so it reaches no assurance level.",
-        documents: "Upload documents",
-        documentsHint:
-          "After the identity check, in the browser: the person uploads every document ticked below as a PDF. Each file is checked against its issuer's seal and the person's name and date of birth. Only on screen or as a link, never by e-mail.",
-        diploma: "Diploma extract (DUO)",
-        diplomaHint: "From Mijn DUO, up to 10 per session.",
-        employment: "Verzekeringsbericht (UWV)",
-        employmentHint: "From Mijn UWV, one per session.",
-        faceWithoutChip:
-          "Without reading the chip there is no chip photo: the face is matched against your own photo of the person, which your software sends with each session through the API. Members cannot be sent this flow, it runs in the Idem app only, and it reaches no assurance level.",
-        apps: "Apps",
-        appsHint: "The apps the person can do this flow in.",
-        yiviApp: "Yivi app",
-        yiviAppHint:
-          "The person shares their data from the Yivi app, on this screen or a link.",
-        idemApp: "Idem app",
-        idemAppHint:
-          "The person scans their passport or ID card with the Idem app and reads its chip.",
-        needsApp: "Needs an app: tick the Yivi app or the Idem app under Apps.",
-        idemAppLock:
-          "Not while personal data is the only document type: the Idem app shares none. Tick a document type too.",
-        appsBoth:
-          "The person picks one of the two apps. What you receive depends on the app they pick.",
-        appsNone: "No app: the ID scan in the browser is the whole check.",
-        appsOnly: {
-          yivi: "This flow only works with the Yivi app: the person is told so and gets no choice.",
-          idem: "This flow only works with the Idem app: the person is told so and gets no choice.",
-        },
-        lifetime: "QR code lifetime",
-        lifetimeHint:
-          "After this the session expires and a new request is needed.",
-        lifetimeDefault: "Organisation default ({{minutes}} minutes)",
         minutes_one: "{{count}} minute",
         minutes_other: "{{count}} minutes",
       },
@@ -2136,25 +2970,7 @@ export const en = {
         remove: "Remove {{country}}",
         removeLabel: "Remove",
       },
-      receive: {
-        title: "What you receive",
-        hint: "With nothing ticked you only get the outcome. Every item you tick needs a reason in each language of the hosted page; the person reads it before they start.",
-        identityLocked:
-          "Name and document details stays on: a data request finds the person's sessions by their name and date of birth, and a diploma or Verzekeringsbericht is checked against them.",
-        ageOver: "Minimum age",
-        ageOverOption: "{{age}} or older",
-        ageOverHint:
-          "Age check only answers whether the person is this age or older on the day of the check.",
-        ageOverLocked:
-          "Off with required diplomas: they are checked against the date of birth.",
-        reason: "Why you need it · {{language}}",
-        reasonOptional: "Why you need it · {{language}} (optional)",
-        reasonMissing: "Fill in the reason in {{language}} too.",
-      },
       checks: {
-        title: "Checks",
-        hint: "A failed check rejects the session.",
-        expired: "Reject expired documents",
         threshold: {
           label: "Face match threshold",
           hint: "How closely the selfie must match the photo on the chip. Higher rejects more look-alikes, and more real holders.",
@@ -2165,40 +2981,10 @@ export const en = {
             "Below {{min}} is not recommended: more people who are not the document's holder get through.",
         },
       },
-      review: {
-        title: "Review",
-        hint: "Which parts of a session wait for a reviewer, even when they pass every check.",
-        always: "Always send the identity proof to review",
-        alwaysHint:
-          "An identity proof that passes every check waits for a reviewer to approve it. A failed check still rejects it.",
-        address: "Always send the address to review",
-        addressHint:
-          "Every address waits for a reviewer, also one the registered address (BRP) confirms.",
-        employment: "Always send the Verzekeringsbericht to review",
-        employmentHint:
-          "Every kept Verzekeringsbericht waits for a reviewer, also one that lists a current job and nothing else.",
-        diplomas: "Always send the diplomas to review",
-        diplomasHint:
-          "The kept diploma extracts wait for a reviewer, also when DUO's seal checks out.",
-      },
       privacy: {
-        title: "Privacy",
-        hint: "How long data is kept and what is hidden.",
-        retention: "Keep personal data for",
-        retentionHint:
-          "Never shorter than a legal period set in Settings › Data and privacy.",
-        retentionDefault: "Organisation default ({{days}} days)",
         retentionSeconds_one: "{{count}} second",
         retentionSeconds_other: "{{count}} seconds",
-        bsn: "BSN",
-        bsnHint: "Keep the full BSN only if the law allows you to process it.",
-        blackOutBsn: "Black out the BSN and signature on document photos",
-        keepFacePhotos: "Keep face photos after the match",
-        keepFacePhotosHint:
-          "Off: the portrait, selfie and the sender's photo are dropped once the face match is done; its verdicts stay. Turn it on only for an organisation that must keep them.",
       },
-      footer:
-        "Saving creates version {{version}}. Requests already sent keep their version.",
       countries: {
         EUE: "European Union (laissez-passer)",
         GBD: "British overseas territories citizen",
@@ -2411,6 +3197,8 @@ export const en = {
     attestationHeldRechecked: "Status re-checked: this credential changed",
     dismiss: "Dismiss",
     error: "Something went wrong. Please try again.",
+    walletNotActive:
+      "This wallet is suspended or revoked. You can still read and export everything, but nothing can be changed.",
     invitationSent: "Invitation sent",
     invitationResent: "Invitation resent",
     invitationRevoked: "Invitation revoked",
@@ -2431,6 +3219,10 @@ export const en = {
     departmentRenamed: "Department renamed",
     departmentDeleted: "Department deleted",
     mandateGranted: "Mandate granted",
+    euPoaIssued_one: "EU power of attorney issued",
+    euPoaIssued_other: "{{count}} EU powers of attorney issued",
+    euPoaPartlyIssued:
+      "Not issued: {{powers}}. The other powers were issued; issue these again.",
     mandateRevoked_one: "Mandate revoked",
     mandateRevoked_other: "{{count}} mandates revoked",
     mandateRevocationScheduled_one: "Revocation scheduled",
@@ -2439,9 +3231,6 @@ export const en = {
     qerdsMessageSent: "Message sent",
     qerdsInboxChecked_one: "{{count}} new message received",
     qerdsInboxChecked_other: "{{count}} new messages received",
-    qerdsAddressAdded: "Digital address added",
-    qerdsAddressDefaultChanged: "Default address updated",
-    qerdsAddressDeleted: "Digital address deleted",
     qerdsContactAdded: "Contact added",
     qerdsContactDeleted: "Contact deleted",
     postguardKeySaved: "API key saved",
@@ -2491,6 +3280,8 @@ export const en = {
     identityProofingRequestSent: "Request sent",
     identityProofingSettingsSaved: "Settings saved",
     identityProofingBrandingSaved: "Branding saved",
+    identityProofingBrandSaved: "Brand saved",
+    identityProofingBrandRemoved: "Brand removed",
     identityProofingHostedSettingsSaved: "Hosted page settings saved",
     identityProofingApiKeyRevoked: "API token revoked",
     identityProofingWebhookSaved: "Webhook saved",
@@ -2622,6 +3413,7 @@ export const en = {
     },
     targets: {
       organization: "Organization",
+      export: "Data export",
       member: "Member",
       department: "Department",
       mandate: "Mandate",
@@ -2665,6 +3457,7 @@ export const en = {
       presentationRequestTemplate: "Credential request template",
       orgIdentityProofingSettings: "Identity proofing settings",
       identityProofingFlow: "Identity proofing flow",
+      identityProofingBrand: "Identity proofing brand",
       identityProofingRequest: "Identity proofing request",
       identityProofingCustomer: "Identity proofing customer",
     },
@@ -2674,6 +3467,7 @@ export const en = {
       orgCreated: "Created organization",
       orgUpdated: "Updated organization",
       orgDeleted: "Deleted organization",
+      exportRequested: "Exported organization data",
       orgTestModeChanged: "Changed test mode",
       memberInvited: "Invited member",
       inviteResent: "Resent invitation",
@@ -2728,6 +3522,7 @@ export const en = {
       walletOpened: "Opened wallet",
       walletBootstrapped: "Bootstrapped wallet",
       walletSuspended: "Suspended wallet",
+      walletResumed: "Resumed wallet",
       walletRevoked: "Revoked wallet",
       representationClaimed: "Claimed representation",
       representationRevoked: "Revoked representation",
@@ -2839,6 +3634,10 @@ export const en = {
       identityProofingPaused: "Paused identity proofing",
       identityProofingFlowHostedConfigured: "Changed a flow's hosted page",
       identityProofingFlowBrandingConfigured: "Changed a flow's branding",
+      identityProofingFlowBrandConfigured: "Changed a flow's brand",
+      identityProofingBrandCreated: "Added a brand",
+      identityProofingBrandUpdated: "Changed a brand",
+      identityProofingBrandRemoved: "Removed a brand",
       identityProofingFlowDiplomasConfigured:
         "Changed whether a flow asks for diplomas",
       identityProofingDiplomaAdded: "Added a diploma",
@@ -3285,6 +4084,15 @@ export const en = {
     tabScreening: "Screening (VOG)",
     tabBranding: "Branding",
     tabPrivacy: "Data and privacy",
+    dataExport: {
+      title: "Download all data",
+      intro:
+        "One ZIP file with everything this organisation holds in the wallet: the organisation and its members, credentials, messages with their evidence, signed documents, identity checks whose data is still kept, settings and the audit log. Passwords, keys and data that was already deleted are left out.",
+      audit:
+        "The download is recorded in the audit log. Other admins can get an e-mail about it under Communication › Notifications.",
+      button: "Download ZIP",
+      error: "The download failed. Try again.",
+    },
     tabCommunication: "Communication",
     tabEmail: "E-mail",
     tabMailTemplates: "Mail templates",
@@ -3592,7 +4400,13 @@ export const en = {
     reasons: {
       owner_request: "Organization request",
       key_compromise: "Key compromise",
+      cessation: "Company ended (owner identification revoked)",
+      provider_delisted: "Provider not on the trusted list",
     },
+    delistedHint:
+      "The provider of this business wallet is not on the trusted list of wallet providers, so the validity of every wallet it provides is revoked. You can still view and export your data. Issuers may revoke credentials issued to this wallet. Once the provider is back on the list, this wallet gets a new wallet unit by itself.",
+    ceasedHint:
+      "The issuer revoked this organization's owner identification data because the company ended. The wallet is revoked and no new wallet unit can be activated.",
     loadError: "Could not load the wallet unit: {{message}}",
     createdAt: "Unit created",
     issuedCount: "Attestations issued",
@@ -3978,6 +4792,106 @@ export const en = {
     inUse: "This department still has members. Reassign them first.",
     error: "Something went wrong: {{message}}",
   },
+  euPoa: {
+    issue: "Issue as EU-PoA",
+    title: "Issue as EU power of attorney",
+    intro:
+      "Gives {{attorney}} a signed EU power of attorney (EU-PoA) they can show to others outside this wallet. Each power becomes its own credential. Revoking the mandate revokes them too.",
+    loading: "Loading what the wallet already knows…",
+    loadError: "Could not load the mandate: {{message}}",
+    submit_one: "Issue 1 credential",
+    submit_other: "Issue {{count}} credentials",
+    submitNone: "Issue",
+    powers: {
+      legend: "Powers",
+      hint: "Only these six powers exist in the EU-PoA. One credential is issued per power.",
+      formation: "Forming companies",
+      constitution: "Changing the instrument of constitution and the statutes",
+      branches: "Registering and closing branches",
+      conversions: "Cross-border conversions",
+      mergers: "Cross-border mergers",
+      divisions: "Cross-border divisions",
+    },
+    principal: {
+      heading: "Principal",
+      explain:
+        "The person who gives this power on behalf of the company: you, as the grantor of the mandate.",
+    },
+    attorney: {
+      heading: "Attorney",
+      explain:
+        "The person who receives this power and holds the credential. Not a lawyer: the EU-PoA calls the authorised person the attorney.",
+    },
+    company: {
+      heading: "Company",
+      legalName: "Legal name",
+      euid: "EUID",
+      legalForm: "Legal form",
+      legalFormHint: "For example B.V. or N.V.",
+      registerName: "Business register",
+      registerLocation: "Register location",
+      registeredOffice: "Registered office",
+      jurisdiction: "Country of incorporation",
+      countryHint: "Two-letter country code, for example NL.",
+    },
+    person: {
+      name: "Name",
+      dateOfBirth: "Date of birth",
+      placeOfBirth: "Place of birth",
+      documentKind: "Identity document",
+      documentNumber: "Document number",
+      fullAddress: "Home address",
+    },
+    source: {
+      register: "From the KVK register",
+      identity: "From the identity check",
+      account: "From their account",
+      org: "From the organization",
+    },
+    documentKinds: {
+      passport: "Passport",
+      national_id_card: "Identity card",
+      residence_permit: "Residence permit",
+      driving_license: "Driving licence",
+    },
+    terms: {
+      heading: "Terms",
+      substitution: "May the attorney pass this power on?",
+      substitutions: {
+        not_allowed: "No",
+        allowed: "Yes",
+      },
+      validUntil: "Valid until",
+      validUntilHint: "At most until the mandate ends.",
+      validUntilMandate: "At most until the mandate ends on {{date}}.",
+      signingPlace: "Place of signing",
+      applicableLaw: "Governing law",
+    },
+    delivery: "The offer is e-mailed to the attorney.",
+    blockers: {
+      mandate_not_active:
+        "This mandate is no longer active, so it cannot be issued.",
+      attorney_not_member:
+        "The holder is no longer a member of this organization.",
+      attorney_not_verified:
+        "The holder has not verified their identity yet. The EU-PoA must match their identity document, so they verify first.",
+      attorney_identity_blocked:
+        "The holder's identity confirmation is overdue. They have to confirm it again before they can receive credentials.",
+      eu_poa_template_missing:
+        "Import the EU-PoA rulebook under Attestations and create a template for it first.",
+    },
+    errors: {
+      required: "Fill this in.",
+      powerRequired: "Choose at least one power.",
+      notInFuture: "The end has to be after today.",
+      afterMandate: "The end cannot be after the mandate ends.",
+      notGrantor: "Only the person who granted this mandate can issue it.",
+      authorityRequired:
+        "You may no longer issue powers for this organization.",
+      other: "Something went wrong: {{message}}",
+    },
+    issued: "EU-PoA",
+  },
   mandates: {
     heading: "Mandate register",
     description:
@@ -4079,6 +4993,12 @@ export const en = {
       organizationsHint: "Total in this deployment",
     },
     viewAll: "View all organizations",
+  },
+  walletReadOnly: {
+    suspended:
+      "This wallet is suspended. You can read and export everything in it, but nothing new can be sent, requested, issued or signed.",
+    revoked:
+      "This wallet is revoked. You can read and export everything in it, but nothing new can be sent, requested, issued or signed.",
   },
   testMode: {
     banner:
@@ -4258,10 +5178,19 @@ export const en = {
       stampedAt: "Qualified timestamp: {{when}}",
       raw: "Raw evidence",
       types: {
-        submission: "Submission accepted",
-        relay: "Relayed",
-        delivery: "Delivered",
-        nonDelivery: "Non-delivery",
+        submissionAccepted: "Submission accepted",
+        submissionRejected: "Submission rejected",
+        relayAccepted: "Accepted by the recipient's provider",
+        relayRejected: "Rejected by the recipient's provider",
+        relayForwarded: "Sent on to the recipient's provider",
+        deliveryAttempted: "Waiting for the recipient",
+        deliveryConfirmed: "Delivered",
+        deliveryFailed: "Delivery failed",
+        deliveryExpired: "Delivery expired",
+        retrievalConfirmed: "Retrieved by the recipient",
+        retrievalTimeout: "Not retrieved in time",
+        acceptanceConfirmed: "Accepted by the recipient",
+        acceptanceRejected: "Rejected by the recipient",
       },
     },
     compose: {
@@ -4298,31 +5227,14 @@ export const en = {
       downloadError: "Could not download the attachment. Please try again.",
     },
     addresses: {
-      title: "Digital addresses",
-      subtitle:
-        "The registered-delivery addresses assigned to your organization",
-      heading: "Digital addresses",
+      title: "Digital address",
+      subtitle: "Your organization's address for registered delivery",
+      heading: "Digital address",
       description:
-        "Each organization is assigned at least one unique digital address for registered delivery. New addresses must sit within your organization's namespace (its slug).",
-      localPartPlaceholder: "e.g. {{slug}}.legal (defaults to {{slug}})",
-      add: "Add address",
-      adding: "Adding…",
-      empty: "No digital addresses provisioned yet.",
+        "Other organizations reach yours at this address for registered delivery. It is your KVK number as WE BUILD writes it, the one id other business wallets know your company by.",
+      empty: "No digital address provisioned yet.",
       default: "Default",
-      setDefault: "Set as default",
-      loadError: "Could not load addresses: {{message}}",
-      taken: "That digital address is already taken.",
-      outsideNamespace:
-        "A digital address must be within your organization's namespace (its slug).",
-      delete: "Delete",
-      deleteTitle: "Delete digital address",
-      deleteConfirm:
-        "Delete “{{address}}”? Message history keeps this address, but nothing addressed to it will route here anymore.",
-      isDefault:
-        "This is your organization's default address. Make another address the default first.",
-      lastRemaining:
-        "This is your organization's only digital address. Provision another one first.",
-      error: "Something went wrong: {{message}}",
+      loadError: "Could not load the address: {{message}}",
     },
     contacts: {
       title: "Contacts",
@@ -4737,6 +5649,8 @@ export const en = {
         "This template's validity is over 24 hours, which needs a status list to revoke the credential on, and this environment has none. Set the template's validity to 24 hours or less.",
       rulebookStatusListRequired:
         "The rulebook issuer has no status list to revoke this credential on in this environment, so rulebook credentials cannot be issued until it has one.",
+      mandateRequired:
+        'An EU-PoA rests on a mandate. Issue it from the mandate under Settings › Mandates, with "Issue as EU-PoA".',
       rulebookClaimsIntro:
         "This template follows a WE BUILD rulebook. Edit the claims as JSON. They start from the rulebook's example and are checked against the rulebook when you issue.",
       rulebookClaimsLabel: "Claims (JSON)",

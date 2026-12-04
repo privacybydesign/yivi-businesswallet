@@ -17,6 +17,7 @@ import (
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/auth"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/clientip"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/email"
+	"github.com/privacybydesign/yivi-businesswallet/backend/internal/organization"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/proofingprovider"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/ratelimit"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/respond"
@@ -165,6 +166,9 @@ func (h *Handler) requireAPIKey(scope string, next respond.HandlerFunc) http.Han
 		if !slices.Contains(caller.Scopes, scope) {
 			return &respond.APIError{Status: http.StatusForbidden, Code: "insufficient_scope", Message: "this API key lacks the " + scope + " scope"}
 		}
+		if !caller.WalletActive && r.Method != http.MethodGet && r.Method != http.MethodHead {
+			return &respond.APIError{Status: http.StatusConflict, Code: organization.WalletNotActiveCode, Message: "this organization's wallet is suspended or revoked"}
+		}
 
 		ctx := audit.ContextWithActor(context.WithValue(r.Context(), apiCallerKey{}, caller),
 			audit.Actor{Label: APIKeyActorPrefix + caller.KeyPrefix})
@@ -263,8 +267,11 @@ type apiFlowResponse struct {
 	// HostedEnabled is whether the flow is sent as a hosted link, and
 	// HostedReturnURL the page its links send the person back to; absent for
 	// none.
-	HostedEnabled   bool   `json:"hostedEnabled"`
-	HostedReturnURL string `json:"hostedReturnUrl,omitempty"`
+	HostedEnabled bool `json:"hostedEnabled"`
+	// BrandID is the brand the flow's sessions wear by default; absent for
+	// none.
+	BrandID         *uuid.UUID `json:"brandId,omitempty"`
+	HostedReturnURL string     `json:"hostedReturnUrl,omitempty"`
 	// The steps after the identity check the flow asks for.
 	DiplomaMode    DiplomaMode    `json:"diplomaMode"`
 	AddressMode    AddressMode    `json:"addressMode"`
@@ -290,7 +297,7 @@ func (h *Handler) apiListFlows(w http.ResponseWriter, r *http.Request) error {
 		out = append(out, apiFlowResponse{
 			ID: f.ID, Name: f.Name, Version: f.Version, RequiredAssuranceLevel: f.RequiredAssuranceLevel,
 			RequestedAttributes: attrs, AgeOver: f.AgeOver, Default: f.Default, NeedsReferencePhoto: flowNeedsReferencePhoto(f.Flow),
-			Allowed: f.Allowed, HostedEnabled: f.HostedEnabled, HostedReturnURL: f.HostedReturnURL,
+			Allowed: f.Allowed, HostedEnabled: f.HostedEnabled, HostedReturnURL: f.HostedReturnURL, BrandID: f.BrandID,
 			DiplomaMode: f.Diplomas, AddressMode: f.Address, EmploymentMode: f.Employment,
 		})
 	}
@@ -340,9 +347,15 @@ type apiSessionResponse struct {
 	// AddressReview is where an address the registered address did not
 	// confirm stands with a reviewer.
 	AddressReview AddressReview `json:"addressReview,omitempty"`
+	// BrandID is the brand the session wears; absent for none.
+	BrandID *uuid.UUID `json:"brandId,omitempty"`
 }
 
 func newAPISessionResponse(req Request, now time.Time) apiSessionResponse {
+	// A data request in review holds its proofed name for the reviewer only.
+	if req.FlowKind.dataRequest() && req.Status == StatusNeedsReview {
+		req.ProofedName = ""
+	}
 	return apiSessionResponse{
 		ID: publicSessionID(req.ID), Status: req.EffectiveStatus(now), FlowID: req.FlowID, FlowName: req.FlowName,
 		FlowVersion: req.FlowVersion, Method: string(req.Method), SubjectEmail: req.SubjectEmail, SubjectName: req.SubjectName,
@@ -350,7 +363,7 @@ func newAPISessionResponse(req Request, now time.Time) apiSessionResponse {
 		ErrorCode: req.ErrorCode, ExpiresAt: req.LinkExpiresAt, CreatedAt: req.CreatedAt, CompletedAt: req.CompletedAt,
 		CancelledAt: req.CancelledAt, CancelledBy: req.CancelledBy, ExpiryReason: req.ExpiryReason(now), PurgedAt: req.PurgedAt,
 		ExpectedSubject: req.ExpectsSubject, Test: req.Test, FlowKind: req.FlowKind, DataExportUntil: req.DataExportUntil,
-		AddressReview: req.AddressReview,
+		AddressReview: req.AddressReview, BrandID: req.BrandID,
 	}
 }
 
@@ -395,6 +408,8 @@ type apiCreateSessionRequest struct {
 	// Redirect false ends a hosted page on its own done screen, though its
 	// flow has a return page.
 	Redirect *bool `json:"redirect"`
+	// BrandID is the org's brand the session wears (POST /proofing/brands).
+	BrandID *uuid.UUID `json:"brandId"`
 }
 
 func (h *Handler) apiCreateSession(w http.ResponseWriter, r *http.Request) error {
@@ -414,7 +429,7 @@ func (h *Handler) apiCreateSession(w http.ResponseWriter, r *http.Request) error
 			Channel: channel, SubjectEmail: body.Email, SubjectName: body.Name,
 			SubjectBirthDate: body.BirthDate, ReferencePhoto: body.ReferencePhoto, FlowID: body.FlowID, FlowKind: body.FlowKind,
 			SkipMail: body.SendMail != nil && !*body.SendMail, Language: body.Language,
-			RedirectURL: body.RedirectURL, NoRedirect: body.Redirect != nil && !*body.Redirect,
+			RedirectURL: body.RedirectURL, NoRedirect: body.Redirect != nil && !*body.Redirect, BrandID: body.BrandID,
 		})
 	if err != nil {
 		return mapError(err)
@@ -569,6 +584,9 @@ type apiResultResponse struct {
 	Photo             *adminImage `json:"photo,omitempty"`
 	DocumentImage     *adminImage `json:"documentImage,omitempty"`
 	DocumentImageBack *adminImage `json:"documentImageBack,omitempty"`
+	// Selfie is the live face matched against the document, released only
+	// when the flow keeps the face photos and requests the selfie.
+	Selfie *adminImage `json:"selfie,omitempty"`
 }
 
 type apiIdentity struct {
@@ -661,12 +679,13 @@ func identityAsked(identity proofingprovider.Identity) proofingprovider.Asked {
 // apiDocumentCheck is a document scan's result: its verdict (authentic,
 // doubtful or fake) and score, and whether the fields it validated were
 // valid and its zones (MRZ, printed text) read the same (valid, invalid or
-// not_performed).
+// not_performed), and the fields whose zones read differently.
 type apiDocumentCheck struct {
-	Verdict string   `json:"verdict"`
-	Score   *float64 `json:"score,omitempty"`
-	Fields  string   `json:"fields"`
-	Zones   string   `json:"zones"`
+	Verdict       string   `json:"verdict"`
+	Score         *float64 `json:"score,omitempty"`
+	Fields        string   `json:"fields"`
+	Zones         string   `json:"zones"`
+	ZonesMismatch []string `json:"zonesMismatch,omitempty"`
 }
 
 func (h *Handler) apiSessionResult(w http.ResponseWriter, r *http.Request) error {
@@ -694,6 +713,12 @@ func sessionResult(ctx context.Context, results resultReader, orgID, id uuid.UUI
 	req, identity, err := results.RequestResult(ctx, orgID, id)
 	if err != nil {
 		return apiResultResponse{}, err
+	}
+	// The engine approved a data request the org still reviews; the person
+	// shows only once the review approves it.
+	if req.FlowKind.dataRequest() && req.Status == StatusNeedsReview {
+		identity = proofingprovider.Identity{Result: identity.Result, Asked: identity.Asked, Evidence: identity.Evidence}
+		identity.Status = proofingprovider.StatusNeedsReview
 	}
 	out := newAPIResultResponse(req, identity, time.Now())
 	diplomas, err := results.RequestDiplomas(ctx, []uuid.UUID{req.ID})
@@ -739,21 +764,24 @@ func (h *Handler) requestResult(w http.ResponseWriter, r *http.Request) error {
 	if identity.Status == proofingprovider.StatusApproved || identity.Status == proofingprovider.StatusNeedsReview {
 		out.Selfie = newAdminImage(identity.Selfie)
 		out.ReferencePhoto = newAdminImage(identity.ReferencePhoto)
+		out.ZoneDiffs = identity.ZoneDiffs
 	}
 	respond.JSON(w, r, http.StatusOK, out)
 	return nil
 }
 
 // adminResultResponse is the API's result as an admin reads it in the
-// wallet: for an approval, and for a check waiting for review, also the live
-// selfie matched against the document, and for the check in review its
-// identity and the document's images. The API never carries a selfie.
+// wallet: for a check waiting for review also its identity, the document's
+// images and the selfie, and for both the sender's reference photo and what
+// the document's zones read where they differ.
 type adminResultResponse struct {
 	apiResultResponse
-	Selfie *adminImage `json:"selfie,omitempty"`
 	// ReferencePhoto is the sender's own photo the selfie was matched
 	// against, for a flow without the chip read.
 	ReferencePhoto *adminImage `json:"referencePhoto,omitempty"`
+	// ZoneDiffs is what the document scan's zones read of the fields that
+	// differ: for the wallet only, never the API.
+	ZoneDiffs []proofingprovider.ZoneDiff `json:"zoneDiffs,omitempty"`
 }
 
 // withDocumentImages sets the document's portrait and the photos of its
@@ -811,6 +839,7 @@ func newAPIResultResponse(req Request, identity proofingprovider.Identity, now t
 		out.VerifiedAt = identity.CompletedAt
 		out.Identity = newAPIIdentity(identity)
 		out.withDocumentImages(identity)
+		out.Selfie = newAdminImage(identity.Selfie)
 	}
 	if ev := identity.Evidence; ev != nil {
 		want := identityAsked(identity)
@@ -820,12 +849,12 @@ func newAPIResultResponse(req Request, identity proofingprovider.Identity, now t
 			PassiveAuth: askedField[string](want.ChipChecks, nil), ActiveAuth: askedField[string](want.ChipChecks, nil),
 			DocumentCheck: askedField[apiDocumentCheck](want.DocumentCheck, nil),
 		}
-		// Only a chip read has chip checks; on other evidence they never apply.
-		if ev.Type == proofingprovider.EvidenceEMRTD {
+		// Only a chip read, or a Yivi document its issuer read, has chip checks.
+		if ev.Type == proofingprovider.EvidenceEMRTD || ev.Type == proofingprovider.EvidenceYivi {
 			entry.PassiveAuth, entry.ActiveAuth = askedString(want.ChipChecks, ev.PassiveAuth), askedString(want.ChipChecks, ev.ActiveAuth)
 		}
 		if ev.DocumentVerdict != "" {
-			entry.DocumentCheck = askedField(want.DocumentCheck, &apiDocumentCheck{Verdict: ev.DocumentVerdict, Score: ev.DocumentScore, Fields: ev.DocumentFields, Zones: ev.DocumentZones})
+			entry.DocumentCheck = askedField(want.DocumentCheck, &apiDocumentCheck{Verdict: ev.DocumentVerdict, Score: ev.DocumentScore, Fields: ev.DocumentFields, Zones: ev.DocumentZones, ZonesMismatch: ev.DocumentZonesMismatch})
 		}
 		out.Evidence = append(out.Evidence, entry)
 	}

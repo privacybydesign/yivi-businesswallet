@@ -106,11 +106,18 @@ func (fd FlowDefinition) Location(step Step) StepLocation {
 	return LocationNative
 }
 
-// BrowserOnly reports whether the browser runs every step of fd: no app is
-// chosen or needed. A flow locked to the Yivi app always needs it: its
-// disclosure follows the browser's steps.
+// BrowserOnly reports whether the browser runs every step of fd: no step
+// needs an app. Apps only say which app may run a step that does; ticking one
+// adds no work. The personal data counts as a step, as only the Yivi app
+// shares it.
 func (fd FlowDefinition) BrowserOnly() bool {
-	return !fd.YiviOnly() && !slices.ContainsFunc(fd.Steps, func(step Step) bool { return fd.Location(step) == LocationNative })
+	return !fd.AcceptsPersonalData() && !fd.HasAppStep()
+}
+
+// HasAppStep reports whether an app runs a step of fd: the chip read, or the
+// face outside the document scan. Without one the Idem app has nothing to do.
+func (fd FlowDefinition) HasAppStep() bool {
+	return slices.ContainsFunc(fd.Steps, func(step Step) bool { return fd.Location(step) == LocationNative })
 }
 
 // App is an app a subject proofs with (FlowDefinition.Apps).
@@ -770,9 +777,8 @@ func validate(fd FlowDefinition) error {
 	return validateAgeOver(fd, seenSteps)
 }
 
-// validateApps refuses an unknown or repeated app, personal data a flow's
-// apps cannot take (validatePersonalData), and a flow locked to the Idem app that leaves the app no
-// step.
+// validateApps refuses an unknown or repeated app, and personal data a flow's
+// apps cannot take (validatePersonalData).
 func validateApps(fd FlowDefinition, seenSteps map[Step]bool) error {
 	seen := map[App]bool{}
 	for _, app := range fd.Apps {
@@ -784,14 +790,7 @@ func validateApps(fd FlowDefinition, seenSteps map[Step]bool) error {
 		}
 		seen[app] = true
 	}
-	if err := validatePersonalData(fd, seenSteps); err != nil {
-		return err
-	}
-	if len(fd.Apps) == 1 && fd.Apps[0] == AppIdem &&
-		!slices.ContainsFunc(fd.Steps, func(step Step) bool { return fd.Location(step) == LocationNative }) {
-		return errors.New("flow: the Idem app runs no step of this flow, so it cannot be its only app")
-	}
-	return nil
+	return validatePersonalData(fd, seenSteps)
 }
 
 // validatePersonalData refuses personal data on a flow the Yivi app does not
@@ -801,7 +800,7 @@ func validatePersonalData(fd FlowDefinition, seenSteps map[Step]bool) error {
 	switch {
 	case !fd.AcceptsPersonalData():
 		return nil
-	case !fd.AllowsApp(AppYivi) || fd.BrowserOnly():
+	case !fd.AllowsApp(AppYivi):
 		return errors.New("flow: personal_data is shared by the Yivi app alone: let the flow run in the Yivi app")
 	// The Idem app reads a document, and accepts any when none is listed.
 	case fd.AllowsApp(AppIdem) && len(fd.acceptedDocuments()) == 0:

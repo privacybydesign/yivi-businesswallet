@@ -2,6 +2,7 @@ package mailer
 
 import (
 	"bufio"
+	"encoding/base64"
 	"fmt"
 	"net"
 	"strconv"
@@ -137,7 +138,7 @@ func TestSendDeliversWithoutAuthentication(t *testing.T) {
 	if server.sawCommand("AUTH") {
 		t.Error("an unauthenticated send issued an AUTH command")
 	}
-	if !strings.Contains(server.message(), "plain body") {
+	if !strings.Contains(server.message(), base64.StdEncoding.EncodeToString([]byte("plain body"))) {
 		t.Errorf("the relay did not receive the body:\n%s", server.message())
 	}
 }
@@ -225,5 +226,23 @@ func TestSendGivesUpOnASilentServer(t *testing.T) {
 	}
 	if waited := time.Since(started); waited > 20*timeout {
 		t.Fatalf("Send took %s, want it to stop near its %s deadline", waited, timeout)
+	}
+}
+
+// The recipient comes from user input: anything but exactly one address (a list,
+// a display name) is refused before dialing, so it never reaches the To header.
+func TestSendRefusesARecipientThatIsNotOneAddress(t *testing.T) {
+	server := newFakeSMTP(t)
+	host, port := server.hostPort(t)
+
+	for _, to := range []string{"a@example.org, b@example.org", "Mallory <a@example.org>", "not-an-address", `"victim@evil.example>, <x"@example.org`} {
+		err := New().Send(Config{Host: host, Port: port, FromAddress: "no-reply@acme.example"},
+			Message{To: to, Subject: "Hello"})
+		if err == nil {
+			t.Errorf("Send(To: %q) = nil, want an error", to)
+		}
+	}
+	if server.sawCommand("EHLO") {
+		t.Error("the transport dialed before validating the recipient")
 	}
 }

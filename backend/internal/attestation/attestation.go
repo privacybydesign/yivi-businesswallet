@@ -62,7 +62,12 @@ var (
 	// ErrOnboardingRulebook rejects a rulebook template from the onboarding set:
 	// its claims are a full rulebook payload, which no member data can fill.
 	ErrOnboardingRulebook = errors.New("attestation: onboarding auto-issue does not support rulebook templates")
+	// ErrMandateRequired refuses an EU-PoA issued without the mandate it rests on.
+	ErrMandateRequired = errors.New("attestation: an EU-PoA is issued from a mandate")
 )
+
+// RulebookEUPoA is the rulebook whose attestations need a mandate behind them.
+const RulebookEUPoA = "eu-poa"
 
 // LocalizedName and LocalizedLabel model the SD-JWT VC type metadata `display`
 // arrays: a BCP-47 language tag paired with the text a wallet renders for that
@@ -245,7 +250,10 @@ type Issued struct {
 	Qualified       bool           `json:"qualified"`
 	Status          string         `json:"status"`
 	Delivery        string         `json:"delivery"`
-	IssuanceID      string         `json:"-"`
+	// ClaimReported is true when the issuer itself reports the claim (the EU
+	// issuer reserving a status list entry), so no page has to ask for it.
+	ClaimReported bool   `json:"claimReported"`
+	IssuanceID    string `json:"-"`
 	// CredentialUUID is the hosted issuer's handle for the minted credential,
 	// captured on claim. It keys the issuer's status-list revocation and never
 	// leaves the backend.
@@ -257,6 +265,7 @@ type Issued struct {
 	// RevocationReason is why the issuer revoked it, as told to the holder.
 	RevocationReason string     `json:"revocationReason,omitempty"`
 	CancelledAt      *time.Time `json:"cancelledAt,omitempty"`
+	MandateID        *uuid.UUID `json:"mandateId,omitempty"`
 	CreatedAt        time.Time  `json:"createdAt"`
 	UpdatedAt        time.Time  `json:"updatedAt"`
 }
@@ -288,6 +297,8 @@ type IssueInput struct {
 	// QR directly in the issuing UI and sends nothing. Ignored for organizations
 	// (always delivered over QERDS). Empty defaults to e-mail.
 	DeliveryMethod string
+	// MandateID links an EU-PoA to the mandate it was issued from.
+	MandateID *uuid.UUID
 }
 
 // IssueResult is the ledger row plus the wallet offer to render immediately in

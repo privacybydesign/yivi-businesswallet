@@ -11,10 +11,20 @@ export const WALLET_UNIT_REVOKE_REASONS = [
 export type WalletUnitRevokeReason =
   (typeof WALLET_UNIT_REVOKE_REASONS)[number];
 
+// The backend sets "cessation" when the owner's EBWOID is revoked, and
+// "provider_delisted" while we as provider are off the trusted list; an admin
+// chooses neither. A cessation unit is never replaced, a delisted one is replaced
+// by the backend once we are back on the list.
+export const WALLET_UNIT_REVOKED_REASONS = [
+  ...WALLET_UNIT_REVOKE_REASONS,
+  "cessation",
+  "provider_delisted",
+] as const;
+
 export const walletUnitSchema = z.object({
   id: z.string(),
   status: z.enum(["active", "revoked"]),
-  revokedReason: z.enum(WALLET_UNIT_REVOKE_REASONS).optional(),
+  revokedReason: z.enum(WALLET_UNIT_REVOKED_REASONS).optional(),
   revokedAt: z.string().optional(),
   createdAt: z.string(),
 });

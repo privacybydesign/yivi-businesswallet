@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/hex"
 	"errors"
@@ -31,7 +32,9 @@ import (
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/emailchannel"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/employment"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/eudiholder"
+	"github.com/privacybydesign/yivi-businesswallet/backend/internal/eupoa"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/events"
+	"github.com/privacybydesign/yivi-businesswallet/backend/internal/export"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/idscan"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/issuersettings"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/issuerstatus"
@@ -54,6 +57,7 @@ import (
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/proofingengine/regulasweep"
 	proofingsession "github.com/privacybydesign/yivi-businesswallet/backend/internal/proofingengine/session"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/proofingprovider"
+	"github.com/privacybydesign/yivi-businesswallet/backend/internal/providerlisting"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/provisioner"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/provisioning"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/qerds"
@@ -108,6 +112,11 @@ const (
 	// heldStatusRecheckEvery is how often held credentials' status lists are
 	// re-read: issuers publish revocations on the scale of hours, not seconds.
 	heldStatusRecheckEvery = 6 * time.Hour
+	heldStatusBootDelay    = 2 * time.Minute
+	trustedListCheckEvery  = time.Hour
+	// ceasedNoticeEvery keeps the notice to a ceased org's admins well within the
+	// 24 hours Annex 6(2) gives, retries included.
+	ceasedNoticeEvery = 10 * time.Minute
 
 	issuerProbeTimeout = 10 * time.Second
 	issuerHTTPTimeout  = 15 * time.Second
@@ -150,6 +159,19 @@ type qerdsProvider interface {
 type registryProvider interface {
 	Ping(context.Context) error
 	Consult(context.Context, registryprovider.ConsultRequest) (registryprovider.RegistrationAttestation, error)
+}
+
+// newTrustedList returns the trusted list of wallet providers to watch, or nil
+// to watch none.
+func newTrustedList(cfg config.Config, db database.DB) (providerlisting.List, error) {
+	switch cfg.TrustedListProvider {
+	case "":
+		return nil, nil
+	case config.ProviderStub:
+		return providerlisting.NewStubList(db), nil
+	default:
+		return nil, fmt.Errorf("trusted list provider %q is not implemented", cfg.TrustedListProvider)
+	}
 }
 
 func newRegistryProvider(cfg config.Config, db database.DB, recorder audit.Recorder) (registryProvider, error) {
@@ -365,7 +387,11 @@ func newAttestationIssuer(cfg config.Config, entries openid4vciissuer.StatusEntr
 	if err != nil || cfg.AttestationRulebookIssuerURL == "" {
 		return iss, err
 	}
-	rulebooks := openid4vciissuer.NewEudiIssuer(cfg.AttestationRulebookIssuerURL, &http.Client{Timeout: issuerHTTPTimeout})
+	offerSigner, err := walletunit.LoadSigner([]byte(cfg.AttestationRulebookOfferCert), []byte(cfg.AttestationRulebookOfferKey))
+	if err != nil {
+		return nil, fmt.Errorf("rulebook issuer offer signer: %w", err)
+	}
+	rulebooks := openid4vciissuer.NewEudiIssuer(cfg.AttestationRulebookIssuerURL, offerSigner, &http.Client{Timeout: issuerHTTPTimeout})
 	if entries != nil {
 		rulebooks = rulebooks.WithStatusList(entries)
 	}
@@ -404,7 +430,8 @@ func newDefaultAttestationIssuer(cfg config.Config) (attestationIssuer, error) {
 
 // newAttestationHolder builds the holder-wallet engine chosen by config: the
 // in-process stub (dev / CI) or the irmago EUDI engine backed by Postgres.
-func newAttestationHolder(cfg config.Config, wscaStore *wsca.Store) (eudiholder.Holder, error) {
+// extraTrustPEM is added to the holder's configured trust chain.
+func newAttestationHolder(cfg config.Config, wscaStore *wsca.Store, extraTrustPEM []byte) (eudiholder.Holder, error) {
 	switch cfg.AttestationHolder {
 	case config.HolderStub:
 		return eudiholder.NewStubHolder(), nil
@@ -414,7 +441,7 @@ func newAttestationHolder(cfg config.Config, wscaStore *wsca.Store) (eudiholder.
 			return nil, err
 		}
 		engine := eudiholder.NewEngine(cfg.DatabaseDSN, cfg.AttestationHolderStorageDir, key, eudiholder.RedeemConfig{
-			TrustChainPEM:       []byte(cfg.AttestationHolderTrustChain),
+			TrustChainPEM:       bytes.Join([][]byte{[]byte(cfg.AttestationHolderTrustChain), extraTrustPEM}, []byte("\n")),
 			StagingTrustAnchors: cfg.AttestationHolderStagingAnchors,
 			AllowInsecureHTTP:   cfg.AttestationHolderAllowInsecureHTTP,
 		})
@@ -468,20 +495,6 @@ func (a qerdsOfferSender) SendCredentialOffer(ctx context.Context, orgID uuid.UU
 		return err
 	}
 	subject := fmt.Sprintf("Credential offer: %s", credentialName)
-	_, err = a.svc.Send(ctx, orgID, "", toAddress, subject, body, nil)
-	return err
-}
-
-func (a qerdsOfferSender) SendOfferDeclined(ctx context.Context, orgID uuid.UUID, toAddress, credentialName, offerURI string) error {
-	org, err := a.orgs.GetByID(ctx, orgID)
-	if err != nil {
-		return err
-	}
-	body, err := attestation.MarshalOfferDeclinedEnvelope(org.Name, credentialName, offerURI)
-	if err != nil {
-		return err
-	}
-	subject := fmt.Sprintf("Credential offer declined: %s", credentialName)
 	_, err = a.svc.Send(ctx, orgID, "", toAddress, subject, body, nil)
 	return err
 }
@@ -749,6 +762,7 @@ func run() error {
 		w.buildNotifications,
 		w.buildIntegrations,
 		w.buildProofing,
+		w.buildExport,
 	} {
 		if err := build(ctx); err != nil {
 			return err
@@ -784,6 +798,10 @@ type wiring struct {
 	themeSettingsStore *themesettings.Store
 	qerdsStore         *qerds.Store
 	qerdsService       *qerds.Service
+	attestationStore   *attestation.Store
+	attHolder          eudiholder.Holder
+	proofingService    *proofing.Service
+	walletStore        *wallet.Store
 	proofingEngine     *proofingengine.Engine
 	selfReview         auth.SelfReview
 
@@ -801,8 +819,11 @@ type wiring struct {
 	requestTemplates      *openid4vprequester.TemplateHandler
 	attestationHandler    *attestation.Handler
 	verificationHandler   *verification.Handler
+	eupoaService          *eupoa.Service
+	eupoaHandler          *eupoa.Handler
 	// issuerStatusHandler is nil without a rulebook status list.
 	issuerStatusHandler  *issuerstatus.Handler
+	ebwoidStatusHandler  *registryprovider.EBWOIDStatusHandler
 	wscaWalletHandler    *wscawallet.Handler
 	walletUnitHandler    *walletunit.Handler
 	notificationsHandler *notifications.Handler
@@ -817,6 +838,7 @@ type wiring struct {
 	yiviCSCHandler  *yivicsc.Handler
 	proofingHandler *proofing.Handler
 	proofingApp     server.Registerer
+	exportHandler   *export.Handler
 }
 
 func (w *wiring) close() {
@@ -929,6 +951,12 @@ func (w *wiring) buildOrganizations(ctx context.Context) error {
 	w.emailService = email.NewService(w.emailStore, mailer.New(),
 		mailoauth.NewMicrosoft(&http.Client{Timeout: mailOAuthHTTPTimeout}),
 		mailBranding{theme: w.themeSettingsStore}, mailLocale)
+	if p := cfg.PlatformSMTP; p.Host != "" {
+		w.emailService.UsePlatformSMTP(mailer.Config{
+			Host: p.Host, Port: p.Port, Username: p.Username, Password: p.Password,
+			FromName: email.YiviFromName, FromAddress: p.From,
+		})
+	}
 
 	screeningService, err := w.newScreeningService(ctx)
 	if err != nil {
@@ -949,6 +977,26 @@ func (w *wiring) buildOrganizations(ctx context.Context) error {
 	// Daily VOG reminder sweep (#242 §6): mails members whose VOG is expiring
 	// soon or has expired, per each org's own screening policy.
 	organization.NewScreeningScheduler(w.orgStore, w.emailService, cfg.AppBaseURL).Start(ctx, w.pool, organization.DefaultScreeningScheduleInterval)
+	return nil
+}
+
+// buildExport wires data portability (Art 5(1)(l)): one admin-gated download of
+// the org's data. A section is registered only once it can be written: an
+// unregistered one is refused by name rather than exported empty.
+func (w *wiring) buildExport(context.Context) error {
+	w.exportHandler = export.NewHandler(
+		export.NewService(export.NewStore(w.pool, w.recorder), []export.SectionWriter{
+			export.NewOwnerIdentificationWriter(w.orgStore, w.walletStore, export.NewOwnerTables(w.pool)),
+			export.WithTables(export.NewAttestationsWriter(w.attestationStore, w.attHolder), export.NewAttestationTables(w.pool)),
+			export.WithTables(export.NewQerdsWriter(w.qerdsStore), export.NewQerdsTables(w.pool)),
+			export.WithTables(export.NewAuditRecordsWriter(audit.NewReader(w.pool)), export.NewAuditTables(w.pool)),
+			export.NewPresentationsWriter(w.pool),
+			export.NewSigningWriter(w.pool),
+			export.NewPostGuardWriter(w.pool),
+			export.NewSettingsWriter(w.pool),
+			export.NewIdentityProofingWriter(w.proofingService, export.NewIdentityProofingTables(w.pool)),
+		}),
+		w.requireUser, w.orgHandler.Authorize)
 	return nil
 }
 
@@ -998,7 +1046,7 @@ func (w *wiring) buildMessaging(ctx context.Context) error {
 		return fmt.Errorf("qerds provider ping: %w", err)
 	}
 	w.qerdsService = qerds.NewService(w.qerdsStore, w.qerdsStore, qerdsProv)
-	w.qerdsHandler = qerds.NewHandler(w.qerdsService, w.qerdsStore, w.qerdsStore, w.qerdsStore, w.requireUser, w.orgHandler.Authorize, cfg.QerdsWebhookSecret, cfg.QerdsDefaultAddressDomain)
+	w.qerdsHandler = qerds.NewHandler(w.qerdsService, w.qerdsStore, w.qerdsStore, w.qerdsStore, w.requireUser, w.orgHandler.Authorize, cfg.QerdsWebhookSecret)
 
 	registry, err := newRegistryProvider(cfg, w.pool, w.recorder)
 	if err != nil {
@@ -1033,11 +1081,26 @@ func (w *wiring) buildMessaging(ctx context.Context) error {
 // buildWallet wires wallet registration: the KVK registry from buildMessaging and
 // the EBWOID issuer, which stores the org's owner identification data in holder.
 // Only the seeded register's stub issuer exists until KVK's issuer (YIV-622).
-func (w *wiring) buildWallet(holder eudiholder.Holder) error {
+func (w *wiring) buildWallet(holder eudiholder.Holder, ebwoidStatus *registryprovider.EBWOIDStatusList) *wallet.Service {
 	walletStore := wallet.NewStore(w.pool, w.recorder, walletunit.NewStore(w.pool, w.recorder))
-	walletService := wallet.NewService(walletStore, w.walletRegistry, wallet.OwnerID{Issuer: registryprovider.StubEBWOIDIssuer{}, Holder: holder}, w.authService, w.userStore, w.qerdsStore, w.cfg.QerdsDefaultAddressDomain)
+	w.walletStore = walletStore
+	ownerID := wallet.OwnerID{Issuer: registryprovider.StubEBWOIDIssuer{Status: ebwoidStatus}, Holder: holder}
+	walletService := wallet.NewService(walletStore, w.walletRegistry, ownerID, w.authService, w.userStore, w.qerdsStore)
 	w.walletHandler = wallet.NewHandler(walletService, w.sessionIssuer, w.requireUser, w.orgHandler.Authorize)
-	return nil
+	return walletService
+}
+
+// stubKVKSignerName names the stub KVK's status list certificate.
+const stubKVKSignerName = "Stub KVK EBWOID issuer"
+
+// newEBWOIDStatusList is the stub KVK's EBWOID status list. Its key is new on every
+// start, which works because the irmago holder runs as one replica (ops enforces it).
+func newEBWOIDStatusList(cfg config.Config, pool database.DB) (*registryprovider.EBWOIDStatusList, *walletunit.Signer, error) {
+	signer, err := walletunit.NewEphemeralSigner(stubKVKSignerName)
+	if err != nil {
+		return nil, nil, fmt.Errorf("stub KVK status list signer: %w", err)
+	}
+	return registryprovider.NewEBWOIDStatusList(pool, signer, cfg.AttestationStatusListBaseURL), signer, nil
 }
 
 func (w *wiring) buildAttestations(ctx context.Context) error {
@@ -1073,13 +1136,16 @@ func (w *wiring) buildAttestations(ctx context.Context) error {
 
 	w.themeSettingsHandler = themesettings.NewHandler(w.themeSettingsStore, w.requireUser, w.orgHandler.Authorize)
 
-	attHolder, err := w.openAttestationHolder(ctx, wscaStore)
+	ebwoidStatus, kvkSigner, err := newEBWOIDStatusList(cfg, w.pool)
 	if err != nil {
 		return err
 	}
-	if err := w.buildWallet(attHolder); err != nil {
+	w.ebwoidStatusHandler = registryprovider.NewEBWOIDStatusHandler(ebwoidStatus)
+	attHolder, err := w.openAttestationHolder(ctx, wscaStore, kvkSigner.RootPEM())
+	if err != nil {
 		return err
 	}
+	walletService := w.buildWallet(attHolder, ebwoidStatus)
 
 	// Inbound OpenID4VP: an external verifier invoking the business wallet as
 	// the holder (#188), and — via the QERDS receiver wired into qerdsService
@@ -1119,6 +1185,7 @@ func (w *wiring) buildAttestations(ctx context.Context) error {
 	w.requestTemplates = openid4vprequester.NewTemplateHandler(requesterStore, w.requireUser, w.orgHandler.Authorize)
 
 	attestationStore := attestation.NewStore(w.pool, w.recorder)
+	w.attestationStore, w.attHolder = attestationStore, attHolder
 	// The QERDS message screen renders a credential-offer body as a parsed
 	// attestation summary instead of raw envelope JSON; wired via a setter (like
 	// the inbound consumer below) because qerds.Handler is constructed before
@@ -1142,6 +1209,23 @@ func (w *wiring) buildAttestations(ctx context.Context) error {
 	// Drain inbound for every provisioned address on a ticker, so a remote party's
 	// credential offer is received without an operator being logged in.
 	startQerdsInboundPoller(ctx, w.qerdsService, cfg.QerdsInboundPollInterval)
+	// A revoked EBWOID means the company ended: its wallet is revoked (Art 6(2)).
+	attestationService.SetOwnerIDRevoker(walletService)
+	webhook, err := slackchannel.NormalizeWebhookURL(cfg.PlatformSlackWebhookURL)
+	if err != nil {
+		return fmt.Errorf("platform slack webhook: %w", err)
+	}
+	if cfg.PlatformSMTP.Host == "" {
+		slog.WarnContext(ctx, "no platform SMTP server, so an org without SMTP settings of its own is not mailed when its wallet is revoked")
+	}
+	alert := providerlisting.NewPlatformAlerter(webhook, w.emailService, cfg.PlatformAdminEmails, cfg.AppBaseURL)
+	walletNotices := providerlisting.NewMailNotifier(w.emailService, w.orgStore, alert, cfg.AppBaseURL, cfg.RevocationPolicyURL)
+	walletService.SetCeasedNotices(walletNotices, alert)
+	startPruner(ctx, "wallet_ceased_notices", ceasedNoticeEvery, walletService.SendCeasedNotices)
+	if err := startProviderListing(ctx, cfg, w.pool, walletService, walletNotices, alert); err != nil {
+		return err
+	}
+	attestationService.SetLocalIssuers(w.qerdsStore, attestationStore)
 	attestationService.SetStatusListPolicy(attestation.StatusListPolicy{
 		Enforce:        !cfg.DevMode,
 		Default:        cfg.AttestationIssuerStatusList,
@@ -1151,12 +1235,20 @@ func (w *wiring) buildAttestations(ctx context.Context) error {
 	// Re-read the issuer status list of every held credential, so a credential
 	// revoked after it was received stops reading as valid. Deploys come more
 	// often than the interval, so it also runs at boot.
-	startPrunerAtBoot(ctx, "attestation_held_status", heldStatusRecheckEvery, attestationService.RecheckAllHeld)
+	// The stub KVK's EBWOID list is served by this backend, so the first run waits
+	// until it serves, and until an old replica of a rollout, signing with another
+	// key, has stopped.
+	startPrunerAfter(ctx, "attestation_held_status", heldStatusBootDelay, heldStatusRecheckEvery, attestationService.RecheckAllHeld)
 	// Auto-issue an org's configured onboarding attestations when a member accepts
 	// an invitation. Wired via a setter (like the inbound QERDS consumer) because
 	// the org service is constructed before the attestation service.
 	w.orgService.SetOnboardingIssuer(attestation.NewOnboardingIssuer(attestationStore, attestationService))
 	w.attestationHandler = attestation.NewHandler(attestationStore, attestationService, issuerSettingsStore, w.orgStore, attestationIssuerURL(cfg), w.requireUser, w.orgHandler.Authorize)
+	w.eupoaService = eupoa.NewService(eupoa.NewStore(w.pool), w.orgStore, attestationService, attestationService)
+	w.eupoaHandler = eupoa.NewHandler(w.eupoaService, w.requireUser, w.orgHandler.Authorize)
+	w.orgHandler.SetBasisEndedHook(w.eupoaService.BasisEnded)
+	// Catches what no request triggers: a mandate or EU-PoA validity ending, a revoked org.
+	database.Periodic{Name: "eu-poa-reconcile", Interval: eupoa.DefaultReconcileInterval, Runs: w.pool}.Start(ctx, w.eupoaService.ReconcileAll)
 
 	// Verifications (#245): an organisation asking another business wallet to
 	// present a credential. The request is minted at the same hosted verifier the
@@ -1190,8 +1282,8 @@ func (w *wiring) buildAttestations(ctx context.Context) error {
 }
 
 // openAttestationHolder opens the holder engine, closed when run returns.
-func (w *wiring) openAttestationHolder(ctx context.Context, wscaStore *wsca.Store) (eudiholder.Holder, error) {
-	attHolder, err := newAttestationHolder(w.cfg, wscaStore)
+func (w *wiring) openAttestationHolder(ctx context.Context, wscaStore *wsca.Store, extraTrustPEM []byte) (eudiholder.Holder, error) {
+	attHolder, err := newAttestationHolder(w.cfg, wscaStore, extraTrustPEM)
 	if err != nil {
 		return nil, err
 	}
@@ -1423,7 +1515,7 @@ func (w *wiring) buildProofing(ctx context.Context) error {
 	}
 	proofingRequests := proofing.NewRequestStore(w.pool, w.recorder, proofingCipher)
 	brandingResolver := proofing.NewAppBrandingResolver(proofingRequests, proofing.NewOrgSettingsStore(w.pool, w.recorder),
-		proofing.NewFlowBrandingStore(w.pool, w.recorder), w.themeSettingsStore)
+		proofing.NewBrandStore(w.pool, w.recorder), w.themeSettingsStore)
 	branding := appBranding{brandingResolver}
 	// The proofing jobs outlive the HTTP drain, so the notices and webhook
 	// deliveries the last requests cause still go out; they stop when run
@@ -1453,11 +1545,18 @@ func (w *wiring) buildProofing(ctx context.Context) error {
 	if cfg.IDScanKeyID != "" {
 		scanner := idscan.New(cfg.IDScanKeyID, cfg.IDScanSecret, cfg.IDScanAPIURL, &http.Client{Timeout: idScanHTTPTimeout})
 		proofingService.SetDocumentScanner(scanner)
+		// Scans still run on the account's current checks if CM can't be reached.
+		if cfg.SetIDScanQualityChecks {
+			if err := scanner.SetQualityChecks(ctx, cfg.IDScanQualityChecks); err != nil {
+				slog.ErrorContext(ctx, "ID Scan quality checks not set", slog.String("error", err.Error()))
+			}
+		}
 	}
 	// An external person's session keeps its personal data for the org's data retention.
 	startPruner(proofingJobs, "identity_proofing_purge", cfg.SessionPruneEvery, proofingService.PurgeDue)
 	// The engine tells the service about every session change; a session
 	// nobody finishes is reconciled at its cap. Neither polls.
+	w.proofingService = proofingService
 	proofingService.SetHostedBaseURL(strings.TrimSuffix(cfg.AppBaseURL, "/") + "/p/")
 	proofingService.SetReviewBaseURL(strings.TrimSuffix(cfg.AppBaseURL, "/") + "/r/")
 	if stub, ok := ips.(interface{ OnSessionChange(func(string)) }); ok {
@@ -1549,6 +1648,7 @@ func (w *wiring) httpServer() *http.Server {
 		w.themeSettingsHandler,
 		w.attestationHandler,
 		w.verificationHandler,
+		w.eupoaHandler,
 		w.wscaWalletHandler,
 		w.walletUnitHandler,
 		w.notificationsHandler,
@@ -1560,6 +1660,7 @@ func (w *wiring) httpServer() *http.Server {
 		w.signingAPIHandler,
 		w.proofingHandler,
 		w.proofingApp,
+		w.exportHandler,
 		events.NewHandler(w.events, w.requireUser, w.orgHandler.Authorize),
 	}
 	if w.yiviCSCHandler != nil {
@@ -1568,6 +1669,7 @@ func (w *wiring) httpServer() *http.Server {
 	if w.issuerStatusHandler != nil {
 		features = append(features, w.issuerStatusHandler)
 	}
+	features = append(features, w.ebwoidStatusHandler)
 	handler := server.New(w.pool, w.cfg.StaticDir, features...)
 	// Outermost, so every route and the SPA's page headers see the client
 	// address the trusted proxies report.
@@ -1666,4 +1768,21 @@ func (n postguardNotifier) SendPostguardNotification(ctx context.Context, orgID 
 		return postguard.ErrSMTPNotConfigured
 	}
 	return err
+}
+
+// startProviderListing revokes every org's wallet unit once we are off the trusted
+// list of wallet providers for the grace period (Art 6(2)(f)).
+func startProviderListing(ctx context.Context, cfg config.Config, db database.DB, wallets providerlisting.Wallets,
+	notify providerlisting.Notifier, alert providerlisting.Alerter,
+) error {
+	list, err := newTrustedList(cfg, db)
+	if err != nil || list == nil {
+		return err
+	}
+	if err := probe(ctx, qerdsProbeTimeout, list); err != nil {
+		return fmt.Errorf("trusted list ping: %w", err)
+	}
+	watcher := providerlisting.NewWatcher(db, list, wallets, notify, alert, cfg.TrustedListGrace)
+	startPruner(ctx, "provider_listing", trustedListCheckEvery, watcher.Check)
+	return nil
 }

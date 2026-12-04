@@ -44,8 +44,8 @@ receiving that is tamper-evident and admissible.
 
 Two consequences:
 
-1. **The evidence is the product, not a side-effect.** Delivery evidence (submission, relay,
-   delivery, non-delivery receipts) is what gives a message its legal effect. It is stored
+1. **The evidence is the product, not a side-effect.** Delivery evidence (the CS-15 events below)
+   is what gives a message its legal effect. It is stored
    **immutable / append-only** — first-class business data, not an ops log. (Same philosophy as
    `internal/audit`, different purpose.)
 2. **Recipients are resolved through a directory, not free text.** Art 6(1)(j) assigns each owner
@@ -126,9 +126,8 @@ One logical table per migration (convention). Timestamps `timestamptz`, `camelCa
 edge.
 
 - **`qerds_addresses`** — `(id, org_id FK, address unique, is_default, provider_ref, provisioned_at,
-  created_at)`. Art 6(1)(j) allows ≥1 address per owner; model as a set from day one.
-  **Ownership / namespace rule (see §4.1)** — provisioning is constrained to the org's own verified
-  namespace, so one org can never claim a local part that belongs to another.
+  created_at)`. Art 6(1)(j) allows ≥1 address per owner, modelled as a set, but an org holds
+  one: its ebcore id (§4.1).
 - **`qerds_messages`** — `(id, org_id FK, direction ['outbound'|'inbound'], sender_address,
   recipient_address, subject, provider_ref unique, status, submitted_at, delivered_at,
   qualified_timestamp_send, created_at, updated_at)`. `provider_ref` is the correlation key into
@@ -143,35 +142,41 @@ edge.
   / per-message / count limits are enforced in the handler.
 - **`qerds_evidence`** — **append-only**. `(id, message_id FK, evidence_type, provider_ref,
   qualified_timestamp, raw_evidence bytea, verified_at, created_at)`. Never updated, only inserted.
-  Backs the Art 5(1)(n) "access, store and verify" dashboard.
+  Backs the Art 5(1)(n) "access, store and verify" dashboard. `evidence_type` is one of the 13
+  WE BUILD CS-15 §15.2 events (`qerdsprovider/events.go`: `submission_accepted` …
+  `acceptance_rejected`), each with its EN 319 522 `ERDSEventId` (`ERDSEventID`). An unknown type is
+  stored and shown as received. Migration `20261202120000` relabelled the four types used before
+  (the one update this table had; `raw_evidence` untouched). Verifying evidence signatures and
+  timestamps (§15.5) and the consignment modes wait on a WMP driver (YIV-524/525).
 
-### 4.1 Address ownership / namespace rule
+### 4.1 One address per org: its ebcore id (WE BUILD)
 
-A QERDS digital address is a legally significant (eIDAS / QERDS) routing identity, so provisioning
-must not let one org claim a local part that belongs to another. The check lives in the handler
-(`namespacedLocalPart`, `handler.go`), which has the resolved org from context:
+WE BUILD (CS-15 §6.1, §6.3; the EDD ADR's single identifier model) knows a company by one
+identifier, its company number as an ebcore party id, `ebcore:iso6523:<ICD>:<id>`:
+`ebcore:iso6523:0106:<KVK number>` for a Dutch company (0106 is the KVK Handelsregister's ISO
+6523 code, `euid.icds`; `qerds.EbcoreAddress`). It has no extra addresses.
 
-- An org's **verified claim** is its `slug` — KVK-validated at bootstrap (`wallet.OpenWallet` →
-  `registry.Consult`) and unique per deployment (`organizations.slug`).
-- The org owns the local part **equal to its slug** plus any **subdivision beneath it**: `acme`,
-  `acme.sales`, `acme.sales.eu`. The auto-provisioned bootstrap address (`slug@domain`) is the bare
-  slug, so it fits the same rule.
-- The client-supplied `localPart` is lower-cased and must be either the slug itself or
-  `<slug>.<label>` where each dot-separated label matches the slug grammar (`[a-z0-9]` segments
-  joined by single hyphens). An empty value defaults to the bare slug. Anything else is rejected
-  with `400 address_outside_namespace`.
-- Because a slug can never contain the `.` separator, a local part inside one org's namespace can
-  never collide with another org's slug or namespace — closing the cross-org squatting hole. Global
-  `address` uniqueness in the store (`ErrAddressTaken`) remains the second-line guard against a
-  same-namespace race.
-
-Verifying control of a fully free-form local part (out-of-band proof) is deliberately out of scope
-for now; the slug namespace is the identity the deployment already validates.
+- Every org holds that one address, set at registration from its EUID, and
+  `organizations.digital_address` is the same id. Bootstrap deposits the KVK attestation to it;
+  the seed gives every demo org its own (`ensureOrg`).
+- There is no API to add, change the default of or delete an address. Global `address`
+  uniqueness (`ErrAddressTaken`) guards the inserts that remain.
+- Migration `20261130160000` gives every existing Dutch org its ebcore id and removes its old
+  slug addresses; contacts at those move to the id first. The old addresses are gone, so
+  `Down` gives nothing back, and a message still sent to one is not delivered.
+- Nothing checks the KVK number with KVK yet (YIV-622): on prod's `declared` register an org
+  gets the ebcore id of the number its requester typed.
+- Compose and a credential request take it as a recipient (`isPlausibleAddress`, which also
+  takes an e-mail-like address for parties outside WE BUILD); delivery within the deployment
+  finds the org by the address (`OrgByAddress`).
 
 ### Delivery state machine (`status.go`)
 
 Outbound: `draft → submitted → accepted → delivered → read` with terminal `failed` / `expired`.
-Each transition is ideally anchored to a piece of evidence carrying its qualified timestamp.
+`qerdsprovider.OutboundStatus` derives it from a receipt's evidence: `delivery_confirmed` →
+`delivered`; `retrieval_confirmed`/`acceptance_confirmed` → `read`; `delivery_expired` → `expired`;
+any rejection, `delivery_failed` or `retrieval_timeout` → `failed`; anything else stays `accepted`.
+The furthest status wins whatever the order, a failure over any progress.
 Inbound: `received → read`. Transitions are idempotent (webhooks retry; dedupe on `provider_ref`).
 
 ---
@@ -240,7 +245,6 @@ Env-driven like everything else (`internal/config`):
 | `QERDS_PROVIDER_URL` | provider base URL | when not `stub` |
 | `QERDS_AUTH_TOKEN` | bearer / creds material | when the driver needs it |
 | `QERDS_WEBHOOK_SECRET` | HMAC secret for inbound webhook auth; unset disables the push endpoint (404), which the API says out loud at boot | when webhook enabled, and when the poll interval is `0` |
-| `QERDS_DEFAULT_ADDRESS_DOMAIN` | domain for minted digital addresses | no (has default) |
 | `QERDS_TRUSTED_OFFER_PARTIES` | AS4 parties whose credential offers are queued for the org to accept | when peering with an external AS4 party |
 | `QERDS_TRUSTED_OFFER_SENDERS` | sender addresses whose credential offers are queued for the org to accept | when peering with an external AS4 party |
 | `QERDS_INBOUND_POLL_INTERVAL` | background inbound sweep interval (`0` disables; boot fails if the webhook is off too, so inbound delivery is never manual-only) | no (default `30s`) |
@@ -412,7 +416,7 @@ identities on an inbound message are not equally trustworthy:
 | Env | Matched against | Who controls it |
 |---|---|---|
 | `QERDS_TRUSTED_OFFER_PARTIES` | ebMS3 `From` PartyId (e.g. `verid-qerds`) | the receiving gateway: it only accepts a message whose party is in its PMode and whose signature chains to that party's certificate |
-| `QERDS_TRUSTED_OFFER_SENDERS` | the `originalSender` property (`addr@domain`, `*@domain`, `*`) | the **sending** side — any party the PMode admits can claim any address |
+| `QERDS_TRUSTED_OFFER_SENDERS` | the `originalSender` property (`addr@domain`, `*@domain`, `ebcore:iso6523:<icd>:*`, `*`) | the **sending** side — any party the PMode admits can claim any address |
 
 So `QERDS_TRUSTED_OFFER_PARTIES` is the one that bounds who may put an acceptable
 offer in front of an org admin; `QERDS_TRUSTED_OFFER_SENDERS` refines the decision within a party but
@@ -486,6 +490,77 @@ When the European Digital Directory arrives it becomes one more resolver behind 
 (explicit address → contacts → directory), with no domain/UI churn. Reachability during the
 transition is limited to recipients already on an interoperating registered-delivery network — the
 UI must not imply EU-wide coverage that doesn't exist yet.
+
+## 10a. Export
+
+Messages, their evidence chain, attachments, addresses and contacts are one section of
+the data-portability bundle (`GET /orgs/{slug}/export`, [`export.md`](./export.md)).
+Two things there constrain this slice. Each message's evidence is packaged as an
+**ASiC-E** container (ETSI EN 319 162) holding the raw blobs **byte-for-byte** plus an
+index binding each to its qualified timestamp — re-encoding evidence destroys the
+timestamps' effect, so `Evidence.Raw` must stay exactly what the QTSP returned, all the
+way from `insertEvidence` to the container. Nothing in the export is dropped for its
+size, evidence included. `ProviderRef` on messages, addresses and evidence is exported
+deliberately: it is what lets a receiving system correlate with the QTSP's own records.
+
+## 10b. WMP driver toward a QTSP (CS-15): spike decisions (YIV-524)
+
+WE BUILD's four-corner model puts the wallet (C1) behind its own QTSP (C2) over CS-15: the
+Wallet Messaging Protocol (WMP) with MLS end-to-end encryption. Only QTSPs speak AS4 to each
+other (CS-16). Today the wallet is its own AS4 access point (C1 and C2 at once). Checked on
+2026-12-02 against go-wmp v0.17.0 and the CS-15 spec.
+
+**go-wmp** (`github.com/sirosfoundation/go-wmp`, BSD-2, Go 1.26, deps: gorilla/websocket and a
+JSON-schema validator) is the WMP library to build on.
+
+- `pkg/wmp/qerds.Send` is a complete **send**: session create (mTLS or the per-request proof),
+  recipient and KeyPackage resolve, MLS group create, `wmp.message.deliver` with the content
+  signature and the `x509_chain` identity assertion, then polling the evidence repository. Its
+  evidence event types are the CS-15 names this slice stores (`qerdsprovider/events.go`).
+- It has **no receive profile**. Taking messages in (a session with our own QTSP, publishing
+  KeyPackages, joining from a Welcome, decrypting, `wmp.message.ack` → `retrieval_confirmed` /
+  `acceptance_confirmed`) is ours to build on `pkg/wmp` and `pkg/wmp/mls`.
+- It does **not verify evidence**. Checking the notification's JWS and `x5c` against the trusted
+  list, the RFC 3161 token, the content hash and the record's JAdES seal (CS-15 §15.5) is ours.
+  That is YIV-527 point 2.
+- `pkg/wmp/evidence.go` still carries an older event list (`delivered`, `retrieved`, …) next to
+  the CS-15 names its `qerds` package uses. Use the `qerds` package's names.
+
+**MLS engine.** go-wmp brings none (`qerds.GroupProvider`; `mls.NoopMLSHandler` is passthrough,
+not encryption). Candidate: `github.com/thomas-vilte/mls-go` (MIT, pure Go, RFC 9420, X.509
+credentials, interop-tested against mlspp and OpenMLS). It is a one-person project, so pin it and
+keep it behind `qerds.GroupProvider`, where another engine can replace it.
+
+**Where the keys live.**
+- The MLS **signature** key is the subscriber-certificate key (CS-15 §8.4: WSCA, QSCD or HSM).
+  It only signs, so the WSCA can hold it, as it does the holder keys.
+- The MLS **HPKE** keys (KeyPackage init keys, leaf encryption keys) and the group epoch secrets
+  must decrypt, and the WSCA only signs. They live in the backend, encrypted at rest under the
+  deployment KEK, like `internal/wsca/store.go` keeps the activation secret.
+
+**Attachments and evidence.** The QTSP only sees ciphertext. The wallet decrypts on receipt and
+stores attachments as today. What `qerds.Sent` returns (the outer `Content`, its `Signature` and
+the `Plaintext`) must be kept as long as the evidence, since the content hash in every evidence
+record is over that content object. Without it the evidence cannot be verified later.
+
+**Domibus.** Stays, as a second driver behind the existing `QERDS_PROVIDER` switch: the ver.iD
+exchange runs over it today, and the two-gateway bench (§9) is the only end-to-end test of the
+QERDS slice. A `wmp` driver is added next to it, not instead of it.
+
+**Which QTSP.** Not chosen yet (YIV-298, §11). Everything above holds for any CS-15 QTSP; the
+driver needs only its endpoint and our subscriber certificate from it.
+
+**QTSP sandbox.** None found. No public CS-15 endpoint is listed by WE BUILD (wp4-qtsp-group,
+wp4-architecture) or SIROS (go-wmp's `relay` and examples carry no evidence). A CS-15 QTSP is
+reached through WE BUILD (YIV-518). Until then a local stand-in on go-wmp's server side is the
+only way to test, and SIROS' `wmp` repo has test vectors (`vectors/`) for the wire format.
+
+**Follow-up work** (not yet issues):
+1. `wmp` driver, send side, on `qerds.Send` with mls-go behind `GroupProvider`.
+2. `wmp` driver, receive side: session, KeyPackages, Welcome, decrypt, ack.
+3. Evidence verification (YIV-527 point 2), with the kept `Sent` content.
+4. A local CS-15 QTSP stand-in for tests, until WE BUILD gives a sandbox.
+5. Onboarding at the QTSP (YIV-525): CSR from the WSCA key, subscriber certificate.
 
 ## 11. Open questions / follow-ups
 

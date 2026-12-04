@@ -9,7 +9,6 @@ import (
 	"mime/multipart"
 	"net/http"
 	"path/filepath"
-	"regexp"
 	"strconv"
 	"strings"
 
@@ -49,10 +48,7 @@ type reader interface {
 }
 
 type addressManager interface {
-	ProvisionAddress(ctx context.Context, orgID uuid.UUID, address string, makeDefault bool, providerRef string) (Address, error)
 	ListAddresses(ctx context.Context, orgID uuid.UUID) ([]Address, error)
-	SetDefaultAddress(ctx context.Context, orgID, addressID uuid.UUID) (Address, error)
-	DeleteAddress(ctx context.Context, orgID, addressID uuid.UUID) error
 }
 
 type contactManager interface {
@@ -85,10 +81,9 @@ type Handler struct {
 	requireUser   func(http.Handler) http.Handler
 	authorize     func(http.Handler) http.Handler
 	webhookSecret string
-	addressDomain string
 }
 
-func NewHandler(service sender, messages reader, addresses addressManager, contacts contactManager, requireUser, authorize func(http.Handler) http.Handler, webhookSecret, addressDomain string) *Handler {
+func NewHandler(service sender, messages reader, addresses addressManager, contacts contactManager, requireUser, authorize func(http.Handler) http.Handler, webhookSecret string) *Handler {
 	return &Handler{
 		service:       service,
 		messages:      messages,
@@ -97,7 +92,6 @@ func NewHandler(service sender, messages reader, addresses addressManager, conta
 		requireUser:   requireUser,
 		authorize:     authorize,
 		webhookSecret: webhookSecret,
-		addressDomain: addressDomain,
 	}
 }
 
@@ -141,9 +135,6 @@ func (h *Handler) Register(mux *http.ServeMux) {
 	mux.Handle("POST /orgs/{slug}/qerds/poll", orgScoped(respond.HandlerFunc(h.poll)))
 
 	mux.Handle("GET /orgs/{slug}/qerds/addresses", orgScoped(respond.HandlerFunc(h.listAddresses)))
-	mux.Handle("POST /orgs/{slug}/qerds/addresses", orgScoped(organization.RequireOrgAdmin(respond.HandlerFunc(h.provisionAddress))))
-	mux.Handle("POST /orgs/{slug}/qerds/addresses/{id}/default", orgScoped(organization.RequireOrgAdmin(respond.HandlerFunc(h.setDefaultAddress))))
-	mux.Handle("DELETE /orgs/{slug}/qerds/addresses/{id}", orgScoped(organization.RequireOrgAdmin(respond.HandlerFunc(h.deleteAddress))))
 
 	mux.Handle("GET /orgs/{slug}/qerds/contacts", orgScoped(respond.HandlerFunc(h.listContacts)))
 	mux.Handle("POST /orgs/{slug}/qerds/contacts", orgScoped(respond.HandlerFunc(h.createContact)))
@@ -373,122 +364,6 @@ func (h *Handler) listAddresses(w http.ResponseWriter, r *http.Request) error {
 		return fmt.Errorf("listing qerds addresses: %w", err)
 	}
 	respond.JSON(w, r, http.StatusOK, addresses)
-	return nil
-}
-
-type provisionAddressRequest struct {
-	LocalPart string `json:"localPart"`
-	Default   bool   `json:"default"`
-}
-
-// addressNamespaceSeparator delimits an organization's verified slug namespace
-// from an optional subdivision in a QERDS local part (e.g. "acme.sales"). Slugs
-// are [a-z0-9-] (organization.ValidateSlug) and never contain it, so a local
-// part inside one org's namespace can never collide with another org's slug or
-// namespace.
-const addressNamespaceSeparator = "."
-
-// namespaceSuffixPattern matches the part after "<slug><separator>": one or more
-// slug-shaped labels joined by the separator (e.g. "sales", "sales.eu"). It
-// mirrors organization.ValidateSlug's per-label grammar.
-var namespaceSuffixPattern = regexp.MustCompile(`^[a-z0-9]+(?:-[a-z0-9]+)*(?:\.[a-z0-9]+(?:-[a-z0-9]+)*)*$`)
-
-// namespacedLocalPart resolves the local part an org may provision from the
-// admin-supplied input, constraining it to the org's own verified namespace. An
-// org's verified claim is its slug (KVK-validated and unique per deployment at
-// bootstrap); it owns the local part equal to that slug plus any subdivision
-// beneath it ("acme", "acme.sales"). An empty input defaults to the bare slug.
-// Anything outside the namespace is rejected with ErrAddressOutsideNamespace,
-// closing the cross-org squatting hole: one org can never provision a local
-// part that belongs to (or collides with) another org's slug or namespace.
-func namespacedLocalPart(slug, input string) (string, error) {
-	input = strings.ToLower(strings.TrimSpace(input))
-	if input == "" || input == slug {
-		return slug, nil
-	}
-	suffix, ok := strings.CutPrefix(input, slug+addressNamespaceSeparator)
-	if !ok || !namespaceSuffixPattern.MatchString(suffix) {
-		return "", ErrAddressOutsideNamespace
-	}
-	return input, nil
-}
-
-func (h *Handler) provisionAddress(w http.ResponseWriter, r *http.Request) error {
-	var req provisionAddressRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		return badRequest("invalid_body", "invalid request body")
-	}
-
-	org := organization.OrgFromContext(r.Context())
-	localPart, err := namespacedLocalPart(org.Slug, req.LocalPart)
-	if errors.Is(err, ErrAddressOutsideNamespace) {
-		return badRequest("address_outside_namespace", "digital address must be within your organization's namespace")
-	}
-	if err != nil {
-		return fmt.Errorf("resolving qerds address namespace: %w", err)
-	}
-	address := localPart + "@" + h.addressDomain
-
-	// Guarantee a sending address exists: the first address is always default.
-	existing, err := h.addresses.ListAddresses(r.Context(), org.ID)
-	if err != nil {
-		return fmt.Errorf("checking existing qerds addresses: %w", err)
-	}
-	makeDefault := req.Default || len(existing) == 0
-
-	addr, err := h.addresses.ProvisionAddress(r.Context(), org.ID, address, makeDefault, "")
-	if errors.Is(err, ErrAddressTaken) {
-		return &respond.APIError{Status: http.StatusConflict, Code: "address_taken", Message: "digital address already taken"}
-	}
-	if err != nil {
-		return fmt.Errorf("provisioning qerds address: %w", err)
-	}
-
-	respond.JSON(w, r, http.StatusCreated, addr)
-	return nil
-}
-
-func (h *Handler) setDefaultAddress(w http.ResponseWriter, r *http.Request) error {
-	id, err := uuid.Parse(r.PathValue("id"))
-	if err != nil {
-		return badRequest("invalid_id", "invalid address id")
-	}
-
-	org := organization.OrgFromContext(r.Context())
-	addr, err := h.addresses.SetDefaultAddress(r.Context(), org.ID, id)
-	if errors.Is(err, ErrAddressNotFound) {
-		return &respond.APIError{Status: http.StatusNotFound, Code: "address_not_found", Message: "digital address not found"}
-	}
-	if err != nil {
-		return fmt.Errorf("setting default qerds address: %w", err)
-	}
-
-	respond.JSON(w, r, http.StatusOK, addr)
-	return nil
-}
-
-func (h *Handler) deleteAddress(w http.ResponseWriter, r *http.Request) error {
-	id, err := uuid.Parse(r.PathValue("id"))
-	if err != nil {
-		return badRequest("invalid_id", "invalid address id")
-	}
-
-	org := organization.OrgFromContext(r.Context())
-	err = h.addresses.DeleteAddress(r.Context(), org.ID, id)
-	if errors.Is(err, ErrAddressNotFound) {
-		return &respond.APIError{Status: http.StatusNotFound, Code: "address_not_found", Message: "digital address not found"}
-	}
-	if errors.Is(err, ErrAddressIsDefault) {
-		return &respond.APIError{Status: http.StatusConflict, Code: "address_is_default", Message: "cannot delete the organization's default digital address"}
-	}
-	if errors.Is(err, ErrAddressLastRemaining) {
-		return &respond.APIError{Status: http.StatusConflict, Code: "address_last_remaining", Message: "cannot delete the organization's only digital address"}
-	}
-	if err != nil {
-		return fmt.Errorf("deleting qerds address: %w", err)
-	}
-
-	w.WriteHeader(http.StatusNoContent)
 	return nil
 }
 

@@ -86,7 +86,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: backend/go.mod
           cache-dependency-path: backend/go.sum
@@ -148,9 +148,9 @@ jobs:
       image-name: ghcr.io/${{ github.repository }}/${{ matrix.component }}
       context: ${{ matrix.context }}
       dockerfile: ${{ matrix.dockerfile }}
+      # Re-runs the OS upgrade layer in the backend, sidecar and EU issuer images (see their Dockerfiles).
+      build-args: OS_UPGRADE_RUN=${{ github.run_id }}-${{ github.run_attempt }}
       push-image: false
-      # See delivery.yml: the EU issuer's upstream CVEs are reported, not blocking.
-      scan-fail-build: ${{ matrix.component != 'eudi-issuer' }}
     secrets:
       # The business-wallet image builds the API with -tags wsca, which clones
       # the private wallet-provider repo (RUN --mount=type=secret). Quoted so

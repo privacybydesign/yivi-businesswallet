@@ -13,10 +13,6 @@ import (
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/testdb"
 )
 
-// localAddressDomain mirrors the QERDS default address domain used in local dev
-// (config.defaultQerdsDefaultAddressDomain).
-const localAddressDomain = "qerds.localhost"
-
 // TestEnsureYiviOrganizationSeedsAndIsIdempotent covers the staging org seed: the
 // Yivi organisation is present after one run with its team as admins, its three
 // attestation schemas and its issuer settings; re-running does not duplicate any
@@ -26,7 +22,7 @@ func TestEnsureYiviOrganizationSeedsAndIsIdempotent(t *testing.T) {
 	pool, dsn := testdb.Fresh(t)
 	ctx := context.Background()
 
-	first, err := seed.EnsureYiviOrganization(ctx, dsn, localAddressDomain)
+	first, err := seed.EnsureYiviOrganization(ctx, dsn)
 	if err != nil {
 		t.Fatalf("first EnsureYiviOrganization: %v", err)
 	}
@@ -38,7 +34,7 @@ func TestEnsureYiviOrganizationSeedsAndIsIdempotent(t *testing.T) {
 	}
 
 	// Re-run: the staging deploy runs the seed every time, so this must be safe.
-	second, err := seed.EnsureYiviOrganization(ctx, dsn, localAddressDomain)
+	second, err := seed.EnsureYiviOrganization(ctx, dsn)
 	if err != nil {
 		t.Fatalf("second EnsureYiviOrganization: %v", err)
 	}
@@ -46,7 +42,8 @@ func TestEnsureYiviOrganizationSeedsAndIsIdempotent(t *testing.T) {
 		t.Fatalf("re-run created a new org: %s != %s", second.ID, first.ID)
 	}
 
-	// No duplicate org, address or representative rows.
+	// No duplicate org, address or representative rows: the ebcore address of
+	// its KVK number alone.
 	assertCount(t, ctx, pool, 1, "SELECT count(*) FROM organizations")
 	assertCount(t, ctx, pool, 1, "SELECT count(*) FROM qerds_addresses WHERE organization_id = $1", first.ID)
 	assertCount(t, ctx, pool, 1, "SELECT count(*) FROM wallet_representations WHERE organization_id = $1", first.ID)
@@ -80,7 +77,7 @@ func TestEnsureKVKRegisterOrganizationSeedsAndIsIdempotent(t *testing.T) {
 	pool, dsn := testdb.Fresh(t)
 	ctx := context.Background()
 
-	first, err := seed.EnsureKVKRegisterOrganization(ctx, dsn, localAddressDomain)
+	first, err := seed.EnsureKVKRegisterOrganization(ctx, dsn)
 	if err != nil {
 		t.Fatalf("first EnsureKVKRegisterOrganization: %v", err)
 	}
@@ -91,7 +88,7 @@ func TestEnsureKVKRegisterOrganizationSeedsAndIsIdempotent(t *testing.T) {
 		t.Fatalf("kvk number = %q, want %q", first.KVKNumber, registryprovider.RegisterKVKNumber)
 	}
 
-	second, err := seed.EnsureKVKRegisterOrganization(ctx, dsn, localAddressDomain)
+	second, err := seed.EnsureKVKRegisterOrganization(ctx, dsn)
 	if err != nil {
 		t.Fatalf("second EnsureKVKRegisterOrganization: %v", err)
 	}
@@ -107,33 +104,24 @@ func TestEnsureKVKRegisterOrganizationSeedsAndIsIdempotent(t *testing.T) {
 	assertCount(t, ctx, pool, 1, "SELECT count(*) FROM org_issuer_settings WHERE organization_id = $1", first.ID)
 }
 
-// TestEnsureYiviOrganizationUsesConfiguredDomain is the regression for issue #104:
-// the seeded Yivi org's QERDS address must be built from the configured address
-// domain, not the hardcoded qerds.localhost. With a staging-style domain the
-// digital address and the default qerds_addresses row must both use it.
-func TestEnsureYiviOrganizationUsesConfiguredDomain(t *testing.T) {
+// TestEnsureYiviOrganizationHasItsEbcoreAddress pins the seeded Yivi org's QERDS
+// address: the ebcore id of its KVK number, alone.
+func TestEnsureYiviOrganizationHasItsEbcoreAddress(t *testing.T) {
 	pool, dsn := testdb.Fresh(t)
 	ctx := context.Background()
 
-	const domain = "qerds.staging.yivi.app"
-	const want = "yivi@" + domain
-
-	org, err := seed.EnsureYiviOrganization(ctx, dsn, domain)
+	org, err := seed.EnsureYiviOrganization(ctx, dsn)
 	if err != nil {
 		t.Fatalf("EnsureYiviOrganization: %v", err)
 	}
-	if org.DigitalAddress != want {
-		t.Fatalf("digital address = %q, want %q", org.DigitalAddress, want)
-	}
-
+	want := "ebcore:iso6523:0106:" + org.KVKNumber
 	var addr string
 	if err := pool.QueryRow(ctx,
-		"SELECT address FROM qerds_addresses WHERE organization_id = $1 AND is_default = true",
-		org.ID).Scan(&addr); err != nil {
-		t.Fatalf("query default qerds address: %v", err)
+		"SELECT string_agg(address, ',') FROM qerds_addresses WHERE organization_id = $1", org.ID).Scan(&addr); err != nil {
+		t.Fatal(err)
 	}
-	if addr != want {
-		t.Fatalf("default qerds address = %q, want %q", addr, want)
+	if addr != want || org.DigitalAddress != want {
+		t.Fatalf("qerds addresses %q, org address %q; want %s alone", addr, org.DigitalAddress, want)
 	}
 }
 
@@ -146,11 +134,11 @@ func TestEnsurePartnerOrganizationsSeedsNijmegenApvAttestation(t *testing.T) {
 	pool, dsn := testdb.Fresh(t)
 	ctx := context.Background()
 
-	if err := seed.EnsurePartnerOrganizations(ctx, dsn, localAddressDomain); err != nil {
+	if err := seed.EnsurePartnerOrganizations(ctx, dsn); err != nil {
 		t.Fatalf("first EnsurePartnerOrganizations: %v", err)
 	}
 	// Re-run: the staging deploy runs the seed every time, so this must be safe.
-	if err := seed.EnsurePartnerOrganizations(ctx, dsn, localAddressDomain); err != nil {
+	if err := seed.EnsurePartnerOrganizations(ctx, dsn); err != nil {
 		t.Fatalf("second EnsurePartnerOrganizations: %v", err)
 	}
 

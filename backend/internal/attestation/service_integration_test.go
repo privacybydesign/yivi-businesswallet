@@ -43,11 +43,6 @@ func (r *recQerds) SendCredentialOffer(_ context.Context, _ uuid.UUID, toAddress
 	return nil
 }
 
-func (r *recQerds) SendOfferDeclined(_ context.Context, _ uuid.UUID, toAddress, _, _ string) error {
-	r.to = append(r.to, toAddress)
-	return nil
-}
-
 func (r *recQerds) SendCredentialRevoked(_ context.Context, _ uuid.UUID, toAddress, credentialName, reason string) error {
 	r.revoked = append(r.revoked, toAddress+" "+credentialName+": "+reason)
 	return nil
@@ -174,6 +169,39 @@ func TestIssuePersonEmailsAndClaims(t *testing.T) {
 	}
 	if view.Status != attestation.StatusClaimed || view.OfferURI == "" || view.OrganizationName != "Caesar" {
 		t.Fatalf("unexpected claim view: %+v", view)
+	}
+}
+
+// TestClaimStatusWithholdsTheOfferOfACancelledOffer: once an offer is withdrawn
+// the e-mailed claim link must stop handing out the wallet offer, since the
+// issuer is not told of the cancel and would still honour it.
+func TestClaimStatusWithholdsTheOfferOfACancelledOffer(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	templateID := personTemplate(t, ctx, e.store, e.orgID)
+
+	result, err := e.service.Issue(ctx, e.orgID, &e.actorID, "Caesar", attestation.IssueInput{
+		TemplateID: templateID,
+		Recipient:  attestation.Recipient{Kind: attestation.RecipientExternal, Ref: "anna@example.com"},
+		Attributes: map[string]any{"email": "anna@example.com"},
+	})
+	if err != nil {
+		t.Fatalf("Issue: %v", err)
+	}
+	if _, err := e.service.Cancel(ctx, e.orgID, result.ID); err != nil {
+		t.Fatalf("Cancel: %v", err)
+	}
+	var token string
+	if err := e.pool.QueryRow(ctx, `SELECT claim_token FROM issued_attestations WHERE id = $1`, result.ID).Scan(&token); err != nil {
+		t.Fatalf("read claim token: %v", err)
+	}
+
+	view, err := e.service.ClaimStatus(ctx, token)
+	if err != nil {
+		t.Fatalf("ClaimStatus: %v", err)
+	}
+	if view.Status != attestation.StatusCancelled || view.OfferURI != "" || view.TxCode != "" {
+		t.Fatalf("claim view of a cancelled offer = %+v, want cancelled with no offer", view)
 	}
 }
 

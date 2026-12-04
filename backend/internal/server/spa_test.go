@@ -129,6 +129,26 @@ func TestSPA_RejectsTraversal(t *testing.T) {
 	}
 }
 
+// ServeMux does not clean CONNECT paths, so "/../x" reaches the handler as is. An
+// existing file outside the static root must then answer like a missing one, or
+// the status tells a caller which server paths exist (CodeQL #47).
+func TestSPA_ConnectTraversalDoesNotRevealOutsideFiles(t *testing.T) {
+	dir := writeStaticSite(t)
+	if err := os.WriteFile(filepath.Join(filepath.Dir(dir), "secret.txt"), []byte("top secret"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	h := New(stubPinger{}, dir)
+
+	status := func(path string) int {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodConnect, path, nil))
+		return rec.Code
+	}
+	if existing, missing := status("/../secret.txt"), status("/../missing.txt"); existing != missing {
+		t.Fatalf("CONNECT status for an existing outside file = %d, for a missing one = %d; want them equal", existing, missing)
+	}
+}
+
 // With no static dir configured (dev), unmatched paths must 404 rather than be
 // served as an SPA.
 func TestSPA_DisabledWhenNoStaticDir(t *testing.T) {

@@ -108,12 +108,20 @@ func (h *Handler) Register(mux *http.ServeMux) {
 	}
 	mux.Handle("GET /orgs/{slug}/identity-proofing/flows", member(respond.HandlerFunc(h.listFlows)))
 	mux.Handle("POST /orgs/{slug}/identity-proofing/flows", admin(respond.HandlerFunc(h.createFlow)))
+	mux.Handle("POST /orgs/{slug}/identity-proofing/flows/check", admin(respond.HandlerFunc(h.checkFlow)))
+	mux.Handle("POST /orgs/{slug}/identity-proofing/flows/{flowID}/check", admin(respond.HandlerFunc(h.checkFlow)))
 	mux.Handle("GET /orgs/{slug}/identity-proofing/flows/{flowID}/versions", admin(respond.HandlerFunc(h.listFlowVersions)))
 	mux.Handle("GET /orgs/{slug}/identity-proofing/flows/{flowID}/hosted", admin(respond.HandlerFunc(h.getFlowHosted)))
 	mux.Handle("PUT /orgs/{slug}/identity-proofing/flows/{flowID}/hosted", admin(respond.HandlerFunc(h.saveFlowHosted)))
-	mux.Handle("GET /orgs/{slug}/identity-proofing/flows/{flowID}/branding", admin(respond.HandlerFunc(h.getFlowBranding)))
-	mux.Handle("PUT /orgs/{slug}/identity-proofing/flows/{flowID}/branding", admin(respond.HandlerFunc(h.saveFlowBranding)))
-	mux.Handle("GET /orgs/{slug}/identity-proofing/flows/{flowID}/branding/logo", admin(respond.HandlerFunc(h.serveFlowLogo)))
+	mux.Handle("GET /orgs/{slug}/identity-proofing/flows/{flowID}/brand", admin(respond.HandlerFunc(h.getFlowBrand)))
+	mux.Handle("PUT /orgs/{slug}/identity-proofing/flows/{flowID}/brand", admin(respond.HandlerFunc(h.saveFlowBrand)))
+	// Members send sessions too, so they pick from the brands; admins keep them.
+	mux.Handle("GET /orgs/{slug}/identity-proofing/brands", member(respond.HandlerFunc(h.listBrands)))
+	mux.Handle("POST /orgs/{slug}/identity-proofing/brands", admin(respond.HandlerFunc(h.createBrand)))
+	mux.Handle("GET /orgs/{slug}/identity-proofing/brands/{brandID}", admin(respond.HandlerFunc(h.getBrand)))
+	mux.Handle("PUT /orgs/{slug}/identity-proofing/brands/{brandID}", admin(respond.HandlerFunc(h.updateBrand)))
+	mux.Handle("DELETE /orgs/{slug}/identity-proofing/brands/{brandID}", admin(respond.HandlerFunc(h.deleteBrand)))
+	mux.Handle("GET /orgs/{slug}/identity-proofing/brands/{brandID}/logo", member(respond.HandlerFunc(h.serveBrandLogo)))
 	mux.Handle("GET /orgs/{slug}/identity-proofing/flows/{flowID}/diplomas", admin(respond.HandlerFunc(h.getFlowDiplomas)))
 	mux.Handle("PUT /orgs/{slug}/identity-proofing/flows/{flowID}/diplomas", admin(respond.HandlerFunc(h.saveFlowDiplomas)))
 	mux.Handle("GET /orgs/{slug}/identity-proofing/flows/{flowID}/address", admin(respond.HandlerFunc(h.getFlowAddress)))
@@ -211,12 +219,20 @@ type flowResponse struct {
 	// off, the Verify a person dialog offers only Show on this screen. Absent
 	// on a single version, as DiplomaMode.
 	HostedEnabled *bool `json:"hostedEnabled,omitempty"`
+	// BrandID is the brand the flow's sessions wear by default; absent for
+	// none.
+	BrandID *uuid.UUID `json:"brandId,omitempty"`
 	// HostedReturnURL is the page the flow's links send their subject back
 	// to; absent for none and on a single version.
 	HostedReturnURL string `json:"hostedReturnUrl,omitempty"`
 	// RetentionDays is how many days an external person's data is kept at most
 	// on this flow, as the on-screen page tells them; absent on a single version.
 	RetentionDays int `json:"retentionDays,omitempty"`
+	// YiviApp and IdemApp are whether that app can run the flow, as a
+	// session's start decides it; neither on a flow the browser runs alone.
+	// The wallet shows these, never its own reading of the rules.
+	YiviApp bool `json:"yiviApp"`
+	IdemApp bool `json:"idemApp"`
 }
 
 func newFlowResponse(f OrgFlow) flowResponse {
@@ -226,7 +242,7 @@ func newFlowResponse(f OrgFlow) flowResponse {
 	return flowResponse{
 		Flow: f.Flow, Completable: flowCompletable(f.Flow), Allowed: f.Allowed, Default: f.Default, DiplomaMode: f.Diplomas,
 		AddressMode: f.Address, EmploymentMode: f.Employment, NeedsReferencePhoto: flowNeedsReferencePhoto(f.Flow), Kind: f.Kind,
-		RetentionDays: f.RetentionDays,
+		RetentionDays: f.RetentionDays, YiviApp: yiviAppAvailable(f.Flow), IdemApp: idemAppAvailable(f.Flow),
 	}
 }
 
@@ -235,6 +251,7 @@ func newFlowResponse(f OrgFlow) flowResponse {
 func newListedFlowResponse(f OrgFlow) flowResponse {
 	out := newFlowResponse(f)
 	out.HostedEnabled, out.HostedReturnURL = &f.HostedEnabled, f.HostedReturnURL
+	out.BrandID = f.BrandID
 	return out
 }
 
@@ -302,6 +319,32 @@ func (h *Handler) createFlow(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
+// flowCheckResponse is what saving the body would make of it: the apps that
+// can run it, or neither when the browser runs it alone.
+type flowCheckResponse struct {
+	BrowserOnly bool `json:"browserOnly"`
+	YiviApp     bool `json:"yiviApp"`
+	IdemApp     bool `json:"idemApp"`
+}
+
+// checkFlow answers what saving the body as a new flow, or as the next
+// version of the flow named, would do, and saves nothing. A body saving
+// refuses is refused here with the same error.
+func (h *Handler) checkFlow(w http.ResponseWriter, r *http.Request) error {
+	var spec proofingprovider.FlowSpec
+	if err := decode(r, &spec); err != nil {
+		return err
+	}
+	check, err := h.service.CheckFlow(r.Context(), orgFromRequest(r), r.PathValue("flowID"), spec)
+	if err != nil {
+		return mapError(err)
+	}
+	respond.JSON(w, r, http.StatusOK, flowCheckResponse{
+		BrowserOnly: check.Flow.BrowserOnly, YiviApp: check.YiviApp, IdemApp: check.IdemApp,
+	})
+	return nil
+}
+
 // editFlow saves the body as the next version of the flow, active at once.
 func (h *Handler) editFlow(w http.ResponseWriter, r *http.Request) error {
 	var spec proofingprovider.FlowSpec
@@ -363,14 +406,17 @@ type requestResponse struct {
 	FlowVersion int    `json:"flowVersion,omitempty"`
 	// Method is the app the session was created for, then the one the engine reports
 	// the subject used; absent on a request from before the choice existed.
-	Method         string     `json:"method,omitempty"`
-	Status         Status     `json:"status"`
-	AssuranceLevel string     `json:"assuranceLevel,omitempty"`
-	EIDASLevel     string     `json:"eidasLevel,omitempty"`
-	ErrorCode      string     `json:"errorCode,omitempty"`
-	LinkExpiresAt  time.Time  `json:"linkExpiresAt"`
-	CreatedAt      time.Time  `json:"createdAt"`
-	CompletedAt    *time.Time `json:"completedAt,omitempty"`
+	Method         string `json:"method,omitempty"`
+	Status         Status `json:"status"`
+	AssuranceLevel string `json:"assuranceLevel,omitempty"`
+	EIDASLevel     string `json:"eidasLevel,omitempty"`
+	// RequiredAssuranceLevel is the level the flow demanded at send, which a
+	// rejection for falling short names.
+	RequiredAssuranceLevel string     `json:"requiredAssuranceLevel,omitempty"`
+	ErrorCode              string     `json:"errorCode,omitempty"`
+	LinkExpiresAt          time.Time  `json:"linkExpiresAt"`
+	CreatedAt              time.Time  `json:"createdAt"`
+	CompletedAt            *time.Time `json:"completedAt,omitempty"`
 	// PurgeAt is when the session's personal data is due to be purged;
 	// PurgedAt when it was.
 	PurgeAt  *time.Time `json:"purgeAt,omitempty"`
@@ -411,6 +457,8 @@ type requestResponse struct {
 	ExpectedSubject bool `json:"expectedSubject"`
 	// Test is a request made while the org was in test mode.
 	Test bool `json:"test,omitempty"`
+	// BrandID is the brand the request wears; absent for none.
+	BrandID *uuid.UUID `json:"brandId,omitempty"`
 	// ReviewReason is why the kept Verzekeringsbericht went to review
 	// (no_current_employment, current_benefit, current_other_income); absent
 	// otherwise. EmploymentReview is where that review stands, and
@@ -466,7 +514,8 @@ func newRequestResponse(req Request, now time.Time) requestResponse {
 		SubjectName: req.SubjectName, SubjectEmail: req.SubjectEmail, ProofedName: req.ProofedName,
 		FlowID: req.FlowID, FlowName: req.FlowName, FlowVersion: req.FlowVersion, Method: string(req.Method), Status: req.EffectiveStatus(now),
 		AssuranceLevel: req.AssuranceLevel, EIDASLevel: req.EIDASLevel, ErrorCode: req.ErrorCode,
-		LinkExpiresAt: req.LinkExpiresAt, CreatedAt: req.CreatedAt, CompletedAt: req.CompletedAt,
+		RequiredAssuranceLevel: req.RequiredAssuranceLevel,
+		LinkExpiresAt:          req.LinkExpiresAt, CreatedAt: req.CreatedAt, CompletedAt: req.CompletedAt,
 		PurgeAt: req.PurgeAt, PurgedAt: req.PurgedAt, ExpectedSubject: req.ExpectsSubject, Test: req.Test, DocumentScan: documentScanState(req),
 		AppDone:      req.appDone,
 		ReviewReason: req.ReviewReason, EmploymentReview: req.EmploymentReview, EmploymentReviewedAt: req.EmploymentReviewedAt,
@@ -474,7 +523,7 @@ func newRequestResponse(req Request, now time.Time) requestResponse {
 		UncheckedDiplomas: req.UncheckedDiplomas, UncheckedEmployment: req.UncheckedEmployment,
 		SealChecks: req.SealChecks,
 		Steps:      req.Steps(now),
-		FlowKind:   req.FlowKind, DataExportUntil: req.DataExportUntil,
+		FlowKind:   req.FlowKind, DataExportUntil: req.DataExportUntil, BrandID: req.BrandID,
 	}
 }
 
@@ -1045,6 +1094,8 @@ type createRequestRequest struct {
 	// Redirect false ends a link on its own done screen, though its flow has
 	// a return page.
 	Redirect *bool `json:"redirect"`
+	// BrandID is the org's brand an external person's request wears.
+	BrandID *uuid.UUID `json:"brandId"`
 }
 
 type createRequestResponse struct {
@@ -1072,7 +1123,7 @@ func (h *Handler) createRequest(w http.ResponseWriter, r *http.Request) error {
 			SubjectUserID: body.UserID,
 			SubjectEmail:  body.Email, SubjectName: body.Name, SubjectBirthDate: body.BirthDate, FlowID: body.FlowID,
 			FlowKind: body.FlowKind, Method: body.Method, Channel: body.Channel, Language: body.Language,
-			NoRedirect: body.Redirect != nil && !*body.Redirect,
+			NoRedirect: body.Redirect != nil && !*body.Redirect, BrandID: body.BrandID,
 		})
 	if err != nil {
 		return mapError(err)
@@ -1154,6 +1205,8 @@ var errorResponses = []struct {
 }{
 	{ErrNoEncryptionKey, respond.APIError{Status: http.StatusConflict, Code: "no_encryption_key", Message: "this deployment has no identity proofing encryption key configured; set IDENTITY_PROOFING_ENCRYPTION_KEY on the server"}},
 	{ErrFlowNotFound, respond.APIError{Status: http.StatusUnprocessableEntity, Code: "flow_not_found", Message: "the selected flow does not exist"}},
+	{ErrBrandNotFound, respond.APIError{Status: http.StatusUnprocessableEntity, Code: "brand_not_found", Message: "the brand is not one of the organisation's"}},
+	{ErrTooManyBrands, respond.APIError{Status: http.StatusConflict, Code: "too_many_brands", Message: "the organisation has the most brands it may have"}},
 	{ErrFlowNotCompletable, respond.APIError{Status: http.StatusUnprocessableEntity, Code: "flow_not_completable", Message: "this flow cannot be finished from the wallet: its face step needs the NFC chip read to compare against and must run in the app"}},
 	{ErrMemberNotFound, respond.APIError{Status: http.StatusUnprocessableEntity, Code: "member_not_found", Message: "that person is not a member of this organization"}},
 	{ErrAPIKeyNotRevealable, respond.APIError{Status: http.StatusConflict, Code: "api_key_not_revealable", Message: "this API key was made before keys could be shown again: only its hash is kept, so create a new one"}},

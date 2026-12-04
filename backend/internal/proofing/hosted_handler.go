@@ -281,11 +281,19 @@ type hostedViewResponse struct {
 		// YiviPersonalData is a flow whose Yivi app shares the registered
 		// personal data, not a document.
 		YiviPersonalData bool `json:"yiviPersonalData"`
+		// DocumentPhoto is a flow that photographs the document.
+		DocumentPhoto bool `json:"documentPhoto"`
+		// BSN is a flow that keeps the BSN, in full or masked: from the
+		// personal data it needs no requested item.
+		BSN bool `json:"bsn"`
 		// ScanDocuments are the documents the document photo takes; empty is
 		// any.
 		ScanDocuments []string `json:"scanDocuments"`
 		// BrowserOnly is a flow the browser runs alone: no app is chosen.
 		BrowserOnly bool `json:"browserOnly"`
+		// FollowUp is a flow that follows another for the same person: the
+		// consent screen leaves out what the first one already said.
+		FollowUp bool `json:"followUp"`
 		// DiplomaMode is whether the session asks for DUO diploma extracts.
 		DiplomaMode DiplomaMode `json:"diplomaMode"`
 		// AddressMode is whether the session asks for the postal address.
@@ -388,8 +396,8 @@ func (h *Handler) hostedView(w http.ResponseWriter, r *http.Request) error {
 		SupportContact: st.Branding.SupportContact, PrivacyURL: st.Branding.PrivacyURL,
 		HidePoweredBy: st.Branding.HidePoweredBy, ShowTheme: st.Branding.ShowTheme,
 	}
-	// The logo is the one the theme comes with: the flow's own, else the org's
-	// theme's.
+	// The logo is the one the theme comes with: the session's brand's, else the
+	// org's theme's.
 	theme, hasLogo, err := h.hostedTheme(r, hosted.Request)
 	if err != nil {
 		return fmt.Errorf("proofing: hosted page theme: %w", err)
@@ -412,8 +420,11 @@ func (h *Handler) hostedView(w http.ResponseWriter, r *http.Request) error {
 	out.Flow.YiviAvailable = yiviAppAvailable(f)
 	out.Flow.IdemAvailable = idemAppAvailable(f)
 	out.Flow.YiviPersonalData = acceptsPersonalData(f)
+	out.Flow.DocumentPhoto = takesDocumentPhoto(f)
+	out.Flow.BSN = keepsBSN(f)
 	out.Flow.ScanDocuments = scanDocuments(f)
 	out.Flow.BrowserOnly = f.BrowserOnly
+	out.Flow.FollowUp = hosted.FlowSettings.FollowUp
 	out.Flow.DiplomaMode = diplomaModeOf(hosted.Request).forSubject()
 	out.Flow.AddressMode = addressModeOf(hosted.Request).forSubject()
 	out.Flow.EmploymentMode = employmentModeOf(hosted.Request).forSubject()

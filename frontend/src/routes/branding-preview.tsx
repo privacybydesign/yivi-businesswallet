@@ -19,6 +19,13 @@ import {
   hostedPreviewTheme,
 } from "../lib/hosted-preview";
 import { idemLook, isIdemBranded } from "../lib/idem-look";
+import {
+  WALLET_PREVIEW_HEIGHT,
+  WALLET_PREVIEW_READY,
+  WALLET_PREVIEW_THEME,
+  WALLET_PREVIEW_WIDTH,
+  walletPreviewUrl,
+} from "../lib/wallet-preview";
 import { safeImageUrl } from "../lib/safe-image-url";
 import { proofingErrorMessage } from "../lib/identity-proofing";
 import { useDebouncedValue } from "../lib/use-debounced-value";
@@ -26,9 +33,7 @@ import { Icon } from "../ui";
 import type { IconName } from "../ui/icon";
 import { CAPTION, ERROR, HINT } from "./proofing-branding-fields";
 
-type PreviewKind = "mail" | "app" | "hosted";
-
-const PREVIEW_KINDS: readonly PreviewKind[] = ["mail", "app", "hosted"];
+type PreviewKind = "wallet" | "mail" | "app" | "hosted";
 
 const SECONDS_PER_MINUTE = 60;
 
@@ -56,15 +61,21 @@ export function BrandingPreview({
   mail,
   app,
   hosted,
+  wallet,
 }: Readonly<{
   mail: React.ReactNode;
   app: React.ReactNode;
   hosted: React.ReactNode;
+  // The business wallet itself: only the org's own branding has it.
+  wallet?: React.ReactNode;
 }>): React.JSX.Element {
   const { t } = useTranslation();
-  const [kind, setKind] = useState<PreviewKind>("mail");
+  const kinds: readonly PreviewKind[] = wallet
+    ? ["wallet", "mail", "app", "hosted"]
+    : ["mail", "app", "hosted"];
+  const [kind, setKind] = useState<PreviewKind>(kinds[0]);
   const headingId = useId();
-  const shown = { mail, app, hosted }[kind];
+  const shown = { wallet, mail, app, hosted }[kind];
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -75,7 +86,7 @@ export function BrandingPreview({
           aria-labelledby={headingId}
           className="bg-surface-3 rounded-yivi inline-flex gap-1 p-[3px]"
         >
-          {PREVIEW_KINDS.map((option) => (
+          {kinds.map((option) => (
             <button
               key={option}
               type="button"
@@ -111,6 +122,7 @@ export function BrandingPreviews({
   dataRetentionDays,
   sessionTtlSeconds,
   mail,
+  wallet,
 }: Readonly<{
   slug: string;
   orgName: string;
@@ -125,6 +137,8 @@ export function BrandingPreviews({
   dataRetentionDays: number;
   sessionTtlSeconds: number;
   mail: Omit<BrandingMailPreviewInput, "locale">;
+  // The business wallet in the theme: the org's own branding only.
+  wallet?: React.ReactNode;
 }>): React.JSX.Element {
   const { i18n } = useTranslation();
   const [now] = useState(() => Date.now());
@@ -157,6 +171,7 @@ export function BrandingPreviews({
         />
       }
       hosted={<HostedPreviewFrame page={page} />}
+      wallet={wallet}
     />
   );
 }
@@ -242,6 +257,76 @@ export function HostedPreviewFrame({
       src={HOSTED_PREVIEW_PATH}
       className={`border-line rounded-yivi w-full border ${FRAME_HEIGHT}`}
     />
+  );
+}
+
+// A real page of the wallet, the org's dashboard, in a frame of its own origin
+// laid out at desktop width and scaled to fit, wearing the draft theme
+// (lib/wallet-preview.ts). Nothing in it can be pressed.
+export function WalletPreviewFrame({
+  slug,
+  theme,
+}: Readonly<{ slug: string; theme: OrgTheme }>): React.JSX.Element {
+  const { t } = useTranslation();
+  const frame = useRef<HTMLIFrameElement>(null);
+  const box = useRef<HTMLDivElement>(null);
+  const [ready, setReady] = useState(false);
+  const [scale, setScale] = useState(0);
+
+  useEffect(() => {
+    function receive(event: MessageEvent): void {
+      if (
+        event.origin === window.location.origin &&
+        event.source === frame.current?.contentWindow &&
+        (event.data as { type?: unknown } | null)?.type === WALLET_PREVIEW_READY
+      ) {
+        setReady(true);
+      }
+    }
+    window.addEventListener("message", receive);
+    return () => window.removeEventListener("message", receive);
+  }, []);
+
+  useEffect(() => {
+    if (ready) {
+      frame.current?.contentWindow?.postMessage(
+        { type: WALLET_PREVIEW_THEME, theme },
+        window.location.origin,
+      );
+    }
+  }, [ready, theme]);
+
+  useEffect(() => {
+    const element = box.current;
+    if (!element) {
+      return;
+    }
+    const observer = new ResizeObserver(([entry]) =>
+      setScale(entry.contentRect.width / WALLET_PREVIEW_WIDTH),
+    );
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+
+  return (
+    <div
+      ref={box}
+      className="border-line rounded-yivi relative w-full overflow-hidden border"
+      style={{ height: WALLET_PREVIEW_HEIGHT * scale }}
+    >
+      <iframe
+        ref={frame}
+        title={t("identityProofingFlows.branding.preview.wallet")}
+        src={walletPreviewUrl(slug)}
+        tabIndex={-1}
+        className="pointer-events-none absolute top-0 left-0 origin-top-left border-0"
+        style={{
+          width: WALLET_PREVIEW_WIDTH,
+          height: WALLET_PREVIEW_HEIGHT,
+          transform: `scale(${scale})`,
+        }}
+      />
+    </div>
   );
 }
 

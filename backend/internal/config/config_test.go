@@ -2,6 +2,7 @@ package config
 
 import (
 	"maps"
+	"slices"
 	"strings"
 	"testing"
 
@@ -448,9 +449,10 @@ func TestLoadDiplomaOCSPIsDefault(t *testing.T) {
 // The ID Scan key id and secret go together, and the API defaults to CM.com's.
 func TestLoadIDScan(t *testing.T) {
 	for name, env := range map[string]map[string]string{
-		"key id alone": {envIDScanKeyID: "key"},
-		"secret alone": {envIDScanSecret: "secret"},
-		"no api url":   {envIDScanAPIURL: "api.cm.com"},
+		"key id alone":  {envIDScanKeyID: "key"},
+		"secret alone":  {envIDScanSecret: "secret"},
+		"no api url":    {envIDScanAPIURL: "api.cm.com"},
+		"unknown check": {envIDScanQualityChecks: "focus,blur"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if _, err := loadWith(t, env); err == nil {
@@ -464,6 +466,25 @@ func TestLoadIDScan(t *testing.T) {
 	}
 	if c.IDScanKeyID != "key" || c.IDScanSecret != "secret" || c.IDScanAPIURL != idscan.DefaultBaseURL {
 		t.Errorf("ID Scan = %q, %q, %q", c.IDScanKeyID, c.IDScanSecret, c.IDScanAPIURL)
+	}
+	if c.SetIDScanQualityChecks {
+		t.Error("no quality checks given, want the account's left as they are")
+	}
+}
+
+// ID_SCAN_QUALITY_CHECKS names the checks to turn on; "none" turns all off.
+func TestLoadIDScanQualityChecks(t *testing.T) {
+	for raw, want := range map[string][]string{
+		"focus, color,moire": {"focus", "color", "moire"},
+		"none":               nil,
+	} {
+		c, err := loadWith(t, map[string]string{envIDScanQualityChecks: raw})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !c.SetIDScanQualityChecks || !slices.Equal(c.IDScanQualityChecks, want) {
+			t.Errorf("%q: set %v, checks %v; want %v", raw, c.SetIDScanQualityChecks, c.IDScanQualityChecks, want)
+		}
 	}
 }
 
@@ -585,6 +606,8 @@ func TestLoadRulebookStatusList(t *testing.T) {
 		envAttestationRulebookStatusListAPIKey: "key",
 		envAttestationRulebookIssuerCert:       "cert",
 		envAttestationRulebookIssuerKey:        "pem",
+		envAttestationRulebookOfferCert:        "offer-cert",
+		envAttestationRulebookOfferKey:         "offer-pem",
 	}
 	t.Run("all set", func(t *testing.T) {
 		cfg, err := loadWith(t, all)
@@ -596,6 +619,34 @@ func TestLoadRulebookStatusList(t *testing.T) {
 		}
 	})
 	for _, drop := range []string{envAttestationRulebookIssuerURL, envAttestationRulebookStatusListAPIKey, envAttestationRulebookIssuerCert, envAttestationRulebookIssuerKey} {
+		t.Run("without "+drop, func(t *testing.T) {
+			env := maps.Clone(all)
+			delete(env, drop)
+			if _, err := loadWith(t, env); err == nil {
+				t.Errorf("loaded without %s, want an error", drop)
+			}
+		})
+	}
+}
+
+// The rulebook issuer only takes signed offer requests, so it needs the offer
+// signer, and the signer is of no use without it.
+func TestLoadRulebookOfferSigner(t *testing.T) {
+	all := map[string]string{
+		envAttestationRulebookIssuerURL: "https://eudi-issuer.example",
+		envAttestationRulebookOfferCert: "cert",
+		envAttestationRulebookOfferKey:  "pem",
+	}
+	t.Run("all set", func(t *testing.T) {
+		cfg, err := loadWith(t, all)
+		if err != nil {
+			t.Fatalf("loading the rulebook issuer with its offer signer: %v", err)
+		}
+		if cfg.AttestationRulebookOfferCert != "cert" || cfg.AttestationRulebookOfferKey != "pem" {
+			t.Errorf("offer signer = %q, %q", cfg.AttestationRulebookOfferCert, cfg.AttestationRulebookOfferKey)
+		}
+	})
+	for _, drop := range []string{envAttestationRulebookIssuerURL, envAttestationRulebookOfferCert, envAttestationRulebookOfferKey} {
 		t.Run("without "+drop, func(t *testing.T) {
 			env := maps.Clone(all)
 			delete(env, drop)
@@ -668,5 +719,40 @@ func TestLoadWalletUnitAttester(t *testing.T) {
 	}
 	if _, err := loadWith(t, map[string]string{envWalletUnitAttester: "remote"}); err == nil || !strings.Contains(err.Error(), envWalletUnitAttester) {
 		t.Errorf("unknown attester: err = %v, want one naming %s", err, envWalletUnitAttester)
+	}
+}
+
+// PLATFORM_SMTP_URL is optional; set, it needs PLATFORM_MAIL_FROM and a host, and
+// the port defaults to submission.
+func TestLoadPlatformSMTP(t *testing.T) {
+	cfg, err := loadWith(t, nil)
+	if err != nil || cfg.PlatformSMTP.Host != "" {
+		t.Fatalf("Load without it = %+v, %v; want no platform SMTP", cfg.PlatformSMTP, err)
+	}
+
+	cfg, err = loadWith(t, map[string]string{envPlatformSMTPURL: "smtp://alerts:s3cret@smtp.example.org", envPlatformMailFrom: "noreply@example.org"})
+	want := PlatformSMTP{Host: "smtp.example.org", Port: defaultPlatformSMTPPort, Username: "alerts", Password: "s3cret", From: "noreply@example.org"}
+	if err != nil || cfg.PlatformSMTP != want {
+		t.Fatalf("Load = %+v, %v; want %+v", cfg.PlatformSMTP, err, want)
+	}
+
+	for _, env := range []map[string]string{
+		{envPlatformSMTPURL: "smtp://smtp.example.org:465", envPlatformMailFrom: ""},
+		{envPlatformSMTPURL: "https://smtp.example.org", envPlatformMailFrom: "noreply@example.org"},
+		{envPlatformSMTPURL: "smtp://smtp.example.org:port", envPlatformMailFrom: "noreply@example.org"},
+	} {
+		if _, err := loadWith(t, env); err == nil {
+			t.Errorf("Load(%v) = nil, want an error", env)
+		}
+	}
+}
+
+func TestLoadRevocationPolicyURL(t *testing.T) {
+	cfg, err := loadWith(t, map[string]string{envRevocationPolicyURL: "https://www.yivi.app/revocation-policy"})
+	if err != nil || cfg.RevocationPolicyURL != "https://www.yivi.app/revocation-policy" {
+		t.Fatalf("Load = %q, %v", cfg.RevocationPolicyURL, err)
+	}
+	if _, err := loadWith(t, map[string]string{envRevocationPolicyURL: "/revocation-policy"}); err == nil {
+		t.Fatal("Load with a relative URL succeeded, want an error")
 	}
 }

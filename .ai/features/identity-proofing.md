@@ -57,7 +57,16 @@ link and QR; the transaction id stays in `yivi_transaction_id`), and polls
   `document_not_accepted` when the document breaks the flow's restrictions.
 - No face check runs: the Yivi app vouches for its holder (the passport issuer
   checks the face when the credential is added), so the method needs no
-  Regula and the session is eIDAS low with no tier (`boundLoginAssurance`).
+  Regula. The session has no tier; its eIDAS level is substantial when a
+  passport, ID card, residence permit or driving licence credential shows its
+  issuer's checks
+  (issued since `yiviFaceCheckSince`, 24 Aug 2026 09:09 UTC, the end of the
+  prod deploy after which the issuer refuses a failed face check; `activeAuthentication` yes; an expiry date),
+  else low (`yiviAssurance`). The personal data is substantial when loaded
+  with DigiD Substantieel or Hoog (`digidlevel`, written by the issuer;
+  2015/1502 annex 2.1.2, substantial point 4), else low. The issue date is the credential's `iat`
+  (`Reference.IssuedAt`); the credential does not say the face check ran
+  (YIV-458).
 - The photo is asked only when the flow keeps the face photos and releases
   one (`keepsFacePhoto`, `disclosedPhoto`).
 
@@ -76,8 +85,9 @@ handler), `internal/email` (kind `identity_proofing_requested`, the `qr` block),
 `frontend/src/routes/developers.tsx` + `developers-api-keys.tsx` +
 `developers-webhook.tsx` (the Developers page), `proofing-branding.tsx`
 (Settings › Branding) + `proofing-branding-fields.tsx` (its fields and mail
-preview, shared with a flow's), `flow_branding*.go` +
-`routes/flow-branding.tsx` (a flow's own branding), `routes/flow-tabs.tsx`
+preview, shared with a brand's), `brand*.go` + `flow_brand.go` +
+`routes/proofing-brands.tsx` (brands) + `routes/flow-brand.tsx` (a flow's
+default brand), `routes/flow-tabs.tsx`
 (the flow page's tabs),
 `internal/proofing/api_handler.go` (the
 public API and the API key routes), `apikey_store.go` (keys),
@@ -86,8 +96,8 @@ settings; `settings_store.go` is the flow selection),
 `webhook*.go` (endpoint, outbox, deliverer), `internal/safehttp` (the SSRF
 guard every externally supplied URL goes through),
 `frontend/src/routes/identity-proofing-flows.tsx` (admin: the flows table),
-`flow-editor.tsx` + `flow-editor-advanced.tsx` + `flow-editor-parts.tsx` (the
-flow editor), `frontend/src/lib/issuing-countries.ts` (its country list),
+`flow-wizard*.tsx` + `frontend/src/lib/flow-wizard.ts` (the flow wizard: what
+the org needs and the strength set the steps, apps and checks), `frontend/src/lib/issuing-countries.ts` (its country list),
 `identity-proofing-flow.tsx` (a flow's page: People and Versions), `frontend/src/routes/proofing-people.tsx` (the people table and its
 details; a row in review links to its review page), `proofing-reviews.tsx` (the
 Reviews page), `proofing-review.tsx` + `identity-check-review.tsx` +
@@ -96,7 +106,7 @@ Reviews page), `proofing-review.tsx` + `identity-check-review.tsx` +
 tags), `proofing-pause.tsx` (the paused notice), `hosted*.go` +
 `routes/proof.tsx` (the hosted link, §7), `pause*.go` (§8), `flow_hosted*.go` +
 `routes/flow-hosted-settings.tsx` (per-flow hosted settings), `diploma*.go` +
-`internal/diploma` + `routes/flow-editor.tsx` (the flow's diploma
+`internal/diploma` + `routes/flow-wizard.tsx` (the flow's diploma
 step) + `routes/proofing-verify-steps.tsx` (the upload) (DUO diplomas, §12),
 `matchSubject` in `service.go` (one known person, §13), `address*.go` +
 `routes/proofing-verify-steps.tsx` (`AddressStep`) (the postal address, §16),
@@ -398,7 +408,8 @@ documented under the `idem-app` tag, though only the app calls them), and the de
       permit), and an unknown code offers all. With one kind and no matching
       document saved on the phone, the app skips the document choice.
   - **Whose identity:** the engine reads the document (name, number, dates,
-    nationality, DG11's full name, BSN and place of birth) off the chip
+    nationality, DG11's full name and BSN; the place of birth is never
+    released) off the chip
     evidence itself, `documentFromEvidence` in `proofingengine/chipdocument.go`:
     a passport's or ID card's DG1 MRZ and DG11 through gmrtd, a driving
     licence's ISO/IEC 18013-2 DG1. The `document` the app posts on
@@ -495,7 +506,8 @@ documented under the `idem-app` tag, though only the app calls them), and the de
     send (`required_assurance_level`, `enforceAssurance`): an approval below it
     becomes `rejected` with `ASSURANCE_NOT_MET`. A Yivi-method session is
     approved by the engine without comparing (create already refused it on
-    a flow above low); one reported with no level counts as low
+    a flow above substantial), so a Yivi session below a substantial flow's
+    level ends here; one reported with no level counts as low
     (`yiviEIDASLevel`).
   - Privacy and timing, always saved explicitly by the editor:
     - BSN policy, "Leave it out" (`omit`, a new flow's), "Keep the last 3
@@ -545,8 +557,14 @@ documented under the `idem-app` tag, though only the app calls them), and the de
   The subject picks the Yivi app or the Idem app on the verify page
   (`yiviAppAvailable`, the same name in the backend and the frontend), unless the flow
   matches against a reference photo, which only the Idem app does, or
-  requires more than low, the level a Yivi session
-  reaches (`yiviEIDASLevel`; it would only end `ASSURANCE_NOT_MET`). A face step without `nfc_read` needs a
+  requires more than substantial, the most a Yivi session
+  reaches (`yiviMaxEIDASLevel`; it would only end `ASSURANCE_NOT_MET`). Data
+  a Yivi session cannot share (the selfie, the face scores, the BSN outside
+  BRP data, the chip photo unless the flow keeps face photos) leaves it on:
+  the wizard's review says per app what the org gets (`yiviDifferences`), and
+  an org that needs the data turns the Yivi app off itself. A level needs the
+  checks to have run, never that the org receives or keeps the selfie or the
+  scores (`flowLevelNeeds` forces steps and checks, no data items). A face step without `nfc_read` needs a
   per-session reference photo (§14): such a flow is not `completable` for
   members, but it is `externalCompletable`, so an admin or an API key may send it
   to an external person (only the API carries the photo). A flow with
@@ -899,8 +917,10 @@ post-review outcome stay the system's.
   images: `photo`, `selfie`, `referencePhoto`, `documentImage` and
   `documentImageBack`; never the document number), audited `result_read`; 404
   once erased. For an approval the public API adds the document's images
-  (`photo`, `documentImage`, `documentImageBack`), never the selfie or the
-  reference photo.
+  (`photo`, `documentImage`, `documentImageBack`) and the `selfie` the engine
+  released (a flow keeping face photos and requesting `selfie`), never the
+  reference photo or the document scan's `zoneDiffs` (what the MRZ and the
+  printed text read of the fields that differ: the wallet's view only).
   An org admin reads the same shape in the wallet at
   `GET /orgs/{slug}/identity-proofing/requests/{id}/result`
   (`AdminRequestResult`, sharing `requestResult`), audited `result_read` with the
@@ -930,8 +950,9 @@ post-review outcome stay the system's.
   |---|---|
   | `POST flows`, `POST flows/{id}/versions`, `.../versions/{v}/activate`, `PUT flow-selection` | `flows:write` |
   | `GET flows/{id}/versions` | `flows:read` |
-  | `GET`/`PUT flows/{id}/{hosted,address,diplomas,employment}` | `flows:read` / `flows:write` |
+  | `GET`/`PUT flows/{id}/{hosted,brand,address,diplomas,employment}` | `flows:read` / `flows:write` |
   | `GET`/`PATCH settings` (no branding: wallet only) | `settings:read` / `settings:write` |
+  | `GET`/`POST brands`, `GET`/`PUT`/`DELETE brands/{id}`, `GET brands/{id}/logo` | `settings:read` / `settings:write` |
   | `GET`/`PUT`/`DELETE webhook`, `POST webhook/{rotate-secret,test}`, `GET webhook/deliveries` | `webhooks:write` |
 
   - `GET /proofing/flows` also lists each flow's `allowed`, `hostedEnabled`,
@@ -1181,39 +1202,60 @@ post-review outcome stay the system's.
     holding the session. It is resolved from the session alone (tenant = org,
     client reference = request), never from the request, through
     `AppBrandingResolver` over `RequestStore.SubjectKindOf` (the subject kind
-    and the request's flow), the org's settings and the flow's own branding.
+    and the request's flow), the org's settings and the brand the request
+    wears (`RequestStore.BrandOf`).
     - Every request wears the org theme, unless `showTheme` is off: then no
       `branding`.
     - A member's is under the org's name, whatever its flow.
     - An external person's is under the name the proofing mail signs with,
-      with its flow's own colour and logo over the theme's
-      (`Settings.brandedFor`); without a logo of its own, the theme's.
+      with its brand's colours, font and logo over the theme's
+      (`Settings.wearing`, `Brand.themed`); without a logo of its own, the
+      theme's.
     - No theme set is no `branding`. `relyingParty` stays the org's own name
       next to it.
     - The hosted page applies the same look (`theme` in the hosted view).
-  - **A flow's own branding** (`identity_proofing_flow_branding`, one row per
-    org and flow, `flow_branding.go`; a row is "custom for this flow", none is
-    "same as the organisation"): `GET` and `PUT
-    /orgs/{slug}/identity-proofing/flows/{flowID}/branding` (multipart; `custom`,
-    true or false, is required) and `GET .../branding/logo`, admin only. It holds
-    its own name, colour, logo, support contact and privacy URL, for a product
-    with its own name or look. Each field it sets replaces the org's (the colour
-    and logo the theme's), and one left empty, or no logo, falls back to it;
-    the rest of the theme and "powered by" stay the org's (`Branding.over`,
-    mirrored by `effectiveBranding` in `lib/identity-proofing.ts`). It styles
-    the flow's proofing mail (`proofingMail`: a branding that cannot be read
-    blocks the mail, a logo that cannot be read leaves the theme's), its
-    hosted page (`HostedRequest`, `HostedLogo`; where `SetAppBranding` is
-    wired, as in `cmd/api` and the integration harness, the page's `theme` and
-    logo come from `AppBrandingResolver`, which applies it as well) and the
-    Idem app of an external person. The on-screen page, a member's mail and a
-    member's app session still show the org's. Going back to "same as the
-    organisation" deletes the row, logo included, after the tab asks to
-    confirm, and checks none of the form's fields or its logo upload (the
-    handler does not read it): the tab sends its hidden draft text fields in
-    that mode too. Audited `identity_proofing.flow_branding_configured` with
-    before and after. The form is the Branding tab of Edit flow, with the
-    branding preview (below).
+  - **Brands** (`identity_proofing_brands`, `brand.go`): an org's brands,
+    one per customer it white-labels for (Odixus's resellers), at most
+    `maxBrands`. A brand holds a name (required), logo, support contact,
+    privacy link and only the theme fields a person visibly sees: main, header,
+    text, background and link colour and the font. Accent, border and the
+    status colours stay the org theme's (they barely show, or only on the
+    result screens), as does the
+    wallet's own look. A request wears
+    one through `brandId` (wallet send and `POST /proofing/sessions`, external
+    persons only; another org's or an unknown one is 422 `brand_not_found`),
+    stored as `identity_proofing_requests.brand_id`.
+    - A flow may name a default brand (`identity_proofing_flow_settings.brand_id`,
+      `flow_brand.go`): `GET`/`PUT .../flows/{flowID}/brand` (`{"brandId": …}`,
+      null for none; admin in the wallet, `flows:read`/`flows:write` in the
+      API; not a data request flow), audited
+      `identity_proofing.flow_brand_configured`. An external request that names
+      no brand takes it at send (`CreateRequest`); a member's takes none.
+    - This replaced a flow's own branding (`identity_proofing_flow_branding`,
+      the old Branding tab): migration `20261127140000` made each one a brand
+      (named as it signed: its name, else the org's display name, else the
+      org's), the flow's default, and worn by the external requests on it.
+      `identity_proofing.flow_branding_configured` stays for older events.
+    - Order: brand > org branding and theme, field by field
+      (`Settings.wearing`, `Brand.themed`), the logo too (`brandedLogo`). "Powered by" stays the org's. A brand shows even with
+      the org's `showTheme` off (`AppBrandingResolver.resolve`).
+    - The mail takes the brand's main, text, background and link colour and
+      font over the org theme's (`email.ProofingBrand.Seeds`); the header
+      colour is the page's and the app's only.
+    - Flow lists (wallet and `GET /proofing/flows`) carry each flow's
+      `brandId`; the Verify a person dialog names it as its first choice.
+    - Applied in the mail (`proofingMail`), the hosted page and its logo
+      (`HostedRequest`, `HostedLogo`) and the Idem app with the hosted theme
+      (`AppBrandingResolver`, which reads `RequestStore.BrandOf`).
+    - Routes: wallet `/orgs/{slug}/identity-proofing/brands[/{id}[/logo]]`
+      (list and logo for members, who pick one when sending; the rest admin),
+      API `/proofing/brands[/{id}[/logo]]` (`settings:read`/`settings:write`),
+      multipart. `logoUri` is on the caller's path.
+    - Removing a brand sets its requests' `brand_id` to NULL: they fall back.
+      Audited `identity_proofing.brand_created`/`_updated`/`_removed` on
+      target `identity_proofing_brand`.
+    - The mail preview takes a brand form with `brand=true` (and `brandId`
+      for the saved logo).
   - **Allowed redirect origins** (§7).
   - Settings › Branding (`branding-settings.tsx`; the old `?tab=theme` opens
     it) is one form with one Save:
@@ -1221,17 +1263,29 @@ post-review outcome stay the system's.
     - "Name and contact": the branding above, with the `showTheme` switch.
     - Leaving with unsaved changes asks first (`useBlocker`, and the browser's
       own prompt on close or reload).
+  - Settings › Branding has two parts (`?section=`, and `&brand=<id|new>`
+    for an open brand, so leaving unsaved edits asks first): **Je
+    organisatie** (the org's branding and wallet theme) and **Merken voor
+    klanten** (`proofing-brands.tsx`).
+  - **Business wallet preview**, on the org's part only: the org's real
+    dashboard in a same-origin frame (`WalletPreviewFrame`), laid out at
+    `WALLET_PREVIEW_WIDTH` and scaled to fit, so the side bar and top bar
+    show. With `?themePreview=1` the framed wallet (`root.tsx`) wears the
+    draft theme the settings post (`lib/wallet-preview.ts`) instead of the
+    saved one, never caches it, and opens no org event stream. It shows the
+    logged-in user, as their own wallet does.
   - **Branding preview** (`routes/branding-preview.tsx`), beside both branding
     forms, of the unsaved draft:
     - Mail: the real mail, rendered by `POST
       .../settings/branding/mail-preview` (`mail_preview.go`: the form, a
-      flow's with `flowId`/`custom`, and on the Branding tab the unsaved theme
+      brand's with `brand=true`, and on the Branding tab the unsaved theme
       with `theme=true`; nothing saved) in a sandboxed frame.
     - Hosted page: the real page (`HostedPage` in `proof.tsx`) in a
       same-origin frame on `/preview/hosted`, so its theme applies to the
       frame alone. The settings post it a hosted view built by
-      `lib/hosted-preview.ts` (the theme, a flow's colour over it, none with
-      the switch off; the org's default flow or the flow being edited).
+      `lib/hosted-preview.ts` (the theme, a brand's colours over it, none with
+      the switch off and no brand; the org's default flow or the flow being
+      edited).
     - Idem app: its consent screen drawn in HTML. `lib/idem-look.ts` copies
       the app's colour rules (vcmrtd `idem/lib/theme/app_theme.dart`: a colour
       that does not read on white is the app's own) and the strings are the
@@ -1357,9 +1411,14 @@ request is in flight), then calls
 actor label `hosted_link`); a started link is 409 `link_started`. The org
 lists `allowedRedirectOrigins` (org settings, `PATCH .../settings`; stored
 `identity_proofing_settings.allowed_redirect_origins`): https origins, or http
-on a loopback host, at most 10, normalised lowercase. The host must be a DNS
+on a loopback host, at most 50, normalised lowercase. The host must be a DNS
 name or an IP address (`validHost`): the origins are written into the page's
-`frame-ancestors`, where `*`, a quote or a `;` would mean something else. A hosted create may carry
+`frame-ancestors`, where `*`, a quote or a `;` would mean something else. The
+one exception is a leading `*.` over https (`https://*.example.nl`, at least
+two labels after it): every subdomain at any depth, not the name itself, as
+`frame-ancestors` matches it; `originAllowed` matches a redirect the same way,
+and the page posts its completion to the framing page's own origin
+(`postTargets`) since `postMessage` takes no pattern. A hosted create may carry
 `redirectUrl` on one of them (else 400 `redirect_not_allowed`; any other channel
 400). The link's redirect, stored on the request when it is made:
 
@@ -1374,7 +1433,7 @@ flow still on `completion: redirect`. Removing an origin a listed flow's
 return page is on is 409 `redirect_origin_in_use` (`refuseOriginsInUse`).
 The page view answers `sessionId` (the `ps_` id), `redirectUrl`,
 `embedOrigins`, `language` and `organization` (name, branding and data
-retention; the branding is the flow's own over the org's). Once `Session` reports an outcome
+retention; the branding is the request's brand over the org's). Once `Session` reports an outcome
 (`onSettled`), `proof.tsx` posts `{type: "proofing.completed", session, status}`
 to its parent for each allowed origin (never `*`), then redirects
 (`location.replace`, so back does not land on the link and redirect again) with
@@ -1865,12 +1924,22 @@ Everything this feature does not do yet, in one place.
   through Active Authentication only (`chip_verify.go`), so a chip with
   Chip Authentication and no AA key is not proven genuine against cloning.
 - **Yivi app:**
-  - It reaches low only, so it is offered on no flow requiring substantial;
-    a Yivi path to substantial is planned.
-  - Its disclosure (`proofingQuery`, `dcql.go`) asks no document code,
-    issuing country or expiry, so a flow that restricts the country, or the
-    document codes, refuses every Yivi disclosure; one listing kinds, as the
-    editor saves them, is held to the credential's kind.
+  - It reaches substantial only through the credential's issue date
+    (`yiviFaceCheckSince`): if the issuer ever switches its face check off,
+    credentials issued then look the same. A "face checked" attribute in the
+    credential (YIV-458) would replace the date. A credential issued before
+    the date reaches low, so on a substantial flow it ends
+    `ASSURANCE_NOT_MET` after the person shared; so does BRP data loaded
+    with DigiD Basis or Midden.
+  - Its disclosure (`proofingQuery`, `dcql.go`) asks the document's expiry
+    date, so an expired document is refused (`DOC_EXPIRED`). A flow with
+    the chip-copy check also asks `activeAuthentication`, shown as the chip
+    check (`addDisclosedChipCheck`): Yes is passed, No is a chip without
+    one. The chip's signature shows as checked with it: these are the
+    issuer's checks, not run here. It asks no
+    document code or issuing country, so a flow that restricts the country,
+    or the document codes, refuses every Yivi disclosure; one listing kinds,
+    as the editor saves them, is held to the credential's kind.
 - **Yivi route end to end.** It does not work end to end yet. Still to do:
   - require the device token on the Yivi routes, as on the Idem ones;
   - give a failed hosted Yivi session a restart (R26);
@@ -2668,9 +2737,11 @@ step runs with the Idem app or the Yivi app alike.
   - With no app the scan shows at once and decides the session.
 - **No app**: the engine says where each step runs (`flow.Location`: the
   photo in the browser, the face step where `selfieLocation` says, the scan
-  and chip read in the app) and marks a flow with no app step
-  `browserOnly`, on every flow it hands the wallet. Such a flow has no app
-  step and offers neither app:
+  and chip read in the app) and marks a flow with no app step and no
+  personal data `browserOnly`, on every flow it hands the wallet. Its
+  `Apps` play no part: an app only runs a step that needs one, so ticking
+  one adds no work (the Yivi app no longer shares a document on a flow of
+  only the document photo). Such a flow offers neither app:
   - Its session runs with method `browser` (`sessionMethod` in the wallet,
     `session.MethodBrowser` in the engine): no app link is minted, and the
     engine refuses an app method on such a flow and `browser` on any other.
@@ -2710,7 +2781,7 @@ step runs with the Idem app or the Yivi app alike.
   | field `comparison` (MRZ, printed text, barcode) | any `no_match` goes to review | "MRZ matches printed text" |
   | the read fields (MRZ value first) | with no MRZ or chip read, they are the session's document: expiry, accepted document kinds and countries apply, and the name and date of birth are the identity; the BSN only under a retrieve policy, or masked before storage under a mask policy | name, date of birth, document |
   | document number | must equal the MRZ's, when the app read one (`DOCUMENT_MISMATCH`) | |
-  | holder (name, date of birth) | on the Yivi path, must be the disclosed holder: the same full name (`diploma.SameName`) and, outside an age check, the same date of birth (`scannedHolderOf`); another person rejects (`DOCUMENT_MISMATCH`), no name read goes to review. The disclosure carries no document number, and another document of the same holder passes. A disclosed document takes the photo's BSN, under the BSN policy and only with `dg11` requested (`photographedDocument`) | |
+  | holder (name, date of birth) | on the Yivi path, must be the disclosed holder: the same full name (`diploma.SameName`) and, outside an age check, the same date of birth (`scannedHolderOf`); another person rejects (`DOCUMENT_MISMATCH`), no name read goes to review. The disclosure carries no document number, and another document of the same holder passes. A disclosed document takes the photo's BSN, under the BSN policy alone (`photographedDocument`) | |
   | document type | the document kind (`documentKinds`) | "Document" |
 
   - The result carries `documentCheck` (verdict, score, fields, zones, kind:
@@ -2829,6 +2900,11 @@ step runs with the Idem app or the Yivi app alike.
 - **Configuration**: `ID_SCAN_KEY_ID` and `ID_SCAN_SECRET` (an HS256 JWT per
   call, `kid` the key id), and `ID_SCAN_API_URL` (default
   `https://api.cm.com/id-scan/v1`).
+- **Image quality checks** (glare, moiré, focus…) are on/off for the whole CM
+  account, never per transaction, and have no strictness level. With
+  `ID_SCAN_QUALITY_CHECKS` set, the API puts exactly those on (the rest off)
+  when it starts; `none` turns all off, empty leaves the account alone. A
+  failed PUT is logged, and scans go on with the account's checks.
 
 ## 19. Apps per flow, and personal data from Yivi (DigiD onboarding)
 
@@ -2839,7 +2915,16 @@ DigiD), and the document photo and face through the ID scan (§18), with no
 other choice offered.
 
 - **`Apps`** on the flow definition (versioned, `apps` in the spec): `idem`,
-  `yivi`, or empty for both.
+  `yivi`, or empty for both. They say which app may run the steps that need
+  one, never add one: the Idem app only with a chip read or a face check in
+  the app (`HasAppStep`), the Yivi app also for the personal data.
+- **One place for the rules**: `POST .../flows/check` (and
+  `.../flows/{flowID}/check` for an edit) runs every check saving would
+  (`Service.prepareFlow`, then the engine's `CheckFlow`) and saves nothing.
+  It answers `browserOnly`, `yiviApp` and `idemApp`, or saving's own
+  refusal. The wizard asks it after each change (`useProofingFlowCheckQuery`)
+  and its answer wins over the wizard's own reading (`withCheck`); a refusal
+  is the review's first problem.
 - **The apps** (Steps section, `AppsChoice`, after what happens and above
   the QR code lifetime): two boxes, Yivi app and Idem app. What happens is
   the same rows for both apps: each does every step in its own way (the Yivi
@@ -2857,9 +2942,26 @@ other choice offered.
   `openid4vpverifier.ProofingRequest`): "Which documents" decides it. Only
   the ID card ticked asks the ID card alone; several ticked offer the person
   any one of them, never all. A flow accepting any document asks the
-  passport, ID card or residence permit, as before; a stored MRZ code (`P`)
+  passport, ID card, residence permit or driving licence
+  (`defaultProofingSources`); a stored MRZ code (`P`)
   asks every document, the engine then holding the disclosed one to the
   flow.
+  Each document is also asked its issuing country (`country`, the licence's
+  `issuingMemberState`), which the result shows; a licence shows no
+  nationality (`askedOf`).
+- **One setting per item in the wizard** (`wizardDraft`): asking for the
+  selfie or the chip photo keeps the face photos (`keepFacePhotos`), asking
+  for the BSN keeps it (`askedBsnPolicy`: last 3 digits, or in full), and a
+  document photo has its BSN blurred unless the flow keeps it in full
+  (`blurBsn`). The wizard has no separate switch for these. A stored flow
+  that asked for an item its second switch withheld opens without that item
+  (`wizardStateFromDraft`), which shows as a change.
+- **Opening a stored flow in the wizard keeps its steps**
+  (`wizardStateFromDraft`): a BSN forces no chip read where the flow
+  photographs the document, and the document image counts as asked only with
+  a document photo step. The changes box compares with the flow as stored
+  (`wizardChanged`), so a flow the wizard would save differently says so on
+  open.
   - The driving licence asks `<scheme>.pbdf.drivinglicence`, a vct not yet
     confirmed against the scheme, with the passport's claim names.
 - **Persoonsgegevens** is one more box in "Which documents"
@@ -2907,8 +3009,10 @@ other choice offered.
     BSN per the flow), held to the flow's document rules; the BRP data stays
     in `disclosure.attributes`. Without a document photo there is no
     document to check, and `document` holds the BRP name and date of birth.
-  - The session stays eIDAS low: neither the BRP data nor the ID scan's face
-    match against a photographed portrait reaches a higher level.
+  - The session's eIDAS level comes from the DigiD level the BRP data was
+    loaded with (`digidlevel`): substantial for Substantieel or Hoog, else low
+    (`yiviAssurance`). The ID scan's face match against a photographed
+    portrait does not raise it.
 
 ## 20. One document upload step
 
@@ -2916,8 +3020,8 @@ The DUO diploma (§12) and the UWV Verzekeringsbericht (§17) are one step for
 the admin and the subject. Underneath they stay two: each keeps its own flow
 setting, check, window, request step, webhook and review item.
 
-- **Flow editor**: "Upload documents", with the accepted documents to tick
-  (`DocumentsOption` in `routes/flow-editor-advanced.tsx`).
+- **Flow wizard**: "Their diploma" and "An employment statement" under What
+  you need (`NeedsStep` in `routes/flow-wizard-steps.tsx`).
   - Each ticked document is required: its `diplomaMode` or `employmentMode`
     is `required`. The step is on while any is ticked, a DUO diploma when it
     is turned on.

@@ -65,31 +65,12 @@ import { AttestationRulebookImport } from "./attestations-rulebook-import";
 import { AttestationSchemaForm } from "./attestations-schema-form";
 import { AttestationTemplateForm } from "./attestations-template-form";
 import { WscaActivationNotice } from "./wsca-activation-notice";
+import { issuedTone } from "../lib/issued-status";
 
 const ISSUED_COLUMN_COUNT = 5;
 const CHIP_LIMIT = 3;
 const ADMIN_ROLE = "admin";
 const SEARCH_DEBOUNCE_MS = 300;
-
-type IssuedTone = "default" | "green" | "amber" | "red" | "blue";
-
-function issuedTone(status: string): IssuedTone {
-  switch (status) {
-    case "claimed":
-      return "green";
-    case "offered":
-      return "amber";
-    case "revoked":
-    case "failed":
-      return "red";
-    case "cancelled":
-    case "declined":
-    case "expired":
-      return "default";
-    default:
-      return "default";
-  }
-}
 
 type Tab = "held" | "templates" | "issued" | "schemas";
 

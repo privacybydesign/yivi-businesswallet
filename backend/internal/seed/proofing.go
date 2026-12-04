@@ -246,7 +246,7 @@ var (
 	odixusDigiDDocuments = []string{flow.DocumentKindPersonalData}
 	odixusDocuments      = []string{flow.DocumentKindPassport, flow.DocumentKindIdentityCard, flow.DocumentKindResidencePermit}
 	odixusIdentityData   = []string{"dg1"}
-	odixusDocumentData   = []string{"dg1", "dg11", "biometrics", "document_image"}
+	odixusDocumentData   = []string{"dg1", "dg11", "biometrics", "selfie", "document_image"}
 	odixusLicenceData    = []string{"dg1", "dg11", "document_image"}
 	odixusCopyReason     = map[string]string{
 		"en": "To keep a copy of your identity document, as the law asks of your employer.",
@@ -507,7 +507,7 @@ func ensureDemoTheme(ctx context.Context, themes *themesettings.Store, orgID uui
 // EnsureProofingDemo provisions the demo proofing orgs with their flows, and
 // the Yivi team as their admins, so identity proofing can be tried on staging.
 // Idempotent; staging only (`seed --proofing-demo`).
-func EnsureProofingDemo(ctx context.Context, dsn, addressDomain string) error {
+func EnsureProofingDemo(ctx context.Context, dsn string) error {
 	pool, err := pgxpool.New(ctx, dsn)
 	if err != nil {
 		return fmt.Errorf("seed: connect: %w", err)
@@ -521,7 +521,7 @@ func EnsureProofingDemo(ctx context.Context, dsn, addressDomain string) error {
 		if !slices.ContainsFunc(demoProofingOrgs, func(p demoProofingOrg) bool { return p.slug == o.slug }) {
 			continue
 		}
-		org, err := ensureDemoProofingOrg(ctx, pool, users, orgs, o, addressDomain)
+		org, err := ensureDemoProofingOrg(ctx, pool, users, orgs, o)
 		if err != nil {
 			return err
 		}
@@ -537,11 +537,11 @@ func EnsureProofingDemo(ctx context.Context, dsn, addressDomain string) error {
 
 // ensureDemoProofingOrg ensures demo proofing org o, under its current name,
 // with the Yivi team as its admins.
-func ensureDemoProofingOrg(ctx context.Context, pool *pgxpool.Pool, users *user.Store, orgs *organization.Store, o demoOrganization, addressDomain string) (organization.Organization, error) {
+func ensureDemoProofingOrg(ctx context.Context, pool *pgxpool.Pool, users *user.Store, orgs *organization.Store, o demoOrganization) (organization.Organization, error) {
 	if err := requireSeedOwned(ctx, orgs, o); err != nil {
 		return organization.Organization{}, err
 	}
-	org, err := ensureOrg(ctx, pool, o, addressDomain)
+	org, err := ensureOrg(ctx, pool, o)
 	if err != nil {
 		return organization.Organization{}, err
 	}

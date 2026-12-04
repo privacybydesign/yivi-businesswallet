@@ -22,9 +22,10 @@ describe("plain text screens", () => {
     for (const screen of [
       "proofing-people.tsx",
       "dashboard.tsx",
-      "flow-editor.tsx",
-      "flow-editor-advanced.tsx",
-      "flow-branding.tsx",
+      "flow-wizard.tsx",
+      "flow-wizard-steps.tsx",
+      "flow-wizard-overview.tsx",
+      "flow-brand.tsx",
       "flow-hosted-settings.tsx",
       "flow-tabs.tsx",
       "settings-privacy.tsx",

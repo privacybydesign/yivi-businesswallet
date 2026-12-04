@@ -31,8 +31,8 @@ func TestStubProviderRoundTrip(t *testing.T) {
 	if len(receipt.Evidence) != 2 {
 		t.Fatalf("evidence count = %d, want 2", len(receipt.Evidence))
 	}
-	if got := receipt.Evidence[0].Type; got != EvidenceSubmissionAcceptance {
-		t.Fatalf("first evidence = %q, want %q", got, EvidenceSubmissionAcceptance)
+	if got := receipt.Evidence[0].Type; got != EventSubmissionAccepted {
+		t.Fatalf("first evidence = %q, want %q", got, EventSubmissionAccepted)
 	}
 	if !receipt.Evidence[0].QualifiedTimestamp.Equal(fixed) {
 		t.Fatalf("qualified timestamp = %v, want %v", receipt.Evidence[0].QualifiedTimestamp, fixed)

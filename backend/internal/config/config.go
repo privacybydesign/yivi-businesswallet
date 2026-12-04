@@ -83,11 +83,10 @@ const (
 
 	envPlatformAdminEmails = "PLATFORM_ADMIN_EMAILS"
 
-	envQerdsProvider             = "QERDS_PROVIDER"
-	envQerdsProviderURL          = "QERDS_PROVIDER_URL"
-	envQerdsAuthToken            = "QERDS_AUTH_TOKEN"
-	envQerdsWebhookSecret        = "QERDS_WEBHOOK_SECRET"
-	envQerdsDefaultAddressDomain = "QERDS_DEFAULT_ADDRESS_DOMAIN"
+	envQerdsProvider      = "QERDS_PROVIDER"
+	envQerdsProviderURL   = "QERDS_PROVIDER_URL"
+	envQerdsAuthToken     = "QERDS_AUTH_TOKEN"
+	envQerdsWebhookSecret = "QERDS_WEBHOOK_SECRET"
 	// QerdsInboundPollInterval drives the background inbound poller. Zero
 	// disables it, which Load accepts only when the webhook secret keeps push
 	// delivery available — otherwise inbound would arrive solely when an org
@@ -101,6 +100,20 @@ const (
 	envQerdsTrustedOfferParties = "QERDS_TRUSTED_OFFER_PARTIES"
 
 	envWalletRegistryProvider = "WALLET_REGISTRY_PROVIDER"
+
+	// The trusted list of wallet providers we must be on (Art 12(5)); off the
+	// list for the grace period, every org's wallet unit is revoked (Art 6(2)(f)).
+	envTrustedListProvider = "TRUSTED_LIST_PROVIDER"
+	envTrustedListGrace    = "TRUSTED_LIST_GRACE"
+
+	// Yivi's own channels, independent of any org's settings: the trusted-list
+	// alerts to us and the notice to every org that its wallet was revoked. The
+	// SMTP URL is smtp://user:password@host:port.
+	envPlatformSMTPURL         = "PLATFORM_SMTP_URL"
+	envPlatformMailFrom        = "PLATFORM_MAIL_FROM"
+	envPlatformSlackWebhookURL = "PLATFORM_SLACK_WEBHOOK_URL"
+	// The published revocation policy (Annex 6(1)) Yivi's notices link to.
+	envRevocationPolicyURL = "REVOCATION_POLICY_URL"
 
 	// VOG screening (#242): validatie.nl real-time document check. The URL
 	// defaults to the production GAAV endpoint - there is no staging instance to
@@ -163,6 +176,12 @@ const (
 	envIDScanKeyID  = "ID_SCAN_KEY_ID"
 	envIDScanSecret = "ID_SCAN_SECRET"
 	envIDScanAPIURL = "ID_SCAN_API_URL"
+	// envIDScanQualityChecks is a comma-separated list of the ID Scan image
+	// quality checks to turn on for the CM account, every other one off, set
+	// when the API starts; "none" turns all off. Empty leaves the account's
+	// checks as they are (Compose passes an unset one as empty).
+	envIDScanQualityChecks = "ID_SCAN_QUALITY_CHECKS"
+	idScanNoQualityChecks  = "none"
 	// envIdentityProofingEDLCSCAPaths is a comma-separated list of the RDW's
 	// eDL CSCA certificate files (PEM or DER), mounted from the ops repo.
 	// Unset trusts no driving licence chip.
@@ -192,9 +211,14 @@ const (
 	envAttestationStubClaimDelay = "ATTESTATION_STUB_CLAIM_DELAY"
 	envAttestationPingCredential = "ATTESTATION_ISSUER_PING_CREDENTIAL"
 	// envAttestationRulebookIssuerURL is the EU reference issuer that issues the
-	// WE BUILD rulebook credentials, v0.9.4 up to v0.10.1 (see EudiIssuer). Empty
-	// sends them to the issuer above.
+	// WE BUILD rulebook credentials, v0.11 (see EudiIssuer). Empty sends them to
+	// the issuer above.
 	envAttestationRulebookIssuerURL = "ATTESTATION_RULEBOOK_ISSUER_URL"
+	// The certificate (PEM chain, leaf first) and P-256 key that sign the offer
+	// requests to that issuer, which trusts the certificate for them. Required
+	// with it.
+	envAttestationRulebookOfferCert = "ATTESTATION_RULEBOOK_OFFER_CERT"
+	envAttestationRulebookOfferKey  = "ATTESTATION_RULEBOOK_OFFER_KEY"
 	// The status list this backend keeps for that issuer: the API key the issuer
 	// reserves entries with, and the issuer's own certificate (PEM chain, leaf
 	// first) and key, which sign the lists. All three or none.
@@ -369,8 +393,7 @@ const (
 
 	defaultAttestationHolder = HolderStub
 
-	defaultQerdsProvider             = ProviderStub
-	defaultQerdsDefaultAddressDomain = "qerds.localhost"
+	defaultQerdsProvider = ProviderStub
 	// Frequent enough that a pre-authorized code has not expired by the time an
 	// offer is redeemed, cheap enough to leave on: one listPendingMessages call
 	// per provisioned address.
@@ -381,6 +404,12 @@ const (
 	// ProviderDeclared accepts the company a registrant states, consulting no
 	// register: for a deployment real companies register on, until KVK is connected.
 	ProviderDeclared = "declared"
+
+	// Empty checks no trusted list: no wallet is ever stopped for it.
+	defaultTrustedListProvider = ""
+	defaultTrustedListGrace    = "24h"
+
+	defaultPlatformSMTPPort = 587
 
 	// ProviderValidatieNL checks a VOG for real with validatie.nl, and is the
 	// default; ProviderStub accepts every VOG and runs only when set explicitly
@@ -508,11 +537,10 @@ type Config struct {
 	// Defaults to AppBaseURL.
 	AttestationStatusListBaseURL string
 
-	QerdsProvider             string
-	QerdsProviderURL          string
-	QerdsAuthToken            string
-	QerdsWebhookSecret        string
-	QerdsDefaultAddressDomain string
+	QerdsProvider      string
+	QerdsProviderURL   string
+	QerdsAuthToken     string
+	QerdsWebhookSecret string
 	// QerdsInboundPollInterval is how often the background poller drains inbound
 	// messages for every provisioned address. Zero disables it.
 	QerdsInboundPollInterval time.Duration
@@ -541,6 +569,15 @@ type Config struct {
 	QerdsDomibusAction      string
 
 	WalletRegistryProvider string
+
+	TrustedListProvider string
+	TrustedListGrace    time.Duration
+
+	// PlatformSMTP is our own mail server; zero Host means none.
+	PlatformSMTP            PlatformSMTP
+	PlatformSlackWebhookURL string
+	// RevocationPolicyURL is empty until the policy is published.
+	RevocationPolicyURL string
 
 	VogValidatorProvider string
 	VogValidatorURL      string
@@ -583,6 +620,10 @@ type Config struct {
 	IDScanKeyID  string
 	IDScanSecret string
 	IDScanAPIURL string
+	// IDScanQualityChecks are the image quality checks to turn on, set only
+	// when SetIDScanQualityChecks.
+	IDScanQualityChecks    []string
+	SetIDScanQualityChecks bool
 	// IdentityProofingEDLCSCAPaths are the driving-licence CSCA files the
 	// engine trusts; empty trusts no licence.
 	IdentityProofingEDLCSCAPaths []string
@@ -595,6 +636,9 @@ type Config struct {
 	// AttestationRulebookIssuerURL is the EU reference issuer for WE BUILD
 	// rulebook credentials; empty sends them to AttestationIssuer.
 	AttestationRulebookIssuerURL string
+	// AttestationRulebookOfferCert and Key are envAttestationRulebookOffer*.
+	AttestationRulebookOfferCert string
+	AttestationRulebookOfferKey  string
 	// AttestationRulebookStatusListAPIKey, Cert and Key are the envAttestationRulebook*
 	// status list settings; set means rulebook credentials are revocable.
 	AttestationRulebookStatusListAPIKey string
@@ -708,10 +752,9 @@ func Load() (Config, error) {
 			os.Getenv(envOpenID4VPPresenterAutoPresent), "true"),
 		OpenID4VPVerifierTrustChain: os.Getenv(envOpenID4VPVerifierTrustChain),
 
-		QerdsAuthToken:            os.Getenv(envQerdsAuthToken),
-		QerdsDefaultAddressDomain: envOrDefault(envQerdsDefaultAddressDomain, defaultQerdsDefaultAddressDomain),
-		QerdsTrustedOfferSenders:  parseList(os.Getenv(envQerdsTrustedOfferSenders)),
-		QerdsTrustedOfferParties:  parseList(os.Getenv(envQerdsTrustedOfferParties)),
+		QerdsAuthToken:           os.Getenv(envQerdsAuthToken),
+		QerdsTrustedOfferSenders: parseList(os.Getenv(envQerdsTrustedOfferSenders)),
+		QerdsTrustedOfferParties: parseList(os.Getenv(envQerdsTrustedOfferParties)),
 
 		QerdsDomibusFromParty:   envOrDefault(envQerdsDomibusFromParty, defaultQerdsDomibusFromParty),
 		QerdsDomibusToParty:     envOrDefault(envQerdsDomibusToParty, defaultQerdsDomibusToParty),
@@ -721,6 +764,7 @@ func Load() (Config, error) {
 		QerdsDomibusAction:      envOrDefault(envQerdsDomibusAction, defaultQerdsDomibusAction),
 
 		WalletRegistryProvider: envOrDefault(envWalletRegistryProvider, defaultWalletRegistryProvider),
+		TrustedListProvider:    envOrDefault(envTrustedListProvider, defaultTrustedListProvider),
 
 		VogReferenceHashKey: os.Getenv(envVogReferenceHashKey),
 
@@ -779,6 +823,7 @@ func Load() (Config, error) {
 		loadSigningRedirectURI,
 		loadDevMode,
 		loadTrustedProxies,
+		loadPlatformChannels,
 	} {
 		if err := load(&cfg); err != nil {
 			return Config{}, err
@@ -825,6 +870,7 @@ func loadDurations(c *Config) error {
 		{&c.OpenID4VPTransactionTTL, envOpenID4VPTransactionTTL, defaultOpenID4VPTransactionTTL},
 		{&c.OpenID4VPOrgRequestTTL, envOpenID4VPOrgRequestTTL, defaultOpenID4VPOrgRequestTTL},
 		{&c.AttestationStubClaimDelay, envAttestationStubClaimDelay, defaultAttestationStubClaimDelay},
+		{&c.TrustedListGrace, envTrustedListGrace, defaultTrustedListGrace},
 	} {
 		v, err := parseDuration(d.key, d.fallback)
 		if err != nil {
@@ -832,6 +878,45 @@ func loadDurations(c *Config) error {
 		}
 		*d.dst = v
 	}
+	return nil
+}
+
+// PlatformSMTP is the SMTP server Yivi itself sends from.
+type PlatformSMTP struct {
+	Host     string
+	Port     int
+	Username string
+	Password string
+	From     string
+}
+
+func loadPlatformChannels(c *Config) error {
+	c.PlatformSlackWebhookURL = os.Getenv(envPlatformSlackWebhookURL)
+	if c.RevocationPolicyURL = os.Getenv(envRevocationPolicyURL); c.RevocationPolicyURL != "" {
+		if err := requireAbsoluteHTTPURL(envRevocationPolicyURL, c.RevocationPolicyURL); err != nil {
+			return err
+		}
+	}
+	raw := os.Getenv(envPlatformSMTPURL)
+	if raw == "" {
+		return nil
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "smtp" || u.Hostname() == "" {
+		return fmt.Errorf("config: %s must be smtp://user:password@host:port", envPlatformSMTPURL)
+	}
+	port := defaultPlatformSMTPPort
+	if p := u.Port(); p != "" {
+		if port, err = strconv.Atoi(p); err != nil {
+			return fmt.Errorf("config: %s has an invalid port", envPlatformSMTPURL)
+		}
+	}
+	from := os.Getenv(envPlatformMailFrom)
+	if from == "" {
+		return fmt.Errorf("config: %s needs %s", envPlatformSMTPURL, envPlatformMailFrom)
+	}
+	password, _ := u.User.Password()
+	c.PlatformSMTP = PlatformSMTP{Host: u.Hostname(), Port: port, Username: u.User.Username(), Password: password, From: from}
 	return nil
 }
 
@@ -958,8 +1043,8 @@ func loadIdentityProofing(c *Config) error {
 	return nil
 }
 
-// loadIDScan reads the ID Scan API key and API URL: the key id and secret
-// together or neither.
+// loadIDScan reads the ID Scan API key, API URL and the quality checks to
+// set: the key id and secret together or neither.
 func loadIDScan(c *Config) error {
 	c.IDScanKeyID = os.Getenv(envIDScanKeyID)
 	c.IDScanSecret = os.Getenv(envIDScanSecret)
@@ -967,7 +1052,25 @@ func loadIDScan(c *Config) error {
 		return fmt.Errorf("config: %s and %s must be set together", envIDScanKeyID, envIDScanSecret)
 	}
 	c.IDScanAPIURL = envOrDefault(envIDScanAPIURL, idscan.DefaultBaseURL)
-	return requireAbsoluteHTTPURL(envIDScanAPIURL, c.IDScanAPIURL)
+	if err := requireAbsoluteHTTPURL(envIDScanAPIURL, c.IDScanAPIURL); err != nil {
+		return err
+	}
+	raw := strings.TrimSpace(os.Getenv(envIDScanQualityChecks))
+	if raw == "" {
+		return nil
+	}
+	c.SetIDScanQualityChecks = true
+	if raw == idScanNoQualityChecks {
+		return nil
+	}
+	c.IDScanQualityChecks = parseList(raw)
+	for _, check := range c.IDScanQualityChecks {
+		if !slices.Contains(idscan.QualityChecks, check) {
+			return fmt.Errorf("config: %s: unknown check %q, want one of %s", envIDScanQualityChecks, check,
+				strings.Join(idscan.QualityChecks, ", "))
+		}
+	}
+	return nil
 }
 
 // parseFaceMatchThreshold reads the Regula face match threshold, 0 when unset.
@@ -989,6 +1092,9 @@ func loadAttestationIssuer(c *Config) error {
 	c.AttestationIssuerInstance = os.Getenv(envAttestationIssuerInstance)
 	c.AttestationIssuerStatusList = strings.EqualFold(os.Getenv(envAttestationIssuerStatusList), "true")
 	if err := loadRulebookStatusList(c); err != nil {
+		return err
+	}
+	if err := loadRulebookOfferSigner(c); err != nil {
 		return err
 	}
 	if c.AttestationIssuer == IssuerStub {
@@ -1023,6 +1129,19 @@ func loadRulebookStatusList(c *Config) error {
 		return fmt.Errorf("config: %s, %s and %s must be set together", envAttestationRulebookStatusListAPIKey, envAttestationRulebookIssuerCert, envAttestationRulebookIssuerKey)
 	case c.AttestationRulebookIssuerURL == "":
 		return fmt.Errorf("config: the rulebook status list needs %s", envAttestationRulebookIssuerURL)
+	}
+	return nil
+}
+
+func loadRulebookOfferSigner(c *Config) error {
+	c.AttestationRulebookOfferCert = os.Getenv(envAttestationRulebookOfferCert)
+	c.AttestationRulebookOfferKey = os.Getenv(envAttestationRulebookOfferKey)
+	signer := c.AttestationRulebookOfferCert != "" || c.AttestationRulebookOfferKey != ""
+	switch {
+	case c.AttestationRulebookIssuerURL == "" && signer:
+		return fmt.Errorf("config: %s and %s need %s", envAttestationRulebookOfferCert, envAttestationRulebookOfferKey, envAttestationRulebookIssuerURL)
+	case c.AttestationRulebookIssuerURL != "" && (c.AttestationRulebookOfferCert == "" || c.AttestationRulebookOfferKey == ""):
+		return fmt.Errorf("config: %s needs %s and %s", envAttestationRulebookIssuerURL, envAttestationRulebookOfferCert, envAttestationRulebookOfferKey)
 	}
 	return nil
 }

@@ -85,7 +85,10 @@ func standardFlowReasons() map[string]map[string]string {
 
 // substantialChecks are the checks the engine holds an eIDAS Substantial flow
 // to: a genuine, original chip and a live face matched against its portrait.
-var substantialChecks = []string{"nfc.passive_auth", "nfc.chip_auth", "face.match", "face.liveness"}
+var substantialChecks = []string{"nfc.passive_auth", checkChipAuth, "face.match", "face.liveness"}
+
+// checkChipAuth is the chip-copy check: the chip proves it is the original.
+const checkChipAuth = "nfc.chip_auth"
 
 // ErrDataRequestFlow is a change to a data request flow: See my data and
 // Delete my data are the wallet's own, not flows an admin edits.

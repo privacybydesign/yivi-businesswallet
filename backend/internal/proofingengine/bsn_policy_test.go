@@ -53,8 +53,8 @@ func TestResultDropsForeignPersonalNumber(t *testing.T) {
 		if doc.PersonalNumber != "" {
 			t.Errorf("%s: PersonalNumber = %q, want none", policy, doc.PersonalNumber)
 		}
-		if doc.PlaceOfBirth != "Madrid" {
-			t.Errorf("%s: PlaceOfBirth = %q, want the DG11 extras kept", policy, doc.PlaceOfBirth)
+		if doc.PlaceOfBirth != "" {
+			t.Errorf("%s: PlaceOfBirth = %q, want it never released", policy, doc.PlaceOfBirth)
 		}
 	}
 }

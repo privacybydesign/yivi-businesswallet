@@ -1,11 +1,13 @@
 # Feature: Export (data portability bundle, Art 5(1)(l))
 
-**Status:** Design, contract only. No export code exists yet (`internal/export` is
-unwritten). This file is the contract the export series builds to: #119 (this doc),
-#120 (`internal/export` service + admin-gated endpoint), #121 (owner identification
-data), #122 (EAAs, issued + held), #123 (QERDS logs + evidence), #124 (interaction /
-audit records), #125 (service-termination trigger), #126 (frontend request + download),
-#127 (async job + large bundles). Parent issue: #30.
+**Status:** Built. `GET /orgs/{slug}/export` returns the whole bundle, synchronously,
+to an org admin, from Settings › Data and privacy. It carries everything the org holds
+except secrets, the provider's own records and data already erased; every table is
+listed as exported or excluded in `internal/export/coverage_test.go`, so a new table
+fails that test until someone decides where its data goes. On termination the org
+downloads it the same way: a revoked or suspended wallet stays readable
+(`organization/middleware.go`), and the provider's notice mails say so. Parent issue:
+#30.
 **Regulation:** COM(2025) 838 Art 5(1)(l) (export owner identification data, EAAs,
 communication logs and interaction records in a structured, commonly used,
 machine-readable format, on owner request or on termination of service / revocation of
@@ -19,6 +21,34 @@ Implementing Regulation (EU) 2024/2979). The Annex requires at least an open for
 EN 319 522 (ERDS evidence), ETSI EN 319 162 (ASiC-E containers), ZIP, RFC 3339.
 
 ---
+
+## 0. What is required, and what is ours
+
+Almost everything below is design, not requirement. The law is short, and reading this
+file as if it were regulation is how an unforced choice becomes an invariant nobody
+questions — which already happened once, to §2's presence rule.
+
+**Required.** Art 5(1)(l), in full: export the owner's data, *including* owner
+identification data, EAAs, communication logs and interaction records, "in a
+structured, commonly used and machine-readable format", on owner request or on
+termination of service / revocation of the provider's notification. Annex §10 adds:
+"at least an open format", and the purpose — enabling the owner to migrate to another
+Business Wallet solution at assurance level "substantial" or higher. Art 8(3) points
+owner identification data at Annex II of Reg (EU) 2024/2979. That is the entire
+external constraint.
+
+**Not yet decided anywhere.** Art 5(5) says the Commission will pin reference standards
+and specifications for the core functionalities by implementing act. None exists for
+export. When one lands it may contradict choices here, and that is a MAJOR bump (§4),
+not a defect.
+
+**Ours.** The ZIP container, `manifest.json` and everything in it, the four section
+keys and their directory names, per-file checksums, `schemaVersion`, the presence rule
+(§2), the `?sections=` filter (§3.1), the omission mechanics (§6) and the secrets
+exclusions (§7). These follow from the Annex's migration purpose and from what the data
+actually is, but nothing outside this repo asks for them. Change them when they stop
+serving that purpose; they carry no more authority than the argument written beside
+them.
 
 ## 1. What this is
 
@@ -60,22 +90,46 @@ owner-identification/
   organization.json          org profile (Art 8 identity root)
   departments.json
   members.json               active + invited entries, no invitation tokens
-  credentials/<ref>.sdjwt    owner-ID credentials, native serialization
+  representations.json       who the register lists as acting for the org (current only)
+  mandates.json              the mandate register, revoked and expired included
+  wallet-units.json, wallet-unit-attestations.json, screenings.json, provisioned-*.json
+  representations-history.json  every representation the register listed, revoked ones too
+  member-details.json, avatars.json, organization-, department-, invitation-, mandate-dates.json
 attestations/
   issued.json                the Art 5(1)(m) issuance ledger
-  held.json                  held index, incl. sourceMessageId cross-link
+  held.json                  held index, incl. sourceMessageId cross-link; the EBWOID is
+                             the held row with source "bootstrap"
   schemas.json               referenced schema definitions
   templates.json             referenced templates
   keys.json                  key references only, never key material
   credentials/<ref>.sdjwt    held credential material, native serialization
+  issued-links.json, key-certificates.json, template-links.json, held-, offer-, onboarding-dates.json, schema-logos.json
 qerds/
   messages.json              metadata + status timeline
   addresses.json
   contacts.json
   attachments/<messageId>/<attachmentId>
   evidence/<messageId>.asice ASiC-E: raw evidence + qualified timestamps
+  evidence-verification.json, address-provisioning.json
 audit-records/
   events.json                or events.ndjson (§5)
+  event-requests.json        the request id each event was written under
+presentations/
+  inbound.json               what verifiers asked of the org (OpenID4VP)
+  outbound.json              what the org asked of others, and what it got
+  request-templates.json
+signing/
+  requests.json, signers.json, placements.json, credentials.json
+  documents/<requestId>/original.pdf, signed.pdf
+postguard/
+  sent-files.json
+identity-proofing/
+  requests.json              every request, as the wallet shows it to an admin
+  results/<requestId>.json   an external person's result while it is still kept
+  sessions.json, review-items.json, diplomas.json, matches.json, …
+  flow-versions.json, flow-settings.json, brands.json, settings.json, webhook…
+settings/
+  theme.json, email.json, email-templates.json, identity.json, issuer.json, …
 ```
 
 Section keys, directories and their sources:
@@ -87,9 +141,16 @@ Section keys, directories and their sources:
 | `qerds` | `qerds/` | `qerds.Store.List`, `GetWithEvidence`, `GetAttachmentContent`, `ListAddresses`, `ListContacts` | #123 |
 | `auditRecords` | `audit-records/` | `audit.Reader.ListForOrganization` (cursor loop; limits clamp to 200) | #124 |
 
-All four keys always appear in the manifest. A section with nothing to export appears
-with zero counts and an empty file list, so a consumer can tell "the org holds none"
-from "this producer did not write that section".
+**A section appears in the manifest only when the export produced it.** Presence means
+"we looked"; zero counts then mean the org holds none of that data. Absence means we
+did not look — the caller narrowed the export (`?sections=`, §3.1), or this producer
+cannot write that section yet. `schemaVersion` is what tells a consumer which keys a
+complete bundle of this version contains, so a missing key is never ambiguous about
+what the org holds.
+
+The two ways to be absent are both refused rather than silently produced: an unknown
+key is a 400, and a known key with no writer registered is a 400 naming it (§3.1). A
+bundle never ships an empty section as a stand-in, because an empty section is a claim.
 
 Two cross-section rules keep the same bytes from being written twice:
 
@@ -156,7 +217,7 @@ when, what is inside each section, and the digest of every file.
       "omitted": [
         {
           "path": "qerds/attachments/0b9c…/a7f2…",
-          "reason": "size_limit",
+          "reason": "unavailable",
           "sizeBytes": 734003200,
           "checksum": { "algorithm": "sha-256", "value": "e0b1…" }
         }
@@ -176,11 +237,11 @@ Field rules:
 | `producer.name` | string | Fixed `yivi-businesswallet` |
 | `producer.version` | string | Build version. Diagnostic only, never a compatibility signal |
 | `organization` | object | Denormalised `organization.Organization` (minus `logoUri`). Duplicated in `owner-identification/organization.json`; the manifest copy lets a reader identify the bundle without unpacking it |
-| `sections[]` | array | Fixed order: `ownerIdentification`, `attestations`, `qerds`, `auditRecords`. Always all four |
-| `sections[].counts` | object | Per-collection row counts as exported, after exclusions. Keys are per section and additive |
+| `sections[]` | array | The sections this export produced, in the fixed order `ownerIdentification`, `attestations`, `qerds`, `auditRecords`. A section the export did not produce is absent, not empty (§2) |
+| `sections[].counts` | object | Per-collection row counts as exported, after exclusions. Keys are per section and additive. All-zero means the org holds none |
 | `sections[].files[]` | array | Every file the section wrote. Sorted by `path` |
 | `files[].checksum` | object | `{algorithm, value}`; `sha-256` with a lowercase hex digest over the extracted (uncompressed) bytes |
-| `sections[].omitted[]` | array | Payloads a section record references but the bundle does not carry (§6). `reason` is `size_limit` or `unavailable`; `checksum`/`sizeBytes` come from the stored integrity metadata when known, else omitted |
+| `sections[].omitted[]` | array | Payloads a section record references but the bundle does not carry (§6). `reason` is `unavailable`; `checksum`/`sizeBytes` come from the stored integrity metadata when known, else omitted |
 
 Determinism: sections are in fixed order and files are path-sorted, so two exports of
 unchanged data differ only in `bundleId`, `generatedAt` and `producer.version`.
@@ -188,6 +249,26 @@ unchanged data differ only in `bundleId`, `generatedAt` and `producer.version`.
 The manifest does not list itself, so it cannot carry its own digest. Bundle-level
 integrity (a digest over the whole ZIP, handed to the client alongside the download)
 belongs to the delivery path in #120/#127, not to this file.
+
+### 3.1 Section filter
+
+`GET /orgs/{slug}/export` exports all four sections. `?sections=` narrows it to a
+comma-separated subset (`?sections=attestations`), which is what an admin who wants
+their credential ledger without every member's personal data and the whole audit trail
+asks for. There is no second route and no second response shape: a filtered bundle is
+the same ZIP with the same manifest, fewer writers run. An unknown key is a 400 —
+silently returning an empty bundle for a typo would be indistinguishable from an org
+that holds nothing.
+
+A narrowed export is visible in the output by what is absent, not by a flag: only the
+sections that ran appear (§2), so a receiver reading `"messages": 0` knows the export
+looked and found none. The audit event records the requested set, because exporting one
+section is a different act from exporting everything the organisation holds about its
+members.
+
+A key this deployment cannot write yet is refused the same way an unknown key is —
+`section_unavailable`, naming the section. Section writers are registered as they land,
+so before a section is built it is neither offered nor silently shipped empty.
 
 ## 4. Bundle versioning
 
@@ -267,9 +348,12 @@ CSV stays optional and is not written by default.
 
 The rule, in order of precedence:
 
-1. **No bytes inside JSON.** No base64, ever. A JSON record references a file in the
-   bundle by relative `path`, with `mediaType`, `sizeBytes` and `checksum`. This keeps
-   the JSON streamable and keeps signed material byte-exact.
+1. **No bytes inside JSON**, with two exceptions. A JSON record references a file in
+   the bundle by relative `path`, with `mediaType`, `sizeBytes` and `checksum`. This
+   keeps the JSON streamable and keeps signed material byte-exact. The exceptions: a
+   logo or profile photo in a row (`logo_base64`, `avatar_base64`, small), and an identity proofing result,
+   carried in the proofing API's own result format with its images in base64, so a
+   receiver reads it as integrators already do.
 2. **`Evidence.Raw` is always carried, verbatim.** The bytes go into the message's
    ASiC-E container unchanged: not truncated, not re-encoded, not re-indented, no
    size threshold. Raw ERDS evidence is what gives a message legal effect
@@ -282,14 +366,8 @@ The rule, in order of precedence:
    and duplicate-name class instead of sanitising a provider-supplied string.
 4. **Held credential material is carried as files** under the section's `credentials/`
    directory, named by `credential_ref` (§5).
-5. **Over the bundle budget, a payload becomes a reference-only record.** The
-   synchronous export stays synchronous: when carrying a payload would push the bundle
-   past its byte budget, the exporter still writes the full JSON record and lists the
-   payload under the section's `omitted[]` with `reason: "size_limit"`, keeping its
-   stored hash and size so the receiver can still verify it if fetched another way. The
-   budget value and its config name are #127's decision; #120 should implement the
-   `omitted[]` mechanics with an effectively unlimited budget so #127 only sets a
-   number.
+5. **Nothing is dropped for its size.** The export is complete by design; a large
+   bundle takes longer, it does not lose payloads.
 6. **A payload the store cannot return is also reference-only**, with
    `reason: "unavailable"`. One missing attachment never fails an export: the manifest
    and the audit event tell the truth about what shipped.
@@ -332,10 +410,10 @@ Enforcement, so this survives contact with new fields:
   literal values appears anywhere in the bundle bytes, manifest included. A byte-level
   assertion catches a leak through a nested JSONB `metadata` envelope that a
   field-by-field test would miss.
-- Org settings (SMTP, theme, issuer instance) are out of the bundle's scope for `1.0`.
-  Art 5(1)(l) names identification data, EAAs, communication logs and interaction
-  records; deployment configuration is none of those. If a later version adds them, the
-  password stays excluded.
+- Org settings (theme, mail, issuer instance, proofing flows) are exported, because
+  the org made them; passwords, client secrets and webhook URLs stay out. The table
+  writers name their columns, never `*`, so a secret column added later stays out
+  until someone adds it on purpose.
 
 The bundle contains members' personal data (names, e-mail addresses, roles), so the
 download is admin-gated and audited (#120), and the audit event names the admin who
@@ -343,12 +421,15 @@ requested it.
 
 ## 8. Open questions
 
-1. **Per-slice route.** `attestations.md` §10 documents `GET .../attestations/export`.
-   Does it survive as a section-scoped download, or fold entirely into
-   `GET /api/v1/orgs/{slug}/export`? Decided in #120/#122.
-2. **Version gate for new formats.** Do we hold `1.0` until the holder can emit mdoc,
-   or ship `1.0` SD-JWT-only now and bump to `1.1` when mdoc lands? This doc assumes
-   the second.
+1. ~~**Per-slice route.**~~ **Resolved in #120: folded.** `attestations.md` §10's
+   `GET .../attestations/export` does not survive as its own route;
+   `GET /api/v1/orgs/{slug}/export?sections=attestations` (§3.1) is the section-scoped
+   download. One route, one format, one set of writers — a second route would grow its
+   own response shape and drift.
+2. ~~**Version gate for new formats.**~~ **Resolved in #120: ship SD-JWT-only.** `1.0`
+   carries `dc+sd-jwt` credentials; the mdoc and W3C VCDM rows in §5 stay as the
+   contract for when those formats land, and adding one is a MINOR bump (§4). Nothing
+   in the repo issues, holds or receives either format today (§5.1).
 3. **Sealing the bundle.** Art 5(1)(l) does not require a seal, but a qualified seal
    over `manifest.json` (Art 5(1)(d), the key material in `attestations.md` §7) would
    let a receiving wallet verify provenance rather than trust the transport. Out of
@@ -357,10 +438,9 @@ requested it.
    the EBWOID as SD-JWT VC (`wallet-bootstrap.md`). Whether that
    satisfies Art 8(3)'s Annex II reference, or whether an mdoc profile is required
    alongside it, is a regulatory reading we have not confirmed.
-5. **Termination bundles.** #125 exports on service termination or provider
-   deregistration, when the requesting admin may no longer be able to log in. Delivery
-   for that case (QERDS to the org's digital address, an operator-run job) is #125's
-   to settle; the bundle format is the same.
+5. ~~**Termination bundles.**~~ **Resolved: no separate delivery.** A revoked or
+   suspended wallet stays readable, so its admins download the bundle as before; the
+   ceased and delisted notices tell them they can.
 
 ## Harvest
 

@@ -52,6 +52,34 @@ export function formatBytes(bytes: number): string {
   return `${value.toFixed(1)} ${BYTE_UNITS[unit]}`;
 }
 
+// The evidence event types of WE BUILD CS-15 §15.2 and their labels.
+const EVIDENCE_EVENT_KEYS = {
+  submission_accepted: "qerds.evidence.types.submissionAccepted",
+  submission_rejected: "qerds.evidence.types.submissionRejected",
+  relay_accepted: "qerds.evidence.types.relayAccepted",
+  relay_rejected: "qerds.evidence.types.relayRejected",
+  relay_forwarded: "qerds.evidence.types.relayForwarded",
+  delivery_attempted: "qerds.evidence.types.deliveryAttempted",
+  delivery_confirmed: "qerds.evidence.types.deliveryConfirmed",
+  delivery_failed: "qerds.evidence.types.deliveryFailed",
+  delivery_expired: "qerds.evidence.types.deliveryExpired",
+  retrieval_confirmed: "qerds.evidence.types.retrievalConfirmed",
+  retrieval_timeout: "qerds.evidence.types.retrievalTimeout",
+  acceptance_confirmed: "qerds.evidence.types.acceptanceConfirmed",
+  acceptance_rejected: "qerds.evidence.types.acceptanceRejected",
+} as const;
+
+type EvidenceEventKey =
+  (typeof EVIDENCE_EVENT_KEYS)[keyof typeof EVIDENCE_EVENT_KEYS];
+
+// The i18n key labelling an evidence event, or null for a type CS-15 does not
+// define (the caller then shows the raw type).
+export function evidenceTypeKey(type: string): EvidenceEventKey | null {
+  return Object.hasOwn(EVIDENCE_EVENT_KEYS, type)
+    ? EVIDENCE_EVENT_KEYS[type as keyof typeof EVIDENCE_EVENT_KEYS]
+    : null;
+}
+
 // Evidence blobs arrive base64-encoded from the provider; decode for display,
 // falling back to the raw string if it is not valid base64.
 export function decodeEvidence(raw: string): string {
