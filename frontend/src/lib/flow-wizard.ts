@@ -225,6 +225,8 @@ export function wizardStateFromDraft(
       // and BRP data give the BSN it keeps whether or not the item was ticked.
       if (need === "bsn") {
         if (draft.bsnPolicy === BSN_POLICY_OMIT) return false;
+        // Without a document the Yivi app is off, so the BRP data is too.
+        if (!draft.documentAndChip && !draft.documentPhoto) return false;
         if (draft.documentPhoto || draft.personalData) return true;
       }
       // A face photo the flow does not keep was never given.

@@ -106,6 +106,17 @@ describe("what the needs force", () => {
     expect(resolved.docFork).toBe("both");
   });
 
+  it("the BSN reads the chip with BRP data too, which no document leaves unshared", () => {
+    const withBsn = withNeeds(empty, ["bsn"]);
+    const resolved = resolveFlow({
+      ...withBsn,
+      draft: { ...withBsn.draft, personalData: true },
+      choices: { ...withBsn.choices, docFork: "none" },
+    });
+    expect(resolved.chipForced).toBe(true);
+    expect(resolved.needs.has("bsn")).toBe(true);
+  });
+
   it("a level forces the chip read over a photo", () => {
     const state: WizardState = {
       ...empty,
@@ -524,6 +535,51 @@ describe("one setting per item", () => {
       ).blackOutBsn;
     expect(opened("retrieve", true)).toBe(true);
     expect(opened("mask", false)).toBe(false);
+  });
+
+  it("reads no chip for the BSN of a stored face-only flow that accepts BRP data", () => {
+    const stored = {
+      ...emptyFlowDraft(),
+      name: "Face only",
+      documentAndChip: false,
+      faceVerification: true,
+      personalData: true,
+      documentKinds: new Set(["passport"] as const),
+      bsnPolicy: "mask" as const,
+      requestedAttributes: new Set<string>(["outcome_only"]),
+    };
+    const saved = wizardDraft(
+      wizardStateFromDraft(stored, {
+        address: "off",
+        diplomas: "off",
+        employment: "off",
+      }),
+    );
+    expect(saved.documentAndChip).toBe(false);
+    expect(saved.faceVerification).toBe(true);
+  });
+
+  it("leaves the BSN out of a stored flow with no source for it, on the first save", () => {
+    const modes = {
+      address: "off",
+      diplomas: "off",
+      employment: "off",
+    } as const;
+    const stored = {
+      ...emptyFlowDraft(),
+      name: "Face only",
+      documentAndChip: false,
+      faceVerification: true,
+      personalData: true,
+      documentKinds: new Set(["passport"] as const),
+      bsnPolicy: "mask" as const,
+      requestedAttributes: new Set<string>(["outcome_only"]),
+    };
+    const once = wizardDraft(wizardStateFromDraft(stored, modes));
+    expect(once.personalData).toBe(false);
+    expect(once.bsnPolicy).toBe("omit");
+    expect(once.requestedAttributes.has("dg11")).toBe(false);
+    expect(wizardDraft(wizardStateFromDraft(once, modes))).toEqual(once);
   });
 
   it("keeps the BSN of a stored BRP flow that asks no chip BSN", () => {
