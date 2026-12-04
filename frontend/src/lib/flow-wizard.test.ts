@@ -106,6 +106,17 @@ describe("what the needs force", () => {
     expect(resolved.docFork).toBe("both");
   });
 
+  it("the BSN reads the chip with BRP data too, which no document leaves unshared", () => {
+    const withBsn = withNeeds(empty, ["bsn"]);
+    const resolved = resolveFlow({
+      ...withBsn,
+      draft: { ...withBsn.draft, personalData: true },
+      choices: { ...withBsn.choices, docFork: "none" },
+    });
+    expect(resolved.chipForced).toBe(true);
+    expect(resolved.needs.has("bsn")).toBe(true);
+  });
+
   it("a level forces the chip read over a photo", () => {
     const state: WizardState = {
       ...empty,
