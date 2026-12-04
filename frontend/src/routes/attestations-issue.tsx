@@ -303,6 +303,8 @@ export function AttestationIssueWizard({
 
   function selectContact(address: string): void {
     setContactAddress(address);
+    // Rebuilt from the new recipient: the prefill only fills empty fields.
+    setClaimsForm(null);
     const contact = (contacts.data ?? []).find((c) => c.address === address);
     setIdentifier({ ...EMPTY_IDENTIFIER, euid: contact?.euid ?? "" });
     if (contact && template) {
