@@ -69,6 +69,17 @@ export function getMandates(
   });
 }
 
+// The caller's own mandates, which any member may read.
+export function getMyMandates(
+  slug: string,
+  signal?: AbortSignal,
+): Promise<Mandate[]> {
+  return request(`/api/v1/orgs/${encodeURIComponent(slug)}/mandates/mine`, {
+    schema: mandateListSchema,
+    signal,
+  });
+}
+
 export function getMandateAuthority(
   slug: string,
   signal?: AbortSignal,

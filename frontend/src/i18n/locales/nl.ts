@@ -4549,6 +4549,8 @@ export const nl: Translation<typeof en> = {
       identity_proofing_requested: "Identiteitsverificatie gevraagd",
       identity_reminder: "Herinnering identiteit",
       identity_requested: "Identificatie aangevraagd",
+      mandate_granted: "Mandaat gegeven",
+      mandate_revoked: "Mandaat ingetrokken",
       invitation: "Uitnodiging voor lidmaatschap",
       postguard_file: "Versleuteld bestand",
       signature_declined: "Ondertekening geweigerd",
@@ -4574,6 +4576,10 @@ export const nl: Translation<typeof en> = {
         "Gaat naar een lid vóór het verstrijken van de heridentificatietermijn.",
       identity_requested:
         "Gaat naar een lid als een beheerder vraagt om de identiteit nu opnieuw te bevestigen.",
+      mandate_granted:
+        "Naar een lid dat een mandaat heeft gekregen, met een link naar de business wallet.",
+      mandate_revoked:
+        "Naar een lid van wie een mandaat is ingetrokken, met de reden als die is gegeven.",
       invitation:
         "Gaat naar iemand die is uitgenodigd om lid te worden van deze organisatie.",
       postguard_file:
@@ -4911,6 +4917,25 @@ export const nl: Translation<typeof en> = {
       other: "Er ging iets mis: {{message}}",
     },
     issued: "EU-volmacht",
+  },
+  myAuthority: {
+    heading: "Jouw bevoegdheid",
+    director:
+      "Het handelsregister noemt je als bestuurder, dus je mag namens deze organisatie handelen en mandaten geven.",
+    manage: "Mandaten beheren",
+    grantedBy: "gegeven door {{name}}",
+    claimIntro:
+      "Sta je als bestuurder in het handelsregister? Claim je plek om namens deze organisatie te handelen. We controleren dit met je geverifieerde naam en geboortedatum.",
+    claim: "Dit ben ik",
+    errors: {
+      mismatch:
+        "Je geverifieerde naam of geboortedatum komt niet overeen met deze bestuurder in het handelsregister.",
+      notVerified:
+        "Verifieer eerst je identiteit in deze organisatie en claim daarna je plek.",
+      claimed:
+        "Deze plek is al geclaimd, of je hebt er in deze organisatie al een.",
+      other: "Kon deze plek niet claimen: {{message}}",
+    },
   },
   mandates: {
     heading: "Mandaatregister",

@@ -170,6 +170,27 @@
         { "type": "footer" }
       ]
     },
+    "mandate_granted": {
+      "subject": "{{orgName}} has given you a mandate",
+      "blocks": [
+        { "type": "logo" },
+        { "type": "heading", "text": "You have a mandate for {{orgName}}" },
+        { "type": "paragraph", "text": "{{orgName}} has given you a mandate to act on its behalf. You can see what it covers and how long it lasts in the business wallet." },
+        { "type": "button", "label": "View your mandate", "url": "{{walletUrl}}" },
+        { "type": "footer" }
+      ]
+    },
+    "mandate_revoked": {
+      "subject": "{{orgName}} has ended your mandate",
+      "blocks": [
+        { "type": "logo" },
+        { "type": "heading", "text": "Your mandate for {{orgName}} has ended" },
+        { "type": "paragraph", "text": "{{orgName}} has revoked a mandate it gave you. You can no longer act on its behalf with it." },
+        { "type": "paragraph", "text": "{{reason}}" },
+        { "type": "button", "label": "Open the business wallet", "url": "{{walletUrl}}" },
+        { "type": "footer" }
+      ]
+    },
     "smtp_test": {
       "subject": "Test e-mail from your Business Wallet",
       "blocks": [

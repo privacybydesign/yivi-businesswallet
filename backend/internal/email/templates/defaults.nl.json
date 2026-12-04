@@ -170,6 +170,27 @@
         { "type": "footer" }
       ]
     },
+    "mandate_granted": {
+      "subject": "{{orgName}} heeft je een mandaat gegeven",
+      "blocks": [
+        { "type": "logo" },
+        { "type": "heading", "text": "Je hebt een mandaat voor {{orgName}}" },
+        { "type": "paragraph", "text": "{{orgName}} heeft je een mandaat gegeven om namens de organisatie te handelen. In de business wallet zie je wat het omvat en hoe lang het geldt." },
+        { "type": "button", "label": "Bekijk je mandaat", "url": "{{walletUrl}}" },
+        { "type": "footer" }
+      ]
+    },
+    "mandate_revoked": {
+      "subject": "{{orgName}} heeft je mandaat beëindigd",
+      "blocks": [
+        { "type": "logo" },
+        { "type": "heading", "text": "Je mandaat voor {{orgName}} is beëindigd" },
+        { "type": "paragraph", "text": "{{orgName}} heeft een mandaat ingetrokken dat je had gekregen. Je kunt daarmee niet meer namens de organisatie handelen." },
+        { "type": "paragraph", "text": "{{reason}}" },
+        { "type": "button", "label": "Open de business wallet", "url": "{{walletUrl}}" },
+        { "type": "footer" }
+      ]
+    },
     "smtp_test": {
       "subject": "Test-e-mail van je Business Wallet",
       "blocks": [

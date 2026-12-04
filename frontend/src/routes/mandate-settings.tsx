@@ -78,8 +78,8 @@ function poaPower(poa: IssuedAttestation): string {
     : "";
 }
 
-// The register is gated on RequireOrgAdmin, which an admin whose own mandate
-// lapsed no longer passes. Saying so beats "you are not a member": they are one,
+// The register is gated on RequireOrgAdmin (or a grant basis), which an admin
+// whose own mandate lapsed no longer passes. Saying so beats "you are not a member": they are one,
 // and their authority is what ran out.
 function registerLoadError(error: Error, t: TFunction): string {
   if (errorCode(error) === "mandate_withdrawn") {

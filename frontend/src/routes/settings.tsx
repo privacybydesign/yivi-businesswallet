@@ -1,5 +1,6 @@
 import { useParams, useSearchParams } from "react-router";
 import { useTranslation } from "react-i18next";
+import { useMandateAuthorityQuery } from "../api/mandates.queries";
 import { useOrganizationQuery } from "../api/organization.queries";
 import { accessMessage } from "../lib/access-message";
 import {
@@ -40,11 +41,20 @@ export default function Settings(): React.JSX.Element {
   const slug = orgSlug!;
   const org = useOrganizationQuery(slug);
   const isAdmin = org.data?.role === "admin";
+  // A full-mandate holder without the admin role may still grant: they get the
+  // Mandates tab alone.
+  const authority = useMandateAuthorityQuery(slug, org.isSuccess && !isAdmin);
+  const mandatesOnly = !isAdmin && authority.data?.mayGrant === true;
   const [searchParams, setSearchParams] = useSearchParams();
   // Both nav levels are addressable via ?tab=<key> so links can deep-link to a
   // specific panel (e.g. ?tab=wallets for WSCA activation, ?tab=slack for the
   // Slack panel under Communication); see lib/settings-tabs.ts.
-  const { tab, section } = resolveSettingsLocation(searchParams.get("tab"));
+  const location = resolveSettingsLocation(searchParams.get("tab"));
+  const { section } = location;
+  const tab: SettingsTab = mandatesOnly ? "mandates" : location.tab;
+  const tabs = mandatesOnly
+    ? SETTINGS_TABS.filter((item) => item.key === "mandates")
+    : SETTINGS_TABS;
 
   const goTo = (next: SettingsLocation): void => {
     setSearchParams(
@@ -64,7 +74,7 @@ export default function Settings(): React.JSX.Element {
       <TopBar title={t("settings.title")} subtitle={t("settings.subtitle")} />
 
       <div className="border-line bg-surface flex gap-1 overflow-x-auto border-b px-4 sm:px-8">
-        {SETTINGS_TABS.map((item) => {
+        {tabs.map((item) => {
           const active = tab === item.key;
           return (
             <button
@@ -95,6 +105,8 @@ export default function Settings(): React.JSX.Element {
           <Card className="p-6">
             <p className="text-ink-soft text-[14px]">{t("common.loading")}</p>
           </Card>
+        ) : mandatesOnly ? (
+          <MandateSettings slug={slug} />
         ) : !isAdmin ? (
           <Card className="p-6">
             <p className="text-ink-soft text-[14px]">

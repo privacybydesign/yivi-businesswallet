@@ -1,10 +1,12 @@
 package organization
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"strings"
 	"time"
@@ -26,6 +28,24 @@ func (h *Handler) listMandates(w http.ResponseWriter, r *http.Request) error {
 		return fmt.Errorf("listing mandates: %w", err)
 	}
 	respond.JSON(w, r, http.StatusOK, mandates)
+	return nil
+}
+
+// listMyMandates is the caller's own slice of the register, for any member.
+func (h *Handler) listMyMandates(w http.ResponseWriter, r *http.Request) error {
+	org := OrgFromContext(r.Context())
+	caller := auth.UserFromContext(r.Context())
+	mandates, err := h.store.ListMandates(r.Context(), org.ID)
+	if err != nil {
+		return fmt.Errorf("listing mandates: %w", err)
+	}
+	mine := []Mandate{}
+	for _, m := range mandates {
+		if m.GranteeUserID == caller.ID {
+			mine = append(mine, m)
+		}
+	}
+	respond.JSON(w, r, http.StatusOK, mine)
 	return nil
 }
 
@@ -115,6 +135,7 @@ func (h *Handler) grantMandate(w http.ResponseWriter, r *http.Request) error {
 		return mandateError(err, "granting mandate")
 	}
 
+	h.sendMandateGranted(r.Context(), org, mandate)
 	respond.JSON(w, r, http.StatusCreated, mandate)
 	return nil
 }
@@ -151,9 +172,47 @@ func (h *Handler) revokeMandate(w http.ResponseWriter, r *http.Request) error {
 		return mandateError(err, "revoking mandate")
 	}
 	h.notifyBasisEnded(r.Context(), org.ID)
+	h.sendMandatesRevoked(r.Context(), org, revoked, req.Reason)
 
 	respond.JSON(w, r, http.StatusOK, revoked)
 	return nil
+}
+
+// sendMandateGranted tells the grantee, best-effort: the grant already stands.
+func (h *Handler) sendMandateGranted(ctx context.Context, org Organization, m Mandate) {
+	h.sendMandateNotice(ctx, org, m.GranteeUserID, func(to, walletURL string) error {
+		return h.mailer.SendMandateGranted(ctx, org.ID, to, org.Name, walletURL)
+	})
+}
+
+// sendMandatesRevoked tells each grantee the revocation reached now. One revoked
+// from a future date is told nothing yet: it is still active.
+func (h *Handler) sendMandatesRevoked(ctx context.Context, org Organization, mandates []Mandate, reason string) {
+	for _, m := range mandates {
+		if m.Status != MandateStatusRevoked {
+			continue
+		}
+		h.sendMandateNotice(ctx, org, m.GranteeUserID, func(to, walletURL string) error {
+			return h.mailer.SendMandateRevoked(ctx, org.ID, to, org.Name, reason, walletURL)
+		})
+	}
+}
+
+// sendMandateNotice mails a grantee who is still a member; one who left is skipped.
+func (h *Handler) sendMandateNotice(ctx context.Context, org Organization, grantee uuid.UUID, send func(to, walletURL string) error) {
+	if h.mailer == nil {
+		return
+	}
+	member, err := h.store.GetMember(ctx, org.ID, grantee)
+	if errors.Is(err, ErrNotMember) {
+		return
+	}
+	if err == nil {
+		err = send(member.Email, h.appBaseURL+"/"+org.Slug)
+	}
+	if err != nil {
+		slog.WarnContext(ctx, "mandate notice not sent", slog.String("grantee", grantee.String()), slog.Any("error", err))
+	}
 }
 
 // mandateError maps the mandate sentinels to their status codes. Both mandate

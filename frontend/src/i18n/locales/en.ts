@@ -4451,6 +4451,8 @@ export const en = {
       identity_proofing_requested: "Identity proofing requested",
       identity_reminder: "Identity reminder",
       identity_requested: "Identification requested",
+      mandate_granted: "Mandate granted",
+      mandate_revoked: "Mandate revoked",
       invitation: "Member invitation",
       postguard_file: "Encrypted file",
       signature_declined: "Signature declined",
@@ -4476,6 +4478,10 @@ export const en = {
         "Sent to a member ahead of their re-identification deadline.",
       identity_requested:
         "Sent to a member when an admin asks them to re-confirm their identity now.",
+      mandate_granted:
+        "Sent to a member who was granted a mandate, linking to the business wallet.",
+      mandate_revoked:
+        "Sent to a member whose mandate was revoked, with the reason when one was given.",
       invitation: "Sent to someone invited to join this organization.",
       postguard_file:
         "Sent to a recipient of an encrypted file, when this organization mails through its own SMTP server.",
@@ -4806,6 +4812,25 @@ export const en = {
       other: "Something went wrong: {{message}}",
     },
     issued: "EU-PoA",
+  },
+  myAuthority: {
+    heading: "Your authority",
+    director:
+      "The trade register lists you as a director, so you may act for this organization and grant mandates.",
+    manage: "Manage mandates",
+    grantedBy: "granted by {{name}}",
+    claimIntro:
+      "Are you listed as a director in the trade register? Claim your place to act for this organization. We check it against your verified name and date of birth.",
+    claim: "This is me",
+    errors: {
+      mismatch:
+        "Your verified name or date of birth does not match this director in the trade register.",
+      notVerified:
+        "Verify your identity in this organization first, then claim your place.",
+      claimed:
+        "This place is already claimed, or you already hold one in this organization.",
+      other: "Could not claim this place: {{message}}",
+    },
   },
   mandates: {
     heading: "Mandate register",

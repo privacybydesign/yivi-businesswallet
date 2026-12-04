@@ -78,6 +78,10 @@ const (
 	// their identity document and face: a QR code and a button carrying the
 	// vcmrtd deep link of an IPS session created at send.
 	KindIdentityProofingRequested Kind = "identity_proofing_requested"
+	// KindMandateGranted tells a member they were granted a mandate.
+	KindMandateGranted Kind = "mandate_granted"
+	// KindMandateRevoked tells a member a mandate of theirs was revoked, and why.
+	KindMandateRevoked Kind = "mandate_revoked"
 )
 
 // Variable names. Every placeholder a template may use is one of these, declared
@@ -221,6 +225,15 @@ var kindVariables = map[Kind][]Variable{
 		{Name: varOrgName},
 		{Name: varWalletURL, IsURL: true},
 		{Name: varPolicyURL},
+	},
+	KindMandateGranted: {
+		{Name: varOrgName},
+		{Name: varWalletURL, IsURL: true},
+	},
+	KindMandateRevoked: {
+		{Name: varOrgName},
+		{Name: varReason},
+		{Name: varWalletURL, IsURL: true},
 	},
 	KindIdentityProofingRequested: {
 		{Name: varOrgName},

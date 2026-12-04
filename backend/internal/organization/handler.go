@@ -115,6 +115,8 @@ type inviteMailer interface {
 	SendInvitation(ctx context.Context, orgID uuid.UUID, to, orgName, acceptURL string) error
 	SendIdentityRequested(ctx context.Context, orgID uuid.UUID, to, orgName, reidentifyURL, reason string) error
 	SendVogRequested(ctx context.Context, orgID uuid.UUID, to, orgName, vogURL, reason string) error
+	SendMandateGranted(ctx context.Context, orgID uuid.UUID, to, orgName, walletURL string) error
+	SendMandateRevoked(ctx context.Context, orgID uuid.UUID, to, orgName, reason, walletURL string) error
 }
 
 // defaultAddressResolver resolves an organization's live default QERDS
@@ -208,7 +210,8 @@ func (h *Handler) Register(mux *http.ServeMux) {
 
 	mux.Handle("GET /orgs/{slug}", orgScoped(respond.HandlerFunc(h.details)))
 	mux.Handle("PATCH /orgs/{slug}", orgScoped(RequireOrgAdmin(respond.HandlerFunc(h.update))))
-	mux.Handle("GET /orgs/{slug}/members", orgScoped(RequireOrgAdmin(respond.HandlerFunc(h.members))))
+	// Whoever may grant a mandate picks its grantee from this list.
+	mux.Handle("GET /orgs/{slug}/members", orgScoped(RequireMandateReader(respond.HandlerFunc(h.members))))
 	mux.Handle("GET /orgs/{slug}/member-insights", orgScoped(respond.HandlerFunc(h.memberInsights)))
 	mux.Handle("GET /orgs/{slug}/members/{userId}", orgScoped(RequireOrgAdmin(respond.HandlerFunc(h.member))))
 	mux.Handle("GET /orgs/{slug}/members/{userId}/avatar", orgScoped(RequireOrgAdmin(respond.HandlerFunc(h.memberAvatar))))
@@ -246,11 +249,12 @@ func (h *Handler) Register(mux *http.ServeMux) {
 	mux.Handle("PATCH /orgs/{slug}/departments/{id}", orgScoped(RequireOrgAdmin(respond.HandlerFunc(h.updateDepartment))))
 	mux.Handle("DELETE /orgs/{slug}/departments/{id}", orgScoped(RequireOrgAdmin(respond.HandlerFunc(h.deleteDepartment))))
 
-	// The mandate register is readable by the administrative surface, but granting
-	// and revoking are gated on Axis A instead of on a role — see
-	// RequireMandateAuthority.
-	mux.Handle("GET /orgs/{slug}/mandates", orgScoped(RequireOrgAdmin(respond.HandlerFunc(h.listMandates))))
-	mux.Handle("GET /orgs/{slug}/mandates/authority", orgScoped(RequireOrgAdmin(respond.HandlerFunc(h.mandateAuthority))))
+	// The mandate register is readable by the administrative surface and by whoever
+	// may grant into it, but granting and revoking are gated on Axis A instead of on
+	// a role — see RequireMandateAuthority. Every member may read their own share.
+	mux.Handle("GET /orgs/{slug}/mandates", orgScoped(RequireMandateReader(respond.HandlerFunc(h.listMandates))))
+	mux.Handle("GET /orgs/{slug}/mandates/mine", orgScoped(respond.HandlerFunc(h.listMyMandates)))
+	mux.Handle("GET /orgs/{slug}/mandates/authority", orgScoped(respond.HandlerFunc(h.mandateAuthority)))
 	mux.Handle("POST /orgs/{slug}/mandates", orgScoped(RequireMandateAuthority(respond.HandlerFunc(h.grantMandate))))
 	mux.Handle("POST /orgs/{slug}/mandates/{id}/revoke", orgScoped(RequireMandateAuthority(respond.HandlerFunc(h.revokeMandate))))
 

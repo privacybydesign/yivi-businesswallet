@@ -182,6 +182,8 @@ export const MAIL_TEMPLATE_KINDS = [
   "identity_reminder",
   "identity_requested",
   "invitation",
+  "mandate_granted",
+  "mandate_revoked",
   "postguard_file",
   "signature_declined",
   "signature_requested",
