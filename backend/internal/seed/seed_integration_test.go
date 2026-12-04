@@ -125,6 +125,56 @@ func TestEnsureYiviOrganizationHasItsEbcoreAddress(t *testing.T) {
 	}
 }
 
+// TestEnsureOrgMovesAPreEbcoreAddressInPlace: an org whose slug address
+// outlived the ebcore migration gets the ebcore id on re-seed, on the same
+// address row, and the contacts that pointed at the old address follow it.
+func TestEnsureOrgMovesAPreEbcoreAddressInPlace(t *testing.T) {
+	pool, dsn := testdb.Fresh(t)
+	ctx := context.Background()
+
+	kvk, err := seed.EnsureKVKRegisterOrganization(ctx, dsn)
+	if err != nil {
+		t.Fatalf("EnsureKVKRegisterOrganization: %v", err)
+	}
+	yivi, err := seed.EnsureYiviOrganization(ctx, dsn)
+	if err != nil {
+		t.Fatalf("EnsureYiviOrganization: %v", err)
+	}
+	const legacy = "kvk@qerds.localhost"
+	var addressID string
+	if err := pool.QueryRow(ctx, `UPDATE qerds_addresses SET address = $2 WHERE organization_id = $1 RETURNING id`,
+		kvk.ID, legacy).Scan(&addressID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE organizations SET digital_address = $2 WHERE id = $1`, kvk.ID, legacy); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO qerds_contacts (organization_id, name, address) VALUES ($1, 'KVK', $2)`,
+		yivi.ID, legacy); err != nil {
+		t.Fatal(err)
+	}
+
+	again, err := seed.EnsureKVKRegisterOrganization(ctx, dsn)
+	if err != nil {
+		t.Fatalf("re-seed over a pre-ebcore address: %v", err)
+	}
+
+	want := "ebcore:iso6523:0106:" + kvk.KVKNumber
+	if again.DigitalAddress != want {
+		t.Errorf("org address = %q, want %q", again.DigitalAddress, want)
+	}
+	var id, addr string
+	if err := pool.QueryRow(ctx, `SELECT id, string_agg(address, ',') OVER () FROM qerds_addresses WHERE organization_id = $1`,
+		kvk.ID).Scan(&id, &addr); err != nil {
+		t.Fatal(err)
+	}
+	if addr != want || id != addressID {
+		t.Errorf("qerds address %s %q, want row %s renamed to %q alone", id, addr, addressID, want)
+	}
+	assertCount(t, ctx, pool, 1, "SELECT count(*) FROM qerds_contacts WHERE organization_id = $1 AND address = $2", yivi.ID, want)
+	assertCount(t, ctx, pool, 0, "SELECT count(*) FROM qerds_contacts WHERE address = $1", legacy)
+}
+
 // TestEnsurePartnerOrganizationsSeedsNijmegenApvAttestation covers the staging
 // partner seed (`seed -partners`): Gemeente Nijmegen must come out of it with
 // its APV standplaatsvergunning schema/template and issuer settings (issue
