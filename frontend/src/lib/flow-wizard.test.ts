@@ -519,6 +519,24 @@ describe("one setting per item", () => {
     expect(wizardDraft(opened).bsnPolicy).toBe("retrieve");
   });
 
+  it("keeps the BSN of a stored chip and photo flow that asks no chip BSN", () => {
+    const stored = {
+      ...wizardDraft(newWizardState("kyc")),
+      documentPhoto: true,
+      bsnPolicy: "retrieve" as const,
+      blackOutBsn: false,
+    };
+    const opened = wizardStateFromDraft(stored, {
+      address: "off",
+      diplomas: "off",
+      employment: "off",
+    });
+    const saved = wizardDraft(opened);
+    expect(saved.bsnPolicy).toBe("retrieve");
+    expect(saved.blackOutBsn).toBe(false);
+    expect(saved.requestedAttributes.has("dg11")).toBe(true);
+  });
+
   it("reads a stored flow that leaves the BSN out as not asking for it", () => {
     const stored = wizardDraft(
       withNeeds(newWizardState("kyc"), ["details", "holder", "bsn"]),

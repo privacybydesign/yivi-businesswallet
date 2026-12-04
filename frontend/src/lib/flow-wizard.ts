@@ -216,7 +216,6 @@ export function wizardStateFromDraft(
   draft: ProofingFlowDraft,
   modes: FlowModes,
 ): WizardState {
-  const photoOnly = draft.documentPhoto && !draft.documentAndChip;
   const needs = new Set<Need>(
     NEEDS.filter((need) => {
       const attribute = NEED_ATTRIBUTES[need];
@@ -227,7 +226,7 @@ export function wizardStateFromDraft(
       // and BRP data give the BSN it keeps whether or not the item was ticked.
       if (need === "bsn") {
         if (draft.bsnPolicy === BSN_POLICY_OMIT) return false;
-        if (photoOnly || draft.personalData) return true;
+        if (draft.documentPhoto || draft.personalData) return true;
       }
       // A face photo the flow does not keep was never given.
       if (
