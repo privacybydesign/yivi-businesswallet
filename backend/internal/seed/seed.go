@@ -120,6 +120,13 @@ type partnerOrganization struct {
 	team []demoUser
 }
 
+// partnerOldAddresses are pre-ebcore QERDS addresses ver.iD still sends to, by
+// org slug; kept beside the org's ebcore id, which stays the default.
+var partnerOldAddresses = map[string]string{
+	"ver-id":   "ver-id@qerds.staging.yivi.app",
+	"nijmegen": "nijmegen@qerds.staging.yivi.app",
+}
+
 // partnerOrganizations are the staging pilot partners. Every listed team member
 // is provisioned as an admin of their organisation (ensureTeamMember) so they can
 // manage it immediately. Keep slugs unique and EUIDs valid —
@@ -689,6 +696,13 @@ func EnsurePartnerOrganizations(ctx context.Context, dsn string) error {
 		for _, m := range p.team {
 			if err := ensureTeamMember(ctx, users, orgs, org.ID, m); err != nil {
 				return err
+			}
+		}
+		if old, ok := partnerOldAddresses[p.org.slug]; ok {
+			if _, err := pool.Exec(ctx, `
+				INSERT INTO qerds_addresses (organization_id, address, is_default) VALUES ($1, $2, false)
+				ON CONFLICT (address) DO NOTHING`, org.ID, old); err != nil {
+				return fmt.Errorf("seed: old qerds address %q: %w", p.org.slug, err)
 			}
 		}
 		if p.org.slug == "nijmegen" {
