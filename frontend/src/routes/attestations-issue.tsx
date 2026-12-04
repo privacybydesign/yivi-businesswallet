@@ -655,26 +655,7 @@ export function AttestationIssueWizard({
 
       {phase === "attributes" && template && rulebookId !== undefined && (
         <div className="flex flex-col gap-3">
-          {rulebook ? (
-            <RulebookForm
-              fields={rulebookFields}
-              group={claimsGroup}
-              onChange={setClaimsForm}
-              locked={issuerClaims}
-              sample={rulebook.sample}
-              errors={claimErrors}
-              attempted={attempted}
-              registerPaths={registerPaths}
-            />
-          ) : rulebooks.error ? (
-            <p role="alert" className="text-error text-[13.5px]">
-              {t("attestations.loadError", {
-                message: rulebooks.error.message,
-              })}
-            </p>
-          ) : (
-            <p className="text-ink-soft text-[13.5px]">{t("common.loading")}</p>
-          )}
+          {renderRulebookForm()}
           {attempted && !claimsValid && rulebook && (
             <p role="alert" className="text-error text-[12.5px]">
               {t("attestations.rulebookForm.invalid")}
@@ -893,6 +874,31 @@ export function AttestationIssueWizard({
       )}
     </Modal>
   );
+
+  function renderRulebookForm(): React.JSX.Element {
+    if (rulebook) {
+      return (
+        <RulebookForm
+          fields={rulebookFields}
+          group={claimsGroup}
+          onChange={setClaimsForm}
+          locked={issuerClaims}
+          sample={rulebook.sample}
+          errors={claimErrors}
+          attempted={attempted}
+          registerPaths={registerPaths}
+        />
+      );
+    }
+    if (rulebooks.error) {
+      return (
+        <p role="alert" className="text-error text-[13.5px]">
+          {t("attestations.loadError", { message: rulebooks.error.message })}
+        </p>
+      );
+    }
+    return <p className="text-ink-soft text-[13.5px]">{t("common.loading")}</p>;
+  }
 
   function renderFooter(): React.JSX.Element {
     const backTarget: Partial<Record<Phase, Phase>> = {
