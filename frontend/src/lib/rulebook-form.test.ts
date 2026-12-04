@@ -12,6 +12,7 @@ import {
   formErrors,
   hasValue,
   samplePlaceholder,
+  withLockedClaims,
 } from "./rulebook-form";
 
 const representative: RulebookField = {
@@ -154,6 +155,30 @@ describe("buildClaims", () => {
     const claims = buildClaims(form, group, locked);
     expect(claims.ownership).toBe(45.5);
     expect(claims.renewal).toBe("2027-03-01T00:00:00Z");
+  });
+});
+
+describe("withLockedClaims", () => {
+  it("keeps the locked claims inside an object the form also fills", () => {
+    expect(
+      withLockedClaims(
+        { issuer: { location_status: "registered" }, vat_id: "NL1" },
+        { issuer: { country: "NL", name: "Yivi B.V." } },
+      ),
+    ).toEqual({
+      issuer: {
+        location_status: "registered",
+        country: "NL",
+        name: "Yivi B.V.",
+      },
+      vat_id: "NL1",
+    });
+  });
+
+  it("lets a locked claim win, as the server does", () => {
+    expect(withLockedClaims({ country: "BE" }, { country: "NL" })).toEqual({
+      country: "NL",
+    });
   });
 });
 

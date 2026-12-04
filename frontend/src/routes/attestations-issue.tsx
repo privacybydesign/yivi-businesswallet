@@ -27,6 +27,7 @@ import type { FormGroup } from "../lib/rulebook-form";
 import {
   applyClaims,
   buildClaims,
+  withLockedClaims,
   emptyGroup,
   formErrors,
 } from "../lib/rulebook-form";
@@ -265,7 +266,7 @@ export function AttestationIssueWizard({
     if (rulebookId === undefined) {
       return values[key] || "—";
     }
-    return claimSummary({ ...issuerClaims, ...claims }[key]);
+    return claimSummary(withLockedClaims(claims, issuerClaims)[key]);
   }
 
   const memberEntries = (members.data?.entries ?? []).filter(
@@ -665,6 +666,12 @@ export function AttestationIssueWizard({
               attempted={attempted}
               registerPaths={registerPaths}
             />
+          ) : rulebooks.error ? (
+            <p role="alert" className="text-error text-[13.5px]">
+              {t("attestations.loadError", {
+                message: rulebooks.error.message,
+              })}
+            </p>
           ) : (
             <p className="text-ink-soft text-[13.5px]">{t("common.loading")}</p>
           )}

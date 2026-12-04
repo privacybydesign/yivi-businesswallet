@@ -167,6 +167,27 @@ export function buildClaims(
   return groupClaims(fields, group, locked);
 }
 
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+// The claims as the server issues them: the locked claims merged in deep,
+// winning over the form's, like mergeInto in the backend's rulebook/form.go.
+export function withLockedClaims(
+  claims: Record<string, unknown>,
+  locked: LockedClaims,
+): Record<string, unknown> {
+  const out = { ...claims };
+  for (const [key, value] of Object.entries(locked)) {
+    const existing = out[key];
+    out[key] =
+      isPlainObject(value) && isPlainObject(existing)
+        ? withLockedClaims(existing, value)
+        : value;
+  }
+  return out;
+}
+
 // One "@" with text on both sides, and a dot inside the domain.
 function isEmail(text: string): boolean {
   const parts = text.split("@");
