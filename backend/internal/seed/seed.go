@@ -117,9 +117,13 @@ var yiviTeam = []demoUser{
 type partnerOrganization struct {
 	org  demoOrganization
 	team []demoUser
-	// oldAddress is a pre-ebcore QERDS address a partner still sends to; kept
-	// beside the ebcore id, which stays the default.
-	oldAddress string
+}
+
+// partnerOldAddresses are pre-ebcore QERDS addresses ver.iD still sends to, by
+// org slug; kept beside the org's ebcore id, which stays the default.
+var partnerOldAddresses = map[string]string{
+	"ver-id":   "ver-id@qerds.staging.yivi.app",
+	"nijmegen": "nijmegen@qerds.staging.yivi.app",
 }
 
 // partnerOrganizations are the staging pilot partners. Every listed team member
@@ -135,16 +139,14 @@ var partnerOrganizations = []partnerOrganization{
 		},
 	},
 	{
-		org:        demoOrganization{name: "Gemeente Nijmegen", slug: "nijmegen", kvkNumber: "09220932", euid: "NLNHR.09220932"},
-		oldAddress: "nijmegen@qerds.staging.yivi.app",
+		org: demoOrganization{name: "Gemeente Nijmegen", slug: "nijmegen", kvkNumber: "09220932", euid: "NLNHR.09220932"},
 		team: []demoUser{
 			{email: "w.van.den.eeckhout@nijmegen.nl", givenNames: "Wendy", lastName: "van den Eeckhout"},
 			{email: "m.dessing@nijmegen.nl", givenNames: "Marnix", lastName: "Dessing"},
 		},
 	},
 	{
-		org:        demoOrganization{name: "Ver.iD", slug: "ver-id", kvkNumber: "86662236", euid: "NLNHR.86662236"},
-		oldAddress: "ver-id@qerds.staging.yivi.app",
+		org: demoOrganization{name: "Ver.iD", slug: "ver-id", kvkNumber: "86662236", euid: "NLNHR.86662236"},
 		team: []demoUser{
 			{email: "robert@ver.id", givenNames: "Robert", lastName: "van Altena"},
 			{email: "sten@ver.id", givenNames: "Sten", lastName: "Reijers"},
@@ -665,10 +667,10 @@ func EnsurePartnerOrganizations(ctx context.Context, dsn string) error {
 				return err
 			}
 		}
-		if p.oldAddress != "" {
+		if old, ok := partnerOldAddresses[p.org.slug]; ok {
 			if _, err := pool.Exec(ctx, `
 				INSERT INTO qerds_addresses (organization_id, address, is_default) VALUES ($1, $2, false)
-				ON CONFLICT (address) DO NOTHING`, org.ID, p.oldAddress); err != nil {
+				ON CONFLICT (address) DO NOTHING`, org.ID, old); err != nil {
 				return fmt.Errorf("seed: old qerds address %q: %w", p.org.slug, err)
 			}
 		}
