@@ -2219,7 +2219,7 @@ export const en = {
           },
           docImages: {
             title: "Photos of the document",
-            hint: "Front and back, as photographed. The BSN is blurred unless you keep it in full.",
+            hint: "Front and back, as photographed. The BSN and signature are blurred unless you turn that off.",
             example: "To keep a copy for the law.",
           },
         },
@@ -2466,6 +2466,8 @@ export const en = {
         },
         retention: "How long do you keep this data?",
         retentionHint: "After this the business wallet erases it.",
+        blur: "Blur the BSN and signature on document photos",
+        blurHint: "Also blurs the MRZ, as it sometimes holds the BSN.",
         retentionDefault: "Organisation default ({{days}} days)",
         lifetime: "How long the QR code and link stay valid",
         lifetimeHint: "After this the request expires and you send a new one.",
@@ -2706,7 +2708,7 @@ export const en = {
             chipPhoto: "The portrait from the chip.",
             selfie: "The selfie taken during the face check.",
             docImages:
-              "Front and back of the document, the BSN blurred unless you keep it in full.",
+              "Front and back of the document, the BSN and signature blurred unless you turn that off.",
           },
           apps: { idem: "Idem app:", yivi: "Yivi app:" },
           idem: {

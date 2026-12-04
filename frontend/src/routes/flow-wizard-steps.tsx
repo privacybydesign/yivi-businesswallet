@@ -1142,6 +1142,7 @@ export function DocumentsEditor({
 
 export function PrivacyEditor({
   draft,
+  resolved,
   updateDraft,
   settings,
 }: Readonly<StepProps>): React.JSX.Element {
@@ -1164,24 +1165,49 @@ export function PrivacyEditor({
   }
 
   return (
-    <label className={FIELD_LABEL}>
-      {t(`${key}.retention`)}
-      <Select
-        value={String(draft.retentionSeconds)}
-        onChange={(event) =>
-          updateDraft({ retentionSeconds: Number(event.target.value) })
-        }
-      >
-        {retentionChoices(draft.retentionSeconds).map((seconds) => (
-          <option key={seconds} value={seconds}>
-            {retentionLabel(seconds)}
-          </option>
-        ))}
-      </Select>
-      <span className={`${SMALL_HINT} font-normal`}>
-        {t(`${key}.retentionHint`)}
-      </span>
-    </label>
+    <div className="flex flex-col gap-4">
+      <label className={FIELD_LABEL}>
+        {t(`${key}.retention`)}
+        <Select
+          value={String(draft.retentionSeconds)}
+          onChange={(event) =>
+            updateDraft({ retentionSeconds: Number(event.target.value) })
+          }
+        >
+          {retentionChoices(draft.retentionSeconds).map((seconds) => (
+            <option key={seconds} value={seconds}>
+              {retentionLabel(seconds)}
+            </option>
+          ))}
+        </Select>
+        <span className={`${SMALL_HINT} font-normal`}>
+          {t(`${key}.retentionHint`)}
+        </span>
+      </label>
+      {resolved.photo && (
+        <div className="flex items-start gap-3 text-[13px]">
+          <input
+            id="flow-blur-bsn"
+            type="checkbox"
+            className={CHECKBOX}
+            checked={draft.blackOutBsn}
+            aria-describedby="flow-blur-bsn-hint"
+            onChange={() => updateDraft({ blackOutBsn: !draft.blackOutBsn })}
+          />
+          <div className="flex flex-col gap-0.5">
+            <label
+              htmlFor="flow-blur-bsn"
+              className="cursor-pointer font-semibold"
+            >
+              {t(`${key}.blur`)}
+            </label>
+            <span id="flow-blur-bsn-hint" className={SMALL_HINT}>
+              {t(`${key}.blurHint`)}
+            </span>
+          </div>
+        </div>
+      )}
+    </div>
   );
 }
 

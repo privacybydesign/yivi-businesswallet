@@ -489,7 +489,7 @@ describe("one setting per item", () => {
     expect(wizardDraft(dropped).bsnPolicy).toBe("omit");
   });
 
-  it("blurs the BSN on document photos unless the flow keeps the full BSN", () => {
+  it("blurs document photos as set, whatever the BSN setting", () => {
     const photos = withNeeds(newWizardState("kyc"), [
       "details",
       "holder",
@@ -501,7 +501,29 @@ describe("one setting per item", () => {
       ...photos,
       draft: { ...photos.draft, bsnPolicy: "retrieve" },
     };
-    expect(wizardDraft(full).blackOutBsn).toBe(false);
+    expect(wizardDraft(full).blackOutBsn).toBe(true);
+    const shown: WizardState = {
+      ...photos,
+      draft: { ...photos.draft, blackOutBsn: false },
+    };
+    expect(wizardDraft(shown).blackOutBsn).toBe(false);
+  });
+
+  it("keeps the blur of a stored photo flow", () => {
+    const opened = (bsnPolicy: "mask" | "retrieve", blackOutBsn: boolean) =>
+      wizardDraft(
+        wizardStateFromDraft(
+          {
+            ...wizardDraft(newWizardState("kyc")),
+            documentPhoto: true,
+            bsnPolicy,
+            blackOutBsn,
+          },
+          { address: "off", diplomas: "off", employment: "off" },
+        ),
+      ).blackOutBsn;
+    expect(opened("retrieve", true)).toBe(true);
+    expect(opened("mask", false)).toBe(false);
   });
 
   it("keeps the BSN of a stored BRP flow that asks no chip BSN", () => {

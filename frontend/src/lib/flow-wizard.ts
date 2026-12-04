@@ -7,7 +7,6 @@ import type {
 import {
   AGE_OVER_CHOICES,
   BSN_POLICY_ASKED,
-  BSN_POLICY_FULL,
   BSN_POLICY_OMIT,
   FACE_PROVIDERS,
   FACE_PROVIDER_ID_SCAN,
@@ -544,10 +543,6 @@ export function wizardDraft(
       resolved.needs.has("chipPhoto") ||
       (draft.keepFacePhotos && resolved.photo),
     bsnPolicy,
-    // A document photo shows the BSN only where the flow keeps it in full.
-    blackOutBsn: resolved.photo
-      ? bsnPolicy !== BSN_POLICY_FULL
-      : draft.blackOutBsn,
     assuranceLevel: choices.level,
     faceMatchThreshold:
       threshold === null
