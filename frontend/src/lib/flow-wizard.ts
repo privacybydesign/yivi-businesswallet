@@ -386,9 +386,11 @@ export function resolveFlow(state: WizardState): ResolvedFlow {
   }
   const levelSet = choices.level !== "";
   const substantial = choices.level === "substantial";
+  // The BSN needs the chip only without its other sources: the document photo
+  // and the BRP data.
   const chipItems =
     CHIP_NEEDS.some((need) => needs.has(need)) ||
-    (needs.has("bsn") && choices.docFork !== "photo");
+    (needs.has("bsn") && choices.docFork !== "photo" && !draft.personalData);
   const chipForced = levelSet || chipItems;
   const photoForced = needs.has("docImages");
   const docDataNeeded = needs.has("details") || needs.has("age");
