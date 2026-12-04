@@ -160,8 +160,8 @@ func TestRecipientClaimsFromTheRegister(t *testing.T) {
 	got := e.RecipientClaims(Recipient{
 		Name: "Supplier", LegalName: "Supplier B.V.", EUID: "NLNHR.12345678", Confirmed: true, Active: true,
 		Representatives: []Representative{
-			{FullName: "Jan Jansen", DateOfBirth: "1980-01-01", Authority: "sole"},
-			{FullName: "Piet Pieters", DateOfBirth: "1975-05-05", Authority: "jointly"},
+			{FullName: "Jan Jansen", Authority: "sole"},
+			{FullName: "Piet Pieters", Authority: "jointly"},
 			{FullName: "Zonder Regel", Authority: "beperkt"},
 		},
 	})
@@ -180,7 +180,7 @@ func TestRecipientClaimsFromTheRegister(t *testing.T) {
 		t.Fatalf("legal_representative = %v, want the two board members with a signatory rule", got["legal_representative"])
 	}
 	first, _ := reps[0].(map[string]any)
-	if first["full_name"] != "Jan Jansen" || first["date_of_birth"] != "1980-01-01" || first["signatory_rule"] != "alone" {
+	if first["full_name"] != "Jan Jansen" || first["signatory_rule"] != "alone" || first["date_of_birth"] != nil {
 		t.Errorf("first representative = %v", first)
 	}
 	if second, _ := reps[1].(map[string]any); second["signatory_rule"] != "joint" {

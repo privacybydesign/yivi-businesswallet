@@ -205,13 +205,23 @@ func platformOrg(t *testing.T, ctx context.Context, e env, name, kvk string, rep
 	return address
 }
 
-// TestRulebookRecipientReadsTheRegister: an organization on this platform is
-// known by its own data and its register-stated board members.
+// addContact puts an address in the issuing organization's address book.
+func addContact(t *testing.T, ctx context.Context, e env, address string) {
+	t.Helper()
+	if _, err := e.pool.Exec(ctx, `INSERT INTO qerds_contacts (organization_id, name, address) VALUES ($1, 'Contact', $2)`, e.orgID, address); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestRulebookRecipientReadsTheRegister: an organization on this platform that
+// the issuer has in its address book is known by its own data and its
+// register-stated board members, without their date of birth.
 func TestRulebookRecipientReadsTheRegister(t *testing.T) {
 	e := setup(t)
 	ctx := context.Background()
-	platformOrg(t, ctx, e, "Supplier B.V.", "12345678",
+	address := platformOrg(t, ctx, e, "Supplier B.V.", "12345678",
 		[4]string{"bestuurder", "Jan", "Jansen", "sole"}, [4]string{"gevolmachtigde", "Piet", "Pieters", "beperkt"})
+	addContact(t, ctx, e, address)
 
 	got, err := e.store.RulebookRecipient(ctx, e.orgID, "EBCORE:iso6523:0106:12345678")
 	if err != nil {
@@ -219,7 +229,7 @@ func TestRulebookRecipientReadsTheRegister(t *testing.T) {
 	}
 	want := rulebook.Recipient{
 		LegalName: "Supplier B.V.", EUID: "NLNHR.12345678", Confirmed: true, Active: true,
-		Representatives: []rulebook.Representative{{FullName: "Jan Jansen", DateOfBirth: "1980-01-01", Authority: "sole"}},
+		Representatives: []rulebook.Representative{{FullName: "Jan Jansen", Authority: "sole"}},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("platform recipient = %+v, want %+v", got, want)
@@ -232,10 +242,24 @@ func TestRulebookRecipientOfADeclaredCompanyIsUnconfirmed(t *testing.T) {
 	e := setup(t)
 	ctx := context.Background()
 	address := platformOrg(t, ctx, e, "Declared B.V.", "11112222", [4]string{"overig", "Self", "Stated", "sole"})
+	addContact(t, ctx, e, address)
 
 	got, err := e.store.RulebookRecipient(ctx, e.orgID, address)
 	if err != nil || got.Confirmed || len(got.Representatives) != 0 {
 		t.Errorf("declared company = %+v, %v, want unconfirmed without representatives", got, err)
+	}
+}
+
+// TestRulebookRecipientNeedsTheAddressBook: another organization on this
+// platform that the issuer has not added is not read at all.
+func TestRulebookRecipientNeedsTheAddressBook(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	address := platformOrg(t, ctx, e, "Other B.V.", "33334444", [4]string{"bestuurder", "Ann", "Other", "sole"})
+
+	got, err := e.store.RulebookRecipient(ctx, e.orgID, address)
+	if err != nil || !reflect.DeepEqual(got, rulebook.Recipient{}) {
+		t.Errorf("organization outside the address book = %+v, %v, want nothing", got, err)
 	}
 }
 

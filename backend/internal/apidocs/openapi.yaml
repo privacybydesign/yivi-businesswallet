@@ -2576,7 +2576,7 @@ paths:
     get:
       tags: [attestation]
       summary: Claims the issue form fills in for a recipient organisation
-      description: Returns the rulebook claims known for the organisation at the address (claims) and whether they come from the KVK register (confirmed). An organisation on this platform is read from its own data and board members; any other address from the caller's address book. Requires an administrator role in the organisation.
+      description: Returns the rulebook claims known for the organisation at the address (claims) and whether they come from the KVK register (confirmed). Only addresses in the caller's address book are read. An organisation on this platform is read from its own data and board members (without dates of birth), any other from the address book entry. Requires an administrator role in the organisation.
       responses:
         '2XX':
           description: Successful response.

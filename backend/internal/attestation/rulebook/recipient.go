@@ -18,9 +18,10 @@ type Recipient struct {
 }
 
 // Representative is a board member as the register lists them; Authority is
-// the register's "sole" or "jointly".
+// the register's "sole" or "jointly". The date of birth stays with the person
+// issuing: it is not shared across organizations.
 type Representative struct {
-	FullName, DateOfBirth, Authority string
+	FullName, Authority string
 }
 
 // signatoryRules maps the register's authority onto EUCC's signatory_rule; a
@@ -80,11 +81,7 @@ func representatives(in []Representative) []any {
 		if !ok || strings.TrimSpace(r.FullName) == "" {
 			continue
 		}
-		rep := map[string]any{"full_name": strings.TrimSpace(r.FullName), "signatory_rule": rule}
-		if r.DateOfBirth != "" {
-			rep["date_of_birth"] = r.DateOfBirth
-		}
-		out = append(out, rep)
+		out = append(out, map[string]any{"full_name": strings.TrimSpace(r.FullName), "signatory_rule": rule})
 	}
 	return out
 }
