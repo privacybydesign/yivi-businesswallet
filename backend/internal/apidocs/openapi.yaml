@@ -4637,7 +4637,8 @@ paths:
       description: >-
         Every mandate the organisation has granted, active and ended alike, each
         with its derived lifecycle status (pending, active, revoked, expired).
-        Requires an administrator role in the organisation.
+        Requires an administrator role in the organisation, or a basis to grant
+        mandates (a legal representative or an active full mandate).
       responses:
         '2XX':
           description: Successful response.
@@ -4684,6 +4685,34 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           description: The parent mandate is no longer active.
+  /api/v1/orgs/{slug}/mandates/mine:
+    parameters:
+      - name: slug
+        in: path
+        required: true
+        schema:
+          type: string
+        description: Organisation slug.
+    get:
+      tags: [organizations]
+      summary: List the caller's own mandates
+      description: >-
+        The mandates granted to the caller in this organisation, active and
+        ended alike, each with its derived lifecycle status. Requires membership
+        of the organisation.
+      responses:
+        '2XX':
+          description: Successful response.
+          content:
+            application/json:
+              schema:
+                description: Response payload; shape depends on the endpoint.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /api/v1/orgs/{slug}/mandates/authority:
     parameters:
       - name: slug
@@ -4700,8 +4729,8 @@ paths:
         on what basis: a register-backed legal representative, an active
         organisation-wide full mandate, or neither. jointAuthority marks a
         director registered as only able to act together with another one, whom
-        this layer still honours as a sole representative. Requires an
-        administrator role in the organisation.
+        this layer still honours as a sole representative. Requires membership
+        of the organisation.
       responses:
         '2XX':
           description: Successful response.
@@ -4892,7 +4921,10 @@ paths:
     get:
       tags: [organizations]
       summary: List organisation members
-      description: Requires an administrator role in the organisation.
+      description: >-
+        Requires an administrator role in the organisation, or a basis to grant
+        mandates (a legal representative or an active full mandate), who picks a
+        grantee from this list.
       responses:
         '2XX':
           description: Successful response.
@@ -16272,14 +16304,13 @@ paths:
     post:
       tags: [wallet]
       summary: Claim a wallet representation
-      description: Requires membership of the organisation.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              description: JSON request payload; see the endpoint description.
+      description: >-
+        Binds the caller to an unclaimed representation from the KVK
+        registration, so a director becomes a legal representative. The
+        caller's verified identity must match the row: the same name, and the
+        same date of birth when the register states one. A person holds at most
+        one representation per organisation. Requires membership of the
+        organisation with a verified identity.
       responses:
         '2XX':
           description: Successful response.
@@ -16295,6 +16326,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          description: The representation is already claimed, the caller already holds one, or the caller's identity is not verified.
   /api/v1/orgs/{slug}/wallet/revoke:
     parameters:
       - name: slug

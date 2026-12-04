@@ -163,8 +163,10 @@ as one that is still active until that date.
 
 | route | gate |
 |---|---|
-| `GET /orgs/{slug}/mandates` | `RequireOrgAdmin` — the whole register, ended mandates included; dropping them would hide the revocations |
-| `GET /orgs/{slug}/mandates/authority` | `RequireOrgAdmin` — the caller's own basis, for the screen to offer only the actions they can use |
+| `GET /orgs/{slug}/mandates` | `RequireMandateReader` — `RequireOrgAdmin`, or `MayGrantMandate`: a full-mandate holder without the admin role must see the register they grant into. The whole register, ended mandates included; dropping them would hide the revocations |
+| `GET /orgs/{slug}/members` | `RequireMandateReader` too: the grant form picks its grantee from it |
+| `GET /orgs/{slug}/mandates/mine` | any member — the caller's own mandates, ended ones included |
+| `GET /orgs/{slug}/mandates/authority` | any member — the caller's own basis, for the screen to offer only the actions they can use |
 | `POST /orgs/{slug}/mandates` | `RequireMandateAuthority` |
 | `POST /orgs/{slug}/mandates/{id}/revoke` | `RequireMandateAuthority` |
 
@@ -173,6 +175,20 @@ as one that is still active until that date.
 and `jointAuthority` so the screen can say *why* it is withholding an action. `jointAuthority` is the
 one field not derived from `Authority`: it reads `wallet_representations.authority` for the caller,
 which `ResolveAuthority` deliberately ignores (§7).
+
+**Notices.** A grant mails the grantee (`mandate_granted`); a revocation mails every grantee the
+cascade revoked *now* (`mandate_revoked`, with the reason). A revocation from a future date mails
+nobody yet: those mandates are still active. A grantee who is no longer a member is skipped. Both
+are best-effort, like invitations: the grant or revoke already stands.
+
+**Claiming a representation.** At registration only the registrant's own `wallet_representations`
+row is claimed. Any other director claims theirs with
+`POST /orgs/{slug}/wallet/representations/{id}/claim` (`wallet.Store.ClaimRepresentation`): a member
+with a verified identity (`identity_verified_at`) whose name (`identity.Name.Key`) is the row's, and
+whose membership date of birth equals the row's whenever the register states one. A person holds at
+most one row per org; a claimed row cannot be taken again. Refusals: `representation_mismatch`
+(403), `identity_not_verified`, `representation_claimed` (409). Claiming a `bestuurder` row makes
+them a legal representative on their next request.
 
 ## 6a. The register screen
 
@@ -196,6 +212,12 @@ otherwise holds no state the backend does not.
 - **An admin whose own mandate lapsed** fails `RequireOrgAdmin` and the register 403s with
   `mandate_withdrawn`. The screen names that specifically: `accessMessage`'s "you are not a member of
   this organization" is wrong for someone who is a member and whose authority ran out.
+
+**Your authority** (`frontend/src/routes/my-authority-card.tsx`, logic in `lib/my-authority.ts`) is
+the dashboard card every member sees when there is something to show: whether the register lists
+them as a director, their active and pending mandates, a link to the register when they may grant,
+and the unclaimed directors with a "This is me" button while they are not a legal representative.
+A non-admin who may grant gets the settings screen with the Mandates tab alone.
 
 ## 6b. EU-PoA: a mandate as a verifiable credential
 

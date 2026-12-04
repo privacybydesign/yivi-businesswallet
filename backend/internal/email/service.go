@@ -208,6 +208,27 @@ func (s *Service) SendSignatureRequested(ctx context.Context, orgID uuid.UUID, t
 	})
 }
 
+// SendMandateGranted tells a member they were granted a mandate, linking to the
+// wallet where it is listed. Returns ErrNotConfigured when the org has no usable
+// SMTP settings.
+func (s *Service) SendMandateGranted(ctx context.Context, orgID uuid.UUID, to, orgName, walletURL string) error {
+	return s.send(ctx, orgID, KindMandateGranted, []string{to}, map[string]string{
+		varOrgName:   orgName,
+		varWalletURL: walletURL,
+	})
+}
+
+// SendMandateRevoked tells a member a mandate of theirs was revoked. reason may
+// be empty, in which case the template's reason paragraph drops out. Returns
+// ErrNotConfigured when the org has no usable SMTP settings.
+func (s *Service) SendMandateRevoked(ctx context.Context, orgID uuid.UUID, to, orgName, reason, walletURL string) error {
+	return s.send(ctx, orgID, KindMandateRevoked, []string{to}, map[string]string{
+		varOrgName:   orgName,
+		varReason:    reason,
+		varWalletURL: walletURL,
+	})
+}
+
 // SendSignatureDeclined tells the request's creator that a selected signer
 // refused to sign, linking back to the signing page. reason may be empty, in
 // which case the template's reason paragraph drops out. Returns

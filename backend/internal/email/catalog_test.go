@@ -18,6 +18,17 @@ func sampleVars(kind Kind) map[string]string {
 			varCredentialName: "Employee badge",
 			varReason:         "You no longer work at Acme.",
 		}
+	case KindMandateGranted:
+		return map[string]string{
+			varOrgName:   "Acme BV",
+			varWalletURL: "https://wallet.example.org/acme",
+		}
+	case KindMandateRevoked:
+		return map[string]string{
+			varOrgName:   "Acme BV",
+			varReason:    "Your role changed.",
+			varWalletURL: "https://wallet.example.org/acme",
+		}
 	case KindInvitation:
 		return map[string]string{
 			varOrgName:   "Acme BV",
