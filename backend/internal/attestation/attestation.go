@@ -221,6 +221,8 @@ type TemplateDetail struct {
 	SchemaAttributes   []AttributeDef
 	SchemaRulebook     string
 	Qualified          bool
+	// IssuerEUID is the issuing organization's EUID, for a rulebook's issuer claims.
+	IssuerEUID string
 }
 
 // OnboardingAttestation is one entry in an organization's onboarding auto-issue

@@ -81,6 +81,7 @@ type compiledSchemas struct {
 	payload *jsonschema.Schema
 	doc     map[string]any
 	sample  map[string]any
+	order   map[string][]string
 }
 
 // Attribute is one top-level claim of a rulebook, in the shape an attestation
@@ -163,7 +164,7 @@ func ForVCT(vct string) (*Entry, bool) {
 }
 
 // Sample returns a fresh copy of the rulebook's sample data claims (protocol
-// claims and sample-file annotations removed), for prefilling the issue form.
+// claims and sample-file annotations removed), for the issue form's placeholders.
 func (e *Entry) Sample() map[string]any {
 	out := make(map[string]any)
 	props := properties(e.compiled.doc)
@@ -305,7 +306,8 @@ func compile(e *Entry) (compiledSchemas, error) {
 		claimsDoc["required"] = slices.DeleteFunc(req, func(v any) bool {
 			s, _ := v.(string)
 			_, protocol := protocolClaims[s]
-			return protocol
+			_, set := issuerSetClaims[s]
+			return protocol || set
 		})
 	}
 
@@ -317,7 +319,7 @@ func compile(e *Entry) (compiledSchemas, error) {
 	if err != nil {
 		return compiledSchemas{}, err
 	}
-	return compiledSchemas{claims: claims, payload: payload, doc: doc, sample: sample}, nil
+	return compiledSchemas{claims: claims, payload: payload, doc: doc, sample: sample, order: propertyOrders(raw)}, nil
 }
 
 // acceptAnyStatus returns a fresh copy of the schema whose status claim accepts any

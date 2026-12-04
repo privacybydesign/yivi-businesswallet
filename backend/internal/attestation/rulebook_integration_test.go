@@ -182,3 +182,102 @@ func TestEUPoARefusedWithoutMandate(t *testing.T) {
 		t.Errorf("err = %v, want ErrMandateRequired", err)
 	}
 }
+
+// platformOrg adds an organization on this platform at its ebcore address, with
+// the given representatives as (kind, given name, family name, authority).
+func platformOrg(t *testing.T, ctx context.Context, e env, name, kvk string, reps ...[4]string) string {
+	t.Helper()
+	address := "ebcore:iso6523:0106:" + kvk
+	var id uuid.UUID
+	if err := e.pool.QueryRow(ctx, `INSERT INTO organizations (name, slug, kvk_number, euid, digital_address)
+		VALUES ($1, $2, $3, $4, $5) RETURNING id`, name, "org-"+kvk, kvk, "NLNHR."+kvk, address).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.pool.Exec(ctx, `INSERT INTO qerds_addresses (organization_id, address, is_default) VALUES ($1, $2, true)`, id, address); err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range reps {
+		if _, err := e.pool.Exec(ctx, `INSERT INTO wallet_representations (organization_id, kind, given_names, family_name, date_of_birth, authority)
+			VALUES ($1, $2, $3, $4, CASE WHEN $2 = 'bestuurder' THEN DATE '1980-01-01' END, $5)`, id, r[0], r[1], r[2], r[3]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return address
+}
+
+// addContact puts an address in the issuing organization's address book.
+func addContact(t *testing.T, ctx context.Context, e env, address string) {
+	t.Helper()
+	if _, err := e.pool.Exec(ctx, `INSERT INTO qerds_contacts (organization_id, name, address) VALUES ($1, 'Contact', $2)`, e.orgID, address); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestRulebookRecipientReadsTheRegister: an organization on this platform that
+// the issuer has in its address book is known by its own data and its
+// register-stated board members, without their date of birth.
+func TestRulebookRecipientReadsTheRegister(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	address := platformOrg(t, ctx, e, "Supplier B.V.", "12345678",
+		[4]string{"bestuurder", "Jan", "Jansen", "sole"}, [4]string{"gevolmachtigde", "Piet", "Pieters", "beperkt"})
+	addContact(t, ctx, e, address)
+
+	got, err := e.store.RulebookRecipient(ctx, e.orgID, "EBCORE:iso6523:0106:12345678")
+	if err != nil {
+		t.Fatalf("RulebookRecipient: %v", err)
+	}
+	want := rulebook.Recipient{
+		LegalName: "Supplier B.V.", EUID: "NLNHR.12345678", Confirmed: true, Active: true,
+		Representatives: []rulebook.Representative{{FullName: "Jan Jansen", Authority: "sole"}},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("platform recipient = %+v, want %+v", got, want)
+	}
+}
+
+// TestRulebookRecipientOfADeclaredCompanyIsUnconfirmed: a company no register
+// confirmed has only an "overig" representative and gets no register facts.
+func TestRulebookRecipientOfADeclaredCompanyIsUnconfirmed(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	address := platformOrg(t, ctx, e, "Declared B.V.", "11112222", [4]string{"overig", "Self", "Stated", "sole"})
+	addContact(t, ctx, e, address)
+
+	got, err := e.store.RulebookRecipient(ctx, e.orgID, address)
+	if err != nil || got.Confirmed || len(got.Representatives) != 0 {
+		t.Errorf("declared company = %+v, %v, want unconfirmed without representatives", got, err)
+	}
+}
+
+// TestRulebookRecipientNeedsTheAddressBook: another organization on this
+// platform that the issuer has not added is not read at all.
+func TestRulebookRecipientNeedsTheAddressBook(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	address := platformOrg(t, ctx, e, "Other B.V.", "33334444", [4]string{"bestuurder", "Ann", "Other", "sole"})
+
+	got, err := e.store.RulebookRecipient(ctx, e.orgID, address)
+	if err != nil || !reflect.DeepEqual(got, rulebook.Recipient{}) {
+		t.Errorf("organization outside the address book = %+v, %v, want nothing", got, err)
+	}
+}
+
+// TestRulebookRecipientFallsBackToTheAddressBook: any other address is known
+// only by the issuing organization's address book entry, or not at all.
+func TestRulebookRecipientFallsBackToTheAddressBook(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	if _, err := e.pool.Exec(ctx, `INSERT INTO qerds_contacts (organization_id, name, address, legal_name, euid)
+		VALUES ($1, 'Elsewhere', 'ebcore:iso6523:0106:87654321', 'Elsewhere B.V.', 'NLNHR.87654321')`, e.orgID); err != nil {
+		t.Fatal(err)
+	}
+	got, err := e.store.RulebookRecipient(ctx, e.orgID, "ebcore:iso6523:0106:87654321")
+	if err != nil || got.Confirmed || got.LegalName != "Elsewhere B.V." || got.EUID != "NLNHR.87654321" {
+		t.Errorf("address book recipient = %+v, %v", got, err)
+	}
+
+	if got, err := e.store.RulebookRecipient(ctx, e.orgID, "ebcore:iso6523:0106:00000000"); err != nil || !reflect.DeepEqual(got, rulebook.Recipient{}) {
+		t.Errorf("unknown address = %+v, %v, want nothing", got, err)
+	}
+}

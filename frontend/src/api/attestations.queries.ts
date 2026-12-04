@@ -14,6 +14,7 @@ import {
   getAttestationClaim,
   getAttestationKeys,
   getAttestationRulebooks,
+  getRulebookRecipient,
   importAttestationRulebook,
   getAttestationSchemaIssuerConfig,
   getAttestationSchemas,
@@ -41,6 +42,7 @@ import type {
   AttestationKey,
   AttestationKeyInput,
   AttestationRulebook,
+  RulebookRecipient,
   AttestationSchema,
   AttestationSchemaInput,
   AttestationSchemaUpdate,
@@ -303,6 +305,24 @@ export function useAttestationRulebooksQuery(
     queryFn: ({ signal }) => getAttestationRulebooks(slug, signal),
     enabled: enabled && slug !== "",
     staleTime: Infinity,
+  });
+}
+
+export function useRulebookRecipientQuery(
+  slug: string,
+  rulebookId: string | undefined,
+  address: string,
+): UseQueryResult<RulebookRecipient, Error> {
+  return useQuery({
+    queryKey: [
+      ...attestationRulebooksQueryKey(slug),
+      rulebookId,
+      "recipient",
+      address,
+    ],
+    queryFn: ({ signal }) =>
+      getRulebookRecipient(slug, rulebookId ?? "", address, signal),
+    enabled: slug !== "" && rulebookId !== undefined && address !== "",
   });
 }
 
