@@ -426,6 +426,8 @@ export function resolveFlow(state: WizardState): ResolvedFlow {
   const physical =
     draft.documentKinds.size > 0 || draft.otherDocumentTypes.length > 0;
   const personalData = draft.personalData && yiviBlock === null;
+  // With neither a document read nor usable BRP data nothing gives the BSN.
+  if (!chip && !photo && !personalData) needs.delete("bsn");
   const nativeStep = chip || (face && faceWhere === "app");
   const idemBlock = firstBlock<IdemBlock>([
     [!nativeStep, "noStep"],

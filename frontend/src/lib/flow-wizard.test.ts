@@ -548,6 +548,29 @@ describe("one setting per item", () => {
     expect(saved.faceVerification).toBe(true);
   });
 
+  it("leaves the BSN out of a stored flow with no source for it, on the first save", () => {
+    const modes = {
+      address: "off",
+      diplomas: "off",
+      employment: "off",
+    } as const;
+    const stored = {
+      ...emptyFlowDraft(),
+      name: "Face only",
+      documentAndChip: false,
+      faceVerification: true,
+      personalData: true,
+      documentKinds: new Set(["passport"] as const),
+      bsnPolicy: "mask" as const,
+      requestedAttributes: new Set<string>(["outcome_only"]),
+    };
+    const once = wizardDraft(wizardStateFromDraft(stored, modes));
+    expect(once.personalData).toBe(false);
+    expect(once.bsnPolicy).toBe("omit");
+    expect(once.requestedAttributes.has("dg11")).toBe(false);
+    expect(wizardDraft(wizardStateFromDraft(once, modes))).toEqual(once);
+  });
+
   it("keeps the BSN of a stored BRP flow that asks no chip BSN", () => {
     const stored = {
       ...wizardDraft(newWizardState("kyc")),
