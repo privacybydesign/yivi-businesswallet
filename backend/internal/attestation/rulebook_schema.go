@@ -91,6 +91,32 @@ func (h *Handler) listRulebooks(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
+// RulebookRecipientView is what the issue form fills in for a recipient.
+// Confirmed: the values come from the KVK register, so the form shows the
+// plain ones read-only.
+type RulebookRecipientView struct {
+	Claims    map[string]any `json:"claims"`
+	Confirmed bool           `json:"confirmed"`
+}
+
+func (h *Handler) rulebookRecipient(w http.ResponseWriter, r *http.Request) error {
+	rb, ok := rulebook.Get(r.PathValue("id"))
+	if !ok {
+		return notFound("rulebook_not_found", "rulebook not found")
+	}
+	address := strings.TrimSpace(r.URL.Query().Get("address"))
+	if address == "" {
+		return badRequest("invalid_input", "address is required")
+	}
+	org := organization.OrgFromContext(r.Context())
+	recipient, err := h.recipients.RulebookRecipient(r.Context(), org.ID, address)
+	if err != nil {
+		return fmt.Errorf("rulebook recipient: %w", err)
+	}
+	respond.JSON(w, r, http.StatusOK, RulebookRecipientView{Claims: rb.RecipientClaims(recipient), Confirmed: recipient.Confirmed})
+	return nil
+}
+
 type importRulebookRequest struct {
 	CredentialConfigID string `json:"credentialConfigId"`
 }

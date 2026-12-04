@@ -6,10 +6,11 @@ import { en } from "../i18n/locales/en";
 import { nl } from "../i18n/locales/nl";
 import type { FormGroup } from "./rulebook-form";
 import {
-  applyRecipient,
+  applyClaims,
   buildClaims,
   emptyGroup,
   formErrors,
+  hasValue,
   samplePlaceholder,
 } from "./rulebook-form";
 
@@ -240,31 +241,49 @@ describe("samplePlaceholder", () => {
   });
 });
 
-describe("applyRecipient", () => {
-  const eucc: RulebookField[] = [
-    { key: "legal_person_name", label: "", type: "string" },
-    { key: "legal_person_id", label: "", type: "string" },
-    { key: "registration_member_state", label: "", type: "string" },
-  ];
-
-  it("fills the recipient organization's register data into empty fields", () => {
-    const group = applyRecipient("eucc", emptyGroup(eucc), {
-      name: "Supplier",
-      legalName: "Supplier B.V.",
-      euid: "NLNHR.12345678",
-    });
-    expect(group.values).toEqual({
+describe("applyClaims", () => {
+  it("fills empty fields, nested groups and rows from known claims", () => {
+    const group = applyClaims(form, emptyGroup(form), {
       legal_person_name: "Supplier B.V.",
-      legal_person_id: "NLNHR.12345678",
-      registration_member_state: "NL",
+      share_capital: { amount: "1000" },
+      legal_representative: [
+        { full_name: "Jan Jansen", date_of_birth: "1980-01-01" },
+        { name: "Parent Holding B.V." },
+      ],
     });
+    expect(group.values.legal_person_name).toBe("Supplier B.V.");
+    expect((group.values.share_capital as FormGroup).values.amount).toBe(
+      "1000",
+    );
+    const reps = group.values.legal_representative as FormGroup[];
+    expect(reps).toHaveLength(2);
+    expect(reps[0].variant).toBe("natural_person");
+    expect(reps[0].values.full_name).toBe("Jan Jansen");
+    expect(reps[1].variant).toBe("legal_person");
+    expect(reps[1].values.name).toBe("Parent Holding B.V.");
   });
 
   it("keeps what the person issuing already typed", () => {
-    const start = emptyGroup(eucc);
+    const start = emptyGroup(form);
     start.values.legal_person_name = "Typed";
-    const group = applyRecipient("eucc", start, { name: "Supplier" });
+    const reps = start.values.legal_representative as FormGroup[];
+    reps[0].values.full_name = "Typed person";
+    const group = applyClaims(form, start, {
+      legal_person_name: "Supplier B.V.",
+      legal_representative: [{ full_name: "Jan Jansen" }],
+    });
     expect(group.values.legal_person_name).toBe("Typed");
+    expect(
+      (group.values.legal_representative as FormGroup[])[0].values.full_name,
+    ).toBe("Typed person");
+  });
+});
+
+describe("hasValue", () => {
+  it("tells a filled value from an empty one", () => {
+    const group = filled();
+    expect(hasValue(form[1], group.values.legal_person_name)).toBe(true);
+    expect(hasValue(form[4], group.values.share_capital)).toBe(false);
   });
 });
 
@@ -292,8 +311,9 @@ const SCHEMAS = [
   "lei-sd-jwt.json",
 ];
 
-function claimKeys(): Set<string> {
+function schemaNames(): { keys: Set<string>; options: Set<string> } {
   const keys = new Set<string>();
+  const options = new Set<string>();
   const walk = (node: unknown): void => {
     if (Array.isArray(node)) {
       node.forEach(walk);
@@ -303,6 +323,9 @@ function claimKeys(): Set<string> {
       return;
     }
     for (const [k, v] of Object.entries(node)) {
+      if (k === "enum" && Array.isArray(v)) {
+        v.forEach((option) => options.add(String(option)));
+      }
       if (k === "properties" && typeof v === "object" && v !== null) {
         for (const [prop, sub] of Object.entries(
           v as Record<string, unknown>,
@@ -337,16 +360,27 @@ function claimKeys(): Set<string> {
       walk(def);
     }
   }
-  return keys;
+  return { keys, options };
 }
 
 describe("claim labels", () => {
+  it("names every option in English and Dutch", () => {
+    const enOptions: Record<string, string> =
+      en.attestations.rulebookForm.options;
+    const nlOptions: Record<string, string> =
+      nl.attestations.rulebookForm.options;
+    for (const option of schemaNames().options) {
+      expect(enOptions[option], `en ${option}`).toBeTruthy();
+      expect(nlOptions[option], `nl ${option}`).toBeTruthy();
+    }
+  });
+
   it("names every rulebook claim in English and Dutch", () => {
     const enLabels: Record<string, string> =
       en.attestations.rulebookForm.claims;
     const nlLabels: Record<string, string> =
       nl.attestations.rulebookForm.claims;
-    for (const key of claimKeys()) {
+    for (const key of schemaNames().keys) {
       expect(enLabels[key], `en ${key}`).toBeTruthy();
       expect(nlLabels[key], `nl ${key}`).toBeTruthy();
     }

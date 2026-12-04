@@ -11,6 +11,7 @@ import type {
 import {
   activeFields,
   emptyValue,
+  hasValue,
   samplePlaceholder,
 } from "../lib/rulebook-form";
 import { Button, Select } from "../ui";
@@ -21,6 +22,10 @@ interface Context {
   errors: Record<string, FieldError>;
   attempted: boolean;
   labelOf: (field: RulebookField) => string;
+  optionLabel: (option: string) => string;
+  // Paths whose value comes from the KVK register: shown read-only.
+  registerPaths: Set<string>;
+  showOptional: boolean;
 }
 
 // A required or row-count error waits for "Next"; a wrong value shows while typing.
@@ -44,6 +49,7 @@ export function RulebookForm({
   sample,
   errors,
   attempted,
+  registerPaths,
 }: Readonly<{
   fields: RulebookField[];
   group: FormGroup;
@@ -52,16 +58,25 @@ export function RulebookForm({
   sample: Record<string, unknown>;
   errors: Record<string, FieldError>;
   attempted: boolean;
+  registerPaths: Set<string>;
 }>): React.JSX.Element {
   const { t } = useTranslation();
+  const [showOptional, setShowOptional] = useState(false);
   const labels: Record<string, string> = t("attestations.rulebookForm.claims", {
     returnObjects: true,
   });
+  const options: Record<string, string> = t(
+    "attestations.rulebookForm.options",
+    { returnObjects: true },
+  );
   const ctx: Context = {
     sample,
     errors,
     attempted,
     labelOf: (field) => labels[field.key] ?? field.label,
+    optionLabel: (option) => options[option] ?? option,
+    registerPaths,
+    showOptional,
   };
   return (
     <div className="flex flex-col gap-3">
@@ -76,7 +91,39 @@ export function RulebookForm({
         path={[]}
         ctx={ctx}
       />
+      <div>
+        <Button
+          variant="ghost"
+          size="sm"
+          aria-pressed={showOptional}
+          onClick={() => setShowOptional(!showOptional)}
+        >
+          {showOptional
+            ? t("attestations.rulebookForm.hideOptional")
+            : t("attestations.rulebookForm.showOptional")}
+        </Button>
+      </div>
     </div>
+  );
+}
+
+// An optional field shows once asked for, or when it holds or needs something.
+function isShown(
+  field: RulebookField,
+  value: FormValue | undefined,
+  locked: unknown,
+  path: string[],
+  ctx: Context,
+): boolean {
+  if (field.required || ctx.showOptional || typeof locked === "string") {
+    return true;
+  }
+  const prefix = path.join(".");
+  return (
+    hasValue(field, value) ||
+    Object.keys(ctx.errors).some(
+      (p) => p === prefix || p.startsWith(`${prefix}.`),
+    )
   );
 }
 
@@ -97,23 +144,33 @@ function GroupFields({
 }>): React.JSX.Element {
   return (
     <>
-      {fields.map((field) => (
-        <ClaimField
-          key={field.key}
-          field={field}
-          label={ctx.labelOf(field)}
-          value={group.values[field.key]}
-          onChange={(value) =>
-            onChange({
-              ...group,
-              values: { ...group.values, [field.key]: value },
-            })
-          }
-          locked={lockedAt(locked, field.key)}
-          path={[...path, field.key]}
-          ctx={ctx}
-        />
-      ))}
+      {fields
+        .filter((field) =>
+          isShown(
+            field,
+            group.values[field.key],
+            lockedAt(locked, field.key),
+            [...path, field.key],
+            ctx,
+          ),
+        )
+        .map((field) => (
+          <ClaimField
+            key={field.key}
+            field={field}
+            label={ctx.labelOf(field)}
+            value={group.values[field.key]}
+            onChange={(value) =>
+              onChange({
+                ...group,
+                values: { ...group.values, [field.key]: value },
+              })
+            }
+            locked={lockedAt(locked, field.key)}
+            path={[...path, field.key]}
+            ctx={ctx}
+          />
+        ))}
     </>
   );
 }
@@ -129,14 +186,27 @@ interface ClaimProps {
 }
 
 function ClaimField(props: Readonly<ClaimProps>): React.JSX.Element {
-  const { field, label, value, onChange, locked, path } = props;
+  const { field, label, value, onChange, locked, path, ctx } = props;
+  const { t } = useTranslation();
   if (typeof locked === "string") {
     return (
       <LockedField
         id={fieldId(path)}
         label={label}
         required={field.required}
-        value={locked}
+        value={field.enum ? ctx.optionLabel(locked) : locked}
+        hint={t("attestations.rulebookForm.issuerHint")}
+      />
+    );
+  }
+  if (typeof value === "string" && ctx.registerPaths.has(path.join("."))) {
+    return (
+      <LockedField
+        id={fieldId(path)}
+        label={label}
+        required={field.required}
+        value={field.enum ? ctx.optionLabel(value) : value}
+        hint={t("attestations.rulebookForm.registerHint")}
       />
     );
   }
@@ -191,13 +261,14 @@ function LockedField({
   label,
   required,
   value,
+  hint,
 }: Readonly<{
   id: string;
   label: string;
   required?: boolean;
   value: string;
+  hint: string;
 }>): React.JSX.Element {
-  const { t } = useTranslation();
   return (
     <Field id={id} label={label} required={required}>
       <div className="flex flex-col gap-0.5">
@@ -207,9 +278,7 @@ function LockedField({
           className={`${control(false)} bg-surface-3 h-9`}
           value={value}
         />
-        <span className="text-ink-soft text-[12px]">
-          {t("attestations.rulebookForm.issuerHint")}
-        </span>
+        <span className="text-ink-soft text-[12px]">{hint}</span>
       </div>
     </Field>
   );
@@ -375,7 +444,7 @@ function LeafField({
           <option value="">{t("attestations.rulebookForm.choose")}</option>
           {field.enum.map((option) => (
             <option key={option} value={option}>
-              {option}
+              {ctx.optionLabel(option)}
             </option>
           ))}
         </Select>

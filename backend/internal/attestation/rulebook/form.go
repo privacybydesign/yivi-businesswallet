@@ -285,6 +285,7 @@ var issuerPaths = map[string][]struct {
 	value func(name, euid, country string) string
 }{
 	"eucc": {
+		{[]string{"attestation_legal_category"}, legalCategoryEAA},
 		{[]string{"issuing_authority"}, func(name, _, _ string) string { return name }},
 		{[]string{"issuing_authority_id"}, func(_, id, _ string) string { return id }},
 		{[]string{"issuing_country"}, func(_, _, country string) string { return country }},
@@ -294,9 +295,18 @@ var issuerPaths = map[string][]struct {
 		{[]string{"issuer", "vat_id_authentic_source"}, func(name, _, _ string) string { return name }},
 	},
 	"lei": {
+		{[]string{"attestation_legal_category"}, legalCategoryEAA},
 		{[]string{"issuing_country"}, func(_, _, country string) string { return country }},
 	},
+	"ubo": {
+		{[]string{"attestation_legal_category"}, legalCategoryEAA},
+	},
 }
+
+// legalCategoryEAA: the business wallet is neither a QTSP nor a public body, so
+// what it issues is a plain EAA. VAT-ID allows only QEAA and PuB-EAA, so it is
+// left to the person issuing there.
+func legalCategoryEAA(_, _, _ string) string { return "EAA" }
 
 // IssuerClaims are the claims the issuing organization fills, nested as the
 // credential holds them. A value the organization lacks is left out.

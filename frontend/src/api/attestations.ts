@@ -628,6 +628,27 @@ export function getAttestationRulebooks(
   });
 }
 
+// What the issue form fills in for a recipient organization. Confirmed: the
+// values come from the KVK register, and the form shows them read-only.
+export const rulebookRecipientSchema = z.object({
+  claims: z.record(z.string(), z.unknown()),
+  confirmed: z.boolean(),
+});
+
+export type RulebookRecipient = z.infer<typeof rulebookRecipientSchema>;
+
+export function getRulebookRecipient(
+  slug: string,
+  rulebookId: string,
+  address: string,
+  signal?: AbortSignal,
+): Promise<RulebookRecipient> {
+  return request(
+    `${base(slug)}/rulebooks/${encodeURIComponent(rulebookId)}/recipient?address=${encodeURIComponent(address)}`,
+    { schema: rulebookRecipientSchema, signal },
+  );
+}
+
 export async function importAttestationRulebook(
   slug: string,
   rulebookId: string,

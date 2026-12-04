@@ -154,3 +154,58 @@ func TestClaimsValidationNoLongerNeedsIssuerSetClaims(t *testing.T) {
 		t.Errorf("payload without trust_anchor passed, want the full schema to still require it")
 	}
 }
+
+func TestRecipientClaimsFromTheRegister(t *testing.T) {
+	e, _ := Get("eucc")
+	got := e.RecipientClaims(Recipient{
+		Name: "Supplier", LegalName: "Supplier B.V.", EUID: "NLNHR.12345678", Confirmed: true, Active: true,
+		Representatives: []Representative{
+			{FullName: "Jan Jansen", DateOfBirth: "1980-01-01", Authority: "sole"},
+			{FullName: "Piet Pieters", DateOfBirth: "1975-05-05", Authority: "jointly"},
+			{FullName: "Zonder Regel", Authority: "beperkt"},
+		},
+	})
+	want := map[string]any{
+		"legal_person_name": "Supplier B.V.", "legal_person_id": "NLNHR.12345678",
+		"registration_member_state": "NL", "legal_person_status": "active",
+		"authentic_source_id": "NLNHR", "authentic_source_name": "Kamer van Koophandel",
+	}
+	for k, v := range want {
+		if got[k] != v {
+			t.Errorf("%s = %v, want %v", k, got[k], v)
+		}
+	}
+	reps, _ := got["legal_representative"].([]any)
+	if len(reps) != 2 {
+		t.Fatalf("legal_representative = %v, want the two board members with a signatory rule", got["legal_representative"])
+	}
+	first, _ := reps[0].(map[string]any)
+	if first["full_name"] != "Jan Jansen" || first["date_of_birth"] != "1980-01-01" || first["signatory_rule"] != "alone" {
+		t.Errorf("first representative = %v", first)
+	}
+	if second, _ := reps[1].(map[string]any); second["signatory_rule"] != "joint" {
+		t.Errorf("second representative = %v, want joint", second)
+	}
+}
+
+func TestRecipientClaimsFromTheAddressBookTakeNoRegisterFacts(t *testing.T) {
+	e, _ := Get("eucc")
+	got := e.RecipientClaims(Recipient{Name: "Supplier", EUID: "NLNHR.12345678"})
+	if got["legal_person_name"] != "Supplier" || got["legal_person_id"] != "NLNHR.12345678" {
+		t.Errorf("claims = %v, want the address book name and EUID", got)
+	}
+	for _, k := range []string{"authentic_source_id", "authentic_source_name", "legal_person_status", "legal_representative"} {
+		if _, ok := got[k]; ok {
+			t.Errorf("%s set from an unconfirmed address book entry", k)
+		}
+	}
+}
+
+func TestIssuerSetsTheLegalCategoryWhereTheRulebookAllowsEAA(t *testing.T) {
+	for id, want := range map[string]any{"eucc": "EAA", "lei": "EAA", "ubo": "EAA", "vat-id": nil} {
+		e, _ := Get(id)
+		if got := e.IssuerClaims(IssuerOrg{Name: "Acme"})["attestation_legal_category"]; got != want {
+			t.Errorf("%s attestation_legal_category = %v, want %v", id, got, want)
+		}
+	}
+}

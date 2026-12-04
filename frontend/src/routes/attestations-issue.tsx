@@ -15,6 +15,7 @@ import {
   useAttestationRulebooksQuery,
   useIssueAttestationMutation,
   useIssuedAttestationQuery,
+  useRulebookRecipientQuery,
 } from "../api/attestations.queries";
 import { useQerdsContactsQuery } from "../api/qerds.queries";
 import { useOrganizationMembersQuery } from "../api/organization.queries";
@@ -24,7 +25,7 @@ import { apiErrorCode, control } from "../lib/attestation-form";
 import { claimSummary } from "../lib/rulebook-claims";
 import type { FormGroup } from "../lib/rulebook-form";
 import {
-  applyRecipient,
+  applyClaims,
   buildClaims,
   emptyGroup,
   formErrors,
@@ -139,6 +140,29 @@ const EMPTY_IDENTIFIER: Record<IdentifierField, string> = {
   other: "",
 };
 
+// The dotted paths of the plain values in nested claims; arrays are left out.
+function scalarPaths(
+  claims: Record<string, unknown>,
+  prefix = "",
+): Set<string> {
+  const out = new Set<string>();
+  for (const [key, value] of Object.entries(claims)) {
+    const path = prefix === "" ? key : `${prefix}.${key}`;
+    if (typeof value === "string") {
+      out.add(path);
+    } else if (
+      typeof value === "object" &&
+      value !== null &&
+      !Array.isArray(value)
+    ) {
+      scalarPaths(value as Record<string, unknown>, path).forEach((p) =>
+        out.add(p),
+      );
+    }
+  }
+  return out;
+}
+
 interface Props {
   slug: string;
   templates: AttestationTemplate[];
@@ -200,7 +224,22 @@ export function AttestationIssueWizard({
   const rulebook = rulebooks.data?.find((entry) => entry.id === rulebookId);
   const rulebookFields = rulebook?.form ?? [];
   const issuerClaims = rulebook?.issuerClaims ?? {};
-  const claimsGroup = claimsForm ?? emptyGroup(rulebookFields);
+  const recipientData = useRulebookRecipientQuery(
+    slug,
+    template?.subjectType === SUBJECT_ORGANIZATION ? rulebookId : undefined,
+    contactAddress,
+  ).data;
+  // Until the person issuing edits, the form starts from the recipient's known data.
+  const claimsGroup =
+    claimsForm ??
+    applyClaims(
+      rulebookFields,
+      emptyGroup(rulebookFields),
+      recipientData?.claims ?? {},
+    );
+  const registerPaths = recipientData?.confirmed
+    ? scalarPaths(recipientData.claims)
+    : new Set<string>();
   const claimErrors = formErrors(rulebookFields, claimsGroup, issuerClaims);
   const claimsValid =
     rulebook !== undefined && Object.keys(claimErrors).length === 0;
@@ -624,6 +663,7 @@ export function AttestationIssueWizard({
               sample={rulebook.sample}
               errors={claimErrors}
               attempted={attempted}
+              registerPaths={registerPaths}
             />
           ) : (
             <p className="text-ink-soft text-[13.5px]">{t("common.loading")}</p>
@@ -893,16 +933,6 @@ export function AttestationIssueWizard({
     }
   }
 
-  // Fills a rulebook form's still-empty fields from the chosen organization.
-  function prefillRecipient(): void {
-    const contact = (contacts.data ?? []).find(
-      (c) => c.address === contactAddress,
-    );
-    if (rulebook && rulebookId !== undefined && contact) {
-      setClaimsForm(applyRecipient(rulebookId, claimsGroup, contact));
-    }
-  }
-
   function attributesValid(): boolean {
     if (rulebookId !== undefined) {
       return claimsValid;
@@ -922,9 +952,6 @@ export function AttestationIssueWizard({
       return;
     }
     if (phase === "recipient") {
-      if (recipientValid) {
-        prefillRecipient();
-      }
       advanceIf(recipientValid, "attributes");
       return;
     }

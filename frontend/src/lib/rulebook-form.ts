@@ -31,7 +31,6 @@ const DATE_TIME_SUFFIX = "T00:00:00Z";
 const DATE_LENGTH = "YYYY-MM-DD".length;
 // Plausible address checks only; the backend validates the format.
 const URI_PATTERN = /^[a-z][a-z0-9+.-]*:\S+$/i;
-const EUID_COUNTRY_LENGTH = 2;
 
 export function emptyValue(field: RulebookField): FormValue {
   switch (field.type) {
@@ -343,60 +342,94 @@ export function samplePlaceholder(
   return /^\d{4}-\d{2}-\d{2}T/.test(node) ? node.slice(0, DATE_LENGTH) : node;
 }
 
-export interface RecipientOrganization {
-  name: string;
-  legalName?: string;
-  euid?: string;
+// Whether a field holds anything that would be issued.
+export function hasValue(
+  field: RulebookField,
+  value: FormValue | undefined,
+): boolean {
+  return (
+    field.type !== "boolean" &&
+    claimValue(field, value, undefined) !== undefined
+  );
 }
 
-// Where an organization recipient's address-book data goes, per rulebook.
-const RECIPIENT_PATHS: Record<
-  string,
-  { path: string[]; value: (org: RecipientOrganization) => string }[]
-> = {
-  eucc: [
-    { path: ["legal_person_name"], value: (o) => o.legalName || o.name },
-    { path: ["legal_person_id"], value: (o) => o.euid ?? "" },
-    {
-      path: ["registration_member_state"],
-      value: (o) => (o.euid ?? "").slice(0, EUID_COUNTRY_LENGTH),
-    },
-  ],
-  "vat-id": [
-    {
-      path: ["administrative_unit", "name"],
-      value: (o) => o.legalName || o.name,
-    },
-    {
-      path: [
-        "administrative_unit",
-        "economic_operator",
-        "legal_person",
-        "legal_name",
-      ],
-      value: (o) => o.legalName || o.name,
-    },
-  ],
-};
+function isClaimObject(claim: unknown): claim is Record<string, unknown> {
+  return typeof claim === "object" && claim !== null && !Array.isArray(claim);
+}
 
-// Fills the recipient's name and identifiers into the fields that are still
-// empty, so a value the person issuing typed is never overwritten.
-export function applyRecipient(
-  rulebookId: string,
-  group: FormGroup,
-  org: RecipientOrganization,
-): FormGroup {
-  const next = structuredClone(group);
-  for (const { path, value } of RECIPIENT_PATHS[rulebookId] ?? []) {
-    const filled = value(org).trim();
-    let target = next;
-    for (const key of path.slice(0, -1)) {
-      target = asGroup(target.values[key]);
-    }
-    const last = path.at(-1) ?? "";
-    if (filled !== "" && target.values[last] === "") {
-      target.values[last] = filled;
+// The variant whose fields name the most of the claim's keys.
+function variantFor(
+  field: RulebookField,
+  claim: Record<string, unknown>,
+): string {
+  let best = field.variants?.[0]?.key ?? "";
+  let bestHits = 0;
+  for (const variant of field.variants ?? []) {
+    const hits = variant.fields.filter((f) => f.key in claim).length;
+    if (hits > bestHits) {
+      best = variant.key;
+      bestHits = hits;
     }
   }
-  return next;
+  return best;
+}
+
+function valueFromClaim(field: RulebookField, claim: unknown): FormValue {
+  if (field.type === "boolean") {
+    return claim === true;
+  }
+  if (field.type === "object") {
+    const group = asGroup(emptyValue(field));
+    if (!isClaimObject(claim)) {
+      return group;
+    }
+    group.variant = variantFor(field, claim);
+    return applyClaims(
+      activeFields(objectFields(field), field.variants, group),
+      group,
+      claim,
+    );
+  }
+  if (field.type === "array") {
+    const item = field.item;
+    return Array.isArray(claim) && item
+      ? claim.map((entry) => valueFromClaim(item, entry))
+      : [];
+  }
+  return typeof claim === "string" || typeof claim === "number"
+    ? String(claim)
+    : "";
+}
+
+// Fills the fields that are still empty from claims already known (the
+// recipient's register data), so a value the person issuing typed is never
+// overwritten.
+export function applyClaims(
+  fields: RulebookField[],
+  group: FormGroup,
+  claims: Record<string, unknown>,
+): FormGroup {
+  const values = { ...group.values };
+  for (const field of fields) {
+    const claim = claims[field.key];
+    if (claim === undefined) {
+      continue;
+    }
+    const current = values[field.key];
+    if (field.type === "object" && isClaimObject(claim)) {
+      const sub = asGroup(current);
+      const merged = {
+        ...sub,
+        variant: sub.variant || variantFor(field, claim),
+      };
+      values[field.key] = applyClaims(
+        activeFields(objectFields(field), field.variants, merged),
+        merged,
+        claim,
+      );
+    } else if (!hasValue(field, current)) {
+      values[field.key] = valueFromClaim(field, claim);
+    }
+  }
+  return { values, variant: group.variant };
 }
