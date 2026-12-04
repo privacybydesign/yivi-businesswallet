@@ -1,0 +1,19 @@
+# Read by Grype in the Delivery and Status checks image scans (run from a checkout).
+#
+# CPython stdlib CVEs in the eudi-issuer image, which comes with upstream's
+# python:3.13.18. No released Python closes them for Grype: it lists 3.15/3.16 as
+# the fix, and 3.13.18 is the newest 3.13. The issuer does not use the affected
+# parts (imaplib, poplib, ssl.get_server_certificate, the tarfile/zipfile CLI,
+# Windows paths); cookiejar and http.client only come in through one-off requests
+# calls to the issuer's configured services, each with its own cookie jar. Pinned
+# to 3.13.18 so a newer Python is scanned afresh.
+ignore:
+  - { vulnerability: CVE-2025-15367, package: { name: python, version: 3.13.18, type: binary } } # poplib
+  - { vulnerability: CVE-2026-19552, package: { name: python, version: 3.13.18, type: binary } } # ssl.get_server_certificate
+  - { vulnerability: CVE-2026-16052, package: { name: python, version: 3.13.18, type: binary } } # http.cookies.Morsel
+  - { vulnerability: CVE-2026-103995, package: { name: python, version: 3.13.18, type: binary } } # http.client chunk parsing
+  - { vulnerability: CVE-2026-107784, package: { name: python, version: 3.13.18, type: binary } } # tarfile filters on Windows
+  - { vulnerability: CVE-2026-115559, package: { name: python, version: 3.13.18, type: binary } } # imaplib STARTTLS
+  - { vulnerability: CVE-2026-115791, package: { name: python, version: 3.13.18, type: binary } } # tarfile/zipfile CLI
+  - { vulnerability: CVE-2026-116566, package: { name: python, version: 3.13.18, type: binary } } # getaddrinfo null bytes
+  - { vulnerability: CVE-2026-124249, package: { name: python, version: 3.13.18, type: binary } } # http.cookiejar
