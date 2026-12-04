@@ -21,12 +21,16 @@ import { useOrganizationMembersQuery } from "../api/organization.queries";
 import { fullName } from "../lib/name";
 import { Button, Icon, Modal, Outcome, Select } from "../ui";
 import { apiErrorCode, control } from "../lib/attestation-form";
+import { claimSummary } from "../lib/rulebook-claims";
+import type { FormGroup } from "../lib/rulebook-form";
 import {
-  claimSummary,
-  formatClaims,
-  parseClaims,
-} from "../lib/rulebook-claims";
+  applyRecipient,
+  buildClaims,
+  emptyGroup,
+  formErrors,
+} from "../lib/rulebook-form";
 import { Field } from "./attestations-fields";
+import { RulebookForm } from "./attestations-rulebook-form";
 
 const QR_SIZE = 220;
 const MEMBER_PAGE_SIZE = 200;
@@ -181,8 +185,8 @@ export function AttestationIssueWizard({
   const [result, setResult] = useState<IssueResult | null>(null);
   const [qrDataUrl, setQrDataUrl] = useState("");
   const [attempted, setAttempted] = useState(false);
-  // JSON claims for a rulebook template; null until prefilled from its sample.
-  const [claimsText, setClaimsText] = useState<string | null>(null);
+  // Claims of a rulebook template; null until the attributes step starts it.
+  const [claimsForm, setClaimsForm] = useState<FormGroup | null>(null);
 
   const template = useMemo(
     () => templates.find((tpl) => tpl.id === templateId),
@@ -193,18 +197,36 @@ export function AttestationIssueWizard({
     slug,
     rulebookId !== undefined,
   );
-  const rulebookSample = rulebooks.data?.find(
-    (rulebook) => rulebook.id === rulebookId,
-  )?.sample;
-  const claimsDraft =
-    claimsText ?? (rulebookSample ? formatClaims(rulebookSample) : "");
-  const parsedClaims = parseClaims(claimsDraft);
+  const rulebook = rulebooks.data?.find((entry) => entry.id === rulebookId);
+  const rulebookFields = rulebook?.form ?? [];
+  const issuerClaims = rulebook?.issuerClaims ?? {};
+  const claimsGroup = claimsForm ?? emptyGroup(rulebookFields);
+  const claimErrors = formErrors(rulebookFields, claimsGroup, issuerClaims);
+  const claimsValid =
+    rulebook !== undefined && Object.keys(claimErrors).length === 0;
+  const claims = buildClaims(rulebookFields, claimsGroup, issuerClaims);
+
+  const claimLabels: Record<string, string> = t(
+    "attestations.rulebookForm.claims",
+    { returnObjects: true },
+  );
+  // A rulebook template reviews the claims its form shows, not the hidden ones.
+  const reviewRows =
+    rulebookId !== undefined
+      ? rulebookFields.map((field) => ({
+          key: field.key,
+          label: claimLabels[field.key] ?? field.label,
+        }))
+      : (template?.attributes ?? []).map((attribute) => ({
+          key: attribute.key,
+          label: attribute.label || attribute.key,
+        }));
 
   function reviewValue(key: string): string {
     if (rulebookId === undefined) {
       return values[key] || "—";
     }
-    return claimSummary(parsedClaims.ok ? parsedClaims.claims[key] : undefined);
+    return claimSummary({ ...issuerClaims, ...claims }[key]);
   }
 
   const memberEntries = (members.data?.entries ?? []).filter(
@@ -256,7 +278,7 @@ export function AttestationIssueWizard({
     setTemplateId(id);
     const picked = templates.find((tpl) => tpl.id === id);
     setValues(picked ? defaultsFor(picked) : {});
-    setClaimsText(null);
+    setClaimsForm(null);
   }
 
   function selectMember(userId: string): void {
@@ -327,10 +349,10 @@ export function AttestationIssueWizard({
     }
     let attributes: Record<string, unknown> = {};
     if (rulebookId !== undefined) {
-      if (!parsedClaims.ok) {
+      if (!claimsValid) {
         return;
       }
-      attributes = parsedClaims.claims;
+      attributes = claims;
     } else {
       for (const attribute of template.attributes) {
         attributes[attribute.key] = values[attribute.key] ?? "";
@@ -590,38 +612,24 @@ export function AttestationIssueWizard({
       )}
 
       {phase === "attributes" && template && rulebookId !== undefined && (
-        <div className="flex flex-col gap-2">
-          <p className="text-ink-soft text-[13.5px]">
-            {t("attestations.wizard.rulebookClaimsIntro")}
-          </p>
-          <Field
-            id="wizard-rulebook-claims"
-            label={t("attestations.wizard.rulebookClaimsLabel")}
-            required
-            error={
-              attempted && !parsedClaims.ok
-                ? t(`attestations.wizard.claims.${parsedClaims.reason}`)
-                : undefined
-            }
-          >
-            <textarea
-              id="wizard-rulebook-claims"
-              className={`${control(attempted && !parsedClaims.ok)} min-h-[320px] py-2 font-mono text-[12.5px]`}
-              spellCheck={false}
-              value={claimsDraft}
-              onChange={(event) => setClaimsText(event.target.value)}
+        <div className="flex flex-col gap-3">
+          {rulebook ? (
+            <RulebookForm
+              fields={rulebookFields}
+              group={claimsGroup}
+              onChange={setClaimsForm}
+              locked={issuerClaims}
+              sample={rulebook.sample}
+              errors={claimErrors}
+              attempted={attempted}
             />
-          </Field>
-          {rulebookSample && (
-            <div>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => setClaimsText(formatClaims(rulebookSample))}
-              >
-                {t("attestations.wizard.rulebookClaimsReset")}
-              </Button>
-            </div>
+          ) : (
+            <p className="text-ink-soft text-[13.5px]">{t("common.loading")}</p>
+          )}
+          {attempted && !claimsValid && rulebook && (
+            <p role="alert" className="text-error text-[12.5px]">
+              {t("attestations.rulebookForm.invalid")}
+            </p>
           )}
         </div>
       )}
@@ -719,13 +727,13 @@ export function AttestationIssueWizard({
             </div>
           </dl>
           <div className="border-line flex flex-col gap-1.5 border-t pt-3">
-            {template.attributes.map((attribute) => (
+            {reviewRows.map((attribute) => (
               <div
                 key={attribute.key}
                 className="flex justify-between gap-4 text-[13px]"
               >
                 <span className="text-ink-soft shrink-0">
-                  {attribute.label || attribute.key}
+                  {attribute.label}
                 </span>
                 <span className="text-ink min-w-0 truncate font-mono">
                   {reviewValue(attribute.key)}
@@ -886,13 +894,19 @@ export function AttestationIssueWizard({
       setAttempted(true);
       if (recipientValid) {
         setAttempted(false);
+        const contact = (contacts.data ?? []).find(
+          (c) => c.address === contactAddress,
+        );
+        if (rulebookId !== undefined && contact) {
+          setClaimsForm(applyRecipient(rulebookId, claimsGroup, contact));
+        }
         setPhase("attributes");
       }
       return;
     }
     if (phase === "attributes" && template && rulebookId !== undefined) {
       setAttempted(true);
-      if (parsedClaims.ok) {
+      if (claimsValid) {
         setAttempted(false);
         setPhase("review");
       }

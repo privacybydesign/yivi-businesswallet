@@ -1,36 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  claimSummary,
-  formatClaims,
-  keyedItems,
-  parseClaims,
-} from "./rulebook-claims";
-
-describe("parseClaims", () => {
-  it("returns the object for valid JSON", () => {
-    const text = formatClaims({
-      lei: "724500VKKSH9QOLTFR81",
-      nested: { a: 1 },
-    });
-    expect(parseClaims(text)).toEqual({
-      ok: true,
-      claims: { lei: "724500VKKSH9QOLTFR81", nested: { a: 1 } },
-    });
-  });
-
-  it("rejects text that is not JSON", () => {
-    expect(parseClaims("{lei: 1")).toEqual({
-      ok: false,
-      reason: "invalidJson",
-    });
-  });
-
-  it("rejects JSON that is not an object", () => {
-    for (const text of ["[]", "null", '"x"', "3"]) {
-      expect(parseClaims(text)).toEqual({ ok: false, reason: "notAnObject" });
-    }
-  });
-});
+import { claimSummary, keyedItems } from "./rulebook-claims";
 
 describe("claimSummary", () => {
   it("shows strings as they are and other values as JSON", () => {

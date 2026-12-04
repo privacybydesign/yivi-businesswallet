@@ -16,22 +16,26 @@ import (
 // of an imported rulebook schema.
 const rulebookCredentialConfigPrefix = "we-build-"
 
-// RulebookView is a catalogue entry as the schema import dialog shows it, with a
-// sample of valid claims to prefill the issue form.
+// RulebookView is a catalogue entry as the schema import dialog and the issue
+// form show it: the form's fields, a sample of valid claims for its placeholders,
+// and the issuer claims the server sets from the calling organization.
 type RulebookView struct {
-	ID          string         `json:"id"`
-	VCT         string         `json:"vct"`
-	Name        string         `json:"name"`
-	SubjectType string         `json:"subjectType"`
-	Upstream    string         `json:"upstream"`
-	Attributes  []AttributeDef `json:"attributes"`
-	Sample      map[string]any `json:"sample"`
+	ID           string           `json:"id"`
+	VCT          string           `json:"vct"`
+	Name         string           `json:"name"`
+	SubjectType  string           `json:"subjectType"`
+	Upstream     string           `json:"upstream"`
+	Attributes   []AttributeDef   `json:"attributes"`
+	Sample       map[string]any   `json:"sample"`
+	Form         []rulebook.Field `json:"form"`
+	IssuerClaims map[string]any   `json:"issuerClaims"`
 }
 
-func rulebookView(rb *rulebook.Entry) RulebookView {
+func rulebookView(rb *rulebook.Entry, org rulebook.IssuerOrg) RulebookView {
 	return RulebookView{
 		ID: rb.ID, VCT: rb.VCT, Name: rb.Name, SubjectType: rb.SubjectType, Upstream: rb.Upstream,
 		Attributes: rulebookAttributes(rb), Sample: rb.Sample(),
+		Form: rb.Form(), IssuerClaims: rb.IssuerClaims(org),
 	}
 }
 
@@ -77,10 +81,11 @@ func keepRulebookFields(existing, in Schema) Schema {
 }
 
 func (h *Handler) listRulebooks(w http.ResponseWriter, r *http.Request) error {
+	org := organization.OrgFromContext(r.Context())
 	entries := rulebook.All()
 	out := make([]RulebookView, 0, len(entries))
 	for _, rb := range entries {
-		out = append(out, rulebookView(rb))
+		out = append(out, rulebookView(rb, rulebook.IssuerOrg{Name: org.Name, EUID: org.EUID}))
 	}
 	respond.JSON(w, r, http.StatusOK, out)
 	return nil
