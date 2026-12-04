@@ -167,6 +167,36 @@ func TestEnsurePartnerOrganizationsSeedsNijmegenApvAttestation(t *testing.T) {
 	assertCount(t, ctx, pool, 0, "SELECT count(*) FROM org_issuer_settings WHERE organization_id = $1", anoigoID)
 }
 
+// TestEnsurePartnerOrganizationsKeepsVeridsOldAddresses: ver.iD still sends to
+// the two staging addresses it was given before ebcore ids, so those orgs keep
+// them beside their ebcore id, which stays the default.
+func TestEnsurePartnerOrganizationsKeepsVeridsOldAddresses(t *testing.T) {
+	pool, dsn := testdb.Fresh(t)
+	ctx := context.Background()
+
+	for range 2 {
+		if err := seed.EnsurePartnerOrganizations(ctx, dsn); err != nil {
+			t.Fatalf("EnsurePartnerOrganizations: %v", err)
+		}
+	}
+
+	for slug, want := range map[string]string{
+		"ver-id":   "ebcore:iso6523:0106:86662236*,ver-id@qerds.staging.yivi.app",
+		"nijmegen": "ebcore:iso6523:0106:09220932*,nijmegen@qerds.staging.yivi.app",
+		"anoigo":   "ebcore:iso6523:0106:84991011*",
+	} {
+		var got string
+		if err := pool.QueryRow(ctx, `
+			SELECT string_agg(a.address || CASE WHEN a.is_default THEN '*' ELSE '' END, ',' ORDER BY a.address)
+			FROM qerds_addresses a JOIN organizations o ON o.id = a.organization_id WHERE o.slug = $1`, slug).Scan(&got); err != nil {
+			t.Fatal(err)
+		}
+		if got != want {
+			t.Errorf("%s addresses = %q, want %q", slug, got, want)
+		}
+	}
+}
+
 func assertCount(t *testing.T, ctx context.Context, pool *pgxpool.Pool, want int, query string, args ...any) {
 	t.Helper()
 	var got int
