@@ -898,7 +898,7 @@ export function AttestationIssueWizard({
     const contact = (contacts.data ?? []).find(
       (c) => c.address === contactAddress,
     );
-    if (rulebookId !== undefined && contact) {
+    if (rulebook && rulebookId !== undefined && contact) {
       setClaimsForm(applyRecipient(rulebookId, claimsGroup, contact));
     }
   }
