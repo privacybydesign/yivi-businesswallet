@@ -1185,18 +1185,27 @@ export function PrivacyEditor({
         </span>
       </label>
       {resolved.photo && (
-        <label className="flex cursor-pointer items-start gap-3 text-[13px]">
+        <div className="flex items-start gap-3 text-[13px]">
           <input
+            id="flow-blur-bsn"
             type="checkbox"
             className={CHECKBOX}
             checked={draft.blackOutBsn}
+            aria-describedby="flow-blur-bsn-hint"
             onChange={() => updateDraft({ blackOutBsn: !draft.blackOutBsn })}
           />
-          <span className="flex flex-col gap-0.5">
-            <span className="font-semibold">{t(`${key}.blur`)}</span>
-            <span className={SMALL_HINT}>{t(`${key}.blurHint`)}</span>
-          </span>
-        </label>
+          <div className="flex flex-col gap-0.5">
+            <label
+              htmlFor="flow-blur-bsn"
+              className="cursor-pointer font-semibold"
+            >
+              {t(`${key}.blur`)}
+            </label>
+            <span id="flow-blur-bsn-hint" className={SMALL_HINT}>
+              {t(`${key}.blurHint`)}
+            </span>
+          </div>
+        </div>
       )}
     </div>
   );
