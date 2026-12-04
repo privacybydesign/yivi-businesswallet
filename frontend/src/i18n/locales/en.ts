@@ -174,6 +174,9 @@ export const en = {
     claimedHint: "This credential has been added to your wallet.",
     notFoundTitle: "Credential not found",
     notFoundHint: "This claim link is not valid or has expired.",
+    unavailableTitle: "Credential not available",
+    unavailableHint:
+      "The organization withdrew this offer, so it can no longer be claimed. Contact them if you expected a credential.",
     errorTitle: "Something went wrong",
     errorHint: "This credential could not be loaded. Please try again.",
   },
@@ -3137,6 +3140,10 @@ export const en = {
     departmentRenamed: "Department renamed",
     departmentDeleted: "Department deleted",
     mandateGranted: "Mandate granted",
+    euPoaIssued_one: "EU power of attorney issued",
+    euPoaIssued_other: "{{count}} EU powers of attorney issued",
+    euPoaPartlyIssued:
+      "Not issued: {{powers}}. The other powers were issued; issue these again.",
     mandateRevoked_one: "Mandate revoked",
     mandateRevoked_other: "{{count}} mandates revoked",
     mandateRevocationScheduled_one: "Revocation scheduled",
@@ -4698,6 +4705,106 @@ export const en = {
     inUse: "This department still has members. Reassign them first.",
     error: "Something went wrong: {{message}}",
   },
+  euPoa: {
+    issue: "Issue as EU-PoA",
+    title: "Issue as EU power of attorney",
+    intro:
+      "Gives {{attorney}} a signed EU power of attorney (EU-PoA) they can show to others outside this wallet. Each power becomes its own credential. Revoking the mandate revokes them too.",
+    loading: "Loading what the wallet already knows…",
+    loadError: "Could not load the mandate: {{message}}",
+    submit_one: "Issue 1 credential",
+    submit_other: "Issue {{count}} credentials",
+    submitNone: "Issue",
+    powers: {
+      legend: "Powers",
+      hint: "Only these six powers exist in the EU-PoA. One credential is issued per power.",
+      formation: "Forming companies",
+      constitution: "Changing the instrument of constitution and the statutes",
+      branches: "Registering and closing branches",
+      conversions: "Cross-border conversions",
+      mergers: "Cross-border mergers",
+      divisions: "Cross-border divisions",
+    },
+    principal: {
+      heading: "Principal",
+      explain:
+        "The person who gives this power on behalf of the company: you, as the grantor of the mandate.",
+    },
+    attorney: {
+      heading: "Attorney",
+      explain:
+        "The person who receives this power and holds the credential. Not a lawyer: the EU-PoA calls the authorised person the attorney.",
+    },
+    company: {
+      heading: "Company",
+      legalName: "Legal name",
+      euid: "EUID",
+      legalForm: "Legal form",
+      legalFormHint: "For example B.V. or N.V.",
+      registerName: "Business register",
+      registerLocation: "Register location",
+      registeredOffice: "Registered office",
+      jurisdiction: "Country of incorporation",
+      countryHint: "Two-letter country code, for example NL.",
+    },
+    person: {
+      name: "Name",
+      dateOfBirth: "Date of birth",
+      placeOfBirth: "Place of birth",
+      documentKind: "Identity document",
+      documentNumber: "Document number",
+      fullAddress: "Home address",
+    },
+    source: {
+      register: "From the KVK register",
+      identity: "From the identity check",
+      account: "From their account",
+      org: "From the organization",
+    },
+    documentKinds: {
+      passport: "Passport",
+      national_id_card: "Identity card",
+      residence_permit: "Residence permit",
+      driving_license: "Driving licence",
+    },
+    terms: {
+      heading: "Terms",
+      substitution: "May the attorney pass this power on?",
+      substitutions: {
+        not_allowed: "No",
+        allowed: "Yes",
+      },
+      validUntil: "Valid until",
+      validUntilHint: "At most until the mandate ends.",
+      validUntilMandate: "At most until the mandate ends on {{date}}.",
+      signingPlace: "Place of signing",
+      applicableLaw: "Governing law",
+    },
+    delivery: "The offer is e-mailed to the attorney.",
+    blockers: {
+      mandate_not_active:
+        "This mandate is no longer active, so it cannot be issued.",
+      attorney_not_member:
+        "The holder is no longer a member of this organization.",
+      attorney_not_verified:
+        "The holder has not verified their identity yet. The EU-PoA must match their identity document, so they verify first.",
+      attorney_identity_blocked:
+        "The holder's identity confirmation is overdue. They have to confirm it again before they can receive credentials.",
+      eu_poa_template_missing:
+        "Import the EU-PoA rulebook under Attestations and create a template for it first.",
+    },
+    errors: {
+      required: "Fill this in.",
+      powerRequired: "Choose at least one power.",
+      notInFuture: "The end has to be after today.",
+      afterMandate: "The end cannot be after the mandate ends.",
+      notGrantor: "Only the person who granted this mandate can issue it.",
+      authorityRequired:
+        "You may no longer issue powers for this organization.",
+      other: "Something went wrong: {{message}}",
+    },
+    issued: "EU-PoA",
+  },
   mandates: {
     heading: "Mandate register",
     description:
@@ -5455,6 +5562,8 @@ export const en = {
         "This template's validity is over 24 hours, which needs a status list to revoke the credential on, and this environment has none. Set the template's validity to 24 hours or less.",
       rulebookStatusListRequired:
         "The rulebook issuer has no status list to revoke this credential on in this environment, so rulebook credentials cannot be issued until it has one.",
+      mandateRequired:
+        'An EU-PoA rests on a mandate. Issue it from the mandate under Settings › Mandates, with "Issue as EU-PoA".',
       rulebookClaimsIntro:
         "This template follows a WE BUILD rulebook. Edit the claims as JSON. They start from the rulebook's example and are checked against the rulebook when you issue.",
       rulebookClaimsLabel: "Claims (JSON)",

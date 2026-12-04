@@ -186,6 +186,9 @@ export const nl: Translation<typeof en> = {
     claimedHint: "Dit credential is aan je wallet toegevoegd.",
     notFoundTitle: "Credential niet gevonden",
     notFoundHint: "Deze claimlink is ongeldig of verlopen.",
+    unavailableTitle: "Credential niet beschikbaar",
+    unavailableHint:
+      "De organisatie heeft dit aanbod ingetrokken, dus het kan niet meer worden geclaimd. Neem contact met hen op als je een credential verwachtte.",
     errorTitle: "Er is iets misgegaan",
     errorHint: "Dit credential kon niet worden geladen. Probeer het opnieuw.",
   },
@@ -3197,6 +3200,10 @@ export const nl: Translation<typeof en> = {
     departmentRenamed: "Afdeling hernoemd",
     departmentDeleted: "Afdeling verwijderd",
     mandateGranted: "Mandaat verleend",
+    euPoaIssued_one: "EU-volmacht uitgegeven",
+    euPoaIssued_other: "{{count}} EU-volmachten uitgegeven",
+    euPoaPartlyIssued:
+      "Niet uitgegeven: {{powers}}. De andere bevoegdheden zijn wel uitgegeven; geef deze opnieuw uit.",
     mandateRevoked_one: "Mandaat ingetrokken",
     mandateRevoked_other: "{{count}} mandaten ingetrokken",
     mandateRevocationScheduled_one: "Intrekking ingepland",
@@ -4804,6 +4811,105 @@ export const nl: Translation<typeof en> = {
     inUse: "Deze afdeling heeft nog leden. Wijs ze eerst opnieuw toe.",
     error: "Er is iets misgegaan: {{message}}",
   },
+  euPoa: {
+    issue: "Uitgeven als EU-volmacht",
+    title: "Uitgeven als EU-volmacht",
+    intro:
+      "Geeft {{attorney}} een ondertekende EU-volmacht (EU-PoA) die diegene buiten deze wallet kan laten zien. Elke bevoegdheid wordt een eigen credential. Trek je het mandaat in, dan worden ze ook ingetrokken.",
+    loading: "Laden wat de wallet al weet…",
+    loadError: "Kon het mandaat niet laden: {{message}}",
+    submit_one: "1 credential uitgeven",
+    submit_other: "{{count}} credentials uitgeven",
+    submitNone: "Uitgeven",
+    powers: {
+      legend: "Bevoegdheden",
+      hint: "De EU-volmacht kent alleen deze zes bevoegdheden. Per bevoegdheid wordt één credential uitgegeven.",
+      formation: "Vennootschappen oprichten",
+      constitution: "De akte van oprichting en de statuten wijzigen",
+      branches: "Bijkantoren inschrijven en sluiten",
+      conversions: "Grensoverschrijdende omzettingen",
+      mergers: "Grensoverschrijdende fusies",
+      divisions: "Grensoverschrijdende splitsingen",
+    },
+    principal: {
+      heading: "Volmachtgever (principal)",
+      explain:
+        "De persoon die deze bevoegdheid namens het bedrijf geeft: jij, als verlener van het mandaat.",
+    },
+    attorney: {
+      heading: "Gevolmachtigde (attorney)",
+      explain:
+        "De persoon die deze bevoegdheid krijgt en het credential houdt. Geen advocaat: de EU-volmacht noemt de gevolmachtigde attorney.",
+    },
+    company: {
+      heading: "Bedrijf",
+      legalName: "Statutaire naam",
+      euid: "EUID",
+      legalForm: "Rechtsvorm",
+      legalFormHint: "Bijvoorbeeld B.V. of N.V.",
+      registerName: "Handelsregister",
+      registerLocation: "Vestigingsplaats register",
+      registeredOffice: "Statutaire zetel",
+      jurisdiction: "Land van oprichting",
+      countryHint: "Landcode van twee letters, bijvoorbeeld NL.",
+    },
+    person: {
+      name: "Naam",
+      dateOfBirth: "Geboortedatum",
+      placeOfBirth: "Geboorteplaats",
+      documentKind: "Identiteitsbewijs",
+      documentNumber: "Documentnummer",
+      fullAddress: "Woonadres",
+    },
+    source: {
+      register: "Uit het KVK-register",
+      identity: "Uit de identiteitscontrole",
+      account: "Uit het account",
+      org: "Uit de organisatie",
+    },
+    documentKinds: {
+      passport: "Paspoort",
+      national_id_card: "Identiteitskaart",
+      residence_permit: "Verblijfsvergunning",
+      driving_license: "Rijbewijs",
+    },
+    terms: {
+      heading: "Voorwaarden",
+      substitution: "Mag de gevolmachtigde deze bevoegdheid doorgeven?",
+      substitutions: {
+        not_allowed: "Nee",
+        allowed: "Ja",
+      },
+      validUntil: "Geldig tot",
+      validUntilHint: "Hooguit tot het mandaat afloopt.",
+      validUntilMandate: "Hooguit tot het mandaat afloopt op {{date}}.",
+      signingPlace: "Plaats van ondertekening",
+      applicableLaw: "Toepasselijk recht",
+    },
+    delivery: "Het aanbod wordt naar de gevolmachtigde gemaild.",
+    blockers: {
+      mandate_not_active:
+        "Dit mandaat is niet meer actief en kan dus niet worden uitgegeven.",
+      attorney_not_member: "De houder is geen lid meer van deze organisatie.",
+      attorney_not_verified:
+        "De houder heeft de identiteit nog niet geverifieerd. De EU-volmacht moet overeenkomen met het identiteitsbewijs, dus eerst verifiëren.",
+      attorney_identity_blocked:
+        "De identiteitsbevestiging van de houder is verlopen. Die moet opnieuw worden bevestigd voordat de houder credentials kan ontvangen.",
+      eu_poa_template_missing:
+        "Importeer eerst het EU-PoA-rulebook onder Attestaties en maak er een sjabloon voor.",
+    },
+    errors: {
+      required: "Vul dit in.",
+      powerRequired: "Kies minstens één bevoegdheid.",
+      notInFuture: "Het einde moet na vandaag liggen.",
+      afterMandate: "Het einde kan niet na het einde van het mandaat liggen.",
+      notGrantor: "Alleen wie dit mandaat heeft verleend kan het uitgeven.",
+      authorityRequired:
+        "Je mag geen bevoegdheden meer uitgeven voor deze organisatie.",
+      other: "Er ging iets mis: {{message}}",
+    },
+    issued: "EU-volmacht",
+  },
   mandates: {
     heading: "Mandaatregister",
     description:
@@ -5568,6 +5674,8 @@ export const nl: Translation<typeof en> = {
         "De geldigheid van dit sjabloon is meer dan 24 uur. Dat vereist een statuslijst om de credential op in te trekken, en die heeft deze omgeving niet. Zet de geldigheid van het sjabloon op 24 uur of minder.",
       rulebookStatusListRequired:
         "De rulebook-uitgever heeft in deze omgeving geen statuslijst om deze credential op in te trekken, dus rulebook-credentials kunnen pas worden uitgegeven als die er is.",
+      mandateRequired:
+        'Een EU-volmacht rust op een mandaat. Geef hem uit vanaf het mandaat onder Instellingen › Mandaten, met "Uitgeven als EU-volmacht".',
       rulebookClaimsIntro:
         "Dit sjabloon volgt een WE BUILD-rulebook. Bewerk de claims als JSON. Ze beginnen bij het voorbeeld uit het rulebook en worden bij het uitgeven tegen het rulebook gecontroleerd.",
       rulebookClaimsLabel: "Claims (JSON)",

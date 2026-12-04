@@ -278,6 +278,8 @@ export const issuedAttestationSchema = z.object({
   // Why the issuer revoked it; the holder was told this.
   revocationReason: z.string().optional(),
   cancelledAt: z.string().optional(),
+  // The mandate an EU-PoA was issued from.
+  mandateId: z.string().optional(),
   createdAt: z.string(),
   updatedAt: z.string(),
 });

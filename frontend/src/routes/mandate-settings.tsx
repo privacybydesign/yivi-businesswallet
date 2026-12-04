@@ -1,4 +1,4 @@
-import { cloneElement, useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import type { Mandate } from "../api/mandates";
@@ -13,7 +13,10 @@ import {
   useOrganizationMembersQuery,
 } from "../api/organization.queries";
 import { useMeQuery } from "../api/auth.queries";
-import { ApiError } from "../api/http";
+import { useIssuedAttestationsQuery } from "../api/attestations.queries";
+import type { IssuedAttestation } from "../api/attestations";
+import { euPoaMayIssue, euPoaPowerLabel } from "../lib/eu-poa";
+import { issuedTone } from "../lib/issued-status";
 import { useDateFormatter } from "../lib/format-when";
 import { fullName } from "../lib/name";
 import {
@@ -33,6 +36,9 @@ import {
   mandateWindowIsEmpty,
 } from "../lib/mandate";
 import { Button, Card, Icon, Modal, Select, Table, Tag } from "../ui";
+import { FIELD_LABEL, Field } from "./mandate-form";
+import { control, errorCode } from "../lib/mandate-form";
+import { EuPoaDialog } from "./mandate-eu-poa-dialog";
 import * as React from "react";
 
 const COLUMN_COUNT = 7;
@@ -41,29 +47,6 @@ const LINEAGE_INDENT_PX = 18;
 // One page of members for the grantee picker rather than paging inside a dialog,
 // matching attestations-issue.tsx and signing.tsx.
 const MEMBER_PAGE_SIZE = 200;
-
-const FIELD_LABEL = "text-ink-soft text-[12px] font-semibold";
-const CONTROL =
-  "rounded-yivi bg-surface text-ink h-9 w-full border px-3 text-[13.5px] outline-none transition-colors focus:ring-3";
-const CONTROL_OK = "border-line-strong focus:border-ink focus:ring-ink/10";
-const CONTROL_ERR = "border-error focus:border-error focus:ring-error/10";
-
-function control(hasError: boolean): string {
-  return [CONTROL, hasError ? CONTROL_ERR : CONTROL_OK].join(" ");
-}
-
-function errorCode(error: Error): string | null {
-  if (
-    error instanceof ApiError &&
-    error.body &&
-    typeof error.body === "object" &&
-    "code" in error.body
-  ) {
-    const { code } = error.body;
-    return typeof code === "string" ? code : null;
-  }
-  return null;
-}
 
 // The backend's own prose is not localizable from here, so the sentinels the
 // mandate handlers can answer with are mapped to copy of our own and anything
@@ -87,6 +70,14 @@ function mandateError(error: Error, t: TFunction): string {
   }
 }
 
+// An EU-PoA holds exactly one power (atomic granularity).
+function poaPower(poa: IssuedAttestation): string {
+  const powers = poa.attributes.scope_of_representation_powers;
+  return Array.isArray(powers) && typeof powers[0] === "string"
+    ? powers[0]
+    : "";
+}
+
 // The register is gated on RequireOrgAdmin, which an admin whose own mandate
 // lapsed no longer passes. Saying so beats "you are not a member": they are one,
 // and their authority is what ran out.
@@ -95,53 +86,6 @@ function registerLoadError(error: Error, t: TFunction): string {
     return t("mandates.errors.withdrawn");
   }
   return t("mandates.loadError", { message: error.message });
-}
-
-// Field labels one control and links its hint and error to it, the way
-// attestations-fields.tsx does: role="alert" only fires on first render, so the
-// association is what makes the message reachable again on a later focus.
-function Field({
-  id,
-  label,
-  hint,
-  error,
-  children,
-}: Readonly<{
-  id: string;
-  label: string;
-  hint?: string;
-  error?: string;
-  children: React.ReactElement<{
-    "aria-describedby"?: string;
-    "aria-invalid"?: boolean;
-  }>;
-}>): React.JSX.Element {
-  const hintId = `${id}-hint`;
-  const errorId = `${id}-error`;
-  const describedBy = [hint ? hintId : "", error ? errorId : ""]
-    .filter((part) => part !== "")
-    .join(" ");
-  return (
-    <div className="flex flex-col gap-1">
-      <label htmlFor={id} className={FIELD_LABEL}>
-        {label}
-      </label>
-      {cloneElement(children, {
-        "aria-describedby": describedBy === "" ? undefined : describedBy,
-        "aria-invalid": error ? true : undefined,
-      })}
-      {hint && (
-        <span id={hintId} className="text-muted text-[12px]">
-          {hint}
-        </span>
-      )}
-      {error && (
-        <span id={errorId} role="alert" className="text-error text-[12px]">
-          {error}
-        </span>
-      )}
-    </div>
-  );
 }
 
 // GrantMandateDialog collects one grant. The backend clamps a delegated grant to
@@ -554,6 +498,8 @@ export function MandateSettings({
 
   const [granting, setGranting] = useState(false);
   const [revoking, setRevoking] = useState<string | null>(null);
+  const [issuing, setIssuing] = useState<string | null>(null);
+  const issued = useIssuedAttestationsQuery(slug);
 
   const register = mandates.data ?? [];
   const rows = mandateLineage(register);
@@ -562,6 +508,13 @@ export function MandateSettings({
     ? mandateGrantAvailability(authority.data)
     : "noAuthority";
   const target = revoking === null ? undefined : byId.get(revoking);
+  const issueTarget = issuing === null ? undefined : byId.get(issuing);
+  const euPoas = new Map<string, IssuedAttestation[]>();
+  for (const row of issued.data ?? []) {
+    if (row.mandateId !== undefined) {
+      euPoas.set(row.mandateId, [...(euPoas.get(row.mandateId) ?? []), row]);
+    }
+  }
 
   const validity = (mandate: Mandate): string =>
     mandate.validUntil === null
@@ -661,6 +614,25 @@ export function MandateSettings({
                           })}
                         </span>
                       )}
+                      {(euPoas.get(mandate.id) ?? []).map((poa) => (
+                        <span
+                          key={poa.id}
+                          className="mt-1 flex flex-wrap items-center gap-1.5 text-left text-[12px] font-normal"
+                        >
+                          <span className="text-ink-soft">
+                            {`${t("euPoa.issued")} · ${euPoaPowerLabel(
+                              poaPower(poa),
+                              t,
+                            )}`}
+                          </span>
+                          <Tag
+                            tone={issuedTone(poa.status)}
+                            title={poa.revocationReason}
+                          >
+                            <span className="capitalize">{poa.status}</span>
+                          </Tag>
+                        </span>
+                      ))}
                     </div>
                   </Table.Cell>
                   <Table.Cell className="text-ink-soft">
@@ -678,7 +650,17 @@ export function MandateSettings({
                       {mandateStatusLabel(mandate.status, t)}
                     </Tag>
                   </Table.Cell>
-                  <Table.Cell className="text-right">
+                  <Table.Cell className="text-right whitespace-nowrap">
+                    {euPoaMayIssue(mandate, authority.data, me.data?.id) && (
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        className="mr-2"
+                        onClick={() => setIssuing(mandate.id)}
+                      >
+                        {t("euPoa.issue")}
+                      </Button>
+                    )}
                     {mandateMayRevoke(mandate, authority.data, me.data?.id) && (
                       <Button
                         size="sm"
@@ -698,6 +680,13 @@ export function MandateSettings({
 
       {granting && (
         <GrantMandateDialog slug={slug} onClose={() => setGranting(false)} />
+      )}
+      {issueTarget && (
+        <EuPoaDialog
+          slug={slug}
+          mandate={issueTarget}
+          onClose={() => setIssuing(null)}
+        />
       )}
       {target && (
         <RevokeMandateDialog

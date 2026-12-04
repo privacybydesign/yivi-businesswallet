@@ -117,6 +117,9 @@ function inlineError(error: Error, t: TFunction): string {
   if (code === "rulebook_status_list_required") {
     return t("attestations.wizard.rulebookStatusListRequired");
   }
+  if (code === "mandate_required") {
+    return t("attestations.wizard.mandateRequired");
+  }
   return error.message;
 }
 

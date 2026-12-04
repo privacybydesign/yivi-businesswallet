@@ -246,6 +246,9 @@ func (s *Service) Issue(ctx context.Context, orgID uuid.UUID, issuedBy *uuid.UUI
 	if err != nil {
 		return IssueResult{}, err
 	}
+	if detail.SchemaRulebook == RulebookEUPoA && in.MandateID == nil {
+		return IssueResult{}, ErrMandateRequired
+	}
 	if err := checkRecipientKind(detail.SubjectType, in.Recipient.Kind); err != nil {
 		return IssueResult{}, err
 	}
@@ -409,13 +412,17 @@ func (s *Service) ClaimStatus(ctx context.Context, token string) (ClaimView, err
 			status = StatusClaimed
 		}
 	}
-	return ClaimView{
+	view := ClaimView{
 		Status:           status,
-		OfferURI:         c.offerURI,
-		TxCode:           c.txCode,
 		OrganizationName: c.orgName,
 		CredentialName:   c.credentialName,
-	}, nil
+	}
+	// Cancel is local: the issuer still honours the offer, so a withdrawn,
+	// declined, failed or revoked row must not hand it out again.
+	if status == StatusOffered || status == StatusClaimed {
+		view.OfferURI, view.TxCode = c.offerURI, c.txCode
+	}
+	return view, nil
 }
 
 // Revoke revokes an already-claimed attestation (Art 6(2)). Offers that were

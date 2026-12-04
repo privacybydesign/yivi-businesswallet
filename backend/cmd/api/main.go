@@ -32,6 +32,7 @@ import (
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/emailchannel"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/employment"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/eudiholder"
+	"github.com/privacybydesign/yivi-businesswallet/backend/internal/eupoa"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/events"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/export"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/idscan"
@@ -816,6 +817,8 @@ type wiring struct {
 	requesterHandler      *openid4vprequester.Handler
 	requestTemplates      *openid4vprequester.TemplateHandler
 	attestationHandler    *attestation.Handler
+	eupoaService          *eupoa.Service
+	eupoaHandler          *eupoa.Handler
 	// issuerStatusHandler is nil without a rulebook status list.
 	issuerStatusHandler  *issuerstatus.Handler
 	ebwoidStatusHandler  *registryprovider.EBWOIDStatusHandler
@@ -1239,6 +1242,11 @@ func (w *wiring) buildAttestations(ctx context.Context) error {
 	// the org service is constructed before the attestation service.
 	w.orgService.SetOnboardingIssuer(attestation.NewOnboardingIssuer(attestationStore, attestationService))
 	w.attestationHandler = attestation.NewHandler(attestationStore, attestationService, issuerSettingsStore, w.orgStore, attestationIssuerURL(cfg), w.requireUser, w.orgHandler.Authorize)
+	w.eupoaService = eupoa.NewService(eupoa.NewStore(w.pool), w.orgStore, attestationService, attestationService)
+	w.eupoaHandler = eupoa.NewHandler(w.eupoaService, w.requireUser, w.orgHandler.Authorize)
+	w.orgHandler.SetBasisEndedHook(w.eupoaService.BasisEnded)
+	// Catches what no request triggers: a mandate or EU-PoA validity ending, a revoked org.
+	database.Periodic{Name: "eu-poa-reconcile", Interval: eupoa.DefaultReconcileInterval, Runs: w.pool}.Start(ctx, w.eupoaService.ReconcileAll)
 
 	// Org-admin WSCA holder-wallet lifecycle (activate / rotate). It shares the
 	// sealed-secret store + keystore layout with the holder redeem path so a wallet
@@ -1629,6 +1637,7 @@ func (w *wiring) httpServer() *http.Server {
 		w.issuerSettingsHandler,
 		w.themeSettingsHandler,
 		w.attestationHandler,
+		w.eupoaHandler,
 		w.wscaWalletHandler,
 		w.walletUnitHandler,
 		w.notificationsHandler,

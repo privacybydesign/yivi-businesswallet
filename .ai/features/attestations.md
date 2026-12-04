@@ -37,7 +37,9 @@ recipient step and the delivery route. On issue, the created offer is persisted
     - It carries the offer's SHA-256, never the offer: the deeplink is a bearer token.
 - Both link to a **public claim page** (`GET /api/v1/attestations/claim/{token}`,
   unauthenticated, opaque-token-keyed) that renders the QR + open-wallet link and
-  polls to `claimed`. Delivery failures are non-fatal (the issuing UI still shows the
+  polls to `claimed`. It hands out the offer only while the row is `offered`; a
+  cancelled, declined, failed or revoked row returns the status alone, since `Cancel`
+  does not reach the issuer. Delivery failures are non-fatal (the issuing UI still shows the
   QR). Delivery routing + the claim flow are integration-tested.
 
 **Divergences from the v1 design below (deliberate):**
@@ -119,6 +121,7 @@ recipient step and the delivery route. On issue, the created offer is persisted
   LEI claims are `sd: never`, as its rulebook says.
 - Holder: nested claim labels come back as `nestedLabels`. The held detail view says
   whether a rulebook-type credential matches its rulebook (`rulebookViolations`).
+- Issuing an EU-PoA from a granted mandate (claims filled in, revoked with the mandate): see `.ai/features/mandates.md` §6b.
 - Real issuance needs each rulebook's credential config (`we-build-<id>`) on the Veramo
   instance, through the generated GitOps bundle. Until then only the stub issuer issues them.
 **Regulation:** COM(2025) 838 Art 5(1)(a), (f), (g), (h), Art 6(1)(a), (b), (k), (l),
