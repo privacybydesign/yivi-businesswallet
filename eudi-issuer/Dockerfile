@@ -4,7 +4,7 @@
 
 FROM ghcr.io/eu-digital-identity-wallet/eudi-srv-web-issuing-eudiw-py:0.11.0@sha256:13b9a8481f53e1493d57fbbe629ad02c793ae06aabd8860fefbdb92b3602d082 AS upstream
 
-FROM busybox:1.37@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec AS patched
+FROM busybox:1.38@sha256:a46257e06c82ad85242d0d38077d0a52d9896389ca60a1a59d3463db586e5fa4 AS patched
 WORKDIR /src
 COPY --from=upstream /app/app/services/dynamic_formatter.py /app/app/services/formatters.py /app/app/services/revocation_status.py app/services/
 COPY business-wallet.patch .
