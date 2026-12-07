@@ -113,6 +113,20 @@ recipient step and the delivery route. On issue, the created offer is persisted
     with it is refused (`vct_rulebook`).
   - Issued claims are any JSON and are validated against the rulebook schema
     (`invalid_claims`). Organization-defined schemas still take string values only.
+- The issue wizard builds a form from the rulebook schema (`rulebook.Entry.Form`, served on
+  `GET .../attestations/rulebooks` as `form`): a field per claim, objects as groups, arrays as
+  rows, `oneOf` branches as a variant choice. The sample is only placeholders.
+  - Hidden and set server-side by `Entry.Complete` on issue: the protocol claims and
+    `trust_anchor`, `trust_anchor_url`, `schema_version`, `issuance_date` (the latter set to now).
+  - Nothing sets `trust_anchor`/`trust_anchor_url` until WE BUILD gives us a trust anchor, so
+    neither check requires them (`trustAnchorClaims`), like `status`.
+  - Issuer claims (EUCC `issuing_*`, VAT-ID `issuer.*`, LEI `issuing_country`) come from the
+    issuing org's name and EUID (`issuerClaims`); the form shows them read-only and the server
+    overrides whatever the client sends. A value the org lacks stays editable.
+  - An organization recipient's address-book name and EUID prefill EUCC and VAT-ID fields,
+    editable, since the address book is typed in by an admin.
+  - Claim labels: `attestations.rulebookForm.claims` in en/nl; `rulebook-form.test.ts` checks
+    every vendored schema property has one.
 - Validation leaves out what the issuer sets:
   - Protocol claims (`iss`, `iat`, `exp`, `cnf`, …) are not required before issuance.
   - `status` accepts any shape. EUCC, EU-PoA, UBO and LEI define a W3C-style status

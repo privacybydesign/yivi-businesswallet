@@ -552,8 +552,56 @@ export function declineCredentialOffer(
   );
 }
 
-// A WE BUILD attestation rulebook a schema can be imported from, with a sample
-// of valid claims the issue form starts from.
+// One claim of a rulebook's issue form, as the backend builds it from the
+// rulebook's JSON schema (rulebook.Field).
+export interface RulebookField {
+  key: string;
+  label: string;
+  type: string;
+  required?: boolean;
+  enum?: string[];
+  pattern?: string;
+  format?: string;
+  minLength?: number;
+  minimum?: number;
+  maximum?: number;
+  minItems?: number;
+  fields?: RulebookField[];
+  variants?: RulebookVariant[];
+  item?: RulebookField;
+}
+
+export interface RulebookVariant {
+  key: string;
+  fields: RulebookField[];
+}
+
+export const rulebookFieldSchema: z.ZodType<RulebookField> = z.lazy(() =>
+  z.object({
+    key: z.string(),
+    label: z.string(),
+    type: z.string(),
+    required: z.boolean().optional(),
+    enum: z.array(z.string()).optional(),
+    pattern: z.string().optional(),
+    format: z.string().optional(),
+    minLength: z.number().optional(),
+    minimum: z.number().optional(),
+    maximum: z.number().optional(),
+    minItems: z.number().optional(),
+    fields: z.array(rulebookFieldSchema).optional(),
+    variants: z
+      .array(
+        z.object({ key: z.string(), fields: z.array(rulebookFieldSchema) }),
+      )
+      .optional(),
+    item: rulebookFieldSchema.optional(),
+  }),
+);
+
+// A WE BUILD attestation rulebook a schema can be imported from: its issue form,
+// a sample of valid claims for the form's placeholders, and the issuer claims the
+// server sets from the calling organization.
 export const attestationRulebookSchema = z.object({
   id: z.string(),
   vct: z.string(),
@@ -562,6 +610,8 @@ export const attestationRulebookSchema = z.object({
   upstream: z.string(),
   attributes: z.array(attestationAttributeSchema),
   sample: z.record(z.string(), z.unknown()),
+  form: z.array(rulebookFieldSchema),
+  issuerClaims: z.record(z.string(), z.unknown()),
 });
 
 export type AttestationRulebook = z.infer<typeof attestationRulebookSchema>;
@@ -576,6 +626,26 @@ export function getAttestationRulebooks(
     schema: attestationRulebookListSchema,
     signal,
   });
+}
+
+// What the issue form fills in for a recipient organization, from the issuing
+// organization's own address book.
+export const rulebookRecipientSchema = z.object({
+  claims: z.record(z.string(), z.unknown()),
+});
+
+export type RulebookRecipient = z.infer<typeof rulebookRecipientSchema>;
+
+export function getRulebookRecipient(
+  slug: string,
+  rulebookId: string,
+  address: string,
+  signal?: AbortSignal,
+): Promise<RulebookRecipient> {
+  return request(
+    `${base(slug)}/rulebooks/${encodeURIComponent(rulebookId)}/recipient?address=${encodeURIComponent(address)}`,
+    { schema: rulebookRecipientSchema, signal },
+  );
 }
 
 export async function importAttestationRulebook(

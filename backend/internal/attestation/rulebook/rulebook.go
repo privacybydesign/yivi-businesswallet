@@ -60,6 +60,11 @@ var protocolClaims = map[string]struct{}{
 // and SD-JWT VC use. Until WE BUILD settles that, the mismatch must not fail validation.
 const statusClaim = "status"
 
+// trustAnchorClaims point at a trust anchor that WE BUILD has not given us yet,
+// so nothing can set them. Until it does, a credential without one must not
+// fail its rulebook, as with statusClaim.
+var trustAnchorClaims = map[string]struct{}{"trust_anchor": {}, "trust_anchor_url": {}}
+
 // Entry is one rulebook in the catalogue.
 type Entry struct {
 	ID          string `json:"id"`
@@ -81,6 +86,7 @@ type compiledSchemas struct {
 	payload *jsonschema.Schema
 	doc     map[string]any
 	sample  map[string]any
+	order   map[string][]string
 }
 
 // Attribute is one top-level claim of a rulebook, in the shape an attestation
@@ -163,7 +169,7 @@ func ForVCT(vct string) (*Entry, bool) {
 }
 
 // Sample returns a fresh copy of the rulebook's sample data claims (protocol
-// claims and sample-file annotations removed), for prefilling the issue form.
+// claims and sample-file annotations removed), for the issue form's placeholders.
 func (e *Entry) Sample() map[string]any {
 	out := make(map[string]any)
 	props := properties(e.compiled.doc)
@@ -300,12 +306,20 @@ func compile(e *Entry) (compiledSchemas, error) {
 	}
 
 	payloadDoc := acceptAnyStatus(doc)
+	if req, ok := payloadDoc["required"].([]any); ok {
+		payloadDoc["required"] = slices.DeleteFunc(req, func(v any) bool {
+			s, _ := v.(string)
+			_, pending := trustAnchorClaims[s]
+			return pending
+		})
+	}
 	claimsDoc := acceptAnyStatus(doc)
 	if req, ok := claimsDoc["required"].([]any); ok {
 		claimsDoc["required"] = slices.DeleteFunc(req, func(v any) bool {
 			s, _ := v.(string)
 			_, protocol := protocolClaims[s]
-			return protocol
+			_, set := issuerSetClaims[s]
+			return protocol || set
 		})
 	}
 
@@ -317,7 +331,7 @@ func compile(e *Entry) (compiledSchemas, error) {
 	if err != nil {
 		return compiledSchemas{}, err
 	}
-	return compiledSchemas{claims: claims, payload: payload, doc: doc, sample: sample}, nil
+	return compiledSchemas{claims: claims, payload: payload, doc: doc, sample: sample, order: propertyOrders(raw)}, nil
 }
 
 // acceptAnyStatus returns a fresh copy of the schema whose status claim accepts any

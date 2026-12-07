@@ -2553,6 +2553,45 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+  /api/v1/orgs/{slug}/attestations/rulebooks/{id}/recipient:
+    parameters:
+      - name: slug
+        in: path
+        required: true
+        schema:
+          type: string
+        description: Organisation slug.
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+        description: Rulebook id (eucc, eu-poa, lei, vat-id, ubo).
+      - name: address
+        in: query
+        required: true
+        schema:
+          type: string
+        description: QERDS address of the recipient organisation.
+    get:
+      tags: [attestation]
+      summary: Claims the issue form fills in for a recipient organisation
+      description: Returns the rulebook claims the caller's own address book entry for the address fills (name, EUID). The organisation behind the address is never read. Requires an administrator role in the organisation.
+      responses:
+        '2XX':
+          description: Successful response.
+          content:
+            application/json:
+              schema:
+                description: Response payload; shape depends on the endpoint.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /api/v1/orgs/{slug}/attestations/rulebooks/{id}/import:
     parameters:
       - name: slug

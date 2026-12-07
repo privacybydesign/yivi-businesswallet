@@ -106,9 +106,11 @@ func (s *Store) GetTemplate(ctx context.Context, orgID, id uuid.UUID) (Template,
 // GetTemplateDetail resolves the template + schema fields the issue flow needs.
 func (s *Store) GetTemplateDetail(ctx context.Context, orgID, id uuid.UUID) (TemplateDetail, error) {
 	const query = `SELECT t.id, t.organization_id, t.name, t.default_attributes, t.validity_seconds,
-			s.vct, s.credential_config_id, s.subject_type, s.attributes, s.qualified, COALESCE(s.rulebook, '')
+			s.vct, s.credential_config_id, s.subject_type, s.attributes, s.qualified, COALESCE(s.rulebook, ''),
+			COALESCE(o.euid, '')
 		FROM attestation_templates t
 		JOIN attestation_schemas s ON s.id = t.schema_id
+		JOIN organizations o ON o.id = t.organization_id
 		WHERE t.organization_id = $1 AND t.id = $2`
 	var (
 		d               TemplateDetail
@@ -119,6 +121,7 @@ func (s *Store) GetTemplateDetail(ctx context.Context, orgID, id uuid.UUID) (Tem
 	err := s.db.QueryRow(ctx, query, orgID, id).Scan(
 		&d.ID, &d.OrganizationID, &d.Name, &defaultAttrsRaw, &validitySeconds,
 		&d.SchemaVCT, &d.CredentialConfigID, &d.SubjectType, &schemaAttrsRaw, &d.Qualified, &d.SchemaRulebook,
+		&d.IssuerEUID,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return TemplateDetail{}, ErrTemplateNotFound
