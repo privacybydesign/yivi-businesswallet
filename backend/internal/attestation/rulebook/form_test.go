@@ -1,7 +1,6 @@
 package rulebook
 
 import (
-	"errors"
 	"testing"
 	"time"
 )
@@ -148,10 +147,20 @@ func TestClaimsValidationNoLongerNeedsIssuerSetClaims(t *testing.T) {
 	if err := e.ValidateClaims(claims); err != nil {
 		t.Errorf("vat-id without trust_anchor: %v", err)
 	}
-	err := e.ValidatePayload(claims)
-	var ve *ValidationError
-	if !errors.As(err, &ve) {
-		t.Errorf("payload without trust_anchor passed, want the full schema to still require it")
+}
+
+// TestPayloadPassesWithoutATrustAnchor: no one gives us a trust anchor yet, so
+// a credential the issuer signed must not fail its rulebook on that alone.
+func TestPayloadPassesWithoutATrustAnchor(t *testing.T) {
+	e, _ := Get("vat-id")
+	payload := e.Sample()
+	delete(payload, "trust_anchor")
+	payload["vct"] = e.VCT
+	payload["iss"] = "https://issuer.example"
+	payload["iat"] = 1767135600
+	payload["exp"] = 1798671600
+	if err := e.ValidatePayload(payload); err != nil {
+		t.Errorf("vat-id payload without trust_anchor: %v", err)
 	}
 }
 

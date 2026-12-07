@@ -118,6 +118,8 @@ recipient step and the delivery route. On issue, the created offer is persisted
   rows, `oneOf` branches as a variant choice. The sample is only placeholders.
   - Hidden and set server-side by `Entry.Complete` on issue: the protocol claims and
     `trust_anchor`, `trust_anchor_url`, `schema_version`, `issuance_date` (the latter set to now).
+  - Nothing sets `trust_anchor`/`trust_anchor_url` until WE BUILD gives us a trust anchor, so
+    neither check requires them (`trustAnchorClaims`), like `status`.
   - Issuer claims (EUCC `issuing_*`, VAT-ID `issuer.*`, LEI `issuing_country`) come from the
     issuing org's name and EUID (`issuerClaims`); the form shows them read-only and the server
     overrides whatever the client sends. A value the org lacks stays editable.

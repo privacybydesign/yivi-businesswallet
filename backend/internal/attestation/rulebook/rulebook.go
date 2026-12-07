@@ -60,6 +60,11 @@ var protocolClaims = map[string]struct{}{
 // and SD-JWT VC use. Until WE BUILD settles that, the mismatch must not fail validation.
 const statusClaim = "status"
 
+// trustAnchorClaims point at a trust anchor that WE BUILD has not given us yet,
+// so nothing can set them. Until it does, a credential without one must not
+// fail its rulebook, as with statusClaim.
+var trustAnchorClaims = map[string]struct{}{"trust_anchor": {}, "trust_anchor_url": {}}
+
 // Entry is one rulebook in the catalogue.
 type Entry struct {
 	ID          string `json:"id"`
@@ -301,6 +306,13 @@ func compile(e *Entry) (compiledSchemas, error) {
 	}
 
 	payloadDoc := acceptAnyStatus(doc)
+	if req, ok := payloadDoc["required"].([]any); ok {
+		payloadDoc["required"] = slices.DeleteFunc(req, func(v any) bool {
+			s, _ := v.(string)
+			_, pending := trustAnchorClaims[s]
+			return pending
+		})
+	}
 	claimsDoc := acceptAnyStatus(doc)
 	if req, ok := claimsDoc["required"].([]any); ok {
 		claimsDoc["required"] = slices.DeleteFunc(req, func(v any) bool {
