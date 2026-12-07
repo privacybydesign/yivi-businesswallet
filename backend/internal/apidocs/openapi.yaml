@@ -2576,7 +2576,7 @@ paths:
     get:
       tags: [attestation]
       summary: Claims the issue form fills in for a recipient organisation
-      description: Returns the rulebook claims the caller's own address book entry for the address fills (name, EUID). The organisation behind the address is never read. Requires an administrator role in the organisation.
+      description: Returns the rulebook claims the caller's own address book entry for the address fills (name, EUID), and `request`, the caller's newest credential request to that address for its EBWOID (`sent`, `completed`, `failed` or `expired`; null when it never asked). Once the recipient answered, the register's name and EUID from that verified answer fill the claims instead. The organisation behind the address is never read. Requires an administrator role in the organisation.
       responses:
         '2XX':
           description: Successful response.

@@ -5767,6 +5767,17 @@ export const en = {
       deliveryQr: "Show QR code",
       deliveryEmail: "Send by e-mail",
       selectContact: "Select an organization…",
+      recipientRequest: {
+        none: "{{name}} can share its company data from the register with you. It gets a request in its own wallet and decides whether to share. Its name and EUID then fill in here.",
+        ask: "Ask {{name}} for its company data",
+        sent: "Waiting for {{name}} to share its company data. You can keep filling in the form meanwhile.",
+        completed:
+          "Filled in from the company data {{name}} shared on {{date}}. Check and change it where needed.",
+        failed:
+          "{{name}} declined, or its answer could not be verified. Nothing was filled in.",
+        expired: "{{name}} did not answer in time. Nothing was filled in.",
+        askAgain: "Ask again",
+      },
       noContacts: "No organizations in your address book yet.",
       manageContacts: "Add a contact",
       recipientRequired: "Choose a recipient.",

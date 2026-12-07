@@ -61,7 +61,7 @@ type handlerStore interface {
 }
 
 type recipientStore interface {
-	RulebookRecipient(ctx context.Context, orgID uuid.UUID, address string) (rulebook.Recipient, error)
+	RulebookRecipient(ctx context.Context, orgID uuid.UUID, address string) (rulebook.Recipient, *RecipientRequest, error)
 }
 
 type issuanceService interface {
