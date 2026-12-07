@@ -23,8 +23,6 @@ interface Context {
   attempted: boolean;
   labelOf: (field: RulebookField) => string;
   optionLabel: (option: string) => string;
-  // Paths whose value comes from the KVK register: shown read-only.
-  registerPaths: Set<string>;
   showOptional: boolean;
 }
 
@@ -49,7 +47,6 @@ export function RulebookForm({
   sample,
   errors,
   attempted,
-  registerPaths,
 }: Readonly<{
   fields: RulebookField[];
   group: FormGroup;
@@ -58,7 +55,6 @@ export function RulebookForm({
   sample: Record<string, unknown>;
   errors: Record<string, FieldError>;
   attempted: boolean;
-  registerPaths: Set<string>;
 }>): React.JSX.Element {
   const { t } = useTranslation();
   const [showOptional, setShowOptional] = useState(false);
@@ -75,7 +71,6 @@ export function RulebookForm({
     attempted,
     labelOf: (field) => labels[field.key] ?? field.label,
     optionLabel: (option) => options[option] ?? option,
-    registerPaths,
     showOptional,
   };
   return (
@@ -196,17 +191,6 @@ function ClaimField(props: Readonly<ClaimProps>): React.JSX.Element {
         required={field.required}
         value={field.enum ? ctx.optionLabel(locked) : locked}
         hint={t("attestations.rulebookForm.issuerHint")}
-      />
-    );
-  }
-  if (typeof value === "string" && ctx.registerPaths.has(path.join("."))) {
-    return (
-      <LockedField
-        id={fieldId(path)}
-        label={label}
-        required={field.required}
-        value={field.enum ? ctx.optionLabel(value) : value}
-        hint={t("attestations.rulebookForm.registerHint")}
       />
     );
   }

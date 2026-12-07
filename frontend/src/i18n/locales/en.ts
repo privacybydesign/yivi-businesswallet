@@ -5532,7 +5532,6 @@ export const en = {
     rulebookForm: {
       showOptional: "Show optional fields",
       hideOptional: "Hide optional fields",
-      registerHint: "From the KVK register.",
       options: {
         AMLOfficerDeclaration: "AML officer declaration",
         ANNULLED: "Annulled",

@@ -5643,7 +5643,6 @@ export const nl: Translation<typeof en> = {
     rulebookForm: {
       showOptional: "Optionele velden tonen",
       hideOptional: "Optionele velden verbergen",
-      registerHint: "Uit het KVK-handelsregister.",
       options: {
         AMLOfficerDeclaration: "Verklaring van de Wwft-functionaris",
         ANNULLED: "Nietig verklaard",

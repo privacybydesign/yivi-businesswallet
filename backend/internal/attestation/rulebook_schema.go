@@ -91,12 +91,10 @@ func (h *Handler) listRulebooks(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
-// RulebookRecipientView is what the issue form fills in for a recipient.
-// Confirmed: the values come from the KVK register, so the form shows the
-// plain ones read-only.
+// RulebookRecipientView is what the issue form fills in for a recipient, from
+// the issuing organization's own address book.
 type RulebookRecipientView struct {
-	Claims    map[string]any `json:"claims"`
-	Confirmed bool           `json:"confirmed"`
+	Claims map[string]any `json:"claims"`
 }
 
 func (h *Handler) rulebookRecipient(w http.ResponseWriter, r *http.Request) error {
@@ -113,7 +111,7 @@ func (h *Handler) rulebookRecipient(w http.ResponseWriter, r *http.Request) erro
 	if err != nil {
 		return fmt.Errorf("rulebook recipient: %w", err)
 	}
-	respond.JSON(w, r, http.StatusOK, RulebookRecipientView{Claims: rb.RecipientClaims(recipient), Confirmed: recipient.Confirmed})
+	respond.JSON(w, r, http.StatusOK, RulebookRecipientView{Claims: rb.RecipientClaims(recipient)})
 	return nil
 }
 

@@ -164,49 +164,20 @@ func TestPayloadPassesWithoutATrustAnchor(t *testing.T) {
 	}
 }
 
-func TestRecipientClaimsFromTheRegister(t *testing.T) {
+func TestRecipientClaimsFromTheAddressBook(t *testing.T) {
 	e, _ := Get("eucc")
-	got := e.RecipientClaims(Recipient{
-		Name: "Supplier", LegalName: "Supplier B.V.", EUID: "NLNHR.12345678", Confirmed: true, Active: true,
-		Representatives: []Representative{
-			{FullName: "Jan Jansen", Authority: "sole"},
-			{FullName: "Piet Pieters", Authority: "jointly"},
-			{FullName: "Zonder Regel", Authority: "beperkt"},
-		},
-	})
-	want := map[string]any{
-		"legal_person_name": "Supplier B.V.", "legal_person_id": "NLNHR.12345678",
-		"registration_member_state": "NL", "legal_person_status": "active",
-		"authentic_source_id": "NLNHR", "authentic_source_name": "Kamer van Koophandel",
+	got := e.RecipientClaims(Recipient{Name: "Supplier", LegalName: "Supplier B.V.", EUID: "NLNHR.12345678"})
+	want := map[string]any{"legal_person_name": "Supplier B.V.", "legal_person_id": "NLNHR.12345678", "registration_member_state": "NL"}
+	if len(got) != len(want) {
+		t.Errorf("claims = %v, want only %v", got, want)
 	}
 	for k, v := range want {
 		if got[k] != v {
 			t.Errorf("%s = %v, want %v", k, got[k], v)
 		}
 	}
-	reps, _ := got["legal_representative"].([]any)
-	if len(reps) != 2 {
-		t.Fatalf("legal_representative = %v, want the two board members with a signatory rule", got["legal_representative"])
-	}
-	first, _ := reps[0].(map[string]any)
-	if first["full_name"] != "Jan Jansen" || first["signatory_rule"] != "alone" || first["date_of_birth"] != nil {
-		t.Errorf("first representative = %v", first)
-	}
-	if second, _ := reps[1].(map[string]any); second["signatory_rule"] != "joint" {
-		t.Errorf("second representative = %v, want joint", second)
-	}
-}
-
-func TestRecipientClaimsFromTheAddressBookTakeNoRegisterFacts(t *testing.T) {
-	e, _ := Get("eucc")
-	got := e.RecipientClaims(Recipient{Name: "Supplier", EUID: "NLNHR.12345678"})
-	if got["legal_person_name"] != "Supplier" || got["legal_person_id"] != "NLNHR.12345678" {
-		t.Errorf("claims = %v, want the address book name and EUID", got)
-	}
-	for _, k := range []string{"authentic_source_id", "authentic_source_name", "legal_person_status", "legal_representative"} {
-		if _, ok := got[k]; ok {
-			t.Errorf("%s set from an unconfirmed address book entry", k)
-		}
+	if name := e.RecipientClaims(Recipient{Name: "Supplier"})["legal_person_name"]; name != "Supplier" {
+		t.Errorf("legal_person_name without a legal name = %v, want the contact name", name)
 	}
 }
 

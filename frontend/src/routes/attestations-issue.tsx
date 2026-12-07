@@ -141,29 +141,6 @@ const EMPTY_IDENTIFIER: Record<IdentifierField, string> = {
   other: "",
 };
 
-// The dotted paths of the plain values in nested claims; arrays are left out.
-function scalarPaths(
-  claims: Record<string, unknown>,
-  prefix = "",
-): Set<string> {
-  const out = new Set<string>();
-  for (const [key, value] of Object.entries(claims)) {
-    const path = prefix === "" ? key : `${prefix}.${key}`;
-    if (typeof value === "string") {
-      out.add(path);
-    } else if (
-      typeof value === "object" &&
-      value !== null &&
-      !Array.isArray(value)
-    ) {
-      scalarPaths(value as Record<string, unknown>, path).forEach((p) =>
-        out.add(p),
-      );
-    }
-  }
-  return out;
-}
-
 interface Props {
   slug: string;
   templates: AttestationTemplate[];
@@ -238,9 +215,6 @@ export function AttestationIssueWizard({
       emptyGroup(rulebookFields),
       recipientData?.claims ?? {},
     );
-  const registerPaths = recipientData?.confirmed
-    ? scalarPaths(recipientData.claims)
-    : new Set<string>();
   const claimErrors = formErrors(rulebookFields, claimsGroup, issuerClaims);
   const claimsValid =
     rulebook !== undefined && Object.keys(claimErrors).length === 0;
@@ -886,7 +860,6 @@ export function AttestationIssueWizard({
           sample={rulebook.sample}
           errors={claimErrors}
           attempted={attempted}
-          registerPaths={registerPaths}
         />
       );
     }

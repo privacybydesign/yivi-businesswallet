@@ -628,11 +628,10 @@ export function getAttestationRulebooks(
   });
 }
 
-// What the issue form fills in for a recipient organization. Confirmed: the
-// values come from the KVK register, and the form shows them read-only.
+// What the issue form fills in for a recipient organization, from the issuing
+// organization's own address book.
 export const rulebookRecipientSchema = z.object({
   claims: z.record(z.string(), z.unknown()),
-  confirmed: z.boolean(),
 });
 
 export type RulebookRecipient = z.infer<typeof rulebookRecipientSchema>;
