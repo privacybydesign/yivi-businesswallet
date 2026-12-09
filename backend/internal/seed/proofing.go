@@ -425,6 +425,8 @@ var demoProofingOrgs = []demoProofingOrg{
 		},
 		theme: odixusTheme,
 	},
+	caesarOverheidProofing,
+	vianovaProofing,
 }
 
 // seededFlows is o's own flows, each keeping a session's personal data for o's
