@@ -155,7 +155,11 @@ export function FlowWizard({
   const refusal = isRefusal(check.error)
     ? proofingErrorMessage(check.error, t)
     : null;
-  const requiresIdentity = identityRequired(modes.diplomas, modes.employment);
+  const requiresIdentity = identityRequired(
+    modes.diplomas,
+    modes.employment,
+    modes.vog,
+  );
   const invalid = flowDraftError(draft, requiresIdentity, locales);
   const keep = keepFor(draft, settings.data, t);
   const journey = useJourney(state, resolved, draft, keep);

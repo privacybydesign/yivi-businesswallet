@@ -60,7 +60,7 @@ const requestColumns = `r.id, r.organization_id, r.requested_by,
 	` + stepReviewColumns + `,
 	r.employment, r.employment_ciphertext, r.employment_added_at, COALESCE(r.review_reason, ''),
 	r.document_scan, COALESCE(r.document_scan_transaction_id, ''), r.document_scanned_at, ` + purgeAtColumn + `,
-	` + sealChecksColumn + `, r.test, r.brand_id`
+	` + sealChecksColumn + `, r.test, r.brand_id, r.vog, r.vog_ciphertext, r.vog_added_at`
 
 // inOrgMode keeps a request r to the mode its org is in now: a test org sees
 // only its test requests, a live org only its real ones.
@@ -248,7 +248,7 @@ func (s *RequestStore) scanRequest(row pgx.Row) (Request, error) {
 	var tokenCT []byte
 	var sessionExpiresAt, sessionEndedAt *time.Time
 	var sessionTTLSeconds int
-	var nameCT, birthDateCT, addressCT, employmentCT []byte
+	var nameCT, birthDateCT, addressCT, employmentCT, vogCT []byte
 	var sealChecksJSON []byte
 	var retentionDays, legalMonths, overrideSeconds, heldSessions *int
 	var heldUntil *time.Time
@@ -262,7 +262,7 @@ func (s *RequestStore) scanRequest(row pgx.Row) (Request, error) {
 		&heldSessions, &heldUntil, &overrideSeconds,
 		&r.Address, &addressCT, &r.AddressAddedAt, &r.AddressReview, &r.AddressReviewedAt, &r.EmploymentReview, &r.EmploymentReviewedAt, &r.DiplomasReview, &r.DiplomasReviewedAt, &r.StepReviewDueAt, &r.IdentityReviewedAt, &r.Employment, &employmentCT, &r.EmploymentAddedAt, &r.ReviewReason,
 		&r.DocumentScan, &r.documentScanTransactionID, &r.DocumentScannedAt, &r.PurgeAt,
-		&sealChecksJSON, &r.Test, &r.BrandID); err != nil {
+		&sealChecksJSON, &r.Test, &r.BrandID, &r.VOG, &vogCT, &r.VOGAddedAt); err != nil {
 		return Request{}, err
 	}
 	if err := readSealChecks(&r, sealChecksJSON); err != nil {
@@ -284,7 +284,7 @@ func (s *RequestStore) scanRequest(row pgx.Row) (Request, error) {
 	if r.expectedBirthDate, err = s.openSealed(r.ID, "expected birth date", birthDateCT); err != nil {
 		return Request{}, err
 	}
-	if err := s.openSubjectDetails(&r, addressCT, employmentCT); err != nil {
+	if err := s.openSubjectDetails(&r, addressCT, employmentCT, vogCT); err != nil {
 		return Request{}, err
 	}
 	if sessionID != nil {
@@ -306,9 +306,9 @@ func (s *RequestStore) scanRequest(row pgx.Row) (Request, error) {
 	return r, nil
 }
 
-// openSubjectDetails decrypts the subject's address and employment statement
-// into r, each where the request holds one.
-func (s *RequestStore) openSubjectDetails(r *Request, addressCT, employmentCT []byte) error {
+// openSubjectDetails decrypts the subject's address, employment statement and
+// VOG into r, each where the request holds one.
+func (s *RequestStore) openSubjectDetails(r *Request, addressCT, employmentCT, vogCT []byte) error {
 	if addressCT != nil {
 		addr, err := s.decryptAddress(r.ID, addressCT)
 		if err != nil {
@@ -322,6 +322,13 @@ func (s *RequestStore) openSubjectDetails(r *Request, addressCT, employmentCT []
 			return err
 		}
 		r.SubjectEmployment = emp
+	}
+	if vogCT != nil {
+		v, err := s.decryptVOG(r.ID, vogCT)
+		if err != nil {
+			return err
+		}
+		r.SubjectVOG = v
 	}
 	return nil
 }
@@ -400,6 +407,8 @@ type NewStoredRequest struct {
 	Address AddressMode
 	// Employment is the flow's EmploymentMode at send; empty is off.
 	Employment EmploymentMode
+	// VOG is the flow's VOGMode at send; empty is off.
+	VOG VOGMode
 	// ReferencePhoto is a hosted request's reference photo, held sealed until
 	// its subject starts the session (ReferencePhoto); nil for none.
 	ReferencePhoto *proofingprovider.Image
@@ -446,17 +455,18 @@ func (s *RequestStore) Create(ctx context.Context, in NewStoredRequest) (Request
 			 flow_id, flow_name, flow_version, link_expires_at, api_key_id, method, required_assurance_level,
 			 link_token_hash, redirect_url, language, diplomas, expects_subject, expected_birth_date_ciphertext,
 			 reference_photo_ciphertext, reference_photo_mime, flow_kind, retention_override_seconds, address, employment,
-			 document_scan, brand_id, test)
+			 document_scan, brand_id, test, vog)
 			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, NULLIF($13, ''), NULLIF($14, ''),
 				$15, NULLIF($16, ''), NULLIF($17, ''), COALESCE(NULLIF($18, ''), 'off'),
 				$19, $20, $21, $22, COALESCE(NULLIF($23, ''), 'identity'), NULLIF($24, 0), COALESCE(NULLIF($25, ''), 'off'),
-				COALESCE(NULLIF($26, ''), 'off'), $27, $28, (SELECT test_mode FROM organizations WHERE id = $2))`
+				COALESCE(NULLIF($26, ''), 'off'), $27, $28, (SELECT test_mode FROM organizations WHERE id = $2),
+				COALESCE(NULLIF($29, ''), 'off'))`
 		if _, err := q.Exec(ctx, insert, in.ID, in.OrgID, in.RequestedBy, in.Subject.UserID, string(in.Subject.Kind),
 			in.Subject.Name, in.Subject.Email, in.Flow.ID, in.Flow.Name, in.Flow.Version, in.LinkExpiresAt,
 			in.APIKeyID, string(in.Method), in.Flow.RequiredAssuranceLevel, in.LinkTokenHash,
 			in.RedirectURL, string(in.Language), string(in.Diplomas), birthDateCT != nil, birthDateCT,
 			photoCT, photoMime, string(in.FlowKind), in.Flow.RetentionOverrideSeconds, string(in.Address),
-			string(in.Employment), takesDocumentPhoto(in.Flow), in.BrandID); err != nil {
+			string(in.Employment), takesDocumentPhoto(in.Flow), in.BrandID, string(in.VOG)); err != nil {
 			return fmt.Errorf("proofing: create request org %s: %w", in.OrgID, err)
 		}
 
@@ -508,6 +518,9 @@ func (in NewStoredRequest) auditFields() map[string]any {
 	}
 	if in.Employment.asked() {
 		fields["employment"] = string(in.Employment)
+	}
+	if in.VOG.asked() {
+		fields["vog"] = string(in.VOG)
 	}
 	if takesDocumentPhoto(in.Flow) {
 		fields["documentScan"] = true
@@ -1340,7 +1353,7 @@ func (s *RequestStore) RecordResultRead(ctx context.Context, req Request) error 
 
 // Purge erases every personal detail the wallet holds of a request (the
 // subject's name and e-mail address, the proofed name, the redirect and Yivi
-// transaction that pointed at the subject, its diplomas, address and employment, a data request's own
+// transaction that pointed at the subject, its diplomas, address, employment and VOG, a data request's own
 // matches, the stored Idempotency-Key answers that name it, and the subject in
 // its audit events) and marks it purged; its outcome stays. A match naming it
 // from another data request stays: that review shows it purged. Audited
@@ -1365,7 +1378,7 @@ func (s *RequestStore) Purge(ctx context.Context, req Request, endSession func(c
 				reference_photo_ciphertext = NULL, reference_photo_mime = NULL, data_export_until = NULL,
 				redirect_url = NULL, yivi_transaction_id = NULL, document_scan_transaction_id = NULL,
 				identity_match_key = NULL, address_ciphertext = NULL,
-				employment_ciphertext = NULL,
+				employment_ciphertext = NULL, vog_ciphertext = NULL,
 				registered_address_ciphertext = NULL,
 				ips_session_ended_at = COALESCE(ips_session_ended_at, now()), updated_at = now()
 			WHERE id = $1 AND purged_at IS NULL AND ips_session_id IS NOT DISTINCT FROM $2`, req.ID, sessionID)

@@ -23,7 +23,7 @@ export const PART_TONES = {
 } as const satisfies Record<PartState, string>;
 
 // The steps the wallet names; another one reads as its kind.
-export const PART_KINDS = ["address", "diplomas", "employment"] as const;
+export const PART_KINDS = ["address", "diplomas", "employment", "vog"] as const;
 export type PartKind = (typeof PART_KINDS)[number];
 
 export function isPartKind(kind: string): kind is PartKind {

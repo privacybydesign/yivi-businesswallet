@@ -41,8 +41,10 @@ import type {
   ProofingMethod,
   ProofingProgress,
   ProofingStep,
+  ProofingVog,
   ProofingYiviStart,
   VerifyTarget,
+  VogMode,
 } from "../api/identity-proofing";
 import { EMPLOYMENT_KIND } from "../api/identity-proofing";
 import {
@@ -143,6 +145,8 @@ export interface VerifyFlowInfo {
   addressMode?: AddressMode;
   // Whether the subject is asked for their UWV Verzekeringsbericht afterwards.
   employmentMode?: EmploymentMode;
+  // Whether the subject is asked for their VOG afterwards.
+  vogMode?: VogMode;
   // The most days the session's data is kept, as the server works it out:
   // the flow's retention when it sets one, else the org's.
   retentionDays: number;
@@ -341,6 +345,14 @@ export function Overview({
       label: t("identityProofing.employment.overview.label"),
       detail: t("identityProofing.employment.overview.detail"),
       reason: why("employment"),
+    });
+  }
+  if (flow.vogMode !== undefined && flow.vogMode !== "off") {
+    items.push({
+      icon: "valid",
+      label: t("identityProofing.vog.overview.label"),
+      detail: t("identityProofing.vog.overview.detail"),
+      reason: why("vog"),
     });
   }
   const { supportContact, privacyUrl } = org.branding;
@@ -612,6 +624,7 @@ export function Session({
   addressMode = "off",
   onAddressStep,
   employmentMode = "off",
+  vogMode = "off",
   onDocumentStep,
 }: Readonly<{
   target: VerifyTarget;
@@ -655,6 +668,8 @@ export function Session({
   // Whether an approved session goes on to the document step for the
   // Verzekeringsbericht; onDocumentStep is told whether that step shows.
   employmentMode?: EmploymentMode;
+  // Whether an approved session goes on to the document step for a VOG.
+  vogMode?: VogMode;
   onDocumentStep?: (active: boolean) => void;
 }>): React.JSX.Element {
   const { t } = useTranslation();
@@ -667,6 +682,9 @@ export function Session({
   // subject has seen what was accepted.
   const [keptUntil, setKeptUntil] = useState<string>();
   const employmentUntil = current.employmentUntil ?? keptUntil;
+  // The same for a VOG just kept: the progress drops vogUntil.
+  const [vogKeptUntil, setVogKeptUntil] = useState<string>();
+  const vogUntil = current.vogUntil ?? vogKeptUntil;
   // The backend still waits for the statement: on continuing, the outcome is
   // the one read after it, kept or rejected for the window.
   const owed = employmentOwed(current);
@@ -680,6 +698,8 @@ export function Session({
     diplomasUntil: current.diplomasUntil,
     employmentMode,
     employmentUntil,
+    vogMode,
+    vogUntil,
     documentsDone,
     employmentOwed: owed,
     secondsLeft,
@@ -763,7 +783,9 @@ export function Session({
   // The statement is still to give, or was just kept on this page.
   const statementAsked =
     employmentMode !== "off" && employmentUntil !== undefined;
-  const documentsUntil = current.diplomasUntil ?? employmentUntil;
+  // The VOG likewise.
+  const vogAsked = vogMode !== "off" && vogUntil !== undefined;
+  const documentsUntil = current.diplomasUntil ?? employmentUntil ?? vogUntil;
   const step = sessionStep({
     view,
     status: current.status,
@@ -791,11 +813,13 @@ export function Session({
             diplomaMode !== "off" && current.diplomasUntil !== undefined
           }
           statementAsked={statementAsked}
+          vogAsked={vogAsked}
           initialDiplomas={diplomas}
           initialUnchecked={current.uncheckedDiplomas ?? 0}
           inReview={inReview}
           settling={documentsDone}
           onKept={() => setKeptUntil(employmentUntil)}
+          onVogKept={() => setVogKeptUntil(vogUntil)}
           onDone={() => {
             setDocumentsDone(true);
             // What was read before the statement is not handed back: a kept
@@ -1159,19 +1183,7 @@ function AskedDocument({
   const { t } = useTranslation();
   const source = DOCUMENT_SOURCES[section];
   return (
-    <li className="border-line rounded-yivi flex flex-col gap-1.5 border px-4 py-3">
-      <span className="flex items-center justify-between gap-3">
-        <span className="text-ink text-[14px] font-semibold">
-          {t(`identityProofing.documents.kinds.${section}`)}
-        </span>
-        <StatusText tone={added ? "green" : "default"}>
-          {t(
-            added
-              ? "identityProofing.documents.added"
-              : "identityProofing.documents.needed",
-          )}
-        </StatusText>
-      </span>
+    <AskedDocumentItem section={section} added={added}>
       <span className={HINT}>
         {t(`identityProofing.${section}.how.login`)}{" "}
         <a
@@ -1186,7 +1198,68 @@ function AskedDocument({
       <span className={HINT}>
         {t(`identityProofing.${section}.how.download`)}
       </span>
+    </AskedDocumentItem>
+  );
+}
+
+// The VOG the step asks for: Justis sends it as a PDF, which is the file
+// validatie.nl can check; there is no portal to download it again.
+function AskedVog({ added }: Readonly<{ added: boolean }>): React.JSX.Element {
+  const { t } = useTranslation();
+  return (
+    <AskedDocumentItem section="vog" added={added}>
+      <span className={HINT}>{t("identityProofing.vog.how.file")}</span>
+    </AskedDocumentItem>
+  );
+}
+
+function AskedDocumentItem({
+  section,
+  added,
+  children,
+}: Readonly<{
+  section: "diplomas" | "employment" | "vog";
+  added: boolean;
+  children: React.ReactNode;
+}>): React.JSX.Element {
+  const { t } = useTranslation();
+  return (
+    <li className="border-line rounded-yivi flex flex-col gap-1.5 border px-4 py-3">
+      <span className="flex items-center justify-between gap-3">
+        <span className="text-ink text-[14px] font-semibold">
+          {t(`identityProofing.documents.kinds.${section}`)}
+        </span>
+        <StatusText tone={added ? "green" : "default"}>
+          {t(
+            added
+              ? "identityProofing.documents.added"
+              : "identityProofing.documents.needed",
+          )}
+        </StatusText>
+      </span>
+      {children}
     </li>
+  );
+}
+
+// A VOG kept: the day Justis issued it and the screening it covers.
+function KeptVog({ kept }: Readonly<{ kept: ProofingVog }>): React.JSX.Element {
+  const { t } = useTranslation();
+  const formatDate = useDateFormatter();
+  return (
+    <div className="bg-success-bg rounded-yivi flex items-start gap-3 px-4 py-3">
+      <Icon name="valid" className="text-success mt-0.5 shrink-0" />
+      <span className="flex min-w-0 flex-col gap-1">
+        <span className="text-ink text-[14px] font-semibold">
+          {t("identityProofing.vog.kept", {
+            date: formatDate(kept.issueDate),
+          })}
+        </span>
+        <span className="text-ink-soft text-[12.5px]">
+          {t("identityProofing.vog.keptChecks")}
+        </span>
+      </span>
+    </div>
   );
 }
 
@@ -1267,22 +1340,26 @@ function DocumentStep({
   until,
   diplomasAsked,
   statementAsked,
+  vogAsked,
   initialDiplomas,
   initialUnchecked,
   inReview,
   settling,
   onKept,
+  onVogKept,
   onDone,
 }: Readonly<{
   target: VerifyTarget;
   until: string;
   diplomasAsked: boolean;
   statementAsked: boolean;
+  vogAsked: boolean;
   initialDiplomas: HostedDiploma[];
   initialUnchecked: number;
   inReview: boolean;
   settling: boolean;
   onKept: () => void;
+  onVogKept: () => void;
   onDone: () => void;
 }>): React.JSX.Element {
   const { t } = useTranslation();
@@ -1291,6 +1368,7 @@ function DocumentStep({
   const fileInput = useRef<HTMLInputElement>(null);
   const [held, setHeld] = useState<HostedDiploma[]>(initialDiplomas);
   const [kept, setKept] = useState<ProofingEmployment>();
+  const [keptVog, setKeptVog] = useState<ProofingVog>();
   const [refused, setRefused] = useState<DocumentVerdict[]>([]);
   const [uncheckedNow, setUncheckedNow] = useState<DocumentVerdict[]>([]);
   // Read once: the progress poll counts this page's uploads too.
@@ -1313,12 +1391,20 @@ function DocumentStep({
     diplomasHeld: diplomasGiven,
     statementAsked,
     statementKept: statementGiven,
+    vogAsked,
+    vogKept: keptVog !== undefined,
     secondsLeft,
   });
   // A diploma can always be added while open; the statement until one is
-  // kept, as one whose seal waits may be the wrong file.
-  const takesMore = open && (diplomasAsked || kept === undefined);
-  const nothingYet = diplomasGiven === 0 && !statementGiven;
+  // kept, as one whose seal waits may be the wrong file; the VOG until one
+  // is kept.
+  const takesMore =
+    open &&
+    (diplomasAsked ||
+      (statementAsked && kept === undefined) ||
+      (vogAsked && keptVog === undefined));
+  const nothingYet =
+    diplomasGiven === 0 && !statementGiven && keptVog === undefined;
 
   function check(files: File[]): void {
     if (files.length === 0) return;
@@ -1335,6 +1421,11 @@ function DocumentStep({
         }
         if (statement !== undefined || split.statementUnchecked) {
           onKept();
+        }
+        const vog = verdicts.find((v) => v.vog)?.vog;
+        if (vog !== undefined) {
+          setKeptVog(vog);
+          onVogKept();
         }
         setUncheckedNow((current) => [...current, ...split.unchecked]);
         setRefused(split.refused);
@@ -1376,6 +1467,7 @@ function DocumentStep({
         {statementAsked && (
           <AskedDocument section="employment" added={statementGiven} />
         )}
+        {vogAsked && <AskedVog added={keptVog !== undefined} />}
       </ul>
 
       {held.length > 0 && (
@@ -1400,6 +1492,7 @@ function DocumentStep({
       )}
 
       {kept !== undefined && <KeptStatement kept={kept} />}
+      {keptVog !== undefined && <KeptVog kept={keptVog} />}
 
       {uncheckedCount > 0 && (
         <p className="bg-tile text-ink rounded-yivi flex items-start gap-3 px-4 py-3 text-[13px]">

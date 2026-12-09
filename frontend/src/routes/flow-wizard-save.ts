@@ -6,6 +6,7 @@ import {
   useSaveFlowAddressMutation,
   useSaveFlowDiplomasMutation,
   useSaveFlowEmploymentMutation,
+  useSaveFlowVogMutation,
 } from "../api/identity-proofing.queries";
 import type { ProofingFlow } from "../api/identity-proofing";
 import {
@@ -36,6 +37,7 @@ export function savedModesOf(editing: EditableFlow | null): FlowModes {
     address: editing?.addressMode ?? "off",
     diplomas: editing?.diplomaMode ?? "off",
     employment: editing?.employmentMode ?? "off",
+    vog: editing?.vogMode ?? "off",
   };
 }
 
@@ -52,7 +54,7 @@ export interface FlowSave {
   ) => void;
 }
 
-// Saves the flow, then its diploma, address and employment settings.
+// Saves the flow, then its diploma, address, employment and VOG settings.
 export function useFlowSave(
   slug: string,
   editing: EditableFlow | null,
@@ -60,7 +62,7 @@ export function useFlowSave(
   const { t } = useTranslation();
   const savedModes = savedModesOf(editing);
   // The flow this wizard already saved, with the spec it was saved with. When
-  // a follow-up save (diplomas, address, employment) fails, a retry must not
+  // a follow-up save (diplomas, address, employment, VOG) fails, a retry must not
   // save the flow again: a create would make a second flow, an edit another
   // version.
   const [saved, setSaved] = useState<{
@@ -75,7 +77,14 @@ export function useFlowSave(
   const saveDiplomas = useSaveFlowDiplomasMutation(slug);
   const saveAddress = useSaveFlowAddressMutation(slug);
   const saveEmployment = useSaveFlowEmploymentMutation(slug);
-  const mutations = [saveFlow, saveDiplomas, saveAddress, saveEmployment];
+  const saveVog = useSaveFlowVogMutation(slug);
+  const mutations = [
+    saveFlow,
+    saveDiplomas,
+    saveAddress,
+    saveEmployment,
+    saveVog,
+  ];
 
   function save(
     draft: ProofingFlowDraft,
@@ -85,16 +94,24 @@ export function useFlowSave(
   ): void {
     const spec = flowSpecFromDraft(draft, askedStepReasons(modes));
     const specKey = JSON.stringify(spec);
-    // The diploma mode, the address, then the employment, each only when it
-    // changed.
+    // The diploma mode, the address, the employment, then the VOG, each only
+    // when it changed.
     const saveSettings = (id: string, then: () => void): void => {
+      const vogThen = (): void =>
+        saveIfChanged(
+          modes.vog,
+          savedModes.vog,
+          (value, onSuccess) =>
+            saveVog.mutate({ flowId: id, mode: value }, { onSuccess }),
+          then,
+        );
       const employmentThen = (): void =>
         saveIfChanged(
           modes.employment,
           savedModes.employment,
           (value, onSuccess) =>
             saveEmployment.mutate({ flowId: id, mode: value }, { onSuccess }),
-          then,
+          vogThen,
         );
       const addressThen = (): void =>
         saveIfChanged(
@@ -124,7 +141,7 @@ export function useFlowSave(
         },
       });
     };
-    // The service holds a required-diplomas or required-employment flow to
+    // The service holds a required-diplomas, -employment or -VOG flow to
     // reading the name and date of birth, in each version and setting.
     // Settings that lift that go before a version that may drop it; otherwise
     // the version goes first, and the settings that need it check the version

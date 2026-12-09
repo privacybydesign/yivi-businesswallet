@@ -176,7 +176,10 @@ function HostedFlow({
     document: page.documentScan !== undefined,
     // The Yivi app shares the registered address: the person enters none.
     address: stepAsked(flow.addressMode) && method !== "yivi_app",
-    documents: stepAsked(flow.diplomaMode) || stepAsked(flow.employmentMode),
+    documents:
+      stepAsked(flow.diplomaMode) ||
+      stepAsked(flow.employmentMode) ||
+      stepAsked(flow.vogMode),
   });
   const [sessionStage, setSessionStage] = useState<
     "document" | "method" | "session" | "done"
@@ -374,6 +377,7 @@ function HostedFlow({
               addressMode={flow.addressMode}
               onAddressStep={setInAddress}
               employmentMode={flow.employmentMode}
+              vogMode={flow.vogMode}
               onDocumentStep={setInDocuments}
               renderEnded={(progress) => (
                 <HostedCheckEnded

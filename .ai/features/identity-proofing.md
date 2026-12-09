@@ -111,7 +111,8 @@ step) + `routes/proofing-verify-steps.tsx` (the upload) (DUO diplomas, §12),
 `matchSubject` in `service.go` (one known person, §13), `address*.go` +
 `routes/proofing-verify-steps.tsx` (`AddressStep`) (the postal address, §16),
 `employment*.go` + `internal/employment` (the UWV Verzekeringsbericht, §17),
-`documents*.go` + `DocumentStep` (the one upload step for both, §20).
+`documents*.go` + `DocumentStep` (the one upload step for all three, §20),
+`vog*.go` + `internal/vog` (the subject's VOG, §21).
 **Depends on:** the Regula Face API (`REGULA_FACE_API_URL`) for every face
 check, and the Idem app's `/api/v1/app/{token}/...` contract
 (`vcmrtd/idem/lib/services/proofing_session_client.dart`).
@@ -3029,7 +3030,8 @@ setting, check, window, request step, webhook and review item.
   - The flow list's summary reads "Upload documents (DUO diploma, UWV
     Verzekeringsbericht)" (`flowStepLabels`).
 - **Upload** (`POST .../requests/{id}/documents`, `POST /proof/{token}/documents`,
-  `documents.go`): up to 11 `file` parts, 5 MiB each. Per file:
+  `documents.go`): up to 12 `file` parts (`MaxDocumentsPerUpload`: 10
+  diplomas, a statement, a VOG), 5 MiB each. Per file:
   1. **Which document**: who sealed it (`verify.SealedBy` with `trust.DUO`,
      `trust.UWV`). It reads the one signature's signer certificate, with no
      trust, no network and no PDFium, so an unvetted PDF never reaches PDFium.
@@ -3039,7 +3041,8 @@ setting, check, window, request step, webhook and review item.
      (`too_many`), a second statement (`duplicate`).
   3. **Otherwise that document's own check** (`checkDiploma`,
      `checkEmployment`), audited, kept and reviewed as on its own route.
-  - The verdict per file adds `kind` (`diploma`, `employment`).
+  - An unsealed file on a request that asks for a VOG is read as one (§21).
+  - The verdict per file adds `kind` (`diploma`, `employment`, `vog`).
   - A check that breaks on the server's side (`fileCheckFailed`: the seal
     unreachable, PDFium, storing it) fails only that file, `check_failed`,
     logged, with nothing of it kept. The files before it are kept already, so
@@ -3100,3 +3103,54 @@ setting, check, window, request step, webhook and review item.
     timeline reads it as the reviewer's check. `fileName` is a personal key,
     stripped at purge.
 
+## 21. VOG of an external (YIV-843)
+
+For a flow that screens a person the org does not employ (an external hired
+through a supplier). Wallet-side only, like §16 and §17. The subject uploads
+the VOG PDF Justis sent them; validatie.nl says whether it is genuine, the
+wallet matches its holder with the chip and keeps the issue date and codes.
+Not member screening (`member-screening-vog.md`): that is the org's own
+members, with a policy, required codes and re-checks. This reuses only its
+`internal/vog` parser and validator.
+
+- **Per flow** (`identity_proofing_flow_settings.vog`, `FlowVOGStore`,
+  `GET`/`PUT .../flows/{id}/vog`, admin): `off` (the default) or `required`,
+  audited `flow_vog_configured`. No `always_review`: a VOG is kept only once
+  validatie.nl confirmed it, so no reviewer decides it.
+  - `required` needs a flow that reads `dg1` (`flow_no_identity`), as §17,
+    and the wizard keeps it (`identityRequired`).
+  - The flow list carries it as `vogMode`; a data request flow asks none; a
+    request snapshots it (`identity_proofing_requests.vog`).
+- **A page, never a mail**: `vog_needs_page` (422).
+- **Upload**: only through `.../documents` (§20). A VOG has no seal, so a
+  file sealed by neither DUO nor UWV, on a request that asks for one, is read
+  as a VOG (`addDocuments`).
+  - Within `VOGWindow` (1 h) of the identity check (`vogUntil`; the hosted
+    progress says `vogGiven`). Kept once: a second is `duplicate`
+    (`vog_closed` on its own).
+- **The check** (`checkVOGFile`, `checkVOG`), in this order:
+  1. Parsed locally (`vog.PDFiumParser`) **before** anything is sent:
+     `ErrNotAVOG` is `not_supported` and never leaves the wallet, so an
+     unsealed diploma is not mailed to Justis. `ErrUnparseable` is
+     `unreadable`.
+  2. validatie.nl (`vog.Validator`, the client retries). Not code 0 is
+     `not_authentic`, audited with the code. Unreachable is `check_failed`
+     for that file only.
+  3. The holder (`diploma.MatchFullName`, given names and surname, date of
+     birth) against `sessionHolder`, else `holder_mismatch`.
+  - Refusals are audited `vog_rejected` (reason, response code); the subject
+    may try another within the window.
+- **Kept**: the issue date, aspect codes and profile codes (`VOG`), sealed in
+  `vog_ciphertext` with `vog_added_at`, audited `vog_added` with the issue
+  date. Never the PDF, the kenmerk, the name or the purpose text.
+  - Shown on the request (`vog`, `vogMode`, `vogUntil`) and the Sessions page
+    (`SessionVog`). `Purge` clears it; the purged check holds it to that.
+- **Step**: `StepVOG` in `extraSteps`, no review item. No VOG in time reads
+  `not_provided` (`VOG_NOT_PROVIDED`), the step's, not the session's.
+- **Config**: `VOG_VALIDATOR_PROVIDER` (`validatie_nl`, the default, or
+  `stub`), shared with member screening; `cmd/api` always wires it.
+  `no_vog_checker` only fires on a service built without it.
+- **Not built** (YIV-843): a webhook `session.vog_added`; the public API-key
+  routes for the flow setting; per-flow required codes and a maximum age;
+  keeping the PDF (YIV-618). Justis' terms for validatie.nl (YIV-847) still
+  apply before a real tenant uses it.

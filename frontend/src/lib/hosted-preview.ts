@@ -113,6 +113,7 @@ export function hostedPreviewPage(input: HostedPreviewInput): HostedProofing {
       diplomaMode: flow?.diplomaMode ?? "off",
       addressMode: flow?.addressMode ?? "off",
       employmentMode: flow?.employmentMode ?? "off",
+      vogMode: flow?.vogMode ?? "off",
       kind: flow?.kind ?? "identity",
       retentionDays: flow?.retentionDays ?? input.dataRetentionDays,
     },

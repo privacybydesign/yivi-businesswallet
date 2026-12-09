@@ -13,6 +13,7 @@ type documentVerdictResponse struct {
 	Accepted    bool             `json:"accepted"`
 	Diploma     *diplomaResponse `json:"diploma,omitempty"`
 	Employment  *Employment      `json:"employment,omitempty"`
+	VOG         *VOG             `json:"vog,omitempty"`
 	Reason      string           `json:"reason,omitempty"`
 	FailedCheck string           `json:"failedCheck,omitempty"`
 }
@@ -21,8 +22,8 @@ func writeDocumentVerdicts(w http.ResponseWriter, r *http.Request, verdicts []Do
 	out := make([]documentVerdictResponse, 0, len(verdicts))
 	for _, v := range verdicts {
 		resp := documentVerdictResponse{
-			FileName: v.FileName, Kind: v.Kind, Employment: v.Employment, Reason: v.Reason, FailedCheck: v.FailedCheck,
-			Accepted: v.Diploma != nil || v.Employment != nil,
+			FileName: v.FileName, Kind: v.Kind, Employment: v.Employment, VOG: v.VOG, Reason: v.Reason, FailedCheck: v.FailedCheck,
+			Accepted: v.Diploma != nil || v.Employment != nil || v.VOG != nil,
 		}
 		if v.Diploma != nil {
 			d := newDiplomaResponse(*v.Diploma)
