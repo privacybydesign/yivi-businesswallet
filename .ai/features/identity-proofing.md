@@ -936,6 +936,17 @@ post-review outcome stay the system's.
   an admin opens an approved, rejected or in-review row and folds
   it into the row's detail list with those photos: one audited read per open
   (`staleTime: Infinity`), and the timeline then shows it.
+  **Document copy** (`document_copy.go`, `internal/documentcopy`):
+  `GET /orgs/{slug}/identity-proofing/requests/{id}/document-copy?locale=`
+  answers an approved check's document photos, front and back as taken, on
+  one A4 PDF under the name (the chip's full name when it has one), date of
+  birth, document kind and issuing state, expiry and the day of the check:
+  the copy a client such as Defensie asks for. Same access and audit as the
+  result (`AdminRequestResult`, `result_read`); 409 `no_document_copy` when
+  the check is not approved or the engine holds no front photo. The PDF is
+  written by hand (Helvetica in WinAnsi, the photos re-encoded as RGB JPEG),
+  so no PDF library or font is embedded. The people table shows "Download
+  copy (PDF)" under the photos of an approved row that has them.
   Keys carry `scopes` (`sessions:write`, `sessions:read`, `results:read`,
   `flows:read`, `flows:write`, `settings:read`, `settings:write`,
   `webhooks:write`); every key gets all of them (migration `20261116090100`

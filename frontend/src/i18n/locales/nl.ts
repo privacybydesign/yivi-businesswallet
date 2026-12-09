@@ -1147,6 +1147,7 @@ export const nl: Translation<typeof en> = {
         selfie: "Selfie",
         documentImage: "Voorkant van het document",
         documentImageBack: "Achterkant van het document",
+        documentCopy: "Kopie downloaden (pdf)",
         none: "Geen identiteit: de controle is niet goedgekeurd.",
         name: "Naam",
         birthDate: "Geboortedatum",

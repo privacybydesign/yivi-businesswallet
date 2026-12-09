@@ -1582,6 +1582,19 @@ export function proofingDataExportUrl(slug: string, requestId: string): string {
   );
 }
 
+// An approved check's copy of the identity document: the photos of its front
+// and back on one PDF page, labelled in language, as a client asks for it.
+export function proofingDocumentCopyUrl(
+  slug: string,
+  requestId: string,
+  language: string,
+): string {
+  const query = new URLSearchParams({ locale: language });
+  return absoluteApiUrl(
+    `${base(slug)}/requests/${encodeURIComponent(requestId)}/document-copy?${query.toString()}`,
+  );
+}
+
 export function hostedDataExportUrl(token: string): string {
   return absoluteApiUrl(`${verifyPath({ kind: "hosted", token })}/data-export`);
 }
