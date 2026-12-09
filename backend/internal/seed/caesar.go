@@ -3,6 +3,7 @@ package seed
 import (
 	"maps"
 
+	"github.com/privacybydesign/yivi-businesswallet/backend/internal/organization"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/proofingengine/flow"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/proofingengine/privacy"
 )
@@ -36,6 +37,10 @@ const (
 // after the request proposed in YIV-602, to be confirmed by Caesar's HR, who
 // is responsible for the data.
 const caesarRetentionDays = 90
+
+// vianovaVogRecheckMonths is how often an employee hands in a new VOG: every
+// three years, HR's plan of 4 December.
+const vianovaVogRecheckMonths = 36
 
 // caesarOverheidPurpose and vianovaPurpose are why each org checks a person.
 const (
@@ -88,6 +93,7 @@ var (
 	}
 	vianovaProofing = demoProofingOrg{
 		slug: vianovaSlug, defaultFlow: flowVianovaOnboarding, retentionDays: caesarRetentionDays,
-		flows: []demoProofingFlow{{def: vianovaOnboarding()}},
+		flows:     []demoProofingFlow{{def: vianovaOnboarding()}},
+		screening: &demoScreening{requiredFor: organization.ScreeningRequiredForEmployees, employeeRecheckIntervalMonths: vianovaVogRecheckMonths},
 	}
 )
