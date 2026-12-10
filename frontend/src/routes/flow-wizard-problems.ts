@@ -21,6 +21,7 @@ import type {
   WizardState,
   WizardStep,
 } from "../lib/flow-wizard";
+import { lowerFirst } from "./flow-wizard-journey";
 import type { NoticeView } from "./flow-wizard-parts";
 
 // The statuses the service refuses a flow with, as saving would.
@@ -115,7 +116,7 @@ export function flowProblems({
       const locale = missingReasonLocales(draft, reasonKey, locales)[0];
       return {
         text: t("identityProofingFlows.wizard.review.problemReason", {
-          item: title.charAt(0).toLowerCase() + title.slice(1),
+          item: lowerFirst(title),
         }),
         fix: () =>
           fix({ step: "explain" }, `flow-reason-${reasonKey}-${locale}`),

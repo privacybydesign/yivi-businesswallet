@@ -580,7 +580,7 @@ export const en = {
       webhookNotFound:
         "The webhook endpoint no longer exists: someone may have removed it. Reload the page.",
       linkStarted:
-        "This link was already opened somewhere else. Carry on there.",
+        "This check was already opened somewhere else. Carry on there.",
       sessionOver: "This session has ended. Start a new one.",
       deviceActive:
         "The Idem app still has this session open: carry on there, or close it first.",
@@ -873,10 +873,13 @@ export const en = {
         intro: "You check your identity with {{sources}}. {{name}} receives:",
         noData: "Only the outcome: whether your identity was verified.",
         why: "Why:",
+        whyButton: "Why this is asked: {{item}}",
+        moreInfo: "More information",
+        yiviPrivacy: "Privacy statement of the Yivi Business Wallet",
         retention_one:
-          "This data is deleted at most {{count}} day after the check ends.",
+          "Yivi deletes this data at most {{count}} day after the check ends. The organisation that asks for the check keeps what it needs.",
         retention_other:
-          "This data is deleted at most {{count}} days after the check ends.",
+          "Yivi deletes this data at most {{count}} days after the check ends. The organisation that asks for the check keeps what it needs.",
         support: "Questions? {{contact}}",
         privacy: "Privacy statement",
         cancel: "Cancel",
@@ -958,7 +961,7 @@ export const en = {
       },
       method: {
         heading: "How do you want to verify?",
-        only: "You verify with the {{app}}: this check works with no other app. Make sure it is on your phone.",
+        only: "You need the {{app}} on your phone for this.",
         yivi: {
           title: "Yivi app",
           detail:
@@ -2934,20 +2937,17 @@ export const en = {
     error: "The review could not be loaded. Try again in a moment.",
   },
   proofLink: {
-    notFound: "This link does not exist, or it was removed.",
+    notFound: "This page does not exist, or it was removed.",
     decline: "Decline",
     declineConfirm: {
-      title: "Decline this request?",
-      message:
-        "{{organization}} does not get your data, and this link stops working. To verify later, ask {{organization}} for a new link.",
+      title: "Do you want to stop?",
+      message: "Your data is not shared. You can try again later.",
       confirm: "Decline",
       back: "Go back",
     },
     errors: {
-      unavailable:
-        "This link can't be used right now. Contact the organisation that sent it to you.",
-      sessionOver:
-        "This session has ended. Ask the organisation that sent you this link for a new one.",
+      unavailable: "This does not work right now. Try again later.",
+      sessionOver: "This session has ended. You can try again later.",
     },
     redirecting: "Taking you back…",
     poweredBy: "Powered by Yivi",
@@ -2961,20 +2961,20 @@ export const en = {
       notStarted:
         "It was not started in time, so nothing was shared with {{name}}.",
       retryTitle: "Want to try again?",
-      retryHint: "Ask {{name}} for a new link.",
+      retryHint: "You can try again later.",
     },
     dataRequest: {
       data_access: {
         intro:
           "You are asking {{organization}} what data is held about you. First confirm who you are.",
         inReview:
-          "Your request was sent to {{organization}} for review. Open this link again later to see the outcome.",
+          "Your request was sent to {{organization}} for review. Come back to this page later to see the outcome.",
       },
       data_erasure: {
         intro:
           "You are asking {{organization}} to delete your data. First confirm who you are.",
         inReview:
-          "Your request was sent to {{organization}} for review. Open this link again later to see the outcome.",
+          "Your request was sent to {{organization}} for review. Come back to this page later to see the outcome.",
       },
       erased: "Your data was deleted.",
       erasedPartly_one:
@@ -2989,9 +2989,9 @@ export const en = {
         reviewer:
           "{{organization}} refused your request. Contact them if you want to know why.",
         lapsed:
-          "{{organization}} did not answer your request within a month. Ask them for a new link.",
+          "{{organization}} did not answer your request within a month. You can make a new request.",
         paused:
-          "{{organization}} could not handle your request just now. Ask them for a new link later.",
+          "{{organization}} could not handle your request just now. Try again later.",
         law: "{{organization}} is required by law to keep your data, so it was not deleted.",
       },
       download: "Download my data",
@@ -3101,6 +3101,11 @@ export const en = {
   access: {
     notMember: "You are not a member of this organization.",
     notExist: "This organization does not exist.",
+  },
+  privacy: {
+    loadError:
+      "The privacy statement could not be loaded. Try again in a moment.",
+    link: "Privacy statement",
   },
   notFound: {
     title: "Page not found",

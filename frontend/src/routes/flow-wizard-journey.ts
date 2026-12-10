@@ -412,8 +412,15 @@ export function thresholdWords(
   return t(`${key}.${word}`, { value: formatFaceMatch(value, language) });
 }
 
-function lowerFirst(text: string): string {
-  return text.charAt(0).toLowerCase() + text.slice(1);
+// A title as it reads inside a sentence: its first letter lowered, unless it
+// opens with an abbreviation ("BSN"), which keeps its capitals.
+export function lowerFirst(text: string): string {
+  const second = text.charAt(1);
+  const abbreviation =
+    second !== "" &&
+    second === second.toUpperCase() &&
+    second !== second.toLowerCase();
+  return abbreviation ? text : text.charAt(0).toLowerCase() + text.slice(1);
 }
 
 function joined(items: readonly string[], t: TFunction): string {

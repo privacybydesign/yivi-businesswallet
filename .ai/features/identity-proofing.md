@@ -1389,7 +1389,21 @@ A link that lapses unstarted is ended by the deadline job (`LapseLinks`,
 audited `session_ended` with `reason: link_lapsed`, webhook `session.expired`).
 
 **Consent and completion.** The overview step is the consent screen (who asks,
-what is collected, why, retention, privacy link). It never shows the flow's name
+what is collected, why, retention, privacy link). "{name} receives:" is
+followed directly by the list; the sentence that the flow's one app is needed
+comes below it. Each item has an icon of its own (`CONSENT_ICONS` in
+`lib/consent.ts`; the house, number, card, portrait, camera and briefcase are
+drawn for the wallet in the IrmaIcons style, which has none). An item's "Why" is
+behind its info button and the retention sentence behind "More information",
+both buttons with `aria-expanded`, not hover. The retention sentence says the
+service deletes and the org keeps what it needs, names no org, and is left off
+a follow-up screen ("One more step"). Under it is a link to the wallet's own privacy
+statement, the public `/privacy` page (`routes/privacy.tsx`, the text in
+`src/content/privacy/<lng>.md`, read by `lib/policy-document.ts`), which the
+login page and the profile link too. The hosted page's texts (`proofLink.*`)
+name no link and tell the person to ask the org for nothing: the same page is
+framed in an org's own page, where there is no link and the org starts the next
+session itself. It never shows the flow's name
 or its assurance level, and the hosted view leaves both out of its `flow`: the
 token alone opens it. The retention it states is the
 server's `retentionDays` (hosted view `flow`, flow list):
@@ -1404,7 +1418,7 @@ no claim for is Idem-only), and tapping one is the start (no radio, no confirm b
 disabled while it runs). The on-screen page follows the same steps. The step
 headings are h1 on the hosted page (`StepRegion headingLevel`) and h2 under the
 on-screen page's title. The overview's Decline asks to confirm first (`ConfirmDialog`:
-"Go back" or Decline, saying the link stops working; it stays open while the
+"Go back" or Decline, saying the data is not shared; it stays open while the
 request is in flight), then calls
 `POST /proof/{token}/decline`, which cancels a link not yet started
 (`DeclineHosted` → `RequestStore.Cancel`, audited `session_cancelled` with the
