@@ -602,7 +602,7 @@ export const nl: Translation<typeof en> = {
       organizationNotFound: "Die organisatie bestaat niet.",
       webhookNotFound:
         "Het webhook-endpoint bestaat niet meer: misschien heeft iemand het verwijderd. Laad de pagina opnieuw.",
-      linkStarted: "Deze link is al ergens anders geopend. Ga daar verder.",
+      linkStarted: "Deze controle is al ergens anders geopend. Ga daar verder.",
       sessionOver: "Deze sessie is afgelopen. Start een nieuwe.",
       deviceActive:
         "De Idem-app heeft deze sessie nog open: ga daar verder, of sluit hem eerst.",
@@ -898,10 +898,13 @@ export const nl: Translation<typeof en> = {
         intro: "Je bevestigt je identiteit met {{sources}}. {{name}} ontvangt:",
         noData: "Alleen de uitkomst: of je identiteit is geverifieerd.",
         why: "Waarom:",
+        whyButton: "Waarom dit wordt gevraagd: {{item}}",
+        moreInfo: "Meer informatie",
+        yiviPrivacy: "Privacyverklaring van de Yivi Business Wallet",
         retention_one:
-          "Deze gegevens worden uiterlijk {{count}} dag na afloop van de controle verwijderd.",
+          "Yivi verwijdert deze gegevens uiterlijk {{count}} dag na afloop van de controle. De organisatie die om de controle vraagt, bewaart wat zij nodig heeft.",
         retention_other:
-          "Deze gegevens worden uiterlijk {{count}} dagen na afloop van de controle verwijderd.",
+          "Yivi verwijdert deze gegevens uiterlijk {{count}} dagen na afloop van de controle. De organisatie die om de controle vraagt, bewaart wat zij nodig heeft.",
         support: "Vragen? {{contact}}",
         privacy: "Privacyverklaring",
         cancel: "Annuleren",
@@ -978,7 +981,7 @@ export const nl: Translation<typeof en> = {
       },
       method: {
         heading: "Hoe wil je je verifiëren?",
-        only: "Je verifieert met de {{app}}: deze controle werkt met geen andere app. Zorg dat die op je telefoon staat.",
+        only: "Je hebt hiervoor de {{app}} op je telefoon nodig.",
         yivi: {
           title: "Yivi-app",
           detail:
@@ -2993,20 +2996,19 @@ export const nl: Translation<typeof en> = {
     error: "De beoordeling kon niet worden geladen. Probeer het zo opnieuw.",
   },
   proofLink: {
-    notFound: "Deze link bestaat niet, of is verwijderd.",
+    notFound: "Deze pagina bestaat niet, of is verwijderd.",
     decline: "Weigeren",
     declineConfirm: {
-      title: "Dit verzoek weigeren?",
+      title: "Wil je stoppen?",
       message:
-        "{{organization}} krijgt je gegevens niet, en deze link werkt daarna niet meer. Wil je later toch verifiëren, vraag {{organization}} dan om een nieuwe link.",
+        "Je gegevens worden niet gedeeld. Je kunt het later opnieuw proberen.",
       confirm: "Weigeren",
       back: "Ga terug",
     },
     errors: {
-      unavailable:
-        "Deze link werkt nu niet. Neem contact op met de organisatie die hem stuurde.",
+      unavailable: "Dit werkt nu niet. Probeer het later opnieuw.",
       sessionOver:
-        "Deze sessie is afgelopen. Vraag de organisatie die je deze link stuurde om een nieuwe.",
+        "Deze sessie is afgelopen. Je kunt het later opnieuw proberen.",
     },
     redirecting: "Je wordt teruggestuurd…",
     poweredBy: "Mogelijk gemaakt door Yivi",
@@ -3020,20 +3022,20 @@ export const nl: Translation<typeof en> = {
       notStarted:
         "De controle is niet op tijd gestart, dus er is niets gedeeld met {{name}}.",
       retryTitle: "Opnieuw proberen?",
-      retryHint: "Vraag {{name}} om een nieuwe link.",
+      retryHint: "Je kunt het later opnieuw proberen.",
     },
     dataRequest: {
       data_access: {
         intro:
           "Je vraagt {{organization}} welke gegevens er van je zijn. Bevestig eerst wie je bent.",
         inReview:
-          "Je verzoek is ter beoordeling naar {{organization}} gestuurd. Open deze link later opnieuw om de uitkomst te zien.",
+          "Je verzoek is ter beoordeling naar {{organization}} gestuurd. Kom later terug op deze pagina om de uitkomst te zien.",
       },
       data_erasure: {
         intro:
           "Je vraagt {{organization}} om je gegevens te verwijderen. Bevestig eerst wie je bent.",
         inReview:
-          "Je verzoek is ter beoordeling naar {{organization}} gestuurd. Open deze link later opnieuw om de uitkomst te zien.",
+          "Je verzoek is ter beoordeling naar {{organization}} gestuurd. Kom later terug op deze pagina om de uitkomst te zien.",
       },
       erased: "Je gegevens zijn verwijderd.",
       erasedPartly_one:
@@ -3048,9 +3050,9 @@ export const nl: Translation<typeof en> = {
         reviewer:
           "{{organization}} heeft je verzoek geweigerd. Neem contact met hen op als je wilt weten waarom.",
         lapsed:
-          "{{organization}} heeft je verzoek niet binnen een maand beantwoord. Vraag hen om een nieuwe link.",
+          "{{organization}} heeft je verzoek niet binnen een maand beantwoord. Je kunt een nieuw verzoek doen.",
         paused:
-          "{{organization}} kon je verzoek nu niet behandelen. Vraag hen later om een nieuwe link.",
+          "{{organization}} kon je verzoek nu niet behandelen. Probeer het later opnieuw.",
         law: "{{organization}} moet je gegevens volgens de wet bewaren, daarom zijn ze niet verwijderd.",
       },
       download: "Mijn gegevens downloaden",
@@ -3160,6 +3162,11 @@ export const nl: Translation<typeof en> = {
   access: {
     notMember: "Je bent geen lid van deze organisatie.",
     notExist: "Deze organisatie bestaat niet.",
+  },
+  privacy: {
+    loadError:
+      "De privacyverklaring kon niet worden geladen. Probeer het zo opnieuw.",
+    link: "Privacyverklaring",
   },
   notFound: {
     title: "Pagina niet gevonden",

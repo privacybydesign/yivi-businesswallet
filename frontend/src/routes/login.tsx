@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useNavigate, useSearchParams } from "react-router";
+import { Link, useNavigate, useSearchParams } from "react-router";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import { useQueryClient } from "@tanstack/react-query";
@@ -14,6 +14,7 @@ import { inviteError } from "../lib/invite-error";
 import type { InviteErrorContent } from "../lib/invite-error";
 import { claimErrorKind } from "../lib/login-error";
 import { usePreAuthOrgTheme } from "../lib/pre-auth-theme";
+import { PRIVACY_PATH } from "../lib/policy-document";
 import { safeReturnTo } from "../lib/return-to";
 import {
   Avatar,
@@ -349,6 +350,14 @@ export default function Login(): React.JSX.Element {
               </>
             )}
           </Card>
+          <p className="mt-4 text-center text-[12.5px]">
+            <Link
+              to={PRIVACY_PATH}
+              className="text-ink-soft font-medium hover:underline"
+            >
+              {t("privacy.link")}
+            </Link>
+          </p>
         </div>
       </div>
     </div>

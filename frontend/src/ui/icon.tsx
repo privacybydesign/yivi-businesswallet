@@ -1,6 +1,9 @@
 /**
- * Yivi iconography. Only the 34 bundled IrmaIcons glyphs are allowed — the
- * design system forbids mixing in Material / Heroicons / Lucide. SVGs are
+ * Yivi iconography. Only the bundled glyphs are allowed — the design system
+ * forbids mixing in Material / Heroicons / Lucide. Most are IrmaIcons; that
+ * set has no house, number, card, portrait, camera or briefcase, so those
+ * (and a plain "i" for info) are drawn here in its style: a 512 grid, a
+ * 32-unit round line, no fill. SVGs are
  * inlined (not <img>) so `fill: currentColor` inherits the surrounding text
  * colour, matching the design system's recolouring rule.
  */
@@ -30,6 +33,8 @@ export type IconName =
   | "arrow_back"
   | "arrow_front"
   | "birthdate"
+  | "briefcase"
+  | "camera"
   | "car"
   | "chevron_down"
   | "chevron_left"
@@ -44,13 +49,17 @@ export type IconName =
   | "filter"
   | "flag"
   | "hide"
+  | "home"
+  | "id_card"
   | "info"
   | "invalid"
   | "lock"
   | "logout"
   | "menu"
+  | "number"
   | "personal"
   | "phone"
+  | "portrait"
   | "question"
   | "scan_qrcode"
   | "search"

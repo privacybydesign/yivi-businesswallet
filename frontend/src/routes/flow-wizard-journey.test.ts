@@ -6,6 +6,7 @@ import {
   flowChanges,
   flowFacts,
   journeyViews,
+  lowerFirst,
   worksInText,
 } from "./flow-wizard-journey";
 
@@ -129,4 +130,19 @@ describe("the template tags", () => {
       );
     },
   );
+});
+
+describe("lowerFirst", () => {
+  it("lowers the first letter of a title", () => {
+    expect(lowerFirst("Hun adres")).toBe("hun adres");
+  });
+
+  it("keeps an abbreviation's capitals", () => {
+    expect(lowerFirst("BSN")).toBe("BSN");
+  });
+
+  it("leaves an empty or one-letter title readable", () => {
+    expect(lowerFirst("")).toBe("");
+    expect(lowerFirst("A")).toBe("a");
+  });
 });

@@ -3,6 +3,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useId,
   useLayoutEffect,
   useRef,
   useState,
@@ -77,6 +78,7 @@ import { useDateFormatter, useMonthFormatter } from "../lib/format-when";
 import { useDebouncedValue } from "../lib/use-debounced-value";
 import { useSecondsLeft } from "../lib/use-seconds-left";
 import { legalReasonIn } from "../lib/legal-retention";
+import { privacyPath } from "../lib/policy-document";
 import {
   PERSON_STEP_TONES,
   isPartKind,
@@ -97,6 +99,7 @@ import {
 } from "../ui";
 import type { DataDisclosureItem, IconName } from "../ui";
 import {
+  CONSENT_ICONS,
   consentDetailKey,
   consentDocuments,
   consentItems,
@@ -162,17 +165,6 @@ const EMPLOYMENT_REVIEW_KEYS = {
 // How long typing a postal code or house number pauses before the address is
 // looked up.
 const ADDRESS_LOOKUP_DEBOUNCE_MS = 300;
-
-const ATTRIBUTE_ICONS: Record<RequestedAttribute, IconName> = {
-  dg1: "personal",
-  age_over: "birthdate",
-  dg11: "personal",
-  dg2: "view",
-  chip_checks: "lock",
-  document_image: "view",
-  selfie: "view",
-  biometrics: "valid",
-};
 
 const METHOD_ICONS: Record<ProofingAppMethod, IconName> = {
   yivi_app: "scan_qrcode",
@@ -281,13 +273,22 @@ export function Overview({
   const { t, i18n } = useTranslation();
   const name = org.branding.displayName || org.name;
   const requested = flow.requestedAttributes ?? [];
-  // The "Why" line of an item, when the flow gives a reason in this language.
-  const why = (key: string): DataDisclosureItem["reason"] => {
+  // The "Why" of an item, behind its info button, when the flow gives a
+  // reason in this language.
+  const why = (key: string, item: string): DataDisclosureItem["reason"] => {
     const text = reasonIn(flow.attributeReasons?.[key], i18n.language);
     return text === undefined
       ? undefined
-      : { label: t("identityProofing.onScreen.overview.why"), text };
+      : {
+          label: t("identityProofing.onScreen.overview.why"),
+          text,
+          toggleLabel: t("identityProofing.onScreen.overview.whyButton", {
+            item,
+          }),
+        };
   };
+  const [moreInfo, setMoreInfo] = useState(false);
+  const moreInfoId = useId();
   const sources = joinSources(
     consent.sources.map((source) =>
       t(`identityProofing.onScreen.consent.sources.${source}`),
@@ -310,37 +311,43 @@ export function Overview({
   };
   const items: DataDisclosureItem[] = consentItems(requested, consent)
     .filter(isRequestedAttribute)
-    .map((value) => ({
-      icon: ATTRIBUTE_ICONS[value],
-      ...consentText(t, value, requested, names),
-      reason: why(value),
-    }));
+    .map((value) => {
+      const text = consentText(t, value, requested, names);
+      return {
+        icon: CONSENT_ICONS[value],
+        ...text,
+        reason: why(value, text.label),
+      };
+    });
   if (flow.addressMode !== undefined && flow.addressMode !== "off") {
+    const label = t("identityProofing.address.overview.label");
     items.push({
-      icon: "personal",
-      label: t("identityProofing.address.overview.label"),
+      icon: CONSENT_ICONS.address,
+      label,
       // The Yivi app shares the registered address: the person enters none.
       detail:
         onlyApp === "yivi_app"
           ? t("identityProofing.address.overview.detailYivi")
           : t("identityProofing.address.overview.detail"),
-      reason: why("address"),
+      reason: why("address", label),
     });
   }
   if (flow.diplomaMode !== undefined && flow.diplomaMode !== "off") {
+    const label = t("identityProofing.diplomas.overview.label");
     items.push({
-      icon: "flag",
-      label: t("identityProofing.diplomas.overview.label"),
+      icon: CONSENT_ICONS.diplomas,
+      label,
       detail: t("identityProofing.diplomas.overview.detail"),
-      reason: why("diplomas"),
+      reason: why("diplomas", label),
     });
   }
   if (flow.employmentMode !== undefined && flow.employmentMode !== "off") {
+    const label = t("identityProofing.employment.overview.label");
     items.push({
-      icon: "personal",
-      label: t("identityProofing.employment.overview.label"),
+      icon: CONSENT_ICONS.employment,
+      label,
       detail: t("identityProofing.employment.overview.detail"),
-      reason: why("employment"),
+      reason: why("employment", label),
     });
   }
   const { supportContact, privacyUrl } = org.branding;
@@ -366,29 +373,60 @@ export function Overview({
               })
             : t("identityProofing.onScreen.overview.intro", { name, sources })}
         </p>
-        {onlyApp && (
-          <p className={HINT}>
-            {t("identityProofing.onScreen.method.only", {
-              app: t(
-                `identityProofing.onScreen.method.${METHOD_KEYS[onlyApp]}.title`,
-              ),
-            })}
-          </p>
-        )}
       </div>
+      {/* Straight under "receives:", so nothing else reads as what the org
+          receives. */}
       {items.length === 0 ? (
         <p className={HINT}>{t("identityProofing.onScreen.overview.noData")}</p>
       ) : (
-        <>
-          <DataDisclosure items={items} />
-          {/* "This data" is the list above: with nothing listed there is no
-              data to say anything about. */}
-          <p className={HINT}>
-            {t("identityProofing.onScreen.overview.retention", {
-              count: flow.retentionDays,
-            })}
-          </p>
-        </>
+        <DataDisclosure items={items} />
+      )}
+      {onlyApp && (
+        <p className={HINT}>
+          {t("identityProofing.onScreen.method.only", {
+            app: t(
+              `identityProofing.onScreen.method.${METHOD_KEYS[onlyApp]}.title`,
+            ),
+          })}
+        </p>
+      )}
+      {/* How long the data is kept, folded away: read on the screen itself it
+          passes for the org deleting what it must keep. "This data" is the
+          list above, so with nothing listed there is nothing to say, and a
+          follow-up screen leaves it to the first one. */}
+      {items.length > 0 && !followUp && (
+        <div className="flex flex-col items-start gap-1">
+          <button
+            type="button"
+            aria-expanded={moreInfo}
+            aria-controls={moreInfoId}
+            onClick={() => setMoreInfo((open) => !open)}
+            className="text-link inline-flex min-h-8 cursor-pointer items-center gap-1 text-[13px] font-semibold hover:underline"
+          >
+            {t("identityProofing.onScreen.overview.moreInfo")}
+            <Icon name={moreInfo ? "chevron_up" : "chevron_down"} size={14} />
+          </button>
+          <div
+            id={moreInfoId}
+            hidden={!moreInfo}
+            className="flex flex-col items-start gap-1"
+          >
+            <p className={HINT}>
+              {t("identityProofing.onScreen.overview.retention", {
+                count: flow.retentionDays,
+              })}
+            </p>
+            {/* A new tab: the page can be framed, and the check must stay. */}
+            <a
+              href={privacyPath(i18n.language)}
+              target="_blank"
+              rel="noreferrer"
+              className="text-link text-[13px] font-semibold hover:underline"
+            >
+              {t("identityProofing.onScreen.overview.yiviPrivacy")}
+            </a>
+          </div>
+        </div>
       )}
       {(support !== "" || privacyUrl !== "") && (
         <div className="flex flex-col gap-1 text-[13px]">
