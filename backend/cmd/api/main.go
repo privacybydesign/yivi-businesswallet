@@ -780,13 +780,17 @@ type wiring struct {
 	events   *events.Hub
 	closers  []func()
 
-	verifier           *openid4vpverifier.Client
-	notificationStore  *notifications.Store
-	recorder           notifications.Recorder
-	userStore          *user.Store
-	sessionStore       *session.Store
-	platformAdmins     auth.PlatformAdmins
-	orgStore           *organization.Store
+	verifier          *openid4vpverifier.Client
+	notificationStore *notifications.Store
+	recorder          notifications.Recorder
+	userStore         *user.Store
+	sessionStore      *session.Store
+	platformAdmins    auth.PlatformAdmins
+	orgStore          *organization.Store
+	// vogValidator and vogParser check a VOG: a member's screening and the
+	// VOG step of an identity flow.
+	vogValidator       vogValidatorProvider
+	vogParser          *vog.PDFiumParser
 	authService        *auth.Service
 	requireUser        func(http.Handler) http.Handler
 	orgService         *organization.Service
@@ -1006,6 +1010,7 @@ func (w *wiring) newScreeningService(ctx context.Context) (*organization.Screeni
 	if err != nil {
 		return nil, err
 	}
+	w.vogValidator = vogValidator
 	// Fatal readiness gate, mirroring every other provider: fail at boot if the
 	// configured VOG validator will not accept our requests.
 	if err := probe(ctx, vogProbeTimeout, vogValidator); err != nil {
@@ -1029,6 +1034,7 @@ func (w *wiring) newScreeningService(ctx context.Context) (*organization.Screeni
 			slog.Error("close vog parser", slog.String("error", err.Error()))
 		}
 	})
+	w.vogParser = vogParser
 	return organization.NewScreeningService(w.orgStore, vogValidator, vogParser, w.authService, w.orgService, vogReferenceHashKey), nil
 }
 
@@ -1588,6 +1594,9 @@ func (w *wiring) buildProofing(ctx context.Context) error {
 // setDocumentCheckers gives the proofing service its diploma and
 // Verzekeringsbericht checks.
 func (w *wiring) setDocumentCheckers(ctx context.Context, proofingService *proofing.Service) error {
+	// A VOG has no seal: the screening's validatie.nl client and parser
+	// check it.
+	proofingService.SetVOGChecker(w.vogParser, w.vogValidator)
 	sealValidators, err := newSealValidators(ctx, w.cfg)
 	if err != nil {
 		return err

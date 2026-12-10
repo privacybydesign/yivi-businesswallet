@@ -8097,6 +8097,103 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+  /api/v1/orgs/{slug}/identity-proofing/flows/{flowID}/vog:
+    parameters:
+      - name: slug
+        in: path
+        required: true
+        schema:
+          type: string
+        description: Organisation slug.
+      - name: flowID
+        in: path
+        required: true
+        schema:
+          type: string
+        description: The flow's id.
+    get:
+      tags: [identity-proofing-internal]
+      summary: Read whether a flow asks for a VOG
+      description: >-
+        Requires an administrator role in the organisation. `{vogMode}`: `off` or `required`.
+        With `required`, once the identity is approved or in review the subject uploads their
+        VOG (Verklaring Omtrent het Gedrag) on the page that ran the session. A flow never set
+        reads `off`.
+      responses:
+        '200':
+          description: The flow's VOG mode.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProofingFlowVOG'
+              examples:
+                off:
+                  summary: No VOG
+                  value:
+                    vogMode: "off"
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/ProofingForbidden'
+        '422':
+          description: The flow is not one of the organisation's (`flow_not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    put:
+      tags: [identity-proofing-internal]
+      summary: Set whether a flow asks for a VOG
+      description: >-
+        Requires an administrator role in the organisation. Body `{vogMode}`. Sessions already
+        sent keep the mode they were sent with. `required` needs a flow that reads the name and
+        date of birth (`dg1`), which the VOG's holder is matched against (422
+        `flow_no_identity`). A flow that asks for a VOG cannot be mailed or sent as a bare deep
+        link (422 `vog_needs_page`): show it on screen or create it `hosted`. A deployment that
+        checks no VOG refuses `required` (409 `no_vog_checker`). Audited
+        `identity_proofing.flow_vog_configured` with before and after. A mode other than `off`
+        or `required` is 400 `invalid_input`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProofingFlowVOG'
+            examples:
+              required:
+                summary: Ask for a VOG
+                value:
+                  vogMode: required
+      responses:
+        '200':
+          description: The saved mode.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProofingFlowVOG'
+              examples:
+                required:
+                  summary: VOG asked
+                  value:
+                    vogMode: required
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/ProofingForbidden'
+        '409':
+          description: The flow is See my data or Delete my data, the wallet's own (`data_request_flow`), or the deployment checks no VOG (`no_vog_checker`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: The flow is not one of the organisation's (`flow_not_found`), or does not read the name and date of birth (`flow_no_identity`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /api/v1/orgs/{slug}/identity-proofing/pause:
     parameters:
       - name: slug
@@ -8903,17 +9000,23 @@ paths:
       summary: Upload documents on an on-screen request
       description: >-
         Requires organisation membership (an admin, or the member who sent it). Multipart `file`
-        parts, each a PDF of at most 5 MiB, at most 11 per upload. Only within an hour of the
-        identity check finishing (approved, or in review) on a request that asks for diplomas or
-        the Verzekeringsbericht.
+        parts, each a PDF of at most 5 MiB, at most 12 per upload. Only within an hour of the
+        identity check finishing (approved, or in review) on a request that asks for diplomas,
+        the Verzekeringsbericht or a VOG.
         Each file is read from who sealed it: DUO's seal is a diploma extract, UWV's a
         Verzekeringsbericht. That document's own check then runs, as on its own upload route
-        (`.../diplomas`, `.../employment`). A file sealed by neither is refused `not_supported`,
-        and a document the session does not ask for `not_asked`, without a check. A session
-        keeps at most 10 extracts (a further one is `too_many`) and one statement (a further one
-        is `duplicate`). The answer is a verdict per file, in upload order: `{fileName, kind,
-        accepted, diploma | employment}` or `{fileName, kind, accepted: false, reason,
-        failedCheck}`. What is kept, audited and reviewed is as on the document's own route.
+        (`.../diplomas`, `.../employment`). A VOG carries no seal: on a session that asks for
+        one, a file sealed by neither is read as a VOG in the wallet, and only one that reads as
+        a VOG is sent to validatie.nl, which must confirm it genuine (else `not_authentic`); its
+        holder must be the identity checked (else `holder_mismatch`), and a VOG missing a field
+        the check needs is `unreadable`. Of a kept VOG only its issue date and screening codes
+        are kept, sealed; audited `identity_proofing.vog_added`, a refused one
+        `identity_proofing.vog_rejected`. A file sealed by neither that is no VOG, or on a
+        session that asks for none, is refused `not_supported`, and a document the session does
+        not ask for `not_asked`, without a check. A session keeps at most 10 extracts (a further
+        one is `too_many`), one statement and one VOG (a further one is `duplicate`). The answer
+        is a verdict per file, in upload order: `{fileName, kind, accepted, diploma | employment
+        | vog}` or `{fileName, kind, accepted: false, reason, failedCheck}`. What is kept, audited and reviewed is as on the document's own route.
         A check that breaks on the server's side (the PDF reader, or a seal that can be neither
         checked nor kept for a reviewer) fails only its file, `check_failed`, with nothing of it
         kept: the others keep their verdicts. Only a session that no longer takes documents fails
@@ -8970,7 +9073,7 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          description: The session asks for no document (`documents_not_asked`), the upload window is closed (`diplomas_closed`, `employment_closed`), the session was cancelled or erased (`session_over`), or the deployment checks no diplomas (`no_diploma_checker`) or no Verzekeringsbericht (`no_employment_checker`).
+          description: The session asks for no document (`documents_not_asked`), the upload window is closed (`diplomas_closed`, `employment_closed`, `vog_closed`), the session was cancelled or erased (`session_over`), or the deployment checks no diplomas (`no_diploma_checker`), no Verzekeringsbericht (`no_employment_checker`) or no VOG (`no_vog_checker`).
           content:
             application/json:
               schema:
@@ -13139,13 +13242,14 @@ paths:
         of a hosted session. The link is checked before the body is read, and no more files are
         read than the session still takes.
         Each file is read from who sealed it: DUO's seal is a diploma extract, UWV's a
-        Verzekeringsbericht. That document's own check then runs, as on its own upload route
-        (`.../diplomas`, `.../employment`). A file sealed by neither is refused `not_supported`,
-        and a document the session does not ask for `not_asked`, without a check. A session
-        keeps at most 10 extracts (a further one is `too_many`) and one statement (a further one
-        is `duplicate`). The answer is a verdict per file, in upload order: `{fileName, kind,
-        accepted, diploma | employment}` or `{fileName, kind, accepted: false, reason,
-        failedCheck}`. What is kept, audited and reviewed is as on the document's own route.
+        Verzekeringsbericht, and on a session that asks for a VOG a file sealed by neither is
+        read as one. That document's own check then runs, as on the on-screen upload. A file
+        sealed by neither that is no VOG, or on a session that asks for none, is refused
+        `not_supported`, and a document the session does not ask for `not_asked`, without a
+        check. A session keeps at most 10 extracts (a further one is `too_many`), one statement
+        and one VOG (a further one is `duplicate`). The answer is a verdict per file, in upload
+        order: `{fileName, kind, accepted, diploma | employment | vog}` or `{fileName, kind,
+        accepted: false, reason, failedCheck}`. What is kept, audited and reviewed is as on the document's own route.
         A check that breaks on the server's side (the PDF reader, or a seal that can be neither
         checked nor kept for a reviewer) fails only its file, `check_failed`, with nothing of it
         kept: the others keep their verdicts. Only a session that no longer takes documents fails
@@ -13198,7 +13302,7 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          description: The session asks for no document (`documents_not_asked`), the upload window is closed (`diplomas_closed`, `employment_closed`), the session was cancelled or erased (`session_over`), or the deployment checks no diplomas (`no_diploma_checker`) or no Verzekeringsbericht (`no_employment_checker`).
+          description: The session asks for no document (`documents_not_asked`), the upload window is closed (`diplomas_closed`, `employment_closed`, `vog_closed`), the session was cancelled or erased (`session_over`), or the deployment checks no diplomas (`no_diploma_checker`), no Verzekeringsbericht (`no_employment_checker`) or no VOG (`no_vog_checker`).
           content:
             application/json:
               schema:
@@ -17724,7 +17828,7 @@ components:
       properties:
         kind:
           type: string
-          enum: [address, diplomas, employment]
+          enum: [address, diplomas, employment, vog]
           description: The steps the session's flow asks for, in the order the person does them.
         state:
           type: string
@@ -17744,7 +17848,7 @@ components:
           description: >-
             Why a step did not pass: `ADDRESS_NOT_PROVIDED`, `ADDRESS_REJECTED`,
             `DIPLOMA_NOT_PROVIDED`, `DIPLOMA_REJECTED`, `EMPLOYMENT_NOT_PROVIDED`,
-            `EMPLOYMENT_REJECTED` or
+            `EMPLOYMENT_REJECTED`, `VOG_NOT_PROVIDED` or
             `REVIEW_LAPSED`.
         reviewed:
           type: boolean
@@ -18268,7 +18372,7 @@ components:
       properties:
         file:
           type: array
-          maxItems: 11
+          maxItems: 12
           description: The PDFs, each at most 5 MiB, sent as repeated `file` parts.
           items:
             type: string
@@ -18284,17 +18388,19 @@ components:
             type: string
           kind:
             type: string
-            enum: [diploma, employment]
-            description: The document the file's seal names; absent for one the step does not take.
+            enum: [diploma, employment, vog]
+            description: The document the file's seal names, or `vog` for one that reads as a VOG; absent for one the step does not take.
           accepted:
             type: boolean
           diploma:
             $ref: '#/components/schemas/ProofingDiploma'
           employment:
             $ref: '#/components/schemas/ProofingEmployment'
+          vog:
+            $ref: '#/components/schemas/ProofingVOG'
           reason:
             type: string
-            enum: [not_supported, not_asked, too_many, check_failed, duplicate, not_a_diploma, not_a_statement, signature_invalid, holder_mismatch, stale, seal_check_pending]
+            enum: [not_supported, not_asked, too_many, check_failed, duplicate, not_a_diploma, not_a_statement, signature_invalid, holder_mismatch, stale, seal_check_pending, unreadable, not_authentic]
             description: >-
               Why a file was refused; `seal_check_pending` is one not refused but kept for a
               reviewer, as its seal could not be checked.
@@ -18302,6 +18408,37 @@ components:
             type: string
             description: Which seal check failed, with `signature_invalid`.
         required: [fileName, accepted]
+    ProofingFlowVOG:
+      type: object
+      additionalProperties: false
+      properties:
+        vogMode:
+          type: string
+          enum: ['off', required]
+          description: Required. Whether the flow asks for a VOG after the identity check.
+      required: [vogMode]
+    ProofingVOG:
+      type: object
+      description: >-
+        What was kept of a subject's VOG (Verklaring Omtrent het Gedrag), confirmed genuine by
+        validatie.nl and issued to the proofed identity. Never the PDF, the kenmerk, the
+        holder's details or the purpose.
+      properties:
+        issueDate:
+          type: string
+          format: date
+          description: The day Justis issued it.
+        aspectCodes:
+          type: array
+          items:
+            type: string
+          description: The function aspects (screeningsprofiel) it covers; empty for none.
+        profileCodes:
+          type: array
+          items:
+            type: string
+          description: The specific screening profiles it covers; empty for none.
+      required: [issueDate, aspectCodes, profileCodes]
     ProofingFlowEmployment:
       type: object
       additionalProperties: false
@@ -18620,6 +18757,9 @@ components:
             employmentMode:
               type: string
               enum: ['off', required, always_review]
+            vogMode:
+              type: string
+              enum: ['off', required]
             needsReferencePhoto:
               type: boolean
               description: The face is matched against a reference photo; only the API can send such a flow.
@@ -19113,6 +19253,15 @@ components:
           type: string
           format: date-time
           description: When the person can last upload their Verzekeringsbericht; absent until the identity is approved, and once one was kept.
+        vogMode:
+          type: string
+          enum: ['off', required]
+        vog:
+          $ref: '#/components/schemas/ProofingVOG'
+        vogUntil:
+          type: string
+          format: date-time
+          description: When the person can last upload their VOG; absent until the identity is approved, and once one was kept.
         reviewReason:
           type: string
           enum: [no_current_employment, current_benefit, current_other_income]
@@ -20109,6 +20258,13 @@ components:
         employmentGiven:
           type: boolean
           description: A Verzekeringsbericht of the subject was kept, or waits for a reviewer to check its seal.
+        vogUntil:
+          type: string
+          format: date-time
+          description: When the subject can last upload their VOG; absent while they cannot, and once one was kept.
+        vogGiven:
+          type: boolean
+          description: A VOG of the subject was kept.
         uncheckedDiplomas:
           type: integer
           description: How many of the subject's diploma extracts wait for a reviewer to check their seal; absent for none.
@@ -20256,6 +20412,9 @@ components:
                   type: string
                   enum: ['off', required]
                 employmentMode:
+                  type: string
+                  enum: ['off', required]
+                vogMode:
                   type: string
                   enum: ['off', required]
                 kind:

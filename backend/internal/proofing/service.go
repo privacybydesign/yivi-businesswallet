@@ -22,6 +22,7 @@ import (
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/proofingprovider"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/safehttp"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/user"
+	"github.com/privacybydesign/yivi-businesswallet/backend/internal/vog"
 )
 
 // Provider is the proofing engine the service drives (implemented by
@@ -108,6 +109,8 @@ type requestStore interface {
 	AddAddress(ctx context.Context, req Request, addr Address) (bool, error)
 	AddEmployment(ctx context.Context, req Request, emp Employment) (bool, error)
 	RecordEmploymentRejected(ctx context.Context, req Request, reason, failedCheck string) error
+	AddVOG(ctx context.Context, req Request, v VOG) (bool, error)
+	RecordVOGRejected(ctx context.Context, req Request, reason string, responseCode *vog.ResponseCode) error
 	SetRegisteredAddress(ctx context.Context, req Request, addr *Address) error
 	DecideStepReviewBy(ctx context.Context, req Request, kind ReviewKind, by stepDecider, decided ReviewState, reason string) (*time.Time, error)
 	RejectPendingReviewItems(ctx context.Context, orgID uuid.UUID, code, reason string) error
@@ -204,10 +207,14 @@ type Service struct {
 	// flowEmploymentSettings is each flow's EmploymentMode; nil asks for none.
 	flowEmploymentSettings flowEmploymentStore
 	employmentChecker      employmentChecker
-	ips                    Provider
-	verifier               verifier
-	mailer                 Mailer
-	now                    func() time.Time
+	// flowVOGSettings is each flow's VOGMode; nil asks for none.
+	flowVOGSettings flowVOGStore
+	vogReader       vogReader
+	vogValidator    vog.Validator
+	ips             Provider
+	verifier        verifier
+	mailer          Mailer
+	now             func() time.Time
 	// readChecks throttles the engine re-check of a single-request read.
 	readChecks *readThrottle
 	// hostedBaseURL is the public page a hosted link's token is appended to.
@@ -253,6 +260,8 @@ type Stores struct {
 	FlowAddresses flowAddressStore
 	// FlowEmployment holds each flow's EmploymentMode; nil asks for none.
 	FlowEmployment flowEmploymentStore
+	// FlowVOG holds each flow's VOGMode; nil asks for none.
+	FlowVOG flowVOGStore
 	// DataRequests holds each flow's kind and a data request's matches; nil
 	// makes every flow an identity check.
 	DataRequests dataRequestStore
@@ -269,7 +278,8 @@ func NewService(stores Stores, ips Provider, verifier verifier, mailer Mailer) *
 		flowDiplomaSettings: stores.FlowDiplomas, diplomas: stores.Diplomas, dataRequests: stores.DataRequests,
 		unchecked: stores.Unchecked, sealRetryDelay: sealCheckRetryDelay, reviewLinks: stores.ReviewLinks,
 		flowAddressSettings: stores.FlowAddresses, flowEmploymentSettings: stores.FlowEmployment,
-		ips: ips, verifier: verifier, mailer: mailer, now: time.Now,
+		flowVOGSettings: stores.FlowVOG,
+		ips:             ips, verifier: verifier, mailer: mailer, now: time.Now,
 		readChecks: newReadThrottle(readReconcileEvery),
 	}
 }
@@ -435,6 +445,10 @@ func (s *Service) orgFlows(ctx context.Context, org Org, tenant proofingprovider
 	if err != nil {
 		return nil, err
 	}
+	vogs, err := s.allFlowVOG(ctx, org.ID)
+	if err != nil {
+		return nil, err
+	}
 	kinds, err := s.allFlowKinds(ctx, org.ID)
 	if err != nil {
 		return nil, err
@@ -459,7 +473,7 @@ func (s *Service) orgFlows(ctx context.Context, org Org, tenant proofingprovider
 	for _, f := range flows {
 		of := OrgFlow{
 			Flow: f, Allowed: slices.Contains(sel.FlowIDs, f.ID) && flowCompletable(f), Default: f.ID == sel.DefaultFlowID,
-			Diplomas: DiplomasOff, Address: AddressOff, Employment: EmploymentOff, Kind: FlowIdentity,
+			Diplomas: DiplomasOff, Address: AddressOff, Employment: EmploymentOff, VOG: VOGOff, Kind: FlowIdentity,
 			HostedEnabled: !slices.Contains(unhosted, f.ID), HostedReturnURL: returnURLs[f.ID],
 		}
 		if kind, ok := kinds[f.ID]; ok {
@@ -477,6 +491,9 @@ func (s *Service) orgFlows(ctx context.Context, org Org, tenant proofingprovider
 		}
 		if mode, ok := employment[f.ID]; ok {
 			of.Employment = mode
+		}
+		if mode, ok := vogs[f.ID]; ok {
+			of.VOG = mode
 		}
 		if view == FlowsAll || of.Allowed {
 			out = append(out, of)
@@ -1045,7 +1062,7 @@ func (s *Service) CreateRequest(ctx context.Context, org Org, by Requester, in N
 	req, err := s.requests.Create(ctx, NewStoredRequest{
 		ID: id, OrgID: org.ID, RequestedBy: by.userID(), APIKeyID: by.APIKeyID, Subject: subject,
 		Flow: flow, LinkExpiresAt: sess.ExpiresAt, Method: storedMethod(plan.method), Channel: in.Channel,
-		Diplomas: plan.diplomas, Address: plan.address, Employment: plan.employment, FlowKind: plan.kind,
+		Diplomas: plan.diplomas, Address: plan.address, Employment: plan.employment, VOG: plan.vog, FlowKind: plan.kind,
 		BrandID: in.BrandID,
 	})
 	if err != nil {
@@ -1096,6 +1113,7 @@ type requestPlan struct {
 	diplomas   DiplomaMode
 	address    AddressMode
 	employment EmploymentMode
+	vog        VOGMode
 	kind       FlowKind
 	photo      *proofingprovider.Image
 }
@@ -1132,12 +1150,12 @@ func (s *Service) planRequest(ctx context.Context, org Org, tenant proofingprovi
 		return requestPlan{}, err
 	}
 	// A data request is an external person asking for their data; it
-	// collects no diplomas, address or employment.
+	// collects no diplomas, address, employment or VOG.
 	if plan.kind.dataRequest() {
 		if settings == nil {
 			return requestPlan{}, ErrDataFlowForMember
 		}
-		plan.diplomas, plan.address, plan.employment = DiplomasOff, AddressOff, EmploymentOff
+		plan.diplomas, plan.address, plan.employment, plan.vog = DiplomasOff, AddressOff, EmploymentOff, VOGOff
 	}
 	plan.flow, plan.method, plan.photo = flow, method, photo
 	return plan, nil
@@ -1156,6 +1174,9 @@ func (s *Service) flowCollects(ctx context.Context, orgID uuid.UUID, flowID stri
 	if plan.employment, err = s.flowEmployment(ctx, orgID, flowID); err != nil {
 		return requestPlan{}, err
 	}
+	if plan.vog, err = s.flowVOG(ctx, orgID, flowID); err != nil {
+		return requestPlan{}, err
+	}
 	if plan.kind, err = s.flowKind(ctx, orgID, flowID); err != nil {
 		return requestPlan{}, err
 	}
@@ -1171,6 +1192,9 @@ func (s *Service) checkPlan(plan requestPlan, channel Channel) error {
 	// could not upload, and the sweep would reject them after the window.
 	if plan.employment.asked() && s.employmentChecker == nil {
 		return ErrNoEmploymentChecker
+	}
+	if plan.vog.asked() && !s.checksVOG() {
+		return ErrNoVOGChecker
 	}
 	if takesDocumentPhoto(plan.flow) && s.documentScanner == nil {
 		return ErrNoDocumentScanner
@@ -1191,6 +1215,8 @@ func (p requestPlan) checkChannel(channel Channel) error {
 		return ErrAddressNeedsPage
 	case p.employment.asked():
 		return ErrEmploymentNeedsPage
+	case p.vog.asked():
+		return ErrVOGNeedsPage
 	case takesDocumentPhoto(p.flow):
 		return ErrDocumentScanNeedsPage
 	}
@@ -1253,7 +1279,7 @@ func (s *Service) createHosted(ctx context.Context, org Org, by Requester, in Ne
 		ID: uuid.New(), OrgID: org.ID, RequestedBy: by.userID(), APIKeyID: by.APIKeyID, Subject: subject,
 		Flow: flow, LinkExpiresAt: s.now().Add(hostedLinkTTL), Method: plan.method, Channel: in.Channel,
 		LinkTokenHash: hash, RedirectURL: redirect, Language: in.Language,
-		Diplomas: plan.diplomas, Address: plan.address, Employment: plan.employment, FlowKind: plan.kind,
+		Diplomas: plan.diplomas, Address: plan.address, Employment: plan.employment, VOG: plan.vog, FlowKind: plan.kind,
 		ReferencePhoto: plan.photo, BrandID: in.BrandID,
 	})
 	if err != nil {
@@ -1391,8 +1417,8 @@ func expectedBirthDate(raw, name string, now time.Time) (string, error) {
 }
 
 // identityRequired reports whether flow flowID must read the name and date of
-// birth: a required diploma's or Verzekeringsbericht's holder is checked
-// against them. (A data request flow must too, but it is the wallet's and
+// birth: a required diploma's, Verzekeringsbericht's or VOG's holder is
+// checked against them. (A data request flow must too, but it is the wallet's and
 // never edited.)
 func (s *Service) identityRequired(ctx context.Context, orgID uuid.UUID, flowID string) (bool, error) {
 	mode, err := s.flowDiplomas(ctx, orgID, flowID)
@@ -1403,7 +1429,11 @@ func (s *Service) identityRequired(ctx context.Context, orgID uuid.UUID, flowID 
 	if err != nil {
 		return false, err
 	}
-	return mode.asked() || employment.asked(), nil
+	vogMode, err := s.flowVOG(ctx, orgID, flowID)
+	if err != nil {
+		return false, err
+	}
+	return mode.asked() || employment.asked() || vogMode.asked(), nil
 }
 
 // readsIdentity reports whether flow f's result carries the holder's name and

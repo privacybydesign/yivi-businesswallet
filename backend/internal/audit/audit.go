@@ -288,6 +288,12 @@ const (
 	IdentityProofingEmploymentAdded          = "identity_proofing.employment_added"
 	IdentityProofingEmploymentRejected       = "identity_proofing.employment_rejected"
 
+	// whether a flow asks for a VOG, and a VOG a subject uploaded: kept (its
+	// issue date only), or refused with its reason
+	IdentityProofingFlowVOGConfigured = "identity_proofing.flow_vog_configured"
+	IdentityProofingVOGAdded          = "identity_proofing.vog_added"
+	IdentityProofingVOGRejected       = "identity_proofing.vog_rejected"
+
 	// a diploma extract or Verzekeringsbericht kept for a reviewer, as its
 	// seal could not be checked at upload
 	IdentityProofingDocumentUnchecked = "identity_proofing.document_unchecked"

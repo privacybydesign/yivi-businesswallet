@@ -128,6 +128,8 @@ func (h *Handler) Register(mux *http.ServeMux) {
 	mux.Handle("PUT /orgs/{slug}/identity-proofing/flows/{flowID}/address", admin(respond.HandlerFunc(h.saveFlowAddress)))
 	mux.Handle("GET /orgs/{slug}/identity-proofing/flows/{flowID}/employment", admin(respond.HandlerFunc(h.getFlowEmployment)))
 	mux.Handle("PUT /orgs/{slug}/identity-proofing/flows/{flowID}/employment", admin(respond.HandlerFunc(h.saveFlowEmployment)))
+	mux.Handle("GET /orgs/{slug}/identity-proofing/flows/{flowID}/vog", admin(respond.HandlerFunc(h.getFlowVOG)))
+	mux.Handle("PUT /orgs/{slug}/identity-proofing/flows/{flowID}/vog", admin(respond.HandlerFunc(h.saveFlowVOG)))
 	mux.Handle("POST /orgs/{slug}/identity-proofing/flows/{flowID}/versions", admin(respond.HandlerFunc(h.editFlow)))
 	mux.Handle("POST /orgs/{slug}/identity-proofing/flows/{flowID}/versions/{version}/activate", admin(respond.HandlerFunc(h.activateFlowVersion)))
 	mux.Handle("PUT /orgs/{slug}/identity-proofing/flow-selection", admin(respond.HandlerFunc(h.configureFlows)))
@@ -208,6 +210,9 @@ type flowResponse struct {
 	// EmploymentMode is whether the flow asks for the UWV Verzekeringsbericht
 	// after the identity check; absent on a single version, as DiplomaMode.
 	EmploymentMode EmploymentMode `json:"employmentMode,omitempty"`
+	// VOGMode is whether the flow asks for a VOG after the identity check;
+	// absent on a single version, as DiplomaMode.
+	VOGMode VOGMode `json:"vogMode,omitempty"`
 	// flowNeedsReferencePhoto is a flow that matches the face without reading the
 	// chip: only the API can send it, with the sender's own photo.
 	NeedsReferencePhoto bool `json:"needsReferencePhoto"`
@@ -241,7 +246,7 @@ func newFlowResponse(f OrgFlow) flowResponse {
 	}
 	return flowResponse{
 		Flow: f.Flow, Completable: flowCompletable(f.Flow), Allowed: f.Allowed, Default: f.Default, DiplomaMode: f.Diplomas,
-		AddressMode: f.Address, EmploymentMode: f.Employment, NeedsReferencePhoto: flowNeedsReferencePhoto(f.Flow), Kind: f.Kind,
+		AddressMode: f.Address, EmploymentMode: f.Employment, VOGMode: f.VOG, NeedsReferencePhoto: flowNeedsReferencePhoto(f.Flow), Kind: f.Kind,
 		RetentionDays: f.RetentionDays, YiviApp: yiviAppAvailable(f.Flow), IdemApp: idemAppAvailable(f.Flow),
 	}
 }
@@ -452,6 +457,12 @@ type requestResponse struct {
 	EmploymentMode  EmploymentMode `json:"employmentMode"`
 	Employment      *Employment    `json:"employment,omitempty"`
 	EmploymentUntil *time.Time     `json:"employmentUntil,omitempty"`
+	// VOGMode is whether the request asks for a VOG; VOG what was kept of it,
+	// and VOGUntil when the subject can last upload it (absent until the
+	// identity is approved, and once kept).
+	VOGMode  VOGMode    `json:"vogMode"`
+	VOG      *VOG       `json:"vog,omitempty"`
+	VOGUntil *time.Time `json:"vogUntil,omitempty"`
 	// ExpectedSubject is a request for one known person: only subjectName,
 	// born on the date it was sent with, is approved.
 	ExpectedSubject bool `json:"expectedSubject"`
@@ -509,6 +520,7 @@ func newRequestResponse(req Request, now time.Time) requestResponse {
 		AddressReviewedAt: req.AddressReviewedAt, StepReviewDueAt: req.StepReviewDueAt,
 		IdentityReviewedAt: req.IdentityReviewedAt,
 		EmploymentMode:     employmentModeOf(req), Employment: req.SubjectEmployment, EmploymentUntil: employmentUntil(req),
+		VOGMode: vogModeOf(req), VOG: req.SubjectVOG, VOGUntil: vogUntil(req),
 		ID: req.ID, RequestedByID: req.RequestedBy, RequestedByName: req.RequestedByName, APIKeyName: req.APIKeyName, SubjectUserID: req.SubjectUserID,
 		External:    req.External(),
 		SubjectName: req.SubjectName, SubjectEmail: req.SubjectEmail, ProofedName: req.ProofedName,
@@ -1237,6 +1249,8 @@ var errorResponses = []struct {
 	{ErrEmploymentNotAsked, respond.APIError{Status: http.StatusConflict, Code: "employment_not_asked", Message: "this session asks for no Verzekeringsbericht"}},
 	{ErrDocumentsNotAsked, respond.APIError{Status: http.StatusConflict, Code: "documents_not_asked", Message: "this session asks for no document"}},
 	{ErrEmploymentClosed, respond.APIError{Status: http.StatusConflict, Code: "employment_closed", Message: "a Verzekeringsbericht is kept once, for a while after the identity check: " + EmploymentWindow.String()}},
+	{ErrVOGNotAsked, respond.APIError{Status: http.StatusConflict, Code: "vog_not_asked", Message: "this session asks for no VOG"}},
+	{ErrVOGClosed, respond.APIError{Status: http.StatusConflict, Code: "vog_closed", Message: "a VOG is kept once, for a while after the identity check: " + VOGWindow.String()}},
 	{ErrAddressNotFound, respond.APIError{Status: http.StatusUnprocessableEntity, Code: "address_not_found", Message: "this address is not in the Dutch address register: check the postal code, house number and street"}},
 	{ErrAddressLookupUnavailable, respond.APIError{Status: http.StatusServiceUnavailable, Code: "address_lookup_unavailable", Message: "the Dutch address register cannot be reached; enter the address in full"}},
 	{ErrReferencePhotoRequired, respond.APIError{Status: http.StatusUnprocessableEntity, Code: "reference_photo_required", Message: "this flow matches the face against your own photo of the person: send it as referencePhoto through the API"}},
@@ -1244,6 +1258,7 @@ var errorResponses = []struct {
 	{ErrAddressNeedsPage, respond.APIError{Status: http.StatusUnprocessableEntity, Code: "address_needs_page", Message: "this flow asks for the address, which is entered on a page: show the session on screen or send a hosted link"}},
 	{ErrNoDiplomaChecker, respond.APIError{Status: http.StatusConflict, Code: "no_diploma_checker", Message: "this deployment checks no diplomas; set DIPLOMA_VALIDATOR_PROVIDER on the server"}},
 	{ErrNoEmploymentChecker, respond.APIError{Status: http.StatusConflict, Code: "no_employment_checker", Message: "this deployment checks no Verzekeringsbericht; set EMPLOYMENT_VALIDATOR_PROVIDER on the server"}},
+	{ErrNoVOGChecker, respond.APIError{Status: http.StatusConflict, Code: "no_vog_checker", Message: "this deployment checks no VOG"}},
 	{diploma.ErrTrustUnavailable, sealCheckUnavailable},
 	{diploma.ErrRevocationUnavailable, sealCheckUnavailable},
 	{ErrDocumentScanNeedsPage, respond.APIError{Status: http.StatusUnprocessableEntity, Code: "document_scan_needs_page", Message: "this flow photographs the document, which is done on a page: show the session on screen or send a hosted link"}},
@@ -1254,10 +1269,11 @@ var errorResponses = []struct {
 	{ErrDocumentScanFailed, respond.APIError{Status: http.StatusUnprocessableEntity, Code: "document_scan_failed", Message: "the document scan did not finish: start another"}},
 	{ErrDocumentScanPending, respond.APIError{Status: http.StatusConflict, Code: "document_scan_pending", Message: "the document photo is not in yet: scan the document first"}},
 	{ErrEmploymentNeedsPage, respond.APIError{Status: http.StatusUnprocessableEntity, Code: "employment_needs_page", Message: "this flow asks for the Verzekeringsbericht, which is uploaded on a page: show the session on screen or send a hosted link"}},
+	{ErrVOGNeedsPage, respond.APIError{Status: http.StatusUnprocessableEntity, Code: "vog_needs_page", Message: "this flow asks for a VOG, which is uploaded on a page: show the session on screen or send a hosted link"}},
 	{ErrHostedDisabled, respond.APIError{Status: http.StatusConflict, Code: "hosted_disabled", Message: "this flow's hosted page is switched off"}},
 	{ErrProofingPaused, respond.APIError{Status: http.StatusForbidden, Code: "proofing_paused", Message: "identity proofing is paused for this organisation"}},
 	{ErrOrgNotFound, respond.APIError{Status: http.StatusNotFound, Code: "organization_not_found", Message: "organisation not found"}},
-	{ErrFlowNoIdentity, respond.APIError{Status: http.StatusUnprocessableEntity, Code: "flow_no_identity", Message: "the flow must read the name and date of birth: a data request finds a person's sessions by them, and a diploma's or Verzekeringsbericht's holder is matched against them"}},
+	{ErrFlowNoIdentity, respond.APIError{Status: http.StatusUnprocessableEntity, Code: "flow_no_identity", Message: "the flow must read the name and date of birth: a data request finds a person's sessions by them, and a diploma's, Verzekeringsbericht's or VOG's holder is matched against them"}},
 	{ErrDataRequestFlow, respond.APIError{Status: http.StatusConflict, Code: "data_request_flow", Message: "See my data and Delete my data are the wallet's own flows: they cannot be changed"}},
 	{ErrDataFlowForMember, respond.APIError{Status: http.StatusUnprocessableEntity, Code: "data_flow_for_member", Message: "a data request flow is for external people, not for members"}},
 	{ErrLegalRetention, respond.APIError{Status: http.StatusConflict, Code: "legal_retention", Message: "a session within the organisation's legal retention cannot be erased yet"}},

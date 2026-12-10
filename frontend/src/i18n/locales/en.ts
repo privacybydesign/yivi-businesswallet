@@ -625,6 +625,12 @@ export const en = {
       employmentNotAsked: "This check does not ask for a Verzekeringsbericht.",
       noEmploymentChecker:
         "This server checks no Verzekeringsbericht. Ask your administrator to set EMPLOYMENT_VALIDATOR_PROVIDER.",
+      vogNeedsPage:
+        "This flow asks for a VOG, which is uploaded on the page that runs the check. Show it on this screen or send a hosted link.",
+      vogClosed:
+        "The VOG can only be uploaded once, for a while after the identity check.",
+      vogNotAsked: "This check does not ask for a VOG.",
+      noVogChecker: "This server checks no VOG. Ask your administrator.",
       noDiplomaChecker:
         "This server checks no diplomas. Ask your administrator to set DIPLOMA_VALIDATOR_PROVIDER.",
       flowNoIdentity:
@@ -733,6 +739,27 @@ export const en = {
         duplicate: "A Verzekeringsbericht was added already.",
       },
     },
+    vog: {
+      overview: {
+        label: "VOG",
+        detail:
+          "Your VOG (certificate of conduct) from Justis, which you upload as a PDF after the check. validatie.nl confirms it is genuine, and we check that it is in your name and date of birth.",
+      },
+      how: {
+        file: "Upload the PDF of your VOG that Justis sent you. A scan or photo cannot be checked.",
+      },
+      kept: "VOG of {{date}} accepted",
+      keptChecks:
+        "validatie.nl confirmed it is genuine, and it is in your name.",
+      reasons: {
+        unreadable:
+          "This VOG cannot be read: the name, date of birth or issue date is missing. Upload the original PDF from Justis.",
+        notAuthentic:
+          "validatie.nl does not confirm this VOG as genuine. Upload the original PDF from Justis, unchanged.",
+        holderMismatch: "This VOG is in another person's name.",
+        duplicate: "A VOG was added already.",
+      },
+    },
     documents: {
       identityDone: "Your identity is verified.",
       heading: "Now add your documents",
@@ -741,6 +768,7 @@ export const en = {
       kinds: {
         diplomas: "Diploma extract from DUO",
         employment: "Verzekeringsbericht from UWV",
+        vog: "VOG from Justis",
       },
       needed: "Still needed",
       added: "Added",
@@ -1052,6 +1080,7 @@ export const en = {
             address: "Address",
             diplomas: "Diploma",
             employment: "Verzekeringsbericht",
+            vog: "VOG",
           },
           state: {
             received: "Received",
@@ -1276,12 +1305,22 @@ export const en = {
             "Nobody reviewed the Verzekeringsbericht in time. The identity check is not affected.",
         },
       },
+      vog: {
+        title: "VOG",
+        none: "No VOG uploaded.",
+        issued: "VOG issued on {{date}}",
+        codes: "Screening codes: {{codes}}",
+        noCodes: "No screening codes on it.",
+        source:
+          "Confirmed genuine by validatie.nl and matched with the verified name and date of birth. Only the issue date and the screening codes are kept, never the PDF or its reference number.",
+      },
       parts: {
         identity: "Identity",
         kinds: {
           address: "Address",
           diplomas: "Diploma",
           employment: "Verzekeringsbericht",
+          vog: "VOG",
         },
         state: {
           not_started: "Not started",
@@ -2017,6 +2056,7 @@ export const en = {
     documents: {
       diploma: "DUO diploma",
       employment: "UWV Verzekeringsbericht",
+      vog: "VOG",
     },
     bsnPolicies: {
       retrieve: "Keep the full BSN",
@@ -2199,6 +2239,11 @@ export const en = {
             title: "An employment statement",
             hint: "Uploaded as a PDF after the identity check, checked against its seal and the person’s name and date of birth.",
             example: "To check your income for the contract.",
+          },
+          vog: {
+            title: "Their VOG",
+            hint: "Uploaded as a PDF after the identity check, confirmed by validatie.nl and checked against the person’s name and date of birth.",
+            example: "To check the VOG the client asks for.",
           },
           chipChecks: {
             title: "Chip check results",
@@ -2632,6 +2677,16 @@ export const en = {
             short: "Upload the statement",
             why: "You asked for an employment statement.",
           },
+          vog: {
+            action: "Uploads their VOG as a PDF",
+            short: "Upload the VOG",
+            why: "You asked for a VOG.",
+            service: "validatie.nl (Justis)",
+            gets: "The VOG’s PDF.",
+            returns: "Whether it is a genuine, current VOG.",
+            server:
+              "Checks the name and date of birth. Keeps only the issue date and screening codes, for {{keep}}, then erases them.",
+          },
           service: "Issuer’s certificate service",
           gets: "Only the signing certificate’s serial number.",
           returns: "Whether the certificate is still valid.",
@@ -2649,6 +2704,7 @@ export const en = {
           address: "the address",
           diploma: "the diploma",
           employment: "the employment",
+          vog: "the VOG",
           nothing: "nothing yet",
         },
         story: {
@@ -2704,6 +2760,7 @@ export const en = {
               "The diploma, and whether its seal and the name and date of birth match.",
             employment:
               "The employment statement, and whether its seal and the name and date of birth match.",
+            vog: "The VOG’s issue date and screening codes, once validatie.nl confirmed it and its name and date of birth match.",
             chipChecks: "Each chip check and its result: genuine data.",
             chipChecksCopy:
               "Each chip check and its result: genuine data, not a copy.",
@@ -3572,6 +3629,10 @@ export const en = {
         "Changed whether a flow asks for the Verzekeringsbericht",
       identityProofingEmploymentAdded: "Added a Verzekeringsbericht",
       identityProofingEmploymentRejected: "Refused a Verzekeringsbericht",
+      identityProofingFlowVogConfigured:
+        "Changed whether a flow asks for a VOG",
+      identityProofingVogAdded: "Added a VOG",
+      identityProofingVogRejected: "Refused a VOG",
       identityProofingDocumentUnchecked:
         "Kept a document whose seal could not be checked",
       identityProofingResumed: "Resumed identity proofing",

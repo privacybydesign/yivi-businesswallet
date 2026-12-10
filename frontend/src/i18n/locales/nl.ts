@@ -649,6 +649,12 @@ export const nl: Translation<typeof en> = {
         "Deze controle vraagt niet om een Verzekeringsbericht.",
       noEmploymentChecker:
         "Deze server controleert geen Verzekeringsbericht. Vraag je beheerder EMPLOYMENT_VALIDATOR_PROVIDER in te stellen.",
+      vogNeedsPage:
+        "Deze flow vraagt om een VOG, die wordt geüpload op de pagina waar de controle loopt. Toon hem op dit scherm of stuur een gehoste link.",
+      vogClosed:
+        "De VOG kan maar één keer worden geüpload, kort na de identiteitscontrole.",
+      vogNotAsked: "Deze controle vraagt niet om een VOG.",
+      noVogChecker: "Deze server controleert geen VOG. Vraag je beheerder.",
       noDiplomaChecker:
         "Deze server controleert geen diploma's. Vraag je beheerder DIPLOMA_VALIDATOR_PROVIDER in te stellen.",
       flowNoIdentity:
@@ -757,6 +763,27 @@ export const nl: Translation<typeof en> = {
         duplicate: "Er is al een Verzekeringsbericht toegevoegd.",
       },
     },
+    vog: {
+      overview: {
+        label: "VOG",
+        detail:
+          "Je VOG (Verklaring Omtrent het Gedrag) van Justis, die je na de controle als pdf uploadt. validatie.nl bevestigt dat hij echt is, en wij controleren of hij op jouw naam en geboortedatum staat.",
+      },
+      how: {
+        file: "Upload de pdf van je VOG die je van Justis kreeg. Een scan of foto kunnen we niet controleren.",
+      },
+      kept: "VOG van {{date}} geaccepteerd",
+      keptChecks:
+        "validatie.nl bevestigt dat hij echt is, en hij staat op jouw naam.",
+      reasons: {
+        unreadable:
+          "Deze VOG is niet te lezen: de naam, geboortedatum of afgiftedatum ontbreekt. Upload de originele pdf van Justis.",
+        notAuthentic:
+          "validatie.nl bevestigt niet dat deze VOG echt is. Upload de originele pdf van Justis, ongewijzigd.",
+        holderMismatch: "Deze VOG staat op naam van iemand anders.",
+        duplicate: "Er is al een VOG toegevoegd.",
+      },
+    },
     documents: {
       identityDone: "Je identiteit is geverifieerd.",
       heading: "Voeg nu je documenten toe",
@@ -765,6 +792,7 @@ export const nl: Translation<typeof en> = {
       kinds: {
         diplomas: "Diploma-uittreksel van DUO",
         employment: "Verzekeringsbericht van UWV",
+        vog: "VOG van Justis",
       },
       needed: "Nog nodig",
       added: "Toegevoegd",
@@ -1073,6 +1101,7 @@ export const nl: Translation<typeof en> = {
             address: "Adres",
             diplomas: "Diploma",
             employment: "Verzekeringsbericht",
+            vog: "VOG",
           },
           state: {
             received: "Ontvangen",
@@ -1301,12 +1330,22 @@ export const nl: Translation<typeof en> = {
             "Niemand heeft het Verzekeringsbericht op tijd beoordeeld. De identiteitscontrole verandert niet.",
         },
       },
+      vog: {
+        title: "VOG",
+        none: "Geen VOG geüpload.",
+        issued: "VOG afgegeven op {{date}}",
+        codes: "Screeningscodes: {{codes}}",
+        noCodes: "Er staan geen screeningscodes op.",
+        source:
+          "Door validatie.nl als echt bevestigd en gematcht met de geverifieerde naam en geboortedatum. Alleen de afgiftedatum en de screeningscodes worden bewaard, nooit de pdf of het kenmerk.",
+      },
       parts: {
         identity: "Identiteit",
         kinds: {
           address: "Adres",
           diplomas: "Diploma",
           employment: "Verzekeringsbericht",
+          vog: "VOG",
         },
         state: {
           not_started: "Niet gestart",
@@ -2058,6 +2097,7 @@ export const nl: Translation<typeof en> = {
     documents: {
       diploma: "DUO-diploma",
       employment: "UWV-Verzekeringsbericht",
+      vog: "VOG",
     },
     bsnPolicies: {
       retrieve: "Het volledige BSN bewaren",
@@ -2243,6 +2283,12 @@ export const nl: Translation<typeof en> = {
             title: "Een werkgeversverklaring",
             hint: "Na de identiteitscontrole geüpload als pdf, gecontroleerd op het zegel en op de naam en geboortedatum van de persoon.",
             example: "Om je inkomen voor het contract te controleren.",
+          },
+          vog: {
+            title: "Een VOG",
+            hint: "Na de identiteitscontrole geüpload als pdf, bevestigd door validatie.nl en gecontroleerd op de naam en geboortedatum van de persoon.",
+            example:
+              "Om de VOG te controleren waar de opdrachtgever om vraagt.",
           },
           chipChecks: {
             title: "Uitkomsten van de chipcontrole",
@@ -2683,6 +2729,16 @@ export const nl: Translation<typeof en> = {
             short: "Verklaring uploaden",
             why: "Je vroeg om een werkgeversverklaring.",
           },
+          vog: {
+            action: "Uploadt zijn VOG als pdf",
+            short: "VOG uploaden",
+            why: "Je vroeg om een VOG.",
+            service: "validatie.nl (Justis)",
+            gets: "De pdf van de VOG.",
+            returns: "Of het een echte, geldige VOG is.",
+            server:
+              "Controleert de naam en geboortedatum. Bewaart alleen de afgiftedatum en de screeningscodes, voor {{keep}}, en wist ze daarna.",
+          },
           service: "Certificaatdienst van de uitgever",
           gets: "Alleen het serienummer van het ondertekeningscertificaat.",
           returns: "Of het certificaat nog geldig is.",
@@ -2700,6 +2756,7 @@ export const nl: Translation<typeof en> = {
           address: "het adres",
           diploma: "het diploma",
           employment: "het dienstverband",
+          vog: "de VOG",
           nothing: "nog niets",
         },
         story: {
@@ -2757,6 +2814,7 @@ export const nl: Translation<typeof en> = {
               "Het diploma, en of het zegel en de naam en geboortedatum kloppen.",
             employment:
               "De werkgeversverklaring, en of het zegel en de naam en geboortedatum kloppen.",
+            vog: "De afgiftedatum en screeningscodes van de VOG, zodra validatie.nl hem bevestigt en de naam en geboortedatum kloppen.",
             chipChecks: "Elke chipcontrole en de uitkomst: echte gegevens.",
             chipChecksCopy:
               "Elke chipcontrole en de uitkomst: echte gegevens, geen kopie.",
@@ -3648,6 +3706,10 @@ export const nl: Translation<typeof en> = {
         "Gewijzigd of een flow om het Verzekeringsbericht vraagt",
       identityProofingEmploymentAdded: "Verzekeringsbericht toegevoegd",
       identityProofingEmploymentRejected: "Verzekeringsbericht geweigerd",
+      identityProofingFlowVogConfigured:
+        "Gewijzigd of een flow om een VOG vraagt",
+      identityProofingVogAdded: "VOG toegevoegd",
+      identityProofingVogRejected: "VOG geweigerd",
       identityProofingDocumentUnchecked:
         "Document bewaard waarvan het zegel niet gecontroleerd kon worden",
       identityProofingResumed: "Identiteitsverificatie hervat",

@@ -175,6 +175,25 @@ const proofingEmploymentSchema = z.object({
 
 export type ProofingEmployment = z.infer<typeof proofingEmploymentSchema>;
 
+// Whether a flow has the VOG step: once their identity check finished, its
+// subject uploads their VOG (Verklaring Omtrent het Gedrag), which
+// validatie.nl confirms and the wallet matches with the identity.
+const VOG_MODES = ["off", "required"] as const;
+// An unknown mode reads as required, as diplomaModeSchema. Absent (a request
+// or page from before the step) reads as off where it is used.
+const vogModeSchema = z.enum(VOG_MODES).catch("required");
+export type VogMode = z.infer<typeof vogModeSchema>;
+
+// What a request keeps of a VOG: the day Justis issued it and the screening
+// codes it covers; never the kenmerk or the holder.
+const proofingVogSchema = z.object({
+  issueDate: z.string(),
+  aspectCodes: z.array(z.string()),
+  profileCodes: z.array(z.string()),
+});
+
+export type ProofingVog = z.infer<typeof proofingVogSchema>;
+
 // What a flow's sessions are for: an identity check, or an external person
 // asking for the data held of them ("see my data") or for its erasure
 // ("delete my data"). A data request goes to review once the person is
@@ -295,6 +314,8 @@ const proofingFlowSchema = z.object({
   // Absent on a single version, as diplomaMode.
   employmentMode: employmentModeSchema.optional(),
   // Absent on a single version, as diplomaMode.
+  vogMode: vogModeSchema.optional(),
+  // Absent on a single version, as diplomaMode.
   kind: flowKindSchema.optional(),
   // The flow's "Allow sending this flow as a link" switch: off, the send
   // form offers only Show on this screen. Absent on a single version, as
@@ -378,6 +399,11 @@ const proofingRequestSchema = z.object({
   employmentMode: employmentModeSchema,
   employment: proofingEmploymentSchema.optional(),
   employmentUntil: z.string().optional(),
+  // Whether the session asks for a VOG, what was kept of it, and until when
+  // the subject can upload it (absent until approved, and once kept).
+  vogMode: vogModeSchema.optional(),
+  vog: proofingVogSchema.optional(),
+  vogUntil: z.string().optional(),
   // Whether the flow's document photo, taken in the browser by the ID scan,
   // is still to come; absent when the flow takes none.
   documentScan: documentScanSchema,
@@ -904,6 +930,24 @@ export function saveProofingFlowEmployment(
     body: { employmentMode },
     signal,
   }).then((r) => r.employmentMode);
+}
+
+const proofingFlowVogSchema = z.object({
+  vogMode: vogModeSchema,
+});
+
+export function saveProofingFlowVog(
+  slug: string,
+  flowId: string,
+  vogMode: VogMode,
+  signal?: AbortSignal,
+): Promise<VogMode> {
+  return request(`${flowBase(slug, flowId)}/vog`, {
+    schema: proofingFlowVogSchema,
+    method: "PUT",
+    body: { vogMode },
+    signal,
+  }).then((r) => r.vogMode);
 }
 
 export function getProofingFlowVersions(
@@ -1660,6 +1704,9 @@ export interface ProofingProgress {
   // Until when the subject can upload their Verzekeringsbericht, once
   // approved and while none is kept.
   employmentUntil?: string;
+  // Until when the subject can upload their VOG, once approved and while
+  // none is kept.
+  vogUntil?: string;
   // Whether the document photo is still to be taken in the browser; absent
   // when the flow takes none.
   documentScan?: "pending" | "done";
@@ -1837,6 +1884,10 @@ const hostedProgressSchema = z.object({
   // seal (employmentGiven).
   employmentUntil: z.string().optional(),
   employmentGiven: z.boolean(),
+  // Until when the subject can upload their VOG; absent while they cannot,
+  // and once one is kept (vogGiven).
+  vogUntil: z.string().optional(),
+  vogGiven: z.boolean().optional(),
   // How many of the subject's extracts wait for a reviewer to check their
   // seal.
   uncheckedDiplomas: z.number().optional(),
@@ -1917,6 +1968,7 @@ const hostedProofingSchema = hostedProgressSchema.extend({
     diplomaMode: diplomaModeSchema,
     addressMode: addressModeSchema,
     employmentMode: employmentModeSchema,
+    vogMode: vogModeSchema.optional(),
     kind: flowKindSchema,
     // The most days the session's data is kept, as the page tells the subject.
     retentionDays: z.number(),
@@ -1985,15 +2037,16 @@ export function declineHostedProofing(
 // An upload checks a signature per file and may load the EU trusted lists.
 const DIPLOMA_UPLOAD_TIMEOUT_MS = 120_000;
 
-// What became of one file of a document upload: the document its seal names
-// (none for one the step does not take), and the diploma or statement kept,
-// or why it was refused.
+// What became of one file of a document upload: the document its seal names,
+// or a VOG, which has none (none for one the step does not take), and the
+// diploma, statement or VOG kept, or why it was refused.
 const documentVerdictSchema = z.object({
   fileName: z.string(),
-  kind: z.enum(["diploma", "employment"]).optional().catch(undefined),
+  kind: z.enum(["diploma", "employment", "vog"]).optional().catch(undefined),
   accepted: z.boolean(),
   diploma: proofingDiplomaSchema.optional(),
   employment: proofingEmploymentSchema.optional(),
+  vog: proofingVogSchema.optional(),
   reason: z.string().optional(),
   failedCheck: z.string().optional(),
 });
