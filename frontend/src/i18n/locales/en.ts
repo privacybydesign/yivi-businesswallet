@@ -1126,6 +1126,7 @@ export const en = {
         selfie: "Selfie",
         documentImage: "Front of the document",
         documentImageBack: "Back of the document",
+        documentCopy: "Download copy (PDF)",
         none: "No identity: the check did not approve.",
         name: "Name",
         birthDate: "Date of birth",

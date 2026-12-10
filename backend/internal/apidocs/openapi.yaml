@@ -8219,6 +8219,61 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+  /api/v1/orgs/{slug}/identity-proofing/requests/{requestID}/document-copy:
+    parameters:
+      - name: slug
+        in: path
+        required: true
+        schema:
+          type: string
+        description: Organisation slug.
+      - name: requestID
+        in: path
+        required: true
+        schema:
+          type: string
+        description: Request id, the UUID or the `ps_…` id the API and webhooks show.
+      - name: locale
+        in: query
+        required: false
+        schema:
+          type: string
+          enum: [en, nl]
+        description: The language of the page's words; English when left out.
+    get:
+      tags: [identity-proofing-internal]
+      summary: Download a copy of an approved check's identity document as a PDF
+      description: >-
+        Requires an administrator role in the organisation, or the reviewer right, which reaches
+        a request waiting for review and a data request only (any other is 404). For an approved
+        external check whose flow photographed the document, one A4 page with the photos of its
+        front and back as they were taken (nothing covered that the flow did not cover), under
+        the person's name, date of birth, document and the day of the check: the copy a client
+        such as Defensie asks for. Read from the engine as `GET …/result` reads it, and audited
+        the same way (`identity_proofing.result_read`). 409 `no_document_copy` when the check is
+        not approved, its flow took no photo, or the engine no longer holds it.
+      responses:
+        '200':
+          description: The copy, as an attachment.
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/ProofingForbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: No photo of the document to copy (`no_document_copy`), or no outcome yet (`result_not_ready`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /api/v1/orgs/{slug}/identity-proofing/requests/{requestID}/review:
     parameters:
       - name: slug
