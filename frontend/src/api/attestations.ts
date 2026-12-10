@@ -628,10 +628,24 @@ export function getAttestationRulebooks(
   });
 }
 
-// What the issue form fills in for a recipient organization, from the issuing
-// organization's own address book.
+// The issuer's newest request for the recipient's company data (its EBWOID),
+// sent as an org-to-org credential request.
+export const EBWOID_VCT = "uri:eu.ebw.oid.1";
+export const EBWOID_CLAIMS = ["id", "name"];
+
+const recipientRequestSchema = z.object({
+  status: z.enum(["sent", "completed", "failed", "expired"]),
+  respondedAt: z.string().optional(),
+});
+
+export type RecipientRequest = z.infer<typeof recipientRequestSchema>;
+
+// What the issue form fills in for a recipient organization: the issuing
+// organization's own address book, and the register's data once the recipient
+// shared it.
 export const rulebookRecipientSchema = z.object({
   claims: z.record(z.string(), z.unknown()),
+  request: recipientRequestSchema.nullable(),
 });
 
 export type RulebookRecipient = z.infer<typeof rulebookRecipientSchema>;

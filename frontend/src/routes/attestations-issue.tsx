@@ -32,6 +32,7 @@ import {
   formErrors,
 } from "../lib/rulebook-form";
 import { Field } from "./attestations-fields";
+import { RecipientRequestPanel } from "./attestations-recipient-request";
 import { RulebookForm } from "./attestations-rulebook-form";
 
 const QR_SIZE = 220;
@@ -202,11 +203,12 @@ export function AttestationIssueWizard({
   const rulebook = rulebooks.data?.find((entry) => entry.id === rulebookId);
   const rulebookFields = rulebook?.form ?? [];
   const issuerClaims = rulebook?.issuerClaims ?? {};
-  const recipientData = useRulebookRecipientQuery(
+  const recipientQuery = useRulebookRecipientQuery(
     slug,
     template?.subjectType === SUBJECT_ORGANIZATION ? rulebookId : undefined,
     contactAddress,
-  ).data;
+  );
+  const recipientData = recipientQuery.data;
   // Until the person issuing edits, the form starts from the recipient's known data.
   const claimsGroup =
     claimsForm ??
@@ -520,6 +522,18 @@ export function AttestationIssueWizard({
                 ))}
               </Select>
             </Field>
+          )}
+          {rulebookId !== undefined && contactAddress !== "" && (
+            <RecipientRequestPanel
+              slug={slug}
+              address={contactAddress}
+              name={
+                (contacts.data ?? []).find((c) => c.address === contactAddress)
+                  ?.name ?? contactAddress
+              }
+              request={recipientData?.request}
+              onAsked={() => void recipientQuery.refetch()}
+            />
           )}
         </div>
       )}

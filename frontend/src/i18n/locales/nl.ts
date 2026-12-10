@@ -5885,6 +5885,18 @@ export const nl: Translation<typeof en> = {
       deliveryQr: "QR-code tonen",
       deliveryEmail: "Per e-mail versturen",
       selectContact: "Selecteer een organisatie…",
+      recipientRequest: {
+        none: "{{name}} kan zijn bedrijfsgegevens uit het register met je delen. Het krijgt een verzoek in zijn eigen wallet en beslist zelf of het die deelt. De naam en EUID worden dan hier ingevuld.",
+        ask: "Vraag {{name}} om zijn bedrijfsgegevens",
+        sent: "Wachten tot {{name}} zijn bedrijfsgegevens deelt. Je kunt het formulier intussen verder invullen.",
+        completed:
+          "Ingevuld met de bedrijfsgegevens die {{name}} op {{date}} deelde. Controleer ze en pas aan waar nodig.",
+        failed:
+          "{{name}} heeft geweigerd, of het antwoord kon niet worden gecontroleerd. Er is niets ingevuld.",
+        expired:
+          "{{name}} heeft niet op tijd geantwoord. Er is niets ingevuld.",
+        askAgain: "Opnieuw vragen",
+      },
       noContacts: "Nog geen organisaties in je adresboek.",
       manageContacts: "Een contact toevoegen",
       recipientRequired: "Kies een ontvanger.",

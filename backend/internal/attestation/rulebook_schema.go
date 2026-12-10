@@ -95,6 +95,9 @@ func (h *Handler) listRulebooks(w http.ResponseWriter, r *http.Request) error {
 // the issuing organization's own address book.
 type RulebookRecipientView struct {
 	Claims map[string]any `json:"claims"`
+	// Request is the issuer's newest request for the recipient's company data,
+	// null when it never asked.
+	Request *RecipientRequest `json:"request"`
 }
 
 func (h *Handler) rulebookRecipient(w http.ResponseWriter, r *http.Request) error {
@@ -107,11 +110,11 @@ func (h *Handler) rulebookRecipient(w http.ResponseWriter, r *http.Request) erro
 		return badRequest("invalid_input", "address is required")
 	}
 	org := organization.OrgFromContext(r.Context())
-	recipient, err := h.recipients.RulebookRecipient(r.Context(), org.ID, address)
+	recipient, req, err := h.recipients.RulebookRecipient(r.Context(), org.ID, address)
 	if err != nil {
 		return fmt.Errorf("rulebook recipient: %w", err)
 	}
-	respond.JSON(w, r, http.StatusOK, RulebookRecipientView{Claims: rb.RecipientClaims(recipient)})
+	respond.JSON(w, r, http.StatusOK, RulebookRecipientView{Claims: rb.RecipientClaims(recipient), Request: req})
 	return nil
 }
 
