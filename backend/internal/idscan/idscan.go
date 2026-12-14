@@ -249,8 +249,8 @@ type ScanOptions struct {
 	// PersonalNumber asks for the page holding the personal number of a
 	// document whose data page lacks it: a Dutch passport's BSN page.
 	PersonalNumber bool
-	// FrontOnly leaves it to ID Scan whether to ask for a second side: a
-	// passport gives only its data page, unless PersonalNumber is not on it.
+	// FrontOnly leaves it to ID Scan whether to ask for a second side, so a
+	// passport gives only its data page.
 	FrontOnly bool
 }
 

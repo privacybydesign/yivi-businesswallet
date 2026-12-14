@@ -335,26 +335,22 @@ func (s *Service) withSpentDocumentScan(ctx context.Context, req Request) Reques
 // faceScanTasks are the scan service's face checks.
 var faceScanTasks = []string{idscan.TaskFaceLiveness, idscan.TaskFaceMatch}
 
-// scansFrontOnly reports whether f's scan may take a passport's front alone: it
-// accepts a passport. Under a BSN the scan service still asks the back when the
-// front's MRZ shows none (only older Dutch passports have it there).
+// scansFrontOnly reports whether f's scan may take a passport's front alone: f
+// accepts a passport and takes no BSN from the scan (it is on the back page).
 func scansFrontOnly(f proofingprovider.Flow) bool {
 	documents := scanDocuments(f)
-	return len(documents) == 0 || slices.ContainsFunc(documents, isPassport)
+	return !keepsBSN(f) && (len(documents) == 0 || slices.ContainsFunc(documents, isPassport))
 }
 
 func isPassport(documentType string) bool {
 	return strings.EqualFold(documentType, proofingprovider.DocumentKindPassport)
 }
 
-// missesBack reports whether a front-only scan gave a card without its back, or
-// a passport without the BSN f keeps: the scan service only learns the document
-// during the scan, so this is checked after.
+// missesBack reports whether a front-only scan gave a document other than a
+// passport without its back: the scan service only learns the document during
+// the scan, so this is checked after.
 func missesBack(res idscan.Result, f proofingprovider.Flow) bool {
-	if !scansFrontOnly(f) || res.Back != nil {
-		return false
-	}
-	return !isPassport(res.Document.Type) || keepsBSN(f) && res.Document.PersonalNumber == ""
+	return scansFrontOnly(f) && res.Back == nil && !isPassport(res.Document.Type)
 }
 
 // lastScanRefused reports whether req's previous scan completed but was not
