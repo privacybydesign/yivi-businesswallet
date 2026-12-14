@@ -108,6 +108,27 @@ func TestCreateTransaction(t *testing.T) {
 	}
 }
 
+func TestCreateTransactionFrontOnly(t *testing.T) {
+	for frontOnly, wantBothSides := range map[bool]bool{true: false, false: true} {
+		var got map[string]any
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if err := json.NewDecoder(r.Body).Decode(&got); err != nil {
+				t.Errorf("decode: %v", err)
+			}
+			w.WriteHeader(http.StatusCreated)
+			_, _ = w.Write([]byte(`{"id":"trx-1","state":"pending","url":"https://scan.example/s/1"}`))
+		}))
+		if _, err := New(testKeyID, testSecret, srv.URL, srv.Client()).CreateTransaction(context.Background(), LocaleDutch, ScanOptions{FrontOnly: frontOnly}); err != nil {
+			t.Fatal(err)
+		}
+		srv.Close()
+		scan := got["settings"].(map[string]any)["documentScan"].(map[string]any)
+		if scan["requireBothSides"] != wantBothSides {
+			t.Errorf("FrontOnly %v: requireBothSides = %v, want %v", frontOnly, scan["requireBothSides"], wantBothSides)
+		}
+	}
+}
+
 // The account gets every check: the named ones on, the rest off, so one left
 // on by hand is turned off too.
 func TestSetQualityChecks(t *testing.T) {
