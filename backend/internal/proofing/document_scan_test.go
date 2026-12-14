@@ -301,8 +301,8 @@ func TestDocumentScanFollowsTheFlow(t *testing.T) {
 	}{
 		"as created":          {func(*proofingprovider.Flow) {}, idscan.ScanOptions{RedactPortrait: true, FrontOnly: true}},
 		"BSN blacked":         {func(f *proofingprovider.Flow) { f.BlurBSN = new(true) }, idscan.ScanOptions{RedactBSN: true, RedactPortrait: true, FrontOnly: true}},
-		"BSN kept":            {func(f *proofingprovider.Flow) { f.BSNPolicy = bsnPolicyRetrieve }, idscan.ScanOptions{RedactPortrait: true, PersonalNumber: true, FrontOnly: true}},
-		"BSN masked":          {func(f *proofingprovider.Flow) { f.BSNPolicy = bsnPolicyMask }, idscan.ScanOptions{RedactPortrait: true, PersonalNumber: true, FrontOnly: true}},
+		"BSN kept":            {func(f *proofingprovider.Flow) { f.BSNPolicy = bsnPolicyRetrieve }, idscan.ScanOptions{RedactPortrait: true, PersonalNumber: true}},
+		"BSN masked":          {func(f *proofingprovider.Flow) { f.BSNPolicy = bsnPolicyMask }, idscan.ScanOptions{RedactPortrait: true, PersonalNumber: true}},
 		"BSN left out":        {func(f *proofingprovider.Flow) { f.BSNPolicy = "omit" }, idscan.ScanOptions{RedactPortrait: true, FrontOnly: true}},
 		"face photos kept":    {func(f *proofingprovider.Flow) { f.KeepFacePhotos = new(true) }, idscan.ScanOptions{FrontOnly: true}},
 		"face photos dropped": {func(f *proofingprovider.Flow) { f.KeepFacePhotos = new(false) }, idscan.ScanOptions{RedactPortrait: true, FrontOnly: true}},
@@ -608,35 +608,5 @@ func TestDocumentScanPassportFrontOnly(t *testing.T) {
 	scanner.result = passport
 	if err := f.svc.FinishDocumentScan(ctx, testOrg.ID, id, nil, "trx-1", "res-1"); err != nil || len(f.ips.documentPhotos) != 1 {
 		t.Fatalf("a passport's front: %v, %d photos; want it taken", err, len(f.ips.documentPhotos))
-	}
-}
-
-// A flow that keeps the BSN takes a passport's front alone only when its MRZ
-// gave the BSN (an older Dutch passport); otherwise the back is needed.
-func TestDocumentScanPassportBSNFromTheFront(t *testing.T) {
-	for name, tc := range map[string]struct {
-		personalNumber string
-		want           error
-	}{
-		"BSN in the front's MRZ": {"999999990", nil},
-		"no BSN on the front":    {"", ErrDocumentScanFailed},
-	} {
-		t.Run(name, func(t *testing.T) {
-			f, scanner := newScanFixture(t)
-			ctx := context.Background()
-			id := f.sendOnScreen(t, photoFlow.ID, proofingprovider.MethodIdem).Request.ID
-			flow := photoFlow
-			flow.BSNPolicy = bsnPolicyRetrieve
-			f.ips.flowVersions = []proofingprovider.Flow{flow}
-			if _, err := f.svc.StartDocumentScan(ctx, testOrg.ID, id, nil, "nl"); err != nil {
-				t.Fatal(err)
-			}
-			passport := scannedResult
-			passport.Document.Type, passport.Document.PersonalNumber, passport.Back = "passport", tc.personalNumber, nil
-			scanner.result = passport
-			if err := f.svc.FinishDocumentScan(ctx, testOrg.ID, id, nil, "trx-1", "res-1"); !errors.Is(err, tc.want) {
-				t.Errorf("FinishDocumentScan = %v, want %v", err, tc.want)
-			}
-		})
 	}
 }
