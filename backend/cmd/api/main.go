@@ -1425,6 +1425,9 @@ func (w *wiring) buildIntegrations(ctx context.Context) error {
 	if hosted.builtIn != nil {
 		w.signingService.UseHostedProvider(hosted.builtIn.BaseURL, hosted.redirectURI)
 	}
+	// Signers are asked to sign by mail, so a request is refused while the
+	// organisation cannot send any.
+	w.signingService.RequireMail(signingMail{email: w.emailService})
 	database.Periodic{Name: "signing-redelivery", Interval: signing.RedeliveryInterval, Runs: w.pool}.
 		Start(ctx, w.signingService.RedeliverStalled)
 	w.signingHandler = signing.NewHandler(w.signingService, w.requireUser, w.orgHandler.Authorize)

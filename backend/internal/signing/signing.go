@@ -130,7 +130,25 @@ var (
 	// re-identification is overdue and the org's policy blocks them from signing
 	// until they re-identify (#240 §3).
 	ErrSignerIdentityBlocked = errors.New("signing: a selected signer's identity re-confirmation is overdue")
+	// ErrMailNotConfigured means the organisation cannot send mail, and the
+	// request (or reminder) depends on one being sent.
+	ErrMailNotConfigured = errors.New("signing: the organization has no e-mail delivery configured")
+	// ErrNotRequester means the acting user can see the request but did not make
+	// it, and only its requester or an admin may do what was asked.
+	ErrNotRequester = errors.New("signing: only the requester or an admin may do this")
+	// ErrNothingToRemind means no signer of the request is being waited on.
+	ErrNothingToRemind = errors.New("signing: no signer of this request is being waited on")
+	// ErrReminderTooSoon means every signer being waited on was reminded within
+	// ReminderCooldown.
+	ErrReminderTooSoon = errors.New("signing: the signers were reminded only recently")
+	// ErrReminderFailed means no reminder could be sent.
+	ErrReminderFailed = errors.New("signing: the reminder could not be sent")
 )
+
+// ReminderCooldown is how long a signer is left alone after a reminder. A
+// reminder is a mail to someone who may be outside the organisation, so the
+// requester cannot send them in a burst.
+const ReminderCooldown = 15 * time.Minute
 
 // provider is the consumer-defined view of internal/signingprovider that this
 // package depends on (accept interfaces, return structs). Both the concrete
@@ -198,6 +216,8 @@ type documentDeliverer interface {
 // own one-time invitation link. Notification is best-effort: a failure is logged,
 // never fatal to creating (or advancing) the request.
 type signerNotifier interface {
+	// Both signature-requested notices return ErrMailNotConfigured when the
+	// organisation cannot send mail.
 	NotifySignatureRequested(ctx context.Context, orgID uuid.UUID, signerEmail, documentName, slug string) error
 	// NotifyExternalSignatureRequested mails an external signee the invitation link
 	// (built from the raw token) that lets them link a credential and sign without an
@@ -208,6 +228,12 @@ type signerNotifier interface {
 	// signal rather than sitting in awaiting_signatures silently. reason is the
 	// signer's optional free text; best-effort like every other notification here.
 	NotifyRequesterDeclined(ctx context.Context, orgID uuid.UUID, requesterEmail, documentName, signerName, reason string) error
+}
+
+// mailStatus reports whether the organisation can send mail. The adapter in
+// cmd/api asks internal/email, which owns the organisation's SMTP settings.
+type mailStatus interface {
+	MailConfigured(ctx context.Context, orgID uuid.UUID) (bool, error)
 }
 
 // LinkedCredential is a user's cached signing credential (fetched once, so the
@@ -240,6 +266,8 @@ type Signer struct {
 	// deliberately never reaches audit metadata or the notifications catalog.
 	DeclinedAt    *time.Time `json:"declinedAt,omitempty"`
 	DeclineReason string     `json:"declineReason,omitempty"`
+	// LastRemindedAt is when the requester or an admin last reminded this signer.
+	LastRemindedAt *time.Time `json:"lastRemindedAt,omitempty"`
 }
 
 // subject reports whose linked signing credential this signer signs with: their
@@ -300,6 +328,10 @@ type Request struct {
 	Signers          []Signer   `json:"signers"`
 	CreatedAt        time.Time  `json:"createdAt"`
 	CompletedAt      *time.Time `json:"completedAt,omitempty"`
+	// CanRemind says the member reading this may send its signers a reminder: they
+	// made the request or are an admin, and a signer is being waited on. Set by
+	// the service for the member it answers.
+	CanRemind bool `json:"canRemind"`
 }
 
 // How a request was made (Request.CreatedVia).

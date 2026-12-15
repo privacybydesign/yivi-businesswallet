@@ -195,8 +195,9 @@ co-signing object.
   `documentDeliverer`) implemented by adapters in `cmd/api` (`signing_adapters.go`).
 - **UI.** The Sign page is tabbed: **To sign** (documents awaiting me → run my ceremony),
   **New request** (upload + member multi-select + order + recipient), **My credential** (the
-  once-off link, moved out of the per-document flow). The admin **History** tab (styled like the
-  settings tabs) lists the org's requests, cursor-paginated, with per-signer + delivery status.
+  once-off link, moved out of the per-document flow). The **History** tab (styled like the
+  settings tabs) lists requests, cursor-paginated, with per-signer + delivery status: the org's
+  for an admin, their own for anyone else (see "The requester's side" below).
 - **Signer notifications.** Each selected signer is e-mailed that a document awaits their signature
   (`email` Kind `signature_requested`, linking to the signing page) via the `signerNotifier` seam
   (adapter in `cmd/api`). Parallel mode notifies every signer at create time; sequential mode
@@ -414,3 +415,62 @@ prior outcome being to eventually sign it (#262).
 - Cancel by the requester (withdrawing a request nobody has refused yet) is the mirror image and
   does not exist — noted in #262 as deliberately out of scope, with the status model already
   shaped to leave room for it.
+
+## The requester's side (history, reminders, mail)
+
+A member may make a request they do not sign. Until this was added that member had nowhere to
+look: "To sign" lists what awaits *them*, and History was admin-only.
+
+- **History is every member's, scoped.** `GET …/signing/requests` is member-gated. An admin gets
+  the org's requests; any other member the ones they made or are a signer of
+  (`Store.ListRequestsInvolving`). That is exactly `GetRequest`'s access rule (`involves`), so the
+  list never names a request its reader could not open. After a create the wizard lands on
+  History, unless the requester is one of the signers, in which case it lands on To sign.
+- **Reminders.** `POST …/signing/requests/{id}/remind` (`remind.go`) is for the request's creator
+  or an admin; a signer who did not make it gets 403 `not_requester`, anyone else 404. It mails
+  the signers the request is *waiting on* (`awaitedSigners`): everyone unsigned in parallel mode,
+  only the one whose turn it is in sequential mode, because a later signer has not been asked yet
+  and an external one has no link. It is the `signature_requested` mail again, not a new Kind.
+  - **Not best-effort.** The create-time notice swallows a mail failure; a reminder is a button a
+    person pressed, so it answers `{sent, failed}` and fails outright when nothing could be sent
+    (502 `reminder_failed`) or the org has no SMTP (409 `mail_not_configured`).
+  - **Cooldown.** `signing_request_signers.last_reminded_at` + `ReminderCooldown` (15 minutes): a
+    signer reminded inside it is skipped, and when that is all of them the answer is 409
+    `reminded_recently`. The mail can go to someone outside the organisation.
+  - **An external signee's reminder replaces their link.** Only the token's hash is stored, so the
+    old link cannot be mailed again: `IssueExternalToken` mints a new one and the earlier mail's
+    link stops working. If that mail cannot be sent, `sendSignerNotice` puts the earlier
+    invitation back, so a failed reminder does not cost the signee the link they have. For that reason a reminder that includes an external signee is refused
+    (409 `sign_in_progress`) while a ceremony holds the request's in-flight lock: the browser
+    would come back to a link that no longer exists.
+  - A request made over the API with `sendMail` false is never remindable: its caller hands out
+    the links (`IssueSignerLink`).
+  - `Request.CanRemind` is computed per reader by the service, so the UI does not re-derive whose
+    turn it is. Audit: `signing.reminded` carries the number of signers, not who.
+- **Mail is a precondition, not a hope.** `Service.RequireMail` (wired in `cmd/api` to
+  `email.Service.Configured`, which reads only the `enabled` switch and opens no secret) makes `createRequest` answer `ErrMailNotConfigured` (409
+  `mail_not_configured`) when the request depends on mail (`needsMail`: its signers are notified,
+  or the document is delivered over `email`/`signers`) and the org has no enabled SMTP settings.
+  An API request with `sendMail` false and no mailed delivery is unaffected. `GET
+  …/signing/availability` reports `mailConfigured` next to `available`, so the New request tab
+  shows what is missing (and, for an admin, a link to `settings?tab=email`) before the wizard
+  starts; saving the e-mail settings invalidates it.
+
+## Signing date placement
+
+A third kind of mark next to the signature block and the paraph: the moment the signer signed,
+written where the requester put it. (The signature block already carries an "at date" line; this
+is for a document that has its own "Date: ____" field.)
+
+- **Kinds** `date` (`2026-08-11`) and `datetime` (`2026-08-11 14:32 CET`, the signature block's
+  layout). A signer has at most one of the two, anywhere in the document: validated in
+  `validatePlacements` and held by a partial unique index
+  (`20261215195116_add_signing_signer_placements_date_kinds.sql`).
+- **It is the signature's own time.** `stampSignerMarks` draws it from the same `signedAt` the
+  signature dictionary records, in the revision appended before that signer's pass, so their
+  signature covers it. It is a `textMark` like the signature block, through the same appearance
+  code; in the server's local zone, like that block.
+- **Independent of the signature block.** A date alone does not make the editor ask every signer
+  for a block (`placementsIncomplete` ignores date kinds).
+- **UI.** The editor's kind control gained **Date**; an "include the time" checkbox switches the
+  kind (`withDateKind`), widening the box to the new text only if the requester never resized it.

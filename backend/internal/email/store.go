@@ -126,6 +126,21 @@ func (s *Store) Upsert(ctx context.Context, orgID uuid.UUID, in SettingsInput) (
 	return s.GetSettings(ctx, orgID)
 }
 
+// enabled reports whether the org has SMTP settings and they are switched on. It
+// reads no secret.
+func (s *Store) enabled(ctx context.Context, orgID uuid.UUID) (bool, error) {
+	const query = `SELECT enabled FROM org_email_settings WHERE organization_id = $1`
+	var on bool
+	err := s.db.QueryRow(ctx, query, orgID).Scan(&on)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("email: enabled for org %s: %w", orgID, err)
+	}
+	return on, nil
+}
+
 // configFor resolves everything one send needs (including the decrypted secrets)
 // for sending. ok is false when there is no row or it is disabled.
 func (s *Store) configFor(ctx context.Context, orgID uuid.UUID) (sendConfig, bool, error) {

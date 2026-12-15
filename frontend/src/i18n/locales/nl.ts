@@ -3561,6 +3561,7 @@ export const nl: Translation<typeof en> = {
       signingDelivered: "Ondertekend document bezorgd",
       signingFailed: "Documenthandtekening mislukt",
       signingDeclined: "Ondertekening geweigerd",
+      signingReminded: "Ondertekenaars van een document herinnerd",
       presentationRequested: "Presentatieverzoek ontvangen",
       presentationOrgSelected: "Organisatie gekozen voor een presentatie",
       presentationCompleted: "Presentatie verstuurd",
@@ -3831,6 +3832,14 @@ export const nl: Translation<typeof en> = {
     downloadError: "Kon het ondertekende document niet downloaden.",
     notConfigured:
       "Configureer eerst een CSC-ondertekenprovider in de instellingen.",
+    mailNotConfigured:
+      "Stel eerst e-mailbezorging in en zet die aan in de instellingen: ondertekenaars worden per e-mail gevraagd te tekenen.",
+    mailRequiredTitle: "Stel eerst e-mailbezorging in",
+    mailRequiredAdmin:
+      "Ondertekenaars worden per e-mail gevraagd te tekenen, en deze organisatie heeft nog geen e-mailbezorging (SMTP) ingesteld en aangezet. Een verzoek dat je nu aanmaakt zou niemand bereiken.",
+    mailRequiredMember:
+      "Ondertekenaars worden per e-mail gevraagd te tekenen, en deze organisatie heeft nog geen e-mailbezorging ingesteld. Vraag een beheerder om dit in de instellingen in te stellen.",
+    mailRequiredAction: "Open de e-mailinstellingen",
     noCredentialError:
       "Koppel een ondertekencertificaat voordat je ondertekent.",
     startError: "Kon het ondertekenen niet starten: {{message}}",
@@ -3900,7 +3909,7 @@ export const nl: Translation<typeof en> = {
     placement: {
       railTitle: "Waar tekent elke ondertekenaar?",
       railHint:
-        "Kies een ondertekenaar, kies handtekening of paraaf en klik op de pagina. Een ondertekenaar zonder merkteken tekent nog steeds, alleen zonder zichtbaar veld.",
+        "Kies een ondertekenaar, kies handtekening, paraaf of datum en klik op de pagina. Een ondertekenaar zonder merkteken tekent nog steeds, alleen zonder zichtbaar veld.",
       applyInitials: "Paraaf toepassen op",
       thisPageOnly: "Alleen deze pagina",
       everyPageCount: "Elke pagina ({{count}})",
@@ -3914,6 +3923,12 @@ export const nl: Translation<typeof en> = {
       markCount_other: "{{count}} merktekens",
       kindSignature: "Handtekeningveld",
       kindParaph: "Paraaf",
+      kindDate: "Datum",
+      dateMark: "Datum · {{name}}",
+      dateHint:
+        "De datum waarop deze ondertekenaar tekent wordt hier bij het ondertekenen ingevuld, bijvoorbeeld 2026-08-11.",
+      dateWithTime: "Ook het tijdstip (2026-08-11 14:32 CET)",
+      removeDate: "Datum verwijderen",
       firstPage: "Eerste pagina",
       previousPage: "Vorige pagina",
       nextPage: "Volgende pagina",
@@ -4074,6 +4089,7 @@ export const nl: Translation<typeof en> = {
       "Alleen beheerders kunnen de geschiedenis van ondertekende documenten bekijken.",
     loadError: "Kon de ondertekende documenten niet laden: {{message}}",
     empty: "Nog geen ondertekenverzoeken.",
+    emptyOwn: "Je hebt nog geen ondertekenverzoeken aangemaakt of ondertekend.",
     loadMore: "Meer laden",
     download: "Downloaden",
     columns: {
@@ -4082,6 +4098,21 @@ export const nl: Translation<typeof en> = {
       signers: "Ondertekenaars",
       recipient: "Ontvanger",
       status: "Status",
+      actions: "Acties",
+    },
+    remind: {
+      button: "Herinnering sturen",
+      last: "Laatst herinnerd {{when}}",
+      sent_one: "Herinnering verstuurd naar {{count}} ondertekenaar.",
+      sent_other: "Herinnering verstuurd naar {{count}} ondertekenaars.",
+      partial_one:
+        "De herinnering is verstuurd, maar {{count}} ondertekenaar kon niet worden bereikt.",
+      partial_other:
+        "De herinnering is verstuurd, maar {{count}} ondertekenaars konden niet worden bereikt.",
+      tooSoon:
+        "De ondertekenaars zijn zojuist al herinnerd. Probeer het later opnieuw.",
+      nobody: "Er wordt voor dit verzoek op niemand meer gewacht.",
+      error: "De herinnering kon niet worden verstuurd.",
     },
   },
   settings: {

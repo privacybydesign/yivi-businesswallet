@@ -3495,6 +3495,7 @@ export const en = {
       signingDelivered: "Delivered a signed document",
       signingFailed: "Document signature failed",
       signingDeclined: "Declined a document signature",
+      signingReminded: "Reminded the signers of a document",
       presentationRequested: "Received a presentation request",
       presentationOrgSelected: "Selected the organization for a presentation",
       presentationCompleted: "Sent a presentation",
@@ -3752,6 +3753,14 @@ export const en = {
     downloadedToast: "Signed document downloaded.",
     downloadError: "Could not download the signed document.",
     notConfigured: "Configure a CSC signing provider in settings first.",
+    mailNotConfigured:
+      "Set up and switch on e-mail delivery in settings first: signers are asked to sign by e-mail.",
+    mailRequiredTitle: "Set up e-mail delivery first",
+    mailRequiredAdmin:
+      "Signers are asked to sign by e-mail, and this organization has no e-mail delivery (SMTP) set up and switched on yet. A request made now would reach nobody.",
+    mailRequiredMember:
+      "Signers are asked to sign by e-mail, and this organization has no e-mail delivery set up yet. Ask an administrator to set it up in the settings.",
+    mailRequiredAction: "Open the e-mail settings",
     noCredentialError: "Link a signing credential before signing.",
     startError: "Could not start signing: {{message}}",
     tabToSign: "To sign",
@@ -3818,7 +3827,7 @@ export const en = {
     placement: {
       railTitle: "Where does each signee sign?",
       railHint:
-        "Pick a signee, choose signature or initials, then click the page. A signee without a mark still signs, just without a visible block.",
+        "Pick a signee, choose signature, initials or date, then click the page. A signee without a mark still signs, just without a visible block.",
       applyInitials: "Apply initials to",
       thisPageOnly: "This page only",
       everyPageCount: "Every page ({{count}})",
@@ -3832,6 +3841,12 @@ export const en = {
       markCount_other: "{{count}} marks",
       kindSignature: "Signature block",
       kindParaph: "Initials",
+      kindDate: "Date",
+      dateMark: "Date · {{name}}",
+      dateHint:
+        "The date this signee signs is written here when they sign, for example 2026-08-11.",
+      dateWithTime: "Include the time (2026-08-11 14:32 CET)",
+      removeDate: "Remove the date",
       firstPage: "First page",
       previousPage: "Previous page",
       nextPage: "Next page",
@@ -3985,6 +4000,7 @@ export const en = {
     adminOnly: "Only administrators can view the signed-documents history.",
     loadError: "Could not load the signed documents: {{message}}",
     empty: "No signing requests yet.",
+    emptyOwn: "You have not made or signed any signing requests yet.",
     loadMore: "Load more",
     download: "Download",
     columns: {
@@ -3993,6 +4009,20 @@ export const en = {
       signers: "Signers",
       recipient: "Recipient",
       status: "Status",
+      actions: "Actions",
+    },
+    remind: {
+      button: "Send reminder",
+      last: "Last reminded {{when}}",
+      sent_one: "Reminder sent to {{count}} signer.",
+      sent_other: "Reminder sent to {{count}} signers.",
+      partial_one:
+        "The reminder was sent, but {{count}} signer could not be reached.",
+      partial_other:
+        "The reminder was sent, but {{count}} signers could not be reached.",
+      tooSoon: "The signers were reminded only just now. Try again later.",
+      nobody: "Nobody is being waited on for this request any more.",
+      error: "The reminder could not be sent.",
     },
   },
   settings: {
