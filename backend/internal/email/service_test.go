@@ -26,6 +26,10 @@ func (s stubSettings) configFor(context.Context, uuid.UUID) (sendConfig, bool, e
 	return s.cfg, s.ok, s.err
 }
 
+func (s stubSettings) enabled(context.Context, uuid.UUID) (bool, error) {
+	return s.ok, s.err
+}
+
 // stubTokens stands in for the OAuth token source an XOAUTH2 org sends through.
 type stubTokens struct {
 	token string
