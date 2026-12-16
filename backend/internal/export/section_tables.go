@@ -145,12 +145,15 @@ event-requests.json | audit_events | occurred_at, id | id, request_id
 
 // NewPresentationsWriter exports the wallet's OpenID4VP interactions: what
 // verifiers asked of the org, what the org asked of others and what it got.
-// Nonces, state and the signed request objects are protocol handles, left out.
+// Nonces, state, verifier transaction ids, wallet links and the signed request
+// objects are protocol handles, left out.
 func NewPresentationsWriter(db database.DB) *TablesWriter {
 	return &TablesWriter{key: SectionPresentations, db: db, tables: orgTables(`
 inbound.json           | openid4vp_transactions       | created_at | id, client_id, verifier_identity, dcql_query, response_mode, status, user_id, source_message_id, created_at, expires_at, consumed_at
 outbound.json          | openid4vp_outbound_requests  | created_at | id, created_by, sender_address, recipient_address, qerds_message_id, client_id, credentials, status, failure_reason, disclosed, request_fetched_at, created_at, expires_at, responded_at
 request-templates.json | credential_request_templates | created_at | id, name, credentials, created_by, created_at
+verification-templates.json | verification_templates | created_at | id, name, vct, claims, purpose, created_at, updated_at
+verifications.json     | verification_sessions        | created_at | id, template_id, template_name, vct, status, started_by_user_id, claims, checks, valid, completed_at, expires_at, created_at
 `)}
 }
 
