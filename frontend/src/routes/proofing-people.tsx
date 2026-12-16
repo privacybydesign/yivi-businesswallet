@@ -18,7 +18,11 @@ import type {
   ProofingSettings,
   StepReviewKind,
 } from "../api/identity-proofing";
-import { EMPLOYMENT_KIND, isDataRequest } from "../api/identity-proofing";
+import {
+  EMPLOYMENT_KIND,
+  isDataRequest,
+  proofingDocumentCopyUrl,
+} from "../api/identity-proofing";
 import type { UseQueryResult } from "@tanstack/react-query";
 import type { TFunction } from "i18next";
 import {
@@ -555,6 +559,11 @@ function SessionRow({
                   // blurred again in the next.
                   <IdentityPhotos key={request.id} result={result.data} />
                 )}
+                {showIdentity &&
+                  request.status === "approved" &&
+                  result.data?.documentImage && (
+                    <DocumentCopyLink slug={slug} requestId={request.id} />
+                  )}
                 {showIdentity && (
                   <p className={HINT}>
                     {t("identityProofing.sessions.identity.audited")}
@@ -1213,6 +1222,31 @@ function IdentityRows({
         </>
       )}
     </>
+  );
+}
+
+// DocumentCopyLink downloads an approved check's copy of the identity
+// document as a PDF (front and back, as photographed), for a client that asks
+// for one; each download is audited as a read of the result.
+function DocumentCopyLink({
+  slug,
+  requestId,
+}: Readonly<{ slug: string; requestId: string }>): React.JSX.Element {
+  const { t, i18n } = useTranslation();
+  return (
+    <div>
+      <a
+        href={proofingDocumentCopyUrl(
+          slug,
+          requestId,
+          i18n.resolvedLanguage ?? i18n.language,
+        )}
+        download
+        className={SECONDARY_LINK}
+      >
+        {t("identityProofing.sessions.identity.documentCopy")}
+      </a>
+    </div>
   );
 }
 

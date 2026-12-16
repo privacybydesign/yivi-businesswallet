@@ -156,6 +156,7 @@ func (h *Handler) Register(mux *http.ServeMux) {
 	mux.Handle("GET /orgs/{slug}/identity-proofing/review-items/closed", reviewer(respond.HandlerFunc(h.closedReviews)))
 	mux.Handle("POST /orgs/{slug}/identity-proofing/requests/{requestID}/review", reviewer(respond.HandlerFunc(h.decideReview)))
 	mux.Handle("GET /orgs/{slug}/identity-proofing/requests/{requestID}/result", reviewer(respond.HandlerFunc(h.requestResult)))
+	mux.Handle("GET /orgs/{slug}/identity-proofing/requests/{requestID}/document-copy", reviewer(respond.HandlerFunc(h.documentCopy)))
 	mux.Handle("GET /orgs/{slug}/identity-proofing/requests/{requestID}/data-matches", reviewer(respond.HandlerFunc(h.dataMatches)))
 	mux.Handle("GET /orgs/{slug}/identity-proofing/requests/{requestID}/data-export", reviewer(respond.HandlerFunc(h.adminDataExport)))
 	mux.Handle("GET /orgs/{slug}/identity-proofing/settings", member(respond.HandlerFunc(h.getSettings)))
@@ -1220,6 +1221,7 @@ var errorResponses = []struct {
 	{ErrNotHosted, respond.APIError{Status: http.StatusConflict, Code: "not_hosted", Message: "create the session with hosted: true to pick its app from your own UI"}},
 	{ErrSessionNotStarted, respond.APIError{Status: http.StatusConflict, Code: "session_not_started", Message: "start the session first: POST /proofing/sessions/{id}/methods/{method}"}},
 	{ErrResultNotReady, respond.APIError{Status: http.StatusConflict, Code: "result_not_ready", Message: "this session has no outcome yet"}},
+	{ErrNoDocumentCopy, respond.APIError{Status: http.StatusConflict, Code: "no_document_copy", Message: "this session has no photo of the document to copy: only an approved check whose flow photographs the document has one"}},
 	{ErrDeviceActive, respond.APIError{Status: http.StatusConflict, Code: "device_active", Message: "the Idem app still has this session open; carry on there"}},
 	{ErrAppFinished, respond.APIError{Status: http.StatusConflict, Code: "app_finished", Message: "the Idem app already did its part; carry on on this page"}},
 	{ErrSessionOver, respond.APIError{Status: http.StatusConflict, Code: "session_over", Message: "this session has ended"}},
