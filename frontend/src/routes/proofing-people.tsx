@@ -589,6 +589,9 @@ function SessionRow({
                     />
                   </div>
                 )}
+                {(request.vogMode ?? "off") !== "off" && (
+                  <SessionVog request={request} />
+                )}
               </div>
               <SessionTimeline slug={slug} request={request} />
             </div>
@@ -884,6 +887,45 @@ export function SessionDiplomas({
 
 // The employment relations UWV's Verzekeringsbericht lists, as of the date
 // UWV made it.
+// The VOG a session kept: the day Justis issued it and the screening codes
+// it covers, which the reviewer holds against what the client asks.
+export function SessionVog({
+  request,
+}: Readonly<{
+  request: ProofingRequest;
+}>): React.JSX.Element {
+  const { t } = useTranslation();
+  const formatDate = useDateFormatter();
+  const v = request.vog;
+  const codes = v === undefined ? [] : [...v.aspectCodes, ...v.profileCodes];
+  return (
+    <div className="flex flex-col gap-2">
+      <h3 className="text-ink text-[13.5px] font-bold">
+        {t("identityProofing.sessions.vog.title")}
+      </h3>
+      {v === undefined ? (
+        <p className={HINT}>{t("identityProofing.sessions.vog.none")}</p>
+      ) : (
+        <>
+          <p className="text-ink text-[13px] font-semibold">
+            {t("identityProofing.sessions.vog.issued", {
+              date: formatDate(v.issueDate),
+            })}
+          </p>
+          <p className="text-ink text-[13px]">
+            {codes.length === 0
+              ? t("identityProofing.sessions.vog.noCodes")
+              : t("identityProofing.sessions.vog.codes", {
+                  codes: codes.join(", "),
+                })}
+          </p>
+          <p className={HINT}>{t("identityProofing.sessions.vog.source")}</p>
+        </>
+      )}
+    </div>
+  );
+}
+
 export function SessionEmployment({
   request,
 }: Readonly<{

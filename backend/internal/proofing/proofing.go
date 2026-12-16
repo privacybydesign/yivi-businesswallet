@@ -440,6 +440,13 @@ type Request struct {
 	Employment        EmploymentMode
 	SubjectEmployment *Employment
 	EmploymentAddedAt *time.Time
+	// VOG is whether the request asks for the subject's VOG once the
+	// identity check finished: its flow's VOGMode when it was sent. SubjectVOG
+	// is what was kept of it, decrypted, at VOGAddedAt; nil before, and once
+	// purged.
+	VOG        VOGMode
+	SubjectVOG *VOG
+	VOGAddedAt *time.Time
 	// ReviewReason is why the kept statement went to review
 	// (Employment.reviewReason); "" for none.
 	ReviewReason string
@@ -589,7 +596,7 @@ func (r Request) SessionExpiresAt(now time.Time) *time.Time {
 
 // linkLive reports whether a hosted link still has its subject at work:
 // waiting to start, its session running or in review, or an address,
-// diploma, employment or data export window open. A link past all of that
+// diploma, employment, VOG or data export window open. A link past all of that
 // only shows its outcome.
 func (r Request) linkLive(now time.Time) bool {
 	if r.PurgedAt != nil || r.CancelledAt != nil {
@@ -605,6 +612,9 @@ func (r Request) linkLive(now time.Time) bool {
 		return true
 	}
 	if until := diplomasUntil(r); until != nil && now.Before(*until) {
+		return true
+	}
+	if until := vogUntil(r); until != nil && now.Before(*until) {
 		return true
 	}
 	return r.DataExportUntil != nil && now.Before(*r.DataExportUntil)
@@ -667,6 +677,8 @@ type OrgFlow struct {
 	Address AddressMode
 	// Employment is whether the flow asks for the UWV Verzekeringsbericht.
 	Employment EmploymentMode
+	// VOG is whether the flow asks for a VOG.
+	VOG VOGMode
 	// Kind is what the flow's sessions are for.
 	Kind FlowKind
 	// HostedEnabled is the flow's "Allow sending this flow as a link" switch

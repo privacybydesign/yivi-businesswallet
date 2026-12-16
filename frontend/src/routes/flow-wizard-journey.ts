@@ -277,19 +277,26 @@ function stepView(
         },
         server: t(`${key}.address.server`, { keep }),
       };
-    case "upload":
+    case "upload": {
+      // A VOG has no seal: validatie.nl, not the issuer's certificate
+      // service, says whether it is genuine.
+      const checker =
+        step.document === "vog"
+          ? (`${key}.upload.vog` as const)
+          : (`${key}.upload` as const);
       return {
         actor: browser,
         action: t(`${key}.upload.${step.document}.action`),
         short: t(`${key}.upload.${step.document}.short`),
         why: t(`${key}.upload.${step.document}.why`),
         service: {
-          name: t(`${key}.upload.service`),
-          gets: t(`${key}.upload.gets`),
-          returns: t(`${key}.upload.returns`),
+          name: t(`${checker}.service`),
+          gets: t(`${checker}.gets`),
+          returns: t(`${checker}.returns`),
         },
-        server: t(`${key}.upload.server`, { keep }),
+        server: t(`${checker}.server`, { keep }),
       };
+    }
   }
 }
 

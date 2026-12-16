@@ -30,6 +30,7 @@ func NewStores(db database.DB, recorder audit.Recorder, cipher *crypto.Cipher, r
 		Unchecked:      NewUncheckedDocumentStore(db, recorder, cipher),
 		FlowAddresses:  NewFlowAddressStore(db, recorder),
 		FlowEmployment: NewFlowEmploymentStore(db, recorder),
+		FlowVOG:        NewFlowVOGStore(db, recorder),
 		DataRequests:   dataRequests,
 		ReviewLinks:    NewReviewLinkStore(db, recorder),
 	}
