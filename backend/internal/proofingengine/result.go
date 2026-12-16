@@ -57,7 +57,7 @@ func attributesForSteps(steps []flow.Step) []string {
 // Result attributes a flow can request (requestedAttributes).
 const (
 	attrDocument      = "dg1"        // document/MRZ fields, holder identity, validity
-	attrDG11          = "dg11"       // DG11 extras: personalNumber, placeOfBirth
+	attrDG11          = "dg11"       // DG11 extras: personalNumber
 	attrDG2           = "dg2"        // raw face image off the chip
 	attrFaceImage     = "face_image" // alias for attrDG2
 	attrChipChecks    = "chip_checks"
@@ -96,12 +96,11 @@ func buildResult(sess session.Session, req appResultRequest, verifiedChipChecks 
 	if req.Document != nil && attrRequested(sess, attrDocument) {
 		doc := *req.Document
 		applyBSNPolicy(&doc, bsnPolicy)
+		// The place of birth is never released.
+		doc.PlaceOfBirth = ""
 		// A photo's BSN follows the BSN policy alone; a chip's comes with DG11.
-		if !attrRequested(sess, attrDG11) {
-			doc.PlaceOfBirth = ""
-			if chipRead(sess) {
-				doc.PersonalNumber = ""
-			}
+		if !attrRequested(sess, attrDG11) && chipRead(sess) {
+			doc.PersonalNumber = ""
 		}
 		// The age check wins over the document data: the date of birth it
 		// answers from is never released next to it.
@@ -172,11 +171,14 @@ func buildResult(sess session.Session, req appResultRequest, verifiedChipChecks 
 // documentCheckInfo is a document scan's result as a session's result carries
 // it: its verdict and checks, and the kind of document, never what it read.
 type documentCheckInfo struct {
-	Verdict      string   `json:"verdict,omitempty"`
-	Score        *float64 `json:"score,omitempty"`
-	FieldsValid  *bool    `json:"fieldsValid,omitempty"`
-	ZonesMatch   *bool    `json:"zonesMatch,omitempty"`
-	DocumentKind string   `json:"documentKind,omitempty"`
+	Verdict     string   `json:"verdict,omitempty"`
+	Score       *float64 `json:"score,omitempty"`
+	FieldsValid *bool    `json:"fieldsValid,omitempty"`
+	ZonesMatch  *bool    `json:"zonesMatch,omitempty"`
+	// ZonesMismatch names the fields whose zones read differently: the
+	// fields' names, not what was read.
+	ZonesMismatch []string `json:"zonesMismatch,omitempty"`
+	DocumentKind  string   `json:"documentKind,omitempty"`
 }
 
 // addDocumentCheck adds sess's document scan result to result, released
@@ -188,8 +190,13 @@ func addDocumentCheck(result map[string]any, sess session.Session) {
 		return
 	}
 	c := p.Check
+	// What the zones read is document data: released with it alone.
+	if len(c.ZoneDiffs) > 0 && attrRequested(sess, attrDocument) {
+		result["documentZoneDiffs"] = c.ZoneDiffs
+	}
 	result["documentCheck"] = documentCheckInfo{
-		Verdict: c.Verdict, Score: c.Score, FieldsValid: c.FieldsValid, ZonesMatch: c.ZonesMatch, DocumentKind: c.Document.Kind,
+		Verdict: c.Verdict, Score: c.Score, FieldsValid: c.FieldsValid, ZonesMatch: c.ZonesMatch,
+		ZonesMismatch: c.ZonesMismatch, DocumentKind: c.Document.Kind,
 	}
 }
 

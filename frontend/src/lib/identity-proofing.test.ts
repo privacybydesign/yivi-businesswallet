@@ -5,10 +5,8 @@ import { describe, expect, it, vi } from "vitest";
 import { ApiError, ApiValidationError } from "../api/http";
 import i18n, { SUPPORTED_LANGUAGES } from "../i18n";
 import type {
-  ProofingBranding,
   ProofingDataMatch,
   ProofingFlow,
-  ProofingFlowBranding,
   ProofingFlowHosted,
   WebhookDelivery,
 } from "../api/identity-proofing";
@@ -25,6 +23,8 @@ import {
 } from "../api/identity-proofing";
 import {
   ATTRIBUTE_AGE_OVER,
+  requestRejectionReason,
+  askedStepReasons,
   DOCUMENT_KINDS,
   REQUESTED_ATTRIBUTES,
   PROOFING_REJECTION_CODES,
@@ -43,8 +43,6 @@ import {
   hostedErrorMessage,
   identityRequired,
   proofingRejectionReason,
-  effectiveBranding,
-  dropsOwnBranding,
   hostedDraft,
   hostedDraftDirty,
   hostedToSave,
@@ -98,6 +96,7 @@ import {
   withIdentity,
   editedFlowSelection,
   emptyFlowDraft,
+  keepsSelfieUnreleased,
   FACE_MATCH_RECOMMENDED,
   faceMatchFloor,
   faceMatchValue,
@@ -175,6 +174,25 @@ const EVERY_ATTRIBUTE: ReadonlySet<string> = new Set(
     (value) => value !== ATTRIBUTE_AGE_OVER,
   ),
 );
+
+describe("keepsSelfieUnreleased", () => {
+  it("is a draft keeping face photos without the selfie ticked", () => {
+    const keeps = draft({ faceVerification: true, keepFacePhotos: true });
+    expect(keepsSelfieUnreleased(keeps)).toBe(true);
+    expect(
+      keepsSelfieUnreleased({
+        ...keeps,
+        requestedAttributes: new Set(["selfie"]),
+      }),
+    ).toBe(false);
+    expect(keepsSelfieUnreleased({ ...keeps, keepFacePhotos: false })).toBe(
+      false,
+    );
+    expect(keepsSelfieUnreleased({ ...keeps, faceVerification: false })).toBe(
+      false,
+    );
+  });
+});
 
 describe("flowSpecFromDraft", () => {
   it("sends one app only when one is ticked", () => {
@@ -723,53 +741,12 @@ describe("face provider", () => {
   });
 });
 
-describe("yiviAppAvailable", () => {
-  it("leaves a face step to either app when the chip is read", () => {
-    const face = ["document_capture", "nfc_read", "face_verification"];
-    expect(yiviAppAvailable({ steps: face })).toBe(true);
-  });
-
-  it("leaves a face match against a reference photo to the Idem app", () => {
-    const noChip = ["document_capture", "face_verification"];
-    expect(yiviAppAvailable({ steps: noChip })).toBe(false);
-    expect(yiviAppAvailable({ steps: noChip, selfieLocation: "browser" })).toBe(
-      true,
-    );
-  });
-
-  it("offers a flow that photographs the document, taken in the browser", () => {
-    expect(yiviAppAvailable({ steps: ["nfc_read", "document_photo"] })).toBe(
-      true,
-    );
-  });
-
-  it("offers no app for a flow the browser runs alone", () => {
-    expect(
-      yiviAppAvailable({ steps: ["document_photo"], browserOnly: true }),
-    ).toBe(false);
-  });
-
-  it("offers an age check the Yivi credentials answer", () => {
-    const ageCheck = (ageOver: number) =>
-      yiviAppAvailable({
-        steps: ["document_capture", "nfc_read"],
-        requestedAttributes: ["dg1", "age_over"],
-        ageOver,
-      });
-    expect(ageCheck(18)).toBe(true);
-    expect(ageCheck(17)).toBe(false);
-  });
-
-  it("leaves a flow requiring more than low to the Idem app", () => {
-    const face = ["document_capture", "nfc_read", "face_verification"];
-    expect(
-      yiviAppAvailable({ steps: face, requiredAssuranceLevel: "low" }),
-    ).toBe(true);
-    for (const level of ["substantial", "high"]) {
-      expect(
-        yiviAppAvailable({ steps: face, requiredAssuranceLevel: level }),
-      ).toBe(false);
-    }
+describe("app availability", () => {
+  it("shows the service's answer on the flow, never its own reading", () => {
+    expect(yiviAppAvailable({ yiviApp: true })).toBe(true);
+    expect(yiviAppAvailable({})).toBe(false);
+    expect(idemAppAvailable({ idemApp: true })).toBe(true);
+    expect(idemAppAvailable({ idemApp: false })).toBe(false);
   });
 });
 
@@ -2624,11 +2601,6 @@ describe("app step", () => {
 
   it("offers the Yivi app alone for a flow locked to it", () => {
     expect(methodChoices(true, false)).toEqual(["yivi_app"]);
-    expect(idemAppAvailable({ apps: ["yivi"] })).toBe(false);
-    expect(idemAppAvailable({})).toBe(true);
-    expect(yiviAppAvailable({ steps: ["nfc_read"], apps: ["idem"] })).toBe(
-      false,
-    );
   });
 
   it("puts the document photo after the app's part", () => {
@@ -2681,19 +2653,6 @@ describe("app step", () => {
         documents: false,
       }),
     ).toEqual(["overview", "document"]);
-  });
-
-  it("offers the Yivi app for an age check only at an age it answers", () => {
-    const ageCheck = (ageOver: number) =>
-      methodChoices(
-        yiviAppAvailable({
-          steps: ["document_capture", "nfc_read"],
-          requestedAttributes: ["dg1", "age_over"],
-          ageOver,
-        }),
-      );
-    expect(ageCheck(21)).toEqual(["yivi_app", "idem_app"]);
-    expect(ageCheck(20)).toEqual(["idem_app"]);
   });
 });
 
@@ -3314,88 +3273,13 @@ describe("deliveriesPollInterval", () => {
   });
 });
 
-describe("effective branding", () => {
-  const org: ProofingBranding = {
-    displayName: "Acme",
-    primaryColor: "#111111",
-    supportContact: "help@acme.example",
-    privacyUrl: "https://acme.example/privacy",
-    logoUri: "/org-logo",
-    hidePoweredBy: true,
-    showTheme: true,
-  };
-  const none: ProofingFlowBranding = {
-    custom: true,
-    displayName: "",
-    primaryColor: "",
-    supportContact: "",
-    privacyUrl: "",
-    logoUri: "",
-  };
-
-  it("is the org's when the flow is not custom, whatever it holds", () => {
-    expect(
-      effectiveBranding(org, { ...none, custom: false, displayName: "Trips" }),
-    ).toEqual(org);
-  });
-
-  it("is the org's when a custom flow sets nothing", () => {
-    expect(effectiveBranding(org, none)).toEqual(org);
-  });
-
-  it("takes each field the flow sets and the org's for the rest", () => {
-    expect(
-      effectiveBranding(org, {
-        ...none,
-        displayName: "Acme Trips",
-        logoUri: "/flow-logo",
-      }),
-    ).toEqual({
-      ...org,
-      displayName: "Acme Trips",
-      logoUri: "/flow-logo",
-    });
-  });
-
-  it("keeps the org's powered-by line", () => {
-    expect(
-      effectiveBranding({ ...org, hidePoweredBy: false }, none).hidePoweredBy,
-    ).toBe(false);
-  });
-
-  it("keeps the org's white-label colours and font", () => {
-    const own = { ...none, primaryColor: "#abcdef" };
-    expect(effectiveBranding(org, own)).toEqual({
-      ...org,
-      primaryColor: "#abcdef",
-    });
-  });
-});
-
-describe("going back to the organisation's branding", () => {
-  const saved: ProofingFlowBranding = {
-    custom: true,
-    displayName: "Acme Trips",
-    primaryColor: "",
-    supportContact: "",
-    privacyUrl: "",
-    logoUri: "/flow-logo",
-  };
-
-  it("drops the flow's own branding only when it had one", () => {
-    expect(dropsOwnBranding(saved, false)).toBe(true);
-    expect(dropsOwnBranding(saved, true)).toBe(false);
-    expect(dropsOwnBranding({ ...saved, custom: false }, false)).toBe(false);
-    expect(dropsOwnBranding({ ...saved, custom: false }, true)).toBe(false);
-  });
-});
-
 describe("hosted page form", () => {
   const saved: ProofingFlowHosted = {
     enabled: true,
     locales: [],
     completion: "redirect",
     returnUrl: "",
+    followUp: false,
   };
 
   it("starts from what is saved, every language ticked for none", () => {
@@ -3416,6 +3300,9 @@ describe("hosted page form", () => {
         { ...hostedDraft(saved), completion: "done" as const },
         saved,
       ),
+    ).toBe(true);
+    expect(
+      hostedDraftDirty({ ...hostedDraft(saved), followUp: true }, saved),
     ).toBe(true);
   });
 
@@ -3577,5 +3464,72 @@ describe("document scan message", () => {
     expect(
       documentScanMessage(message({ data: null }), scanUrl, frame),
     ).toBeUndefined();
+  });
+});
+
+describe("step reasons", () => {
+  const reasons = {
+    address: {
+      en: "To send you the contract.",
+      nl: "Om je het contract te sturen.",
+    },
+    diplomas: { en: "To check the job's requirements." },
+  };
+
+  it("keeps the reasons of the steps the flow asks", () => {
+    const spec = flowSpecFromDraft(
+      draft({ attributeReasons: reasons }),
+      askedStepReasons({
+        address: "required",
+        diplomas: "off",
+        employment: "off",
+      }),
+    );
+    expect(spec.attributeReasons?.address).toEqual(reasons.address);
+    expect(spec.attributeReasons?.diplomas).toBeUndefined();
+  });
+
+  it("names the asked steps", () => {
+    expect(
+      askedStepReasons({
+        address: "off",
+        diplomas: "required",
+        employment: "always_review",
+      }),
+    ).toEqual(["diplomas", "employment"]);
+  });
+});
+
+describe("requestRejectionReason", () => {
+  it("names the level needed and the one reached", () => {
+    expect(
+      requestRejectionReason(
+        {
+          errorCode: "ASSURANCE_NOT_MET",
+          requiredAssuranceLevel: "substantial",
+          eidasLevel: "low",
+        },
+        t,
+      ),
+    ).toBe(
+      "below the flow's required level: it needs eIDAS Substantial, this check reached eIDAS Low",
+    );
+    expect(
+      requestRejectionReason(
+        {
+          errorCode: "ASSURANCE_NOT_MET",
+          requiredAssuranceLevel: "substantial",
+        },
+        t,
+      ),
+    ).toBe(
+      "below the flow's required level: it needs eIDAS Substantial, this check reached no eIDAS level",
+    );
+  });
+
+  it("keeps the plain reason for other rejections", () => {
+    expect(requestRejectionReason({ errorCode: "DOC_EXPIRED" }, t)).toBe(
+      proofingRejectionReason("DOC_EXPIRED", t),
+    );
   });
 });

@@ -208,7 +208,8 @@ func startPAdES(input []byte, cred signingprovider.Credential, placements []Plac
 }
 
 // stampSignerMarks prepares the document for one signer's pass: it draws their
-// paraphs and their signature block into it as locked stamp annotations, in one
+// paraphs, their signature block and their signing date into it as locked stamp
+// annotations, in one
 // incremental revision appended BEFORE the signing pass — so this signer's own
 // signature covers them and they cannot be moved or altered without breaking it. It
 // returns the input unchanged when the signer placed nothing. digitorus/pdf panics
@@ -216,8 +217,14 @@ func startPAdES(input []byte, cred signingprovider.Credential, placements []Plac
 // so the read is recovered into ErrInvalidPDF rather than taking the process down.
 func stampSignerMarks(input []byte, placements []Placement, name string, signedAt time.Time) (out []byte, err error) {
 	paraphs := paraphPlacements(placements)
-	block := signaturePlacement(placements)
-	if len(paraphs) == 0 && block == nil {
+	var texts []textMark
+	if block := signaturePlacement(placements); block != nil {
+		texts = append(texts, textMark{at: *block, lines: signatureLines(name, signedAt)})
+	}
+	if date := datePlacement(placements); date != nil {
+		texts = append(texts, textMark{at: *date, lines: []string{signingDate(date.Kind, signedAt)}})
+	}
+	if len(paraphs) == 0 && len(texts) == 0 {
 		return input, nil
 	}
 	defer func() {
@@ -229,7 +236,17 @@ func stampSignerMarks(input []byte, placements []Placement, name string, signedA
 	if err != nil {
 		return nil, ErrInvalidPDF
 	}
-	return stampMarks(input, rdr, paraphs, paraphText(name), block, signatureLines(name, signedAt))
+	return stampMarks(input, rdr, paraphs, paraphText(name), texts)
+}
+
+// signingDate is the text of a date placement: the day the signer signed, with
+// the time and its zone for a datetime one. It is the moment the signature
+// dictionary records, in the server's local time zone like the signature block's.
+func signingDate(kind string, signedAt time.Time) string {
+	if kind == PlacementDateTime {
+		return signedAt.Format(signatureDateLayout)
+	}
+	return signedAt.Format(time.DateOnly)
 }
 
 // signatureLines is the text drawn inside a signer's signature block, one string

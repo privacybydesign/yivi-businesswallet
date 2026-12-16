@@ -54,7 +54,7 @@ func TestFlowEditorRules(t *testing.T) {
 		"age the Yivi credentials answer":   {proofingprovider.FlowSpec{Steps: chipAndFace, RequestedAttributes: []string{attributeAgeOver}, AgeOver: 18}, true},
 		"age they carry no claim for":       {proofingprovider.FlowSpec{Steps: chipAndFace, RequestedAttributes: []string{attributeAgeOver}, AgeOver: 30}, false},
 		"Yivi only at low":                  {proofingprovider.FlowSpec{Steps: chipAndFace, Apps: []string{appYivi}, RequiredAssuranceLevel: eidasLow}, true},
-		"Yivi only at substantial":          {proofingprovider.FlowSpec{Steps: chipAndFace, Apps: []string{appYivi}, RequiredAssuranceLevel: eidasSubstantial}, false},
+		"Yivi only at substantial":          {proofingprovider.FlowSpec{Steps: chipAndFace, Apps: []string{appYivi}, RequiredAssuranceLevel: eidasSubstantial}, true},
 		"Yivi only, face without the chip":  {proofingprovider.FlowSpec{Steps: []string{stepFaceVerification}, Apps: []string{appYivi}}, false},
 		"both apps, face without the chip":  {proofingprovider.FlowSpec{Steps: []string{stepFaceVerification}}, true},
 		"a separate face step":              {proofingprovider.FlowSpec{Steps: []string{"selfie"}}, false},

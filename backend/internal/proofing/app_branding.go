@@ -56,9 +56,9 @@ type settingsGetter interface {
 	Get(ctx context.Context, orgID uuid.UUID) (Settings, error)
 }
 
-type appBrandingFlows interface {
-	Get(ctx context.Context, orgID uuid.UUID, flowID string) (FlowBranding, error)
-	Logo(ctx context.Context, orgID uuid.UUID, flowID string) (Logo, error)
+type appBrandingBrands interface {
+	Get(ctx context.Context, orgID, id uuid.UUID) (Brand, error)
+	Logo(ctx context.Context, orgID, id uuid.UUID) (Logo, error)
 }
 
 type appBrandingThemes interface {
@@ -67,26 +67,29 @@ type appBrandingThemes interface {
 }
 
 // AppBrandingResolver picks a request's branding from who it was sent to and
-// the flow it runs, never from anything the app sends. The org's theme is the
+// the brand it wears, never from anything the app sends. The org's theme is the
 // one look, for every request, unless the org turned it off
 // (Branding.ShowTheme). A request to a member wears it under the org's name; a
 // request to an external person under the name its proofing mail signs with,
-// with its flow's own colour and logo over the theme's.
+// with the brand it wears over the theme. A brand shows even where the org
+// turned its theme off.
 type AppBrandingResolver struct {
 	requests *RequestStore
 	settings settingsGetter
-	flows    appBrandingFlows
+	brands   appBrandingBrands
 	themes   appBrandingThemes
 }
 
-func NewAppBrandingResolver(requests *RequestStore, settings settingsGetter, flows appBrandingFlows, themes appBrandingThemes) *AppBrandingResolver {
-	return &AppBrandingResolver{requests: requests, settings: settings, flows: flows, themes: themes}
+func NewAppBrandingResolver(requests *RequestStore, settings settingsGetter, brands appBrandingBrands,
+	themes appBrandingThemes,
+) *AppBrandingResolver {
+	return &AppBrandingResolver{requests: requests, settings: settings, brands: brands, themes: themes}
 }
 
 // Branding is the org's requestID's branding, nil when the org shows no theme
 // or set none.
 func (r *AppBrandingResolver) Branding(ctx context.Context, orgID, requestID uuid.UUID) (*AppBranding, error) {
-	settings, own, shown, err := r.resolve(ctx, orgID, requestID)
+	settings, brand, shown, err := r.resolve(ctx, orgID, requestID)
 	if err != nil || !shown {
 		return nil, err
 	}
@@ -96,7 +99,9 @@ func (r *AppBrandingResolver) Branding(ctx context.Context, orgID, requestID uui
 	}
 	out := fromTheme(settings.SignedAs(), theme)
 	out.PrimaryColor = cmp.Or(settings.Branding.PrimaryColor, out.PrimaryColor)
-	out.HasLogo = out.HasLogo || ownLogo(own)
+	if brand != nil {
+		out = brand.themed(out)
+	}
 	if out == (AppBranding{Name: out.Name}) {
 		return nil, nil
 	}
@@ -105,14 +110,14 @@ func (r *AppBrandingResolver) Branding(ctx context.Context, orgID, requestID uui
 
 // Logo is the logo Branding reported, or ErrNoAppLogo.
 func (r *AppBrandingResolver) Logo(ctx context.Context, orgID, requestID uuid.UUID) (Logo, error) {
-	_, own, shown, err := r.resolve(ctx, orgID, requestID)
+	_, brand, shown, err := r.resolve(ctx, orgID, requestID)
 	switch {
 	case err != nil:
 		return Logo{}, err
 	case !shown:
 		return Logo{}, ErrNoAppLogo
-	case ownLogo(own):
-		return r.flows.Logo(ctx, orgID, own.flowID)
+	case brand != nil && brand.HasLogo:
+		return r.brands.Logo(ctx, orgID, brand.ID)
 	}
 	logo, err := r.themes.GetLogo(ctx, orgID)
 	if errors.Is(err, themesettings.ErrNoLogo) {
@@ -124,33 +129,44 @@ func (r *AppBrandingResolver) Logo(ctx context.Context, orgID, requestID uuid.UU
 	return Logo{Bytes: logo.Bytes, ContentType: logo.ContentType}, nil
 }
 
-// requestFlowBranding is the flow branding of a request, none for a member's.
-type requestFlowBranding struct {
-	FlowBranding
-	flowID string
-}
-
-func ownLogo(own requestFlowBranding) bool { return own.Custom && own.HasLogo }
-
-// resolve is requestID's settings, an external person's with its flow's own
-// branding over the org's, that flow branding, and whether the org shows its
-// theme.
-func (r *AppBrandingResolver) resolve(ctx context.Context, orgID, requestID uuid.UUID) (Settings, requestFlowBranding, bool, error) {
-	kind, flowID, err := r.requests.SubjectKindOf(ctx, orgID, requestID)
+// resolve is requestID's settings, an external person's with the brand it
+// wears over the org's branding, that brand, and whether the request shows a
+// theme: the org's switch, or a brand.
+func (r *AppBrandingResolver) resolve(ctx context.Context, orgID, requestID uuid.UUID) (Settings, *Brand, bool, error) {
+	kind, _, err := r.requests.SubjectKindOf(ctx, orgID, requestID)
 	if err != nil {
-		return Settings{}, requestFlowBranding{}, false, err
+		return Settings{}, nil, false, err
 	}
 	settings, err := r.settings.Get(ctx, orgID)
 	if err != nil {
-		return Settings{}, requestFlowBranding{}, false, fmt.Errorf("proofing: app branding settings: %w", err)
+		return Settings{}, nil, false, fmt.Errorf("proofing: app branding settings: %w", err)
 	}
 	if kind != SubjectExternal {
 		settings.Branding = Branding{ShowTheme: settings.Branding.ShowTheme}
-		return settings, requestFlowBranding{}, settings.Branding.ShowTheme, nil
+		return settings, nil, settings.Branding.ShowTheme, nil
 	}
-	own, err := r.flows.Get(ctx, orgID, flowID)
+	brand, err := r.requestBrand(ctx, orgID, requestID)
 	if err != nil {
-		return Settings{}, requestFlowBranding{}, false, fmt.Errorf("proofing: app branding flow: %w", err)
+		return Settings{}, nil, false, err
 	}
-	return settings.brandedFor(own), requestFlowBranding{FlowBranding: own, flowID: flowID}, settings.Branding.ShowTheme, nil
+	return settings.wearing(brand), brand, settings.Branding.ShowTheme || brand != nil, nil
+}
+
+// requestBrand is the brand requestID wears, nil for none or one removed.
+func (r *AppBrandingResolver) requestBrand(ctx context.Context, orgID, requestID uuid.UUID) (*Brand, error) {
+	if r.brands == nil {
+		return nil, nil
+	}
+	brandID, err := r.requests.BrandOf(ctx, orgID, requestID)
+	if err != nil || brandID == nil {
+		return nil, err
+	}
+	b, err := r.brands.Get(ctx, orgID, *brandID)
+	if errors.Is(err, ErrBrandNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("proofing: app branding brand: %w", err)
+	}
+	return &b, nil
 }

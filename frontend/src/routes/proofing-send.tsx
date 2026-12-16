@@ -6,6 +6,7 @@ import {
   useCreateRequestMutation,
   useDataRequestFlowsQuery,
   useProofingFlowsQuery,
+  useProofingBrandsQuery,
   useProofingSettingsQuery,
 } from "../api/identity-proofing.queries";
 import type { ProofingChannel, ProofingFlow } from "../api/identity-proofing";
@@ -196,6 +197,8 @@ function SendForm({
   const [touched, setTouched] = useState(false);
   const [channel, setChannel] = useState<ProofingChannel>("email");
   const [returnOn, setReturnOn] = useState(true);
+  const [brandId, setBrandId] = useState("");
+  const brands = useProofingBrandsQuery(slug);
   const navigate = useNavigate();
 
   if (!choosesKind && sendable.length === 0) {
@@ -221,6 +224,8 @@ function SendForm({
     channel,
   });
   const picks = sendable.find((f) => f.id === flowId);
+  // Left on its first option, a session wears its flow's brand, if any.
+  const flowBrand = brands.data?.find((b) => b.id === picks?.brandId);
   // Where the flow's links go back to once the check ends; none for a data
   // request, whose answer shows on the page.
   const returnUrl = dataRequest ? undefined : picks?.hostedReturnUrl;
@@ -276,6 +281,7 @@ function SendForm({
         ...(delivery === "hosted" && returnUrl && !returnOn
           ? { redirect: false }
           : {}),
+        ...(brandId ? { brandId } : {}),
         ...requestTarget(kind, flowId),
       },
       {
@@ -396,6 +402,32 @@ function SendForm({
               onName={setName}
               onBirthDate={setBirthDate}
             />
+            {delivery !== "on_screen" && (brands.data?.length ?? 0) > 0 && (
+              <div className="flex flex-col gap-1.5">
+                <label htmlFor="proofing-subject-brand" className={LABEL}>
+                  {t("identityProofing.send.brand")}
+                </label>
+                <Select
+                  id="proofing-subject-brand"
+                  value={brandId}
+                  onChange={(event) => setBrandId(event.target.value)}
+                >
+                  <option value="">
+                    {flowBrand
+                      ? t("identityProofing.send.brandFlow", {
+                          name: flowBrand.displayName,
+                        })
+                      : t("identityProofing.send.brandOrg")}
+                  </option>
+                  {brands.data?.map((brand) => (
+                    <option key={brand.id} value={brand.id}>
+                      {brand.displayName}
+                    </option>
+                  ))}
+                </Select>
+                <p className={HINT}>{t("identityProofing.send.brandHint")}</p>
+              </div>
+            )}
           </>
         )}
         {create.isError && (

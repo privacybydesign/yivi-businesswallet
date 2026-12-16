@@ -31,6 +31,10 @@ func TestTrustedOfferSendersMatching(t *testing.T) {
 		{"domain wildcard other domain", []string{"*@partners.test"}, nil, "verid-qerds", "anyone@evil.test", false},
 		{"allow all", []string{"*"}, nil, "verid-qerds", "anyone@evil.test", true},
 		{"multiple patterns", []string{"a@x.test", "*@partners.test"}, nil, "verid-qerds", "b@partners.test", true},
+		{"ebcore register wildcard", []string{"ebcore:iso6523:0106:*"}, nil, "verid-qerds", "ebcore:iso6523:0106:90000010", true},
+		{"ebcore other register", []string{"ebcore:iso6523:0106:*"}, nil, "verid-qerds", "ebcore:iso6523:0208:90000010", false},
+		{"ebcore wildcard is not a bare prefix", []string{"ebcore:iso6523:0106:*"}, nil, "verid-qerds", "ebcore:iso6523:0106:1:evil", false},
+		{"ebcore wildcard needs an id", []string{"ebcore:iso6523:0106:*"}, nil, "verid-qerds", "ebcore:iso6523:0106:", false},
 
 		// A configured allowlist must not be satisfiable by an unattributable
 		// message: with no originalSender there is nothing to match.

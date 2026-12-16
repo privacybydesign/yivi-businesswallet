@@ -15,11 +15,7 @@ const DEPLOYMENT_OFF_CODE = "postguard_not_configured";
  * - `error`         — settings could not be loaded for another reason.
  */
 export type PostguardReadiness =
-  | "loading"
-  | "ready"
-  | "unconfigured"
-  | "deploymentOff"
-  | "error";
+  "loading" | "ready" | "unconfigured" | "deploymentOff" | "error";
 
 export function postguardReadiness(
   settings: PostguardSettings | undefined,

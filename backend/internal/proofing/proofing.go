@@ -84,8 +84,8 @@ var SessionTTLOptions = []time.Duration{2 * time.Minute, 5 * time.Minute, Sessio
 // DisplayName signs them ("" is the org's name), SupportContact and PrivacyURL
 // are added ("" leaves each out), HidePoweredBy leaves the "powered by" line
 // off the hosted pages, and ShowTheme puts the theme on the Idem app and the
-// hosted page (off keeps their own look). PrimaryColor and HasLogo are a flow's
-// own colour and logo over the theme's (FlowBranding); an org's are never set.
+// hosted page (off keeps their own look). PrimaryColor and HasLogo are a brand's
+// colour and logo over the theme's (Brand.over); an org's are never set.
 type Branding struct {
 	DisplayName    string
 	PrimaryColor   string
@@ -319,6 +319,9 @@ type Request struct {
 	Hosted bool
 	// Test is a request made while its org was in test mode.
 	Test bool
+	// BrandID is the org's brand the request wears; nil for none, or once
+	// the brand was removed.
+	BrandID *uuid.UUID
 	// FlowKind is what the session is for: an identity check, or a person
 	// asking for their data (FlowDataAccess) or its erasure (FlowDataErasure),
 	// which goes to review once the person is proven (see data_request.go).
@@ -675,6 +678,9 @@ type OrgFlow struct {
 	// RetentionDays is what an external person on this flow is told about
 	// keeping their data: subjectRetentionDays.
 	RetentionDays int
+	// BrandID is the brand the flow's external requests wear by default; nil
+	// for none.
+	BrandID *uuid.UUID
 }
 
 // RequestFilter narrows a request list: to the requests one member sent, to the
@@ -761,6 +767,9 @@ type NewRequest struct {
 	// NoRedirect ends a hosted page on its own done screen even when its flow
 	// has a return page.
 	NoRedirect bool
+	// BrandID is the org's brand an external person's request wears, over its
+	// flow's and the org's branding; nil for none.
+	BrandID *uuid.UUID
 }
 
 // Channel is how a request reaches its subject.
@@ -869,16 +878,19 @@ var faceProviders = []string{faceProviderRegula, faceProviderIDScan}
 // matches the face against the sender's reference photo (the Yivi app runs no
 // face check), checks an age the Yivi credentials carry no claim for
 // (openid4vpverifier.AgeClaim), or requires a level above what a Yivi session
-// reaches (yiviEIDASLevel), which enforceAssurance would only reject at the
-// end. A flow the browser runs alone (BrowserOnly) needs no app at all.
+// can reach (yiviMaxEIDASLevel), which enforceAssurance would only reject at
+// the end. Data a Yivi session cannot share (the selfie, the face scores)
+// leaves it on: the flow's review shows it per app. A flow the browser runs
+// alone (BrowserOnly) needs no app at all.
 func yiviAppAvailable(f proofingprovider.Flow) bool {
-	return !f.BrowserOnly && allowsApp(f, appYivi) && !flowNeedsReferencePhoto(f) && yiviAnswersAge(f) && meetsAssurance(yiviEIDASLevel, f.RequiredAssuranceLevel)
+	return !f.BrowserOnly && allowsApp(f, appYivi) && !flowNeedsReferencePhoto(f) && yiviAnswersAge(f) &&
+		meetsAssurance(yiviMaxEIDASLevel, f.RequiredAssuranceLevel)
 }
 
 // idemAppAvailable reports whether flow f can run in the Idem app: a flow
 // with an app step that the flow does not lock to another app.
 func idemAppAvailable(f proofingprovider.Flow) bool {
-	return !f.BrowserOnly && allowsApp(f, appIdem)
+	return !f.BrowserOnly && allowsApp(f, appIdem) && proofingprovider.HasAppStep(f.FlowSpec)
 }
 
 // The apps a flow may lock its sessions to (proofingprovider.FlowSpec.Apps).
@@ -959,7 +971,7 @@ func sessionMethod(f proofingprovider.Flow, asked proofingprovider.Method) (proo
 		}
 		return proofingprovider.MethodBrowser, nil
 	}
-	if asked == "" && !allowsApp(f, appIdem) {
+	if asked == "" && !idemAppAvailable(f) {
 		asked = proofingprovider.MethodYivi
 	}
 	switch asked {
@@ -1016,9 +1028,13 @@ const (
 var eidasLevels = []string{eidasLow, eidasSubstantial, eidasHigh}
 
 // yiviEIDASLevel is an approved Yivi session's level when the engine reports
-// none: the face matched the credential's photo without liveness, which is
-// low.
+// none: a session decided before the engine scored Yivi sessions, which is low.
 const yiviEIDASLevel = eidasLow
+
+// yiviMaxEIDASLevel is the most a Yivi session reaches: substantial, when the
+// document credential shows its issuer's chip and face checks (the engine's
+// yiviAssurance); a session that falls short is held to the flow's level.
+const yiviMaxEIDASLevel = eidasSubstantial
 
 // errorAssuranceNotMet: the engine approved below the flow's required level,
 // so the request is rejected, never recorded as a pass at the lower level.

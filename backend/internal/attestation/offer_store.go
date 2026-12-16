@@ -26,6 +26,9 @@ const (
 	OfferAccepting = "accepting"
 	OfferAccepted  = "accepted"
 	OfferDeclined  = "declined"
+	// OfferFailed is an offer the issuer refused to redeem: its code was used or
+	// expired. Terminal like declined.
+	OfferFailed = "failed"
 )
 
 // CredentialOffer is an OpenID4VCI credential offer that arrived over QERDS and
@@ -111,12 +114,20 @@ func (s *Store) RecordOffer(ctx context.Context, orgID uuid.UUID, in OfferInput)
 // newest first. Decided offers are not listed: an accepted one is visible as a
 // held credential, a declined one only in the audit log.
 func (s *Store) ListPendingOffers(ctx context.Context, orgID uuid.UUID) ([]CredentialOffer, error) {
-	const query = `SELECT ` + offerColumns + ` FROM credential_offers
-		WHERE organization_id = $1 AND status = $2
-		ORDER BY received_at DESC`
-	rows, err := s.db.Query(ctx, query, orgID, OfferPending)
+	return s.listOffers(ctx, `WHERE organization_id = $1 AND status = $2`, orgID, OfferPending)
+}
+
+// ListOffers returns every offer the organization received, decided ones
+// included, newest first.
+func (s *Store) ListOffers(ctx context.Context, orgID uuid.UUID) ([]CredentialOffer, error) {
+	return s.listOffers(ctx, `WHERE organization_id = $1`, orgID)
+}
+
+func (s *Store) listOffers(ctx context.Context, where string, args ...any) ([]CredentialOffer, error) {
+	query := `SELECT ` + offerColumns + ` FROM credential_offers ` + where + ` ORDER BY received_at DESC`
+	rows, err := s.db.Query(ctx, query, args...)
 	if err != nil {
-		return nil, fmt.Errorf("attestation: list offers org %s: %w", orgID, err)
+		return nil, fmt.Errorf("attestation: list offers org %v: %w", args[0], err)
 	}
 	defer rows.Close()
 
@@ -135,7 +146,7 @@ func (s *Store) ListPendingOffers(ctx context.Context, orgID uuid.UUID) ([]Crede
 }
 
 // GetOfferBySourceMessage returns the offer queued from a QERDS message,
-// whatever its status — pending, accepting, accepted or declined. Unlike
+// whatever its status — pending, accepting, accepted, declined or failed. Unlike
 // ListPendingOffers, this is not filtered to pending: it backs the QERDS message
 // screen's "what became of this offer" annotation (see qerds.Handler.offers),
 // which has to say so for a decided offer too, not just link a pending one.
@@ -193,6 +204,29 @@ func (s *Store) ReleaseOffer(ctx context.Context, orgID, id uuid.UUID) error {
 		return ErrOfferNotFound
 	}
 	return nil
+}
+
+// FailOffer closes a claimed offer the issuer will no longer redeem, and audits,
+// in one tx. Like ReleaseOffer it only takes a claim.
+func (s *Store) FailOffer(ctx context.Context, orgID, id uuid.UUID) error {
+	return database.InTx(ctx, s.db, func(q database.Querier) error {
+		const update = `UPDATE credential_offers SET status = $3, decided_at = now(), updated_at = now()
+			WHERE id = $1 AND organization_id = $2 AND status = $4
+			RETURNING ` + offerColumns
+		offer, err := scanOffer(q.QueryRow(ctx, update, id, orgID, OfferFailed, OfferAccepting))
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrOfferNotFound
+		}
+		if err != nil {
+			return fmt.Errorf("attestation: fail offer %s org %s: %w", id, orgID, err)
+		}
+		return s.audit.Record(ctx, q, audit.AttestationOfferFailed,
+			audit.Target{Type: audit.TargetCredentialOffer, ID: offer.ID.String(), OrgID: &orgID},
+			audit.Updated(nil, map[string]any{
+				"status": offer.Status, "sender": offer.SenderOrgName,
+				"credentialName": offer.CredentialName,
+			}))
+	})
 }
 
 // AcceptOffer settles a claimed offer as accepted and indexes the credential the

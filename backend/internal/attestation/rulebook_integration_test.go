@@ -165,3 +165,50 @@ func TestOnboardingRefusesRulebookTemplates(t *testing.T) {
 		t.Errorf("err = %v, want ErrOnboardingRulebook", err)
 	}
 }
+
+// TestEUPoARefusedWithoutMandate: an EU-PoA needs a mandate behind it (rb-eu-poa
+// IR-03), so the generic issue path refuses it.
+func TestEUPoARefusedWithoutMandate(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	_, tmpl := rulebookTemplate(t, ctx, e, "eu-poa")
+	rb, _ := rulebook.Get("eu-poa")
+	_, err := e.service.Issue(ctx, e.orgID, &e.actorID, "Caesar", attestation.IssueInput{
+		TemplateID: tmpl.ID,
+		Recipient:  attestation.Recipient{Kind: attestation.RecipientExternal, Ref: "maria@example.test"},
+		Attributes: rb.Sample(),
+	})
+	if !errors.Is(err, attestation.ErrMandateRequired) {
+		t.Errorf("err = %v, want ErrMandateRequired", err)
+	}
+}
+
+// TestRulebookRecipientReadsOnlyTheAddressBook: an organization on this platform
+// is never read through its address, also not once it is in the address book;
+// only the issuer's own address book entry is.
+func TestRulebookRecipientReadsOnlyTheAddressBook(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	const address = "ebcore:iso6523:0106:12345678"
+	var other uuid.UUID
+	if err := e.pool.QueryRow(ctx, `INSERT INTO organizations (name, slug, kvk_number, euid, digital_address)
+		VALUES ('Other Tenant B.V.', 'other', '12345678', 'NLNHR.12345678', $1) RETURNING id`, address).Scan(&other); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.pool.Exec(ctx, `INSERT INTO qerds_addresses (organization_id, address, is_default) VALUES ($1, $2, true)`, other, address); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := e.store.RulebookRecipient(ctx, e.orgID, address); err != nil || !reflect.DeepEqual(got, rulebook.Recipient{}) {
+		t.Errorf("tenant outside the address book = %+v, %v, want nothing", got, err)
+	}
+
+	if _, err := e.pool.Exec(ctx, `INSERT INTO qerds_contacts (organization_id, name, address, legal_name, euid)
+		VALUES ($1, 'Typed', $2, 'Typed B.V.', 'NLNHR.12345678')`, e.orgID, address); err != nil {
+		t.Fatal(err)
+	}
+	got, err := e.store.RulebookRecipient(ctx, e.orgID, "EBCORE:iso6523:0106:12345678")
+	want := rulebook.Recipient{Name: "Typed", LegalName: "Typed B.V.", EUID: "NLNHR.12345678"}
+	if err != nil || got != want {
+		t.Errorf("address book entry = %+v, %v, want %+v and nothing of the tenant", got, err, want)
+	}
+}

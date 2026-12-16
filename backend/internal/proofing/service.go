@@ -31,6 +31,9 @@ type Provider interface {
 	ListFlows(ctx context.Context, t proofingprovider.Tenant) ([]proofingprovider.Flow, error)
 	CreateFlow(ctx context.Context, t proofingprovider.Tenant, in proofingprovider.FlowSpec) (proofingprovider.Flow, error)
 	CreateFlowVersion(ctx context.Context, t proofingprovider.Tenant, id string, in proofingprovider.FlowSpec) (proofingprovider.Flow, error)
+	// CheckFlow is CreateFlow without saving: the same checks, and the flow
+	// as it would be kept.
+	CheckFlow(ctx context.Context, t proofingprovider.Tenant, in proofingprovider.FlowSpec) (proofingprovider.Flow, error)
 	ListFlowVersions(ctx context.Context, t proofingprovider.Tenant, id string) ([]proofingprovider.Flow, error)
 	ActivateFlowVersion(ctx context.Context, t proofingprovider.Tenant, id string, version int) (proofingprovider.Flow, error)
 	CreateSession(ctx context.Context, t proofingprovider.Tenant, in proofingprovider.SessionInput) (proofingprovider.Session, error)
@@ -67,6 +70,7 @@ type requestStore interface {
 	Create(ctx context.Context, in NewStoredRequest) (Request, error)
 	AttachSession(ctx context.Context, req Request, sess proofingprovider.Session) (bool, error)
 	List(ctx context.Context, orgID uuid.UUID, filter RequestFilter) ([]Request, error)
+	ListAllPage(ctx context.Context, orgID uuid.UUID, after *RequestCursor, limit int) ([]Request, error)
 	Overview(ctx context.Context, orgID uuid.UUID, scope OverviewScope) (Overview, error)
 	MarkStarted(ctx context.Context, req Request, sessionID string, method proofingprovider.Method) error
 	ExtendSession(ctx context.Context, req Request, sessionID string, expiresAt time.Time) error
@@ -159,12 +163,6 @@ type flowHostedStore interface {
 	Save(ctx context.Context, orgID uuid.UUID, flowID string, f FlowHosted) (FlowHosted, error)
 }
 
-type flowBrandingStore interface {
-	Get(ctx context.Context, orgID uuid.UUID, flowID string) (FlowBranding, error)
-	Save(ctx context.Context, orgID uuid.UUID, flowID string, f FlowBranding, logo LogoChange) (FlowBranding, error)
-	Logo(ctx context.Context, orgID uuid.UUID, flowID string) (Logo, error)
-}
-
 // Mailer sends the proofing-request e-mail (implemented by *email.Service).
 type Mailer interface {
 	SendIdentityProofingRequested(ctx context.Context, orgID uuid.UUID, m email.ProofingMail) error
@@ -181,9 +179,11 @@ type Service struct {
 	pauses      pauseStore
 	// flowHostedSettings is each flow's hosted page settings; nil the defaults.
 	flowHostedSettings flowHostedStore
-	// flowBrandings is each flow's own branding; nil leaves every flow with
-	// the org's.
-	flowBrandings flowBrandingStore
+	// flowBrands is the brand each flow's requests wear by default; nil has
+	// none.
+	flowBrands flowBrandStore
+	// brands is the org's brands a request may wear; nil has none.
+	brands brandStore
 	// flowDiplomaSettings is each flow's DiplomaMode, diplomas the extracts
 	// requests hold; nil asks for none.
 	flowDiplomaSettings flowDiplomaStore
@@ -237,9 +237,11 @@ type Stores struct {
 	Pauses pauseStore
 	// FlowHosted holds each flow's hosted page settings; nil is the defaults.
 	FlowHosted flowHostedStore
-	// FlowBranding holds each flow's own branding; nil leaves every flow
-	// with the org's.
-	FlowBranding flowBrandingStore
+	// FlowBrands holds the brand each flow's requests wear by default; nil
+	// has none.
+	FlowBrands flowBrandStore
+	// Brands holds the org's brands; nil has none.
+	Brands brandStore
 	// FlowDiplomas holds each flow's DiplomaMode and Diplomas the extracts
 	// requests hold; nil asks for none.
 	FlowDiplomas flowDiplomaStore
@@ -263,7 +265,7 @@ func NewService(stores Stores, ips Provider, verifier verifier, mailer Mailer) *
 	return &Service{
 		settings: stores.Settings, requests: stores.Requests, orgSettings: stores.OrgSettings, apiKeys: stores.APIKeys,
 		webhooks: stores.Webhooks, events: stores.Events, pauses: stores.Pauses, flowHostedSettings: stores.FlowHosted,
-		flowBrandings:       stores.FlowBranding,
+		flowBrands: stores.FlowBrands, brands: stores.Brands,
 		flowDiplomaSettings: stores.FlowDiplomas, diplomas: stores.Diplomas, dataRequests: stores.DataRequests,
 		unchecked: stores.Unchecked, sealRetryDelay: sealCheckRetryDelay, reviewLinks: stores.ReviewLinks,
 		flowAddressSettings: stores.FlowAddresses, flowEmploymentSettings: stores.FlowEmployment,
@@ -445,6 +447,10 @@ func (s *Service) orgFlows(ctx context.Context, org Org, tenant proofingprovider
 	if err != nil {
 		return nil, err
 	}
+	brands, err := s.allFlowBrands(ctx, org.ID)
+	if err != nil {
+		return nil, err
+	}
 	settings, err := s.orgSettings.Get(ctx, org.ID)
 	if err != nil {
 		return nil, err
@@ -458,6 +464,9 @@ func (s *Service) orgFlows(ctx context.Context, org Org, tenant proofingprovider
 		}
 		if kind, ok := kinds[f.ID]; ok {
 			of.Kind = kind
+		}
+		if brandID, ok := brands[f.ID]; ok {
+			of.BrandID = &brandID
 		}
 		of.RetentionDays = subjectRetentionDays(settings, of.Kind, time.Duration(f.RetentionOverrideSeconds)*time.Second, s.now())
 		if mode, ok := diplomas[f.ID]; ok {
@@ -535,23 +544,11 @@ func (s *Service) validSelection(ctx context.Context, org Org, sel FlowSelection
 // combination of steps, checks and assurance level; its refusal comes back as a
 // *proofingprovider.RejectedError.
 func (s *Service) CreateFlow(ctx context.Context, org Org, in proofingprovider.FlowSpec) (proofingprovider.Flow, error) {
-	in, err := withLevelNeeds(in)
+	in, err := s.prepareFlow(ctx, org, "", in)
 	if err != nil {
 		return proofingprovider.Flow{}, err
 	}
-	if in, err = normalizeFlow(in); err != nil {
-		return proofingprovider.Flow{}, err
-	}
-	if in, err = checkEditorChoices(in, nil); err != nil {
-		return proofingprovider.Flow{}, err
-	}
-	// A new flow's hosted page has the defaults until its admin sets it.
-	in, err = withReasons(in, DefaultFlowHosted())
-	if err != nil {
-		return proofingprovider.Flow{}, err
-	}
-	tenant := orgTenant(org.ID)
-	flow, err := s.ips.CreateFlow(ctx, tenant, in)
+	flow, err := s.ips.CreateFlow(ctx, orgTenant(org.ID), in)
 	if err != nil {
 		return proofingprovider.Flow{}, err
 	}
@@ -567,40 +564,11 @@ func (s *Service) CreateFlow(ctx context.Context, org Org, in proofingprovider.F
 // naming dg1: an empty list would leave what it releases to the engine. A data
 // request flow is the wallet's, and not edited (ErrDataRequestFlow).
 func (s *Service) EditFlow(ctx context.Context, org Org, id string, in proofingprovider.FlowSpec) (proofingprovider.Flow, error) {
-	in, err := withLevelNeeds(in)
+	in, err := s.prepareFlow(ctx, org, id, in)
 	if err != nil {
 		return proofingprovider.Flow{}, err
 	}
-	if in, err = normalizeFlow(in); err != nil {
-		return proofingprovider.Flow{}, err
-	}
-	if err := s.refuseDataRequestFlow(ctx, org, id); err != nil {
-		return proofingprovider.Flow{}, err
-	}
-	current, err := s.orgFlow(ctx, org, id)
-	if err != nil {
-		return proofingprovider.Flow{}, err
-	}
-	if in, err = checkEditorChoices(in, &current.FlowSpec); err != nil {
-		return proofingprovider.Flow{}, err
-	}
-	required, err := s.identityRequired(ctx, org.ID, id)
-	if err != nil {
-		return proofingprovider.Flow{}, err
-	}
-	if required && !releasesIdentity(in.RequestedAttributes) {
-		return proofingprovider.Flow{}, ErrFlowNoIdentity
-	}
-	hosted, err := s.flowHosted(ctx, org.ID, id)
-	if err != nil {
-		return proofingprovider.Flow{}, err
-	}
-	in, err = withReasons(in, hosted)
-	if err != nil {
-		return proofingprovider.Flow{}, err
-	}
-	tenant := orgTenant(org.ID)
-	flow, err := s.ips.CreateFlowVersion(ctx, tenant, id, in)
+	flow, err := s.ips.CreateFlowVersion(ctx, orgTenant(org.ID), id, in)
 	if errors.Is(err, proofingprovider.ErrNotFound) {
 		return proofingprovider.Flow{}, ErrFlowNotFound
 	}
@@ -611,6 +579,71 @@ func (s *Service) EditFlow(ctx context.Context, org Org, id string, in proofingp
 		return proofingprovider.Flow{}, err
 	}
 	return flow, nil
+}
+
+// FlowCheck is what saving a flow would do: the flow as the engine would
+// keep it, and the apps that can run it. Neither app with BrowserOnly is a
+// flow the browser runs alone.
+type FlowCheck struct {
+	Flow    proofingprovider.Flow
+	YiviApp bool
+	IdemApp bool
+}
+
+// CheckFlow runs every check CreateFlow (id "") or EditFlow would, and saves
+// nothing: the editor shows its answer, so the rules live here alone.
+func (s *Service) CheckFlow(ctx context.Context, org Org, id string, in proofingprovider.FlowSpec) (FlowCheck, error) {
+	in, err := s.prepareFlow(ctx, org, id, in)
+	if err != nil {
+		return FlowCheck{}, err
+	}
+	flow, err := s.ips.CheckFlow(ctx, orgTenant(org.ID), in)
+	if err != nil {
+		return FlowCheck{}, err
+	}
+	return FlowCheck{Flow: flow, YiviApp: yiviAppAvailable(flow), IdemApp: idemAppAvailable(flow)}, nil
+}
+
+// prepareFlow is in as a new flow (id "") or a new version of flow id is
+// saved: the level's needs added, the editor's choices checked, and its
+// hosted page's reasons; or why it cannot be.
+func (s *Service) prepareFlow(ctx context.Context, org Org, id string, in proofingprovider.FlowSpec) (proofingprovider.FlowSpec, error) {
+	in, err := withLevelNeeds(in)
+	if err != nil {
+		return in, err
+	}
+	if in, err = normalizeFlow(in); err != nil {
+		return in, err
+	}
+	if id == "" {
+		if in, err = checkEditorChoices(in, nil); err != nil {
+			return in, err
+		}
+		// A new flow's hosted page has the defaults until its admin sets it.
+		return withReasons(in, DefaultFlowHosted())
+	}
+	if err := s.refuseDataRequestFlow(ctx, org, id); err != nil {
+		return in, err
+	}
+	current, err := s.orgFlow(ctx, org, id)
+	if err != nil {
+		return in, err
+	}
+	if in, err = checkEditorChoices(in, &current.FlowSpec); err != nil {
+		return in, err
+	}
+	required, err := s.identityRequired(ctx, org.ID, id)
+	if err != nil {
+		return in, err
+	}
+	if required && !releasesIdentity(in.RequestedAttributes) {
+		return in, ErrFlowNoIdentity
+	}
+	hosted, err := s.flowHosted(ctx, org.ID, id)
+	if err != nil {
+		return in, err
+	}
+	return withReasons(in, hosted)
 }
 
 // FlowVersions returns every version of flow id, oldest first.
@@ -868,10 +901,14 @@ var (
 )
 
 // checkYiviOnly refuses a flow locked to the Yivi app that the Yivi app cannot
-// run: no app could start it.
+// run: no app could start it. A flow no step needs an app for runs in the
+// browser, whatever its apps.
 func checkYiviOnly(in proofingprovider.FlowSpec) error {
+	if proofingprovider.BrowserOnly(in) {
+		return nil
+	}
 	if len(in.Apps) == 1 && in.Apps[0] == appYivi && !yiviAppAvailable(proofingprovider.Flow{FlowSpec: in}) {
-		return fmt.Errorf("%w: the Yivi app cannot run this flow (a face check without the chip read, or a level above low), so it cannot be its only app", ErrInvalidInput)
+		return fmt.Errorf("%w: the Yivi app cannot run this flow (a face check without the chip read, or a level above substantial), so it cannot be its only app", ErrInvalidInput)
 	}
 	return nil
 }
@@ -959,6 +996,9 @@ func (s *Service) CreateRequest(ctx context.Context, org Org, by Requester, in N
 	if err != nil {
 		return Sent{}, err
 	}
+	if err := s.sendBrand(ctx, org, in.BrandID); err != nil {
+		return Sent{}, err
+	}
 	subject, settings, err := s.subject(ctx, org, in)
 	if err != nil {
 		return Sent{}, err
@@ -968,16 +1008,11 @@ func (s *Service) CreateRequest(ctx context.Context, org Org, by Requester, in N
 	if err != nil {
 		return Sent{}, err
 	}
-	if err := plan.checkChannel(in.Channel); err != nil {
+	if err := s.checkPlan(plan, in.Channel); err != nil {
 		return Sent{}, err
 	}
-	// A flow set to required before the checker was switched off: its subject
-	// could not upload, and the sweep would reject them after the window.
-	if plan.employment.asked() && s.employmentChecker == nil {
-		return Sent{}, ErrNoEmploymentChecker
-	}
-	if takesDocumentPhoto(plan.flow) && s.documentScanner == nil {
-		return Sent{}, ErrNoDocumentScanner
+	if in.BrandID, err = s.requestBrandID(ctx, org.ID, in, plan.flow.ID); err != nil {
+		return Sent{}, err
 	}
 	if in.Channel == ChannelHosted {
 		return s.createHosted(ctx, org, by, in, subject, *settings, plan)
@@ -1011,6 +1046,7 @@ func (s *Service) CreateRequest(ctx context.Context, org Org, by Requester, in N
 		ID: id, OrgID: org.ID, RequestedBy: by.userID(), APIKeyID: by.APIKeyID, Subject: subject,
 		Flow: flow, LinkExpiresAt: sess.ExpiresAt, Method: storedMethod(plan.method), Channel: in.Channel,
 		Diplomas: plan.diplomas, Address: plan.address, Employment: plan.employment, FlowKind: plan.kind,
+		BrandID: in.BrandID,
 	})
 	if err != nil {
 		return Sent{}, s.discardSession(ctx, tenant, sess, err)
@@ -1037,7 +1073,8 @@ func (s *Service) CreateRequest(ctx context.Context, org Org, by Requester, in N
 	out.DeepLink, out.DeepLinkExpiresAt = sess.Claim.DeepLink, sess.Claim.ExpiresAt
 	if s.mailer != nil && !in.SkipMail && in.Channel == ChannelEmail {
 		mail, err := s.proofingMail(ctx, org, settings, mailSend{
-			flowID: flow.ID, subject: subject, by: by, deepLink: sess.Claim.DeepLink, ttl: ttl, locale: in.Language,
+			brandID: in.BrandID, subject: subject, by: by, deepLink: sess.Claim.DeepLink, ttl: ttl,
+			locale: in.Language,
 		})
 		if err == nil {
 			err = s.mailer.SendIdentityProofingRequested(ctx, org.ID, mail)
@@ -1125,6 +1162,22 @@ func (s *Service) flowCollects(ctx context.Context, orgID uuid.UUID, flowID stri
 	return plan, nil
 }
 
+// checkPlan refuses a plan on channel this deployment cannot carry out.
+func (s *Service) checkPlan(plan requestPlan, channel Channel) error {
+	if err := plan.checkChannel(channel); err != nil {
+		return err
+	}
+	// A flow set to required before the checker was switched off: its subject
+	// could not upload, and the sweep would reject them after the window.
+	if plan.employment.asked() && s.employmentChecker == nil {
+		return ErrNoEmploymentChecker
+	}
+	if takesDocumentPhoto(plan.flow) && s.documentScanner == nil {
+		return ErrNoDocumentScanner
+	}
+	return nil
+}
+
 // checkChannel refuses a mailed request that collects more than the identity:
 // that is asked on a page.
 func (p requestPlan) checkChannel(channel Channel) error {
@@ -1201,7 +1254,7 @@ func (s *Service) createHosted(ctx context.Context, org Org, by Requester, in Ne
 		Flow: flow, LinkExpiresAt: s.now().Add(hostedLinkTTL), Method: plan.method, Channel: in.Channel,
 		LinkTokenHash: hash, RedirectURL: redirect, Language: in.Language,
 		Diplomas: plan.diplomas, Address: plan.address, Employment: plan.employment, FlowKind: plan.kind,
-		ReferencePhoto: plan.photo,
+		ReferencePhoto: plan.photo, BrandID: in.BrandID,
 	})
 	if err != nil {
 		return Sent{}, err
@@ -1243,6 +1296,8 @@ func normalizeRequest(in NewRequest) (NewRequest, error) {
 		return NewRequest{}, fmt.Errorf("%w: only a hosted session redirects its subject", ErrInvalidInput)
 	case in.RedirectURL != "" && in.NoRedirect:
 		return NewRequest{}, fmt.Errorf("%w: a request without a redirect names no redirectUrl", ErrInvalidInput)
+	case in.BrandID != nil && !in.external():
+		return NewRequest{}, fmt.Errorf("%w: only an external person's request wears a brand", ErrInvalidInput)
 	}
 	return in, nil
 }
@@ -1368,7 +1423,7 @@ func releasesIdentity(attrs []string) bool {
 // subject and sender, the session's deep link and how long it is valid, and
 // the language the mail is in.
 type mailSend struct {
-	flowID   string
+	brandID  *uuid.UUID
 	subject  Subject
 	by       Requester
 	deepLink string
@@ -1377,13 +1432,12 @@ type mailSend struct {
 }
 
 // proofingMail is the mail a request sends. A member's is the org's; an
-// external person's is signed with and styled as the flow's branding over the
-// org's, with its support contact and privacy statement. A logo that cannot be
-// read is left out (the org's shows): a cosmetic loss must not block the
-// send. A flow's branding that cannot be read blocks it, since the mail would
+// external person's is signed with and styled as the brand it wears over the
+// org's branding, with its support contact and privacy statement. A logo that
+// cannot be read is left out (the org's shows): a cosmetic loss must not block
+// the send. A brand that cannot be read blocks it, since the mail would
 // otherwise go out in another look than the admin set.
 func (s *Service) proofingMail(ctx context.Context, org Org, settings *Settings, send mailSend) (email.ProofingMail, error) {
-	flowID := send.flowID
 	m := email.ProofingMail{
 		To: send.subject.Email, OrgName: org.Name, RequesterName: send.by.Name, DeepLink: send.deepLink,
 		ValidFor: send.ttl, Locale: send.locale,
@@ -1391,16 +1445,19 @@ func (s *Service) proofingMail(ctx context.Context, org Org, settings *Settings,
 	if settings == nil {
 		return m, nil
 	}
-	own, err := s.flowBranding(ctx, org.ID, flowID)
+	brand, err := s.requestBrand(ctx, org.ID, send.brandID)
 	if err != nil {
 		return email.ProofingMail{}, err
 	}
-	branded := settings.brandedFor(own)
+	branded := settings.wearing(brand)
 	m.OrgName, m.RequesterName = branded.SignedAs(), branded.SignedAs()
 	m.SupportContact, m.PrivacyURL = branded.Branding.SupportContact, branded.Branding.PrivacyURL
 	m.Brand = &email.ProofingBrand{PrimaryColor: branded.Branding.PrimaryColor}
+	if brand != nil {
+		m.Brand.Seeds = brand.mailSeeds()
+	}
 	if branded.Branding.HasLogo {
-		logo, err := s.brandLogo(ctx, org.ID, flowID, own)
+		logo, err := s.brandedLogo(ctx, org.ID, brand)
 		if err != nil {
 			slog.WarnContext(ctx, "identity proofing: logo not read, mailing the wordmark",
 				slog.String("org_id", org.ID.String()), slog.Any("error", err))
@@ -2350,12 +2407,16 @@ func (s *Service) sessionFlow(ctx context.Context, req Request) (proofingprovide
 
 // yiviClaims are the claims flow f's Yivi disclosure asks for besides the
 // identity: the document's photo when the flow keeps it (personal data has
-// none, so its credential is not asked it), and an age check's age claim in
+// none, so its credential is not asked it), whether the issuer ran the
+// chip-copy check when the flow has it, and an age check's age claim in
 // place of the date of birth.
 func yiviClaims(f proofingprovider.Flow) ([]string, error) {
 	var claims []string
 	if keepsFacePhoto(f) {
 		claims = append(claims, openid4vpverifier.ClaimPhoto)
+	}
+	if slices.Contains(f.RequiredChecks, checkChipAuth) || slices.Contains(f.RequestedAttributes, attributeChipChecks) {
+		claims = append(claims, openid4vpverifier.ClaimActiveAuthentication)
 	}
 
 	if !slices.Contains(f.RequestedAttributes, attributeAgeOver) {
@@ -2416,6 +2477,7 @@ func (s *Service) yiviDisclosure(ctx context.Context, req Request, sess *ipsSess
 	delete(attributes, openid4vpverifier.ClaimPhoto)
 	disclosure, err := s.ips.SubmitReference(ctx, tenant, sess.ID, sess.Token, proofingprovider.Reference{
 		Credential: doc.Credential, Photo: doc.Claims[openid4vpverifier.ClaimPhoto], Attributes: attributes,
+		IssuedAt: presentation.IdentityIssuedAt,
 	})
 	// The page shows the Yivi request only once the document photo is in, so
 	// this is a disclosure from a page that skipped it.

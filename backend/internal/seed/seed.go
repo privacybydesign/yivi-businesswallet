@@ -11,12 +11,15 @@ import (
 
 	"github.com/brianvoe/gofakeit/v7"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/attestation"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/attestation/rulebook"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/audit"
+	"github.com/privacybydesign/yivi-businesswallet/backend/internal/euid"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/organization"
+	"github.com/privacybydesign/yivi-businesswallet/backend/internal/qerds"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/registryprovider"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/themesettings"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/user"
@@ -53,16 +56,15 @@ const (
 // fake API), so a seeded user resolves to a real representative entry and the
 // seeded data never drifts from the register — enforced by TestDemoOrgsMatchRegister.
 type demoOrganization struct {
-	name         string // legal name
-	slug         string
-	kvkNumber    string
-	euid         string
-	addressLocal string // local-part of the QERDS address; the domain is the configured default
-	repGiven     string
-	repFamily    string
-	repKind      string
-	repAuth      string
-	repDOB       string // "2006-01-02"
+	name      string // legal name
+	slug      string
+	kvkNumber string
+	euid      string
+	repGiven  string
+	repFamily string
+	repKind   string
+	repAuth   string
+	repDOB    string // "2006-01-02"
 }
 
 type demoUser struct {
@@ -89,8 +91,7 @@ type demoMembership struct {
 // the dev demo seed and the only org provisioned by the staging org seed
 // (EnsureYiviOrganization), so both paths create an identical Yivi wallet.
 var yiviOrg = demoOrganization{
-	name: "Yivi B.V.", slug: demoOrgSlug, kvkNumber: "90000010", euid: "NLNHR.90000010",
-	addressLocal: "yivi", repGiven: "Johannes Hendrik", repFamily: "Janssen",
+	name: "Yivi B.V.", slug: demoOrgSlug, kvkNumber: "90000010", euid: "NLNHR.90000010", repGiven: "Johannes Hendrik", repFamily: "Janssen",
 	repKind: "bestuurder", repAuth: "sole", repDOB: "1979-05-14",
 }
 
@@ -119,27 +120,34 @@ type partnerOrganization struct {
 	team []demoUser
 }
 
+// partnerOldAddresses are pre-ebcore QERDS addresses ver.iD still sends to, by
+// org slug; kept beside the org's ebcore id, which stays the default.
+var partnerOldAddresses = map[string]string{
+	"ver-id":   "ver-id@qerds.staging.yivi.app",
+	"nijmegen": "nijmegen@qerds.staging.yivi.app",
+}
+
 // partnerOrganizations are the staging pilot partners. Every listed team member
 // is provisioned as an admin of their organisation (ensureTeamMember) so they can
-// manage it immediately. Keep slugs and addressLocal parts unique and bare (no
-// "@") — TestPartnerOrgFixturesAreWellFormed guards that.
+// manage it immediately. Keep slugs unique and EUIDs valid —
+// TestPartnerOrgFixturesAreWellFormed guards that.
 var partnerOrganizations = []partnerOrganization{
 	{
-		org: demoOrganization{name: "Anoigo Services B.V.", slug: "anoigo", kvkNumber: "84991011", euid: "NLNHR.84991011", addressLocal: "anoigo"},
+		org: demoOrganization{name: "Anoigo Services B.V.", slug: "anoigo", kvkNumber: "84991011", euid: "NLNHR.84991011"},
 		team: []demoUser{
 			{email: "jeroen.debeer@anoigo.nl", givenNames: "Jeroen", lastName: "de Beer"},
 			{email: "cristy.meddens@anoigo.nl", givenNames: "Cristy", lastName: "Meddens"},
 		},
 	},
 	{
-		org: demoOrganization{name: "Gemeente Nijmegen", slug: "nijmegen", kvkNumber: "09220932", euid: "NLNHR.09220932", addressLocal: "nijmegen"},
+		org: demoOrganization{name: "Gemeente Nijmegen", slug: "nijmegen", kvkNumber: "09220932", euid: "NLNHR.09220932"},
 		team: []demoUser{
 			{email: "w.van.den.eeckhout@nijmegen.nl", givenNames: "Wendy", lastName: "van den Eeckhout"},
 			{email: "m.dessing@nijmegen.nl", givenNames: "Marnix", lastName: "Dessing"},
 		},
 	},
 	{
-		org: demoOrganization{name: "Ver.iD", slug: "ver-id", kvkNumber: "86662236", euid: "NLNHR.86662236", addressLocal: "ver-id"},
+		org: demoOrganization{name: "Ver.iD", slug: "ver-id", kvkNumber: "86662236", euid: "NLNHR.86662236"},
 		team: []demoUser{
 			{email: "robert@ver.id", givenNames: "Robert", lastName: "van Altena"},
 			{email: "sten@ver.id", givenNames: "Sten", lastName: "Reijers"},
@@ -149,21 +157,21 @@ var partnerOrganizations = []partnerOrganization{
 		},
 	},
 	{
-		org: demoOrganization{name: "PinkRoccade Local Government", slug: "pinkroccade", kvkNumber: "27322975", euid: "NLNHR.27322975", addressLocal: "pinkroccade"},
+		org: demoOrganization{name: "PinkRoccade Local Government", slug: "pinkroccade", kvkNumber: "27322975", euid: "NLNHR.27322975"},
 		team: []demoUser{
 			{email: "engelbert.wijnhoven@pinkroccade.nl", givenNames: "Engelbert", lastName: "Wijnhoven"},
 			{email: "annemarie.stel@pinkroccade.nl", givenNames: "Annemarie", lastName: "Stel"},
 		},
 	},
 	{
-		org: demoOrganization{name: "Stichting Nuts", slug: "nuts", kvkNumber: "73134562", euid: "NLNHR.73134562", addressLocal: "nuts"},
+		org: demoOrganization{name: "Stichting Nuts", slug: "nuts", kvkNumber: "73134562", euid: "NLNHR.73134562"},
 		team: []demoUser{
 			{email: "sergej.van.middendorp@nuts.nl", givenNames: "Sergej", lastName: "van Middendorp"},
 			{email: "roland@headease.nl", givenNames: "Roland", lastName: "Groen"},
 		},
 	},
 	{
-		org: demoOrganization{name: "Secumail B.V.", slug: "secumail", kvkNumber: "69887594", euid: "NLNHR.69887594", addressLocal: "secumail"},
+		org: demoOrganization{name: "Secumail B.V.", slug: "secumail", kvkNumber: "69887594", euid: "NLNHR.69887594"},
 		team: []demoUser{
 			{email: "yvonne@secumailer.com", givenNames: "Yvonne", lastName: "Hoogendoorn"},
 		},
@@ -178,32 +186,30 @@ var partnerOrganizations = []partnerOrganization{
 var kvkRegisterOrg = demoOrganization{
 	name: registryprovider.RegisterLegalName, slug: registryprovider.RegisterSlug,
 	kvkNumber: registryprovider.RegisterKVKNumber, euid: registryprovider.RegisterEUID,
-	addressLocal: "kvk",
 }
 
 // Anchor data: recognizable accounts/orgs that must stay stable so developers
 // can log in predictably. Volume and variety are generated with the faker.
 var demoOrganizations = []demoOrganization{
 	yiviOrg,
-	{name: "Firsty.app B.V.", slug: "firsty", kvkNumber: "90000020", euid: "NLNHR.90000020", addressLocal: "firsty", repGiven: "Thijs Adriaan", repFamily: "de Vries", repKind: "bestuurder", repAuth: "jointly", repDOB: "1985-11-22"},
-	{name: "Radboud Universiteit (Demo)", slug: radboudSlug, kvkNumber: "90000030", euid: "NLNHR.90000030", addressLocal: "radboud", repGiven: "Anke", repFamily: "Bakker", repKind: "gevolmachtigde", repAuth: "beperkt", repDOB: "1990-02-17"},
-	{name: "Gemeente Nijmegen", slug: "nijmegen", kvkNumber: "09220932", euid: "NLNHR.09220932", addressLocal: "nijmegen", repGiven: "Dibran", repFamily: "Mulder", repKind: "bestuurder", repAuth: "sole", repDOB: "1991-05-14"},
+	{name: "Firsty.app B.V.", slug: "firsty", kvkNumber: "90000020", euid: "NLNHR.90000020", repGiven: "Thijs Adriaan", repFamily: "de Vries", repKind: "bestuurder", repAuth: "jointly", repDOB: "1985-11-22"},
+	{name: "Radboud Universiteit (Demo)", slug: radboudSlug, kvkNumber: "90000030", euid: "NLNHR.90000030", repGiven: "Anke", repFamily: "Bakker", repKind: "gevolmachtigde", repAuth: "beperkt", repDOB: "1990-02-17"},
+	{name: "Gemeente Nijmegen", slug: "nijmegen", kvkNumber: "09220932", euid: "NLNHR.09220932", repGiven: "Dibran", repFamily: "Mulder", repKind: "bestuurder", repAuth: "sole", repDOB: "1991-05-14"},
 	// Identity proofing use cases (demoProofingOrgs): real names marked "(Demo)",
 	// with no representative and placeholder KVK numbers outside the register.
-	{name: "a.s.r. verzekeringen (Demo)", slug: asrSlug, kvkNumber: "90000110", euid: "NLNHR.90000110", addressLocal: "asr"},
-	{name: "Unibet (Demo)", slug: unibetSlug, kvkNumber: "90000120", euid: "NLNHR.90000120", addressLocal: "unibet"},
-	{name: "CM.com (Demo)", slug: cmSlug, kvkNumber: "90000130", euid: "NLNHR.90000130", addressLocal: "cm"},
-	{name: "odixus (Demo)", slug: odixusSlug, kvkNumber: "90000140", euid: "NLNHR.90000140", addressLocal: "odixus"},
+	{name: "a.s.r. verzekeringen (Demo)", slug: asrSlug, kvkNumber: "90000110", euid: "NLNHR.90000110"},
+	{name: "Unibet (Demo)", slug: unibetSlug, kvkNumber: "90000120", euid: "NLNHR.90000120"},
+	{name: "CM.com (Demo)", slug: cmSlug, kvkNumber: "90000130", euid: "NLNHR.90000130"},
+	{name: "odixus (Demo)", slug: odixusSlug, kvkNumber: "90000140", euid: "NLNHR.90000140"},
 	// The beschermingsbewind demo (bewind.go): a fictional office, whose
 	// bestuurder is the root of its mandate chain, and the court that appoints it.
 	bewindOfficeOrg,
-	{name: "Rechtbank Gelderland (Demo)", slug: bewindCourtSlug, kvkNumber: "90000160", euid: "NLNHR.90000160", addressLocal: bewindCourtSlug},
+	{name: "Rechtbank Gelderland (Demo)", slug: bewindCourtSlug, kvkNumber: "90000160", euid: "NLNHR.90000160"},
 }
 
 // bewindOfficeOrg is the bewindvoeringskantoor of the beschermingsbewind demo.
 var bewindOfficeOrg = demoOrganization{
-	name: "Waalstad Bewindvoering B.V. (Demo)", slug: bewindOfficeSlug, kvkNumber: "90000150", euid: "NLNHR.90000150",
-	addressLocal: bewindOfficeSlug, repGiven: "Dibran", repFamily: "Mulder", repKind: "bestuurder", repAuth: "sole", repDOB: "1991-05-14",
+	name: "Waalstad Bewindvoering B.V. (Demo)", slug: bewindOfficeSlug, kvkNumber: "90000150", euid: "NLNHR.90000150", repGiven: "Dibran", repFamily: "Mulder", repKind: "bestuurder", repAuth: "sole", repDOB: "1991-05-14",
 }
 
 var demoUsers = []demoUser{
@@ -311,7 +317,7 @@ var communityOrganizations = []communityOrganization{
 	{
 		org: demoOrganization{
 			name: "Hervormde Gemeente Barneveld", slug: "hervormd-barneveld",
-			kvkNumber: "90000050", euid: "NLNHR.90000050", addressLocal: "hervormd-barneveld",
+			kvkNumber: "90000050", euid: "NLNHR.90000050",
 		},
 		departments: []string{
 			"Wijkgemeente 1",
@@ -323,7 +329,7 @@ var communityOrganizations = []communityOrganization{
 	{
 		org: demoOrganization{
 			name: "SDV Barneveld", slug: "sdvb",
-			kvkNumber: "90000060", euid: "NLNHR.90000060", addressLocal: "sdvb",
+			kvkNumber: "90000060", euid: "NLNHR.90000060",
 		},
 		departments: expandTeams(sdvbTeamGroups, sdvbExtraTeams),
 	},
@@ -331,9 +337,9 @@ var communityOrganizations = []communityOrganization{
 
 // ensureCommunityOrganizations seeds each community org plus its departments,
 // nobody in them.
-func ensureCommunityOrganizations(ctx context.Context, pool *pgxpool.Pool, orgs *organization.Store, addressDomain string) error {
+func ensureCommunityOrganizations(ctx context.Context, pool *pgxpool.Pool, orgs *organization.Store) error {
 	for _, c := range communityOrganizations {
-		org, err := ensureOrg(ctx, pool, c.org, addressDomain)
+		org, err := ensureOrg(ctx, pool, c.org)
 		if err != nil {
 			return err
 		}
@@ -346,7 +352,7 @@ func ensureCommunityOrganizations(ctx context.Context, pool *pgxpool.Pool, orgs 
 	return nil
 }
 
-func Run(ctx context.Context, dsn, addressDomain string, adminEmails []string) error {
+func Run(ctx context.Context, dsn string, adminEmails []string) error {
 	pool, err := pgxpool.New(ctx, dsn)
 	if err != nil {
 		return fmt.Errorf("seed: connect: %w", err)
@@ -368,7 +374,7 @@ func Run(ctx context.Context, dsn, addressDomain string, adminEmails []string) e
 
 	// The KVK register participant must exist so its consult decisions have an
 	// audit log to be recorded against (registryprovider.SeededRegistry).
-	kvkOrg, err := ensureOrg(ctx, pool, kvkRegisterOrg, addressDomain)
+	kvkOrg, err := ensureOrg(ctx, pool, kvkRegisterOrg)
 	if err != nil {
 		return err
 	}
@@ -383,7 +389,7 @@ func Run(ctx context.Context, dsn, addressDomain string, adminEmails []string) e
 
 	orgsBySlug := map[string]organization.Organization{}
 	for _, o := range demoOrganizations {
-		org, err := ensureOrg(ctx, pool, o, addressDomain)
+		org, err := ensureOrg(ctx, pool, o)
 		if err != nil {
 			return err
 		}
@@ -418,7 +424,7 @@ func Run(ctx context.Context, dsn, addressDomain string, adminEmails []string) e
 		}
 	}
 
-	if err := ensureCommunityOrganizations(ctx, pool, orgs, addressDomain); err != nil {
+	if err := ensureCommunityOrganizations(ctx, pool, orgs); err != nil {
 		return err
 	}
 
@@ -494,22 +500,22 @@ func Run(ctx context.Context, dsn, addressDomain string, adminEmails []string) e
 	return spreadAuditTimestamps(ctx, pool, demoOrg.ID)
 }
 
-// qerdsAddress assembles an org's QERDS digital address from its local-part and
-// the configured default address domain (e.g. "yivi" + "qerds.localhost" ->
-// "yivi@qerds.localhost"). Keeping the domain configurable lets staging seed real
-// addresses (qerds.staging.yivi.app) while local dev keeps qerds.localhost.
-func qerdsAddress(localPart, domain string) string {
-	return localPart + "@" + domain
-}
-
-// ensureOrg creates the demo organization/business wallet (identity + default
-// QERDS address + one representative). The QERDS address is built from the org's
-// local-part and the configured addressDomain. Idempotent: ON CONFLICT (slug)
-// returns the existing row, and the address/representation inserts are guarded.
-func ensureOrg(ctx context.Context, pool *pgxpool.Pool, o demoOrganization, addressDomain string) (organization.Organization, error) {
-	address := qerdsAddress(o.addressLocal, addressDomain)
+// ensureOrg creates the demo organization/business wallet (identity + QERDS
+// address + one representative). Its QERDS address is the ebcore id of its KVK
+// number, as WE BUILD knows a company by it alone (CS-15 §6.1). Idempotent: ON
+// CONFLICT (slug) returns the existing row, and the address/representation
+// inserts are guarded.
+func ensureOrg(ctx context.Context, pool *pgxpool.Pool, o demoOrganization) (organization.Organization, error) {
+	registered, err := euid.Parse(o.euid)
+	if err != nil {
+		return organization.Organization{}, fmt.Errorf("seed: euid %q: %w", o.slug, err)
+	}
+	address, err := qerds.EbcoreAddress(registered)
+	if err != nil {
+		return organization.Organization{}, fmt.Errorf("seed: ebcore address %q: %w", o.slug, err)
+	}
 	var org organization.Organization
-	err := pool.QueryRow(ctx, `
+	err = pool.QueryRow(ctx, `
 		INSERT INTO organizations (name, slug, kvk_number, euid, digital_address)
 		VALUES ($1, $2, $3, $4, $5)
 		ON CONFLICT (slug) DO UPDATE SET slug = EXCLUDED.slug
@@ -519,11 +525,12 @@ func ensureOrg(ctx context.Context, pool *pgxpool.Pool, o demoOrganization, addr
 	if err != nil {
 		return organization.Organization{}, fmt.Errorf("seed: ensure org %q: %w", o.slug, err)
 	}
-	if _, err := pool.Exec(ctx, `
-		INSERT INTO qerds_addresses (organization_id, address, is_default) VALUES ($1, $2, true)
-		ON CONFLICT (address) DO NOTHING`, org.ID, address); err != nil {
+	if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+		return moveToEbcoreAddress(ctx, tx, org.ID, address)
+	}); err != nil {
 		return organization.Organization{}, fmt.Errorf("seed: qerds address %q: %w", o.slug, err)
 	}
+	org.DigitalAddress = address
 	// Orgs without a register identity (repKind == "") get no representative:
 	// the KVK register org is the authentic source, not a consultable company,
 	// and the community organisations are provisioned directly.
@@ -537,6 +544,35 @@ func ensureOrg(ctx context.Context, pool *pgxpool.Pool, o demoOrganization, addr
 		}
 	}
 	return org, nil
+}
+
+// moveToEbcoreAddress gives an org its ebcore address. An org that still has a
+// slug address (seeded before the ebcore migration, or put back by an older
+// build) has that row renamed in place, and one contact per address book that
+// named it follows, so nothing is deleted and no second default is added.
+func moveToEbcoreAddress(ctx context.Context, tx pgx.Tx, orgID uuid.UUID, address string) error {
+	statements := []string{
+		`UPDATE qerds_contacts c SET address = $2, updated_at = now()
+		FROM (SELECT DISTINCT ON (organization_id) id FROM qerds_contacts
+		      WHERE lower(address) IN (
+		          SELECT lower(a.address) FROM qerds_addresses a WHERE a.organization_id = $1 AND a.address <> $2
+		          UNION SELECT lower(o.digital_address) FROM organizations o WHERE o.id = $1 AND o.digital_address <> $2)
+		      ORDER BY organization_id, created_at, id) first
+		WHERE c.id = first.id
+		  AND NOT EXISTS (SELECT 1 FROM qerds_contacts d WHERE d.organization_id = c.organization_id AND d.address = $2)`,
+		`UPDATE qerds_addresses SET address = $2
+		WHERE organization_id = $1 AND is_default AND address <> $2
+		  AND NOT EXISTS (SELECT 1 FROM qerds_addresses WHERE lower(address) = lower($2))`,
+		`INSERT INTO qerds_addresses (organization_id, address, is_default) VALUES ($1, $2, true)
+		ON CONFLICT DO NOTHING`,
+		`UPDATE organizations SET digital_address = $2 WHERE id = $1 AND digital_address <> $2`,
+	}
+	for _, q := range statements {
+		if _, err := tx.Exec(ctx, q, orgID, address); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // Placeholder identity for bootstrap platform-admin accounts. Platform admins
@@ -589,14 +625,14 @@ func ensurePlatformAdmins(ctx context.Context, users *user.Store, emails []strin
 // without polluting a shared environment with demo data. It exists so staging
 // starts with a realistic organisation instead of an empty database or one that
 // has to be created by hand through the UI each time.
-func EnsureYiviOrganization(ctx context.Context, dsn, addressDomain string) (organization.Organization, error) {
+func EnsureYiviOrganization(ctx context.Context, dsn string) (organization.Organization, error) {
 	pool, err := pgxpool.New(ctx, dsn)
 	if err != nil {
 		return organization.Organization{}, fmt.Errorf("seed: connect: %w", err)
 	}
 	defer pool.Close()
 
-	org, err := ensureOrg(ctx, pool, yiviOrg, addressDomain)
+	org, err := ensureOrg(ctx, pool, yiviOrg)
 	if err != nil {
 		return organization.Organization{}, err
 	}
@@ -641,7 +677,7 @@ func EnsureYiviOrganization(ctx context.Context, dsn, addressDomain string) (org
 // to run on every staging deploy. It is deliberately NOT part of the `-org` seed
 // (which also runs in production): these are pilot orgs that belong in staging
 // only, wired into the staging deploy via `seed -partners`.
-func EnsurePartnerOrganizations(ctx context.Context, dsn, addressDomain string) error {
+func EnsurePartnerOrganizations(ctx context.Context, dsn string) error {
 	pool, err := pgxpool.New(ctx, dsn)
 	if err != nil {
 		return fmt.Errorf("seed: connect: %w", err)
@@ -652,7 +688,7 @@ func EnsurePartnerOrganizations(ctx context.Context, dsn, addressDomain string) 
 	orgs := organization.NewStore(pool, audit.NewDBRecorder())
 
 	for _, p := range partnerOrganizations {
-		org, err := ensureOrg(ctx, pool, p.org, addressDomain)
+		org, err := ensureOrg(ctx, pool, p.org)
 		if err != nil {
 			return err
 		}
@@ -660,6 +696,13 @@ func EnsurePartnerOrganizations(ctx context.Context, dsn, addressDomain string) 
 		for _, m := range p.team {
 			if err := ensureTeamMember(ctx, users, orgs, org.ID, m); err != nil {
 				return err
+			}
+		}
+		if old, ok := partnerOldAddresses[p.org.slug]; ok {
+			if _, err := pool.Exec(ctx, `
+				INSERT INTO qerds_addresses (organization_id, address, is_default) VALUES ($1, $2, false)
+				ON CONFLICT (address) DO NOTHING`, org.ID, old); err != nil {
+				return fmt.Errorf("seed: old qerds address %q: %w", p.org.slug, err)
 			}
 		}
 		if p.org.slug == "nijmegen" {
@@ -688,14 +731,14 @@ func EnsurePartnerOrganizations(ctx context.Context, dsn, addressDomain string) 
 // The schema + issuer settings are local DB rows only — no call to the hosted
 // issuer at seed time — so a missing GitOps "kvk" instance does not fail the
 // seed; only runtime issuance would need it.
-func EnsureKVKRegisterOrganization(ctx context.Context, dsn, addressDomain string) (organization.Organization, error) {
+func EnsureKVKRegisterOrganization(ctx context.Context, dsn string) (organization.Organization, error) {
 	pool, err := pgxpool.New(ctx, dsn)
 	if err != nil {
 		return organization.Organization{}, fmt.Errorf("seed: connect: %w", err)
 	}
 	defer pool.Close()
 
-	org, err := ensureOrg(ctx, pool, kvkRegisterOrg, addressDomain)
+	org, err := ensureOrg(ctx, pool, kvkRegisterOrg)
 	if err != nil {
 		return organization.Organization{}, err
 	}

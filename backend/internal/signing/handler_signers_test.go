@@ -1,9 +1,13 @@
 package signing
 
 import (
+	"errors"
+	"net/http"
 	"testing"
 
 	"github.com/google/uuid"
+
+	"github.com/privacybydesign/yivi-businesswallet/backend/internal/respond"
 )
 
 func TestParseSignersKeepsFormOrderAcrossKinds(t *testing.T) {
@@ -57,5 +61,31 @@ func TestDocumentNames(t *testing.T) {
 	}
 	if got := signedName(""); got != "signed.pdf" {
 		t.Errorf("signedName(\"\") = %q", got)
+	}
+}
+
+// A refused reminder or create has to reach the page as the code it branches on:
+// anything unmapped comes out as a 500.
+func TestMapStartErrorNamesTheReminderAndMailRefusals(t *testing.T) {
+	cases := []struct {
+		err    error
+		status int
+		code   string
+	}{
+		{ErrMailNotConfigured, http.StatusConflict, "mail_not_configured"},
+		{ErrNotRequester, http.StatusForbidden, "not_requester"},
+		{ErrNothingToRemind, http.StatusConflict, "nothing_to_remind"},
+		{ErrReminderTooSoon, http.StatusConflict, "reminded_recently"},
+		{ErrReminderFailed, http.StatusBadGateway, "reminder_failed"},
+	}
+	for _, c := range cases {
+		apiErr, ok := errors.AsType[*respond.APIError](mapStartError(c.err))
+		if !ok {
+			t.Errorf("%v is not mapped to an API error", c.err)
+			continue
+		}
+		if apiErr.Status != c.status || apiErr.Code != c.code {
+			t.Errorf("%v maps to %d %q, want %d %q", c.err, apiErr.Status, apiErr.Code, c.status, c.code)
+		}
 	}
 }

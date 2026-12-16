@@ -3,9 +3,9 @@
 The backend serves its own OpenAPI spec and a browsable [ReDoc](https://github.com/Redocly/redoc) page:
 
 - `GET /api/docs` — ReDoc UI (`redoc.html`)
-- `GET /api/docs/openapi.yaml` — the OpenAPI 3 spec (`openapi.yaml`), without
-  the wallet's own identity proofing routes and the platform admin's
-  (`served.go`)
+- `GET /api/docs/openapi.yaml` — the public part of the OpenAPI 3 spec
+  (`openapi.yaml`): only the routes an organisation's API key calls (identity
+  proofing and signing), with the definitions they use (`served.go`)
 
 Both are read-only, unauthenticated, and mounted on the root mux outside the
 `/api/v1` prefix so they are never mistaken for API resources. The spec and the

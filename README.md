@@ -165,7 +165,7 @@ misconfigured verifier fails the deploy, not the first user.
 | `go build ./...`             | Build                                  |
 | `go vet ./...`               | Vet                                    |
 | `gofmt -l .`                 | List unformatted files                 |
-| `go tool air -c .air.toml`   | Run with live-reload                   |
+| `go run github.com/air-verse/air@v1.67.4 -c .air.toml` | Run with live-reload |
 | `go tool golangci-lint run`  | Lint (pinned version via `go.mod`)     |
 | `go test -race ./...`        | Run unit tests (DB-free)               |
 | `go test -tags=integration -race ./...` | Run integration tests (needs `TEST_DATABASE_URL`) |

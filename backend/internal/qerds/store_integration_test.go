@@ -53,8 +53,8 @@ func TestSelfSendReachesInbox(t *testing.T) {
 		ProviderRef: ref,
 		Status:      qerdsprovider.StatusDelivered,
 		Evidence: []qerdsprovider.Evidence{
-			{Type: qerdsprovider.EvidenceSubmissionAcceptance, ProviderRef: ref, QualifiedTimestamp: ts, Raw: []byte("{}")},
-			{Type: qerdsprovider.EvidenceDelivery, ProviderRef: ref, QualifiedTimestamp: ts, Raw: []byte("{}")},
+			{Type: qerdsprovider.EventSubmissionAccepted, ProviderRef: ref, QualifiedTimestamp: ts, Raw: []byte("{}")},
+			{Type: qerdsprovider.EventDeliveryConfirmed, ProviderRef: ref, QualifiedTimestamp: ts, Raw: []byte("{}")},
 		},
 	}); err != nil {
 		t.Fatalf("RecordSent: %v", err)
@@ -67,7 +67,7 @@ func TestSelfSendReachesInbox(t *testing.T) {
 		Subject:     "hello",
 		Body:        "world",
 		Evidence: []qerdsprovider.Evidence{
-			{Type: qerdsprovider.EvidenceDelivery, ProviderRef: ref, QualifiedTimestamp: ts, Raw: []byte("{}")},
+			{Type: qerdsprovider.EventDeliveryConfirmed, ProviderRef: ref, QualifiedTimestamp: ts, Raw: []byte("{}")},
 		},
 	}
 
@@ -174,5 +174,114 @@ func TestAttachmentPersistenceAndScoping(t *testing.T) {
 	// An unknown attachment id is a not-found, not a server error.
 	if _, err := store.GetAttachmentContent(ctx, orgID, out.ID, uuid.New()); !errors.Is(err, qerds.ErrAttachmentNotFound) {
 		t.Fatalf("unknown attachment err = %v, want ErrAttachmentNotFound", err)
+	}
+}
+
+func TestMarkReadCountsOnlyUnopenedInbound(t *testing.T) {
+	pool, _ := testdb.Fresh(t)
+	ctx := context.Background()
+
+	if _, err := pool.Exec(ctx, `INSERT INTO organizations (name, slug, kvk_number, euid, digital_address)
+		VALUES ('Acme', 'acme', 'kvk-acme', 'NLNHR.acme', 'acme@qerds.localhost')`); err != nil {
+		t.Fatalf("create org: %v", err)
+	}
+	org, err := organization.NewStore(pool, audit.NopRecorder{}).GetBySlug(ctx, "acme")
+	if err != nil {
+		t.Fatalf("get org: %v", err)
+	}
+	store := qerds.NewStore(pool, audit.NopRecorder{})
+
+	out, err := store.CreateOutbound(ctx, org.ID, "acme@qerds.localhost", "other@qerds.localhost", "out", "", nil)
+	if err != nil {
+		t.Fatalf("CreateOutbound: %v", err)
+	}
+	var inbound []qerds.Message
+	for _, ref := range []string{"stub-in-1", "stub-in-2"} {
+		m, _, err := store.CreateInbound(ctx, org.ID, qerdsprovider.InboundMessage{
+			ProviderRef: ref, Sender: "other@qerds.localhost", Recipient: "acme@qerds.localhost", Subject: ref,
+		})
+		if err != nil {
+			t.Fatalf("CreateInbound: %v", err)
+		}
+		inbound = append(inbound, m)
+	}
+
+	wantUnread := func(want int) {
+		t.Helper()
+		got, err := store.CountUnread(ctx, org.ID)
+		if err != nil {
+			t.Fatalf("CountUnread: %v", err)
+		}
+		if got != want {
+			t.Fatalf("unread = %d, want %d", got, want)
+		}
+	}
+	wantUnread(2)
+
+	for _, tc := range []struct {
+		name string
+		id   uuid.UUID
+		want bool
+	}{
+		{"inbound", inbound[0].ID, true},
+		{"inbound again", inbound[0].ID, false},
+		{"outbound", out.ID, false},
+	} {
+		moved, err := store.MarkRead(ctx, org.ID, tc.id)
+		if err != nil {
+			t.Fatalf("MarkRead %s: %v", tc.name, err)
+		}
+		if moved != tc.want {
+			t.Fatalf("MarkRead %s moved = %v, want %v", tc.name, moved, tc.want)
+		}
+	}
+	wantUnread(1)
+
+	if moved, err := store.MarkRead(ctx, uuid.New(), inbound[1].ID); err != nil || moved {
+		t.Fatalf("MarkRead from another org = %v, %v; want untouched", moved, err)
+	}
+	wantUnread(1)
+}
+
+// Two companies reach each other by ebcore id alone: A sends from its default,
+// the ebcore address of its KVK number, to B's, and B's poll finds it from A's.
+func TestSendAndReceiveByEbcoreID(t *testing.T) {
+	pool, _ := testdb.Fresh(t)
+	ctx := context.Background()
+	store := qerds.NewStore(pool, audit.NopRecorder{})
+	svc := qerds.NewService(store, store, qerdsprovider.NewStubProvider())
+
+	company := func(slug, kvk string) (uuid.UUID, string) {
+		t.Helper()
+		orgID := seedOrg(t, ctx, pool, slug)
+		if _, err := store.ProvisionAddress(ctx, orgID, slug+"@qerds.localhost", false, ""); err != nil {
+			t.Fatal(err)
+		}
+		ebcore := "ebcore:iso6523:0106:" + kvk
+		if _, err := store.ProvisionAddress(ctx, orgID, ebcore, true, ""); err != nil {
+			t.Fatal(err)
+		}
+		return orgID, ebcore
+	}
+	orgA, ebcoreA := company("acme", "12345678")
+	orgB, ebcoreB := company("other", "87654321")
+
+	if _, err := svc.Send(ctx, orgA, "", ebcoreB, "hello", "world", nil); err != nil {
+		t.Fatalf("Send to %s: %v", ebcoreB, err)
+	}
+	// Send's own local fetch races this poll for the message, so check that it
+	// lands in B's inbox rather than which of the two fetched it.
+	var inbox []qerds.Message
+	for deadline := time.Now().Add(5 * time.Second); len(inbox) == 0 && time.Now().Before(deadline); {
+		if _, err := svc.Poll(ctx, orgB); err != nil {
+			t.Fatalf("B's poll: %v", err)
+		}
+		var err error
+		if inbox, err = store.List(ctx, orgB); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(inbox) != 1 || inbox[0].SenderAddress != ebcoreA || inbox[0].RecipientAddress != ebcoreB {
+		t.Fatalf("B's inbox = %+v; want the message from %s to %s", inbox, ebcoreA, ebcoreB)
 	}
 }

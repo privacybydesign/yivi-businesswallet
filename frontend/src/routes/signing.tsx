@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { useParams, useSearchParams } from "react-router";
+import { Link, useParams, useSearchParams } from "react-router";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import * as React from "react";
@@ -29,6 +29,7 @@ import {
   useInvalidateSigningRequests,
   useLinkSigningCredentialMutation,
   usePendingSigningRequestsQuery,
+  useSigningAvailabilityQuery,
   useSigningCredentialQuery,
   useSigningRequestQuery,
   useStartSignRequestMutation,
@@ -54,6 +55,7 @@ import {
   pdfIsEncrypted,
 } from "../lib/signing-document";
 import { placementsIncomplete } from "../lib/placement";
+import { walletNotActive } from "../lib/api-error";
 import { toast } from "../lib/toast";
 import { useSignCeremony } from "../lib/use-sign-ceremony";
 import { Avatar, Button, Card, Icon, Input, Modal, Tag, TopBar } from "../ui";
@@ -90,16 +92,15 @@ const WIZARD_FOCUS =
 const MEMBER_PAGE_LIMIT = 200;
 
 type TabKey = "toSign" | "new" | "credential" | "history";
-// The "history" tab is admin-only; it is appended to the tab bar only for admins.
-const MEMBER_TABS = [
+// Every member has a history: an admin's lists the org's requests, anyone else's
+// the requests they made or sign. It is where a requester who is not a signer
+// follows their request.
+const TABS = [
   { key: "toSign", labelKey: "signing.tabToSign" },
   { key: "new", labelKey: "signing.tabNew" },
   { key: "credential", labelKey: "signing.tabCredential" },
+  { key: "history", labelKey: "signing.tabHistory" },
 ] as const;
-const HISTORY_TAB = {
-  key: "history",
-  labelKey: "signing.tabHistory",
-} as const;
 
 // The backend's own message for a rejected start (its APIError), or the transport
 // error when there is none. Mirrors the pattern used by the other settings screens.
@@ -113,10 +114,12 @@ function startError(error: Error, t: TFunction): string {
         ? error.body.code
         : "";
     if (code === "not_configured") return t("signing.notConfigured");
+    if (code === "mail_not_configured") return t("signing.mailNotConfigured");
     if (code === "no_credential") return t("signing.noCredentialError");
     if (code === "already_signed") return t("signing.alreadySigned");
     if (code === "not_your_turn") return t("signing.notYourTurn");
     if (code === "sign_in_progress") return t("signing.signInProgress");
+    if (code === "wallet_not_active") return t("toasts.walletNotActive");
   }
   if (
     error instanceof ApiError &&
@@ -166,10 +169,10 @@ export default function Signing(): React.JSX.Element {
 
   const org = useOrganizationQuery(slug);
   const isAdmin = org.data?.role === "admin";
-  const tabs = isAdmin ? [...MEMBER_TABS, HISTORY_TAB] : MEMBER_TABS;
+  const tabs = TABS;
 
   const requestedTab = (searchParams.get("tab") as TabKey | null) ?? "toSign";
-  // Guard against a non-admin landing on ?tab=history (e.g. a shared link).
+  // Guard against a ?tab= value that names no tab.
   const activeTab: TabKey = tabs.some((tab) => tab.key === requestedTab)
     ? requestedTab
     : "toSign";
@@ -259,7 +262,7 @@ export default function Signing(): React.JSX.Element {
         className="p-4 sm:p-8"
       >
         {activeTab === "history" ? (
-          <SigningHistoryPanel slug={slug} enabled={isAdmin} />
+          <SigningHistoryPanel slug={slug} isAdmin={isAdmin} />
         ) : (
           <div
             className={`flex flex-col gap-6 ${
@@ -290,7 +293,15 @@ export default function Signing(): React.JSX.Element {
               />
             )}
             {activeTab === "new" && (
-              <NewRequestTab slug={slug} onCreated={() => setTab("toSign")} />
+              <NewRequestTab
+                slug={slug}
+                isAdmin={isAdmin}
+                // A requester who also signs goes on to sign; one who does not
+                // has nothing waiting there, so they land where their request is.
+                onCreated={(signsToo) =>
+                  setTab(signsToo ? "toSign" : "history")
+                }
+              />
             )}
             {activeTab === "credential" && (
               <CredentialTab
@@ -493,7 +504,14 @@ function ToSignTab({
           toast.success(t("signing.decline.toastSuccess"));
           setDecliningId(null);
         },
-        onError: () => toast.error(t("signing.decline.toastError")),
+        onError: (error) =>
+          toast.error(
+            t(
+              walletNotActive(error)
+                ? "toasts.walletNotActive"
+                : "signing.decline.toastError",
+            ),
+          ),
       },
     );
   };
@@ -841,12 +859,16 @@ const WIZARD_STEP_COUNT = 4;
 // channel is picked — one decision per step, reviewed before the request is sent.
 function NewRequestTab({
   slug,
+  isAdmin,
   onCreated,
 }: Readonly<{
   slug: string;
-  onCreated: () => void;
+  isAdmin: boolean;
+  onCreated: (signsToo: boolean) => void;
 }>): React.JSX.Element {
   const { t } = useTranslation();
+  const me = useMeQuery();
+  const availability = useSigningAvailabilityQuery(slug);
   const members = useOrganizationMembersQuery(
     slug,
     { status: "active", limit: MEMBER_PAGE_LIMIT },
@@ -963,7 +985,12 @@ function NewRequestTab({
       {
         onSuccess: () => {
           toast.success(t("signing.createdToast"));
-          onCreated();
+          onCreated(
+            signers.some(
+              (s) =>
+                s.kind === SIGNER_KIND.internal && s.userId === me.data?.id,
+            ),
+          );
         },
         onError: (error) => toast.error(startError(error, t)),
       },
@@ -1080,6 +1107,33 @@ function NewRequestTab({
     file != null
       ? `${file.name} · ${t("signing.documentMeta", { count: signers.length })}`
       : t("signing.newDescription");
+
+  // Signers are asked to sign by e-mail. Without it a request would be made and
+  // nobody would hear of it, so the wizard does not start.
+  if (availability.data?.mailConfigured === false) {
+    return (
+      <Card className="p-7">
+        <h2 className="text-ink text-[15px] font-semibold">
+          {t("signing.mailRequiredTitle")}
+        </h2>
+        <p className="text-ink-soft mt-1 text-[13px] text-pretty">
+          {isAdmin
+            ? t("signing.mailRequiredAdmin")
+            : t("signing.mailRequiredMember")}
+        </p>
+        {isAdmin && (
+          <div className="mt-5">
+            <Link
+              className="text-link text-[13px] underline"
+              to={`/${encodeURIComponent(slug)}/settings?tab=email`}
+            >
+              {t("signing.mailRequiredAction")}
+            </Link>
+          </div>
+        )}
+      </Card>
+    );
+  }
 
   return (
     <Card className="overflow-hidden p-0">

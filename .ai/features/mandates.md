@@ -163,8 +163,10 @@ as one that is still active until that date.
 
 | route | gate |
 |---|---|
-| `GET /orgs/{slug}/mandates` | `RequireOrgAdmin` — the whole register, ended mandates included; dropping them would hide the revocations |
-| `GET /orgs/{slug}/mandates/authority` | `RequireOrgAdmin` — the caller's own basis, for the screen to offer only the actions they can use |
+| `GET /orgs/{slug}/mandates` | `RequireMandateReader` — `RequireOrgAdmin`, or `MayGrantMandate`: a full-mandate holder without the admin role must see the register they grant into. The whole register, ended mandates included; dropping them would hide the revocations |
+| `GET /orgs/{slug}/members` | `RequireMandateReader` too: the grant form picks its grantee from it |
+| `GET /orgs/{slug}/mandates/mine` | any member — the caller's own mandates, ended ones included |
+| `GET /orgs/{slug}/mandates/authority` | any member — the caller's own basis, for the screen to offer only the actions they can use |
 | `POST /orgs/{slug}/mandates` | `RequireMandateAuthority` |
 | `POST /orgs/{slug}/mandates/{id}/revoke` | `RequireMandateAuthority` |
 
@@ -173,6 +175,20 @@ as one that is still active until that date.
 and `jointAuthority` so the screen can say *why* it is withholding an action. `jointAuthority` is the
 one field not derived from `Authority`: it reads `wallet_representations.authority` for the caller,
 which `ResolveAuthority` deliberately ignores (§7).
+
+**Notices.** A grant mails the grantee (`mandate_granted`); a revocation mails every grantee the
+cascade revoked *now* (`mandate_revoked`, with the reason). A revocation from a future date mails
+nobody yet: those mandates are still active. A grantee who is no longer a member is skipped. Both
+are best-effort, like invitations: the grant or revoke already stands.
+
+**Claiming a representation.** At registration only the registrant's own `wallet_representations`
+row is claimed. Any other director claims theirs with
+`POST /orgs/{slug}/wallet/representations/{id}/claim` (`wallet.Store.ClaimRepresentation`): a member
+with a verified identity (`identity_verified_at`) whose name (`identity.Name.Key`) is the row's, and
+whose membership date of birth equals the row's whenever the register states one. A person holds at
+most one row per org; a claimed row cannot be taken again. Refusals: `representation_mismatch`
+(403), `identity_not_verified`, `representation_claimed` (409). Claiming a `bestuurder` row makes
+them a legal representative on their next request.
 
 ## 6a. The register screen
 
@@ -196,6 +212,75 @@ otherwise holds no state the backend does not.
 - **An admin whose own mandate lapsed** fails `RequireOrgAdmin` and the register 403s with
   `mandate_withdrawn`. The screen names that specifically: `accessMessage`'s "you are not a member of
   this organization" is wrong for someone who is a member and whose authority ran out.
+
+**Your authority** (`frontend/src/routes/my-authority-card.tsx`, logic in `lib/my-authority.ts`) is
+the dashboard card every member sees when there is something to show: whether the register lists
+them as a director, their active and pending mandates, a link to the register when they may grant,
+and the unclaimed directors with a "This is me" button while they are not a legal representative.
+A non-admin who may grant gets the settings screen with the Mandates tab alone.
+
+## 6b. EU-PoA: a mandate as a verifiable credential
+
+A mandate row only convinces this wallet. To let the grantee prove it to others, the grantor can
+issue it as an **EU Power of Attorney** attestation (WE BUILD `rb-eu-poa`, vendored in
+`internal/attestation/rulebook`). Code: `backend/internal/eupoa/`, `frontend/src/routes/mandate-eu-poa-dialog.tsx`
++ `frontend/src/lib/eu-poa.ts`, migration `20261202150000_add_issued_attestations_mandate_id.sql`.
+Issue [YIV-531](https://github.com/privacybydesign/yivi-businesswallet/issues/399) (part 1 of 3).
+
+**Terms.** The screen and the claims keep the rulebook's words, which come from the Company Law
+Directive (2017/1132 as amended by 2025/25):
+
+| term | meaning | here |
+|---|---|---|
+| principal | the natural person who grants the power for the company (NL: volmachtgever); must have legal authority (IR-03) | the mandate's grantor |
+| attorney | the person who receives the power and holds the credential (NL: gevolmachtigde); not a lawyer | the mandate's grantee |
+| issuer | who signs the credential | named as the org (`issuing_authority`), `attestation_legal_category = EAA`; signed by the shared rulebook issuer, as every rulebook credential |
+
+**Who may issue.** `POST /orgs/{slug}/mandates/{id}/eu-poa` behind `RequireMandateAuthority`. The service
+re-derives the caller's authority and also requires the caller to be **this mandate's grantor**, the
+mandate to be active, the grantee to still be a member with a verified identity (the attorney must match
+their PID, rb-poa-pox §9.13) whose re-confirmation is not overdue under a block policy (the gate the
+generic Issue screen applies), and an active template of the imported `eu-poa` rulebook. Each refusal is
+its own code (`not_grantor`, `mandate_not_active`, `attorney_not_member`, `attorney_not_verified`,
+`attorney_identity_blocked`, `eu_poa_template_missing`); `GET .../eu-poa/prefill` returns the same ones as `blocker` so the form can
+say why before anyone fills it in.
+
+**Claims.** Built server-side (`BuildClaims`, pure). One credential **per power** (WE BUILD ADR "Atomic
+granularity"), from the six powers of rb-eu-poa §4.4 only; they are company-law acts, not a translation
+of `full`/`administrative`. Names come from the accounts; the principal's date of birth from their KVK
+representation, else their membership; the attorney's from the identity check at join. Place of birth,
+ID document, address, the company fields the org row does not hold, the end date, signing place and law
+come from the form and are stored nowhere but the issued row's `attributes`. `validity_period_valid_from`
+is the mandate's start or today; `valid_until` must be later and within the mandate. A power that fails
+to issue does not stop the others; the response lists every failed one in `failed`, and only all
+failing is an error.
+
+**Revocation.** `issued_attestations.mandate_id` links each EU-PoA to its mandate. `eupoa.Service`
+withdraws an offered or claimed one when its basis ends. A claimed one is revoked on the status list.
+An offered one is first checked with the issuer (`attestation.Service.Status`): a member's claim is only
+recorded when a page polls, so an attorney who redeemed and closed the page leaves the row offered, and
+that credential is revoked too. Only a truly unredeemed offer is cancelled. The triggers:
+
+- the mandate is revoked or expired, or the PoA's own `validity_period_valid_until` passed → `PRIVILEGE_WITHDRAWN`;
+- the grantee is no longer a member → `EMPLOYMENT_TERMINATED`;
+- the org is `revoked` → `ORGANIZATION_DISSOLVED`. A `suspended` org keeps them: a status-list revocation is final.
+
+It runs right after a mandate revoke or member removal (`organization.Handler.SetBasisEndedHook`, which
+only logs a failure) and every minute (`eu-poa-reconcile`) for what no request triggers. An
+effective-dated revoke keeps the EU-PoA until its date, like the mandate. The rulebook issuer sets the
+credential's `exp` itself (a year), which is why `valid_until` is enforced here.
+
+**Not here.** Taking in an incoming EU-PoA as a register-backed mandate (YIV-531 part 2); binding audit
+events to the attestation that authorised them (part 3); the org's own e-seal on the credential (waits on
+WE BUILD CS-04); `limited` substitution; a QR delivery option (offers are e-mailed). A grantee whose user
+is purged takes the mandate with it, and `mandate_id` goes NULL, so that EU-PoA is no longer reconciled.
+A cancelled offer is not withdrawn at the issuer (`Cancel` is local, as for every attestation), so one
+redeemed after the cancel is not on any list. What the cancel does stop is the e-mailed claim link:
+`ClaimStatus` returns `offerUri` and `txCode` only while the row is offered (or claimed), and the claim
+page says the offer is unavailable. An attorney who had already opened the offer in a wallet before the
+cancel is not stopped. The generic Issue wizard refuses the EU-PoA template
+(`attestation.ErrMandateRequired`, 409 `mandate_required`), so every EU-PoA has a mandate. The wizard
+still lists the template; hiding it is not done.
 
 ## 7. Deliberately not here
 

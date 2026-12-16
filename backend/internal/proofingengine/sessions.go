@@ -232,7 +232,8 @@ type documentInfo struct {
 
 	// DG11 extras, when the chip has DG11 and dg11 was requested.
 	PersonalNumber string `json:"personalNumber,omitempty"`
-	PlaceOfBirth   string `json:"placeOfBirth,omitempty"`
+	// Read from the app's post, never released (buildResult).
+	PlaceOfBirth string `json:"placeOfBirth,omitempty"`
 
 	Validity *documentValidityInfo `json:"validity,omitempty"`
 }

@@ -3,6 +3,7 @@ package organization
 import (
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 
 	"github.com/google/uuid"
@@ -49,14 +50,9 @@ func (h *Handler) uploadVogFor(w http.ResponseWriter, r *http.Request, orgID, us
 	}
 	defer func() { _ = file.Close() }()
 
-	pdf := make([]byte, 0, 64<<10)
-	buf := make([]byte, 32<<10)
-	for {
-		n, readErr := file.Read(buf)
-		pdf = append(pdf, buf[:n]...)
-		if readErr != nil {
-			break
-		}
+	pdf, err := io.ReadAll(file)
+	if err != nil {
+		return fmt.Errorf("organization: read vog upload: %w", err)
 	}
 
 	outcome, err := h.screening.UploadVog(r.Context(), orgID, userID, checkedBy, checkedByUserID, pdf)

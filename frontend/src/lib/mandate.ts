@@ -199,9 +199,7 @@ export function mandateCascade(mandates: Mandate[], id: string): Mandate[] {
 
 // Why the grant flow is or is not offered.
 export type MandateGrantAvailability =
-  | "available"
-  | "jointAuthority"
-  | "noAuthority";
+  "available" | "jointAuthority" | "noAuthority";
 
 // mandateGrantAvailability decides whether to offer the grant and revoke flows.
 // It follows the backend's RequireMandateAuthority gate, with one hold of its

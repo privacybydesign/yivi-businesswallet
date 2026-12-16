@@ -1,3 +1,4 @@
+import { Link } from "react-router";
 import * as React from "react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -9,6 +10,7 @@ import {
 import type { AvatarFileProblem } from "../lib/avatar-file";
 import { ACCEPTED_AVATAR_TYPES, avatarFileProblem } from "../lib/avatar-file";
 import { fullName, personInitials } from "../lib/name";
+import { PRIVACY_PATH } from "../lib/policy-document";
 import { Avatar, Button, Card, TopBar } from "../ui";
 
 const EYEBROW =
@@ -191,6 +193,14 @@ export default function Profile(): React.JSX.Element {
             </div>
             <p className="text-muted mt-3 text-[11px]">
               {t("profile.accountHint")}
+            </p>
+            <p className="mt-3 text-[13px]">
+              <Link
+                to={PRIVACY_PATH}
+                className="text-link font-semibold hover:underline"
+              >
+                {t("privacy.link")}
+              </Link>
             </p>
           </div>
         </Card>

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"testing"
+	"time"
 
 	"github.com/digitorus/pdfsign/verify"
 
@@ -247,4 +248,49 @@ func TestPlacementOnTheSampleDocument(t *testing.T) {
 		{Kind: PlacementParaph, Page: 1, X: 520, Y: 30, Width: 48, Height: 24},
 	})
 	mustVerify(t, signed, 1)
+}
+
+// TestSigningDatePlacementIsStampedAndCovered is the date mark: the rectangle the
+// requester placed carries the day the signer signed (and the time, for a datetime
+// one), drawn in the revision their own signature covers — so it is the moment the
+// signature records and cannot be changed afterwards.
+func TestSigningDatePlacementIsStampedAndCovered(t *testing.T) {
+	signedAt := time.Date(2026, 8, 11, 14, 32, 0, 0, time.UTC)
+	cases := []struct {
+		kind string
+		want string
+	}{
+		{PlacementDate, "(2026-08-11)"},
+		{PlacementDateTime, "(2026-08-11 14:32 UTC)"},
+	}
+	for _, c := range cases {
+		t.Run(c.kind, func(t *testing.T) {
+			date := Placement{Kind: c.kind, Page: 1, X: 300, Y: 96, Width: 140, Height: 20}
+			stamped, err := stampSignerMarks(buildTestPDF(t, 1, false), []Placement{date}, "Stub Signer", signedAt)
+			if err != nil {
+				t.Fatalf("stamp signing date: %v", err)
+			}
+			if !bytes.Contains(stamped, []byte(c.want)) {
+				t.Fatalf("the stamped document does not draw %s", c.want)
+			}
+			rect := fmt.Sprintf("/Rect [%.2f %.2f %.2f %.2f]", date.X, date.Y, date.X+date.Width, date.Y+date.Height)
+			if !bytes.Contains(stamped, []byte(rect)) {
+				t.Fatalf("the stamped document does not carry the date rectangle %q", rect)
+			}
+		})
+	}
+
+	// Through the whole pass, next to a signature block: both stamps land and the
+	// signature that covers them verifies.
+	signed := signWithPlacements(t, buildTestPDF(t, 1, false), []Placement{
+		{Kind: PlacementSignature, Page: 1, X: 72, Y: 96, Width: 200, Height: 64},
+		{Kind: PlacementDate, Page: 1, X: 300, Y: 96, Width: 140, Height: 20},
+	})
+	mustVerify(t, signed, 1)
+	if got := bytes.Count(signed, []byte("/Subtype /Stamp")); got != 2 {
+		t.Fatalf("got %d stamps, want the signature block and the date", got)
+	}
+	if _, err := readGeometry(signed); err != nil {
+		t.Fatalf("the signed document no longer parses: %v", err)
+	}
 }

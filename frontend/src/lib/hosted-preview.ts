@@ -6,11 +6,12 @@ import type {
 } from "../api/identity-proofing";
 import type { OrgTheme } from "../api/theme";
 import {
-  APP_IDEM,
   acceptsPersonalData,
-  allowsApp,
+  idemAppAvailable,
+  STEP_DOCUMENT_PHOTO,
   yiviAppAvailable,
 } from "./identity-proofing";
+import { keepsBsn } from "./consent";
 
 // The branding settings show the real hosted page in a frame of the wallet's
 // own origin, so the page's look applies to that frame's document alone. The
@@ -103,9 +104,12 @@ export function hostedPreviewPage(input: HostedPreviewInput): HostedProofing {
       requestedAttributes: flow?.requestedAttributes ?? [],
       attributeReasons: flow?.attributeReasons ?? {},
       yiviAvailable: flow ? yiviAppAvailable(flow) : false,
-      idemAvailable: flow ? allowsApp(flow, APP_IDEM) : true,
+      idemAvailable: flow ? idemAppAvailable(flow) : true,
       yiviPersonalData: flow ? acceptsPersonalData(flow) : false,
+      documentPhoto: flow?.steps.includes(STEP_DOCUMENT_PHOTO) ?? false,
+      bsn: keepsBsn(flow?.bsnPolicy),
       browserOnly: flow?.browserOnly ?? false,
+      followUp: false,
       diplomaMode: flow?.diplomaMode ?? "off",
       addressMode: flow?.addressMode ?? "off",
       employmentMode: flow?.employmentMode ?? "off",

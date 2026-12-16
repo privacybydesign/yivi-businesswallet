@@ -107,6 +107,14 @@ services:
       ATTESTATION_ISSUER_ADMIN_TOKEN: ${ATTESTATION_ISSUER_ADMIN_TOKEN:-}
       ATTESTATION_ISSUER_PING_CREDENTIAL: ${ATTESTATION_ISSUER_PING_CREDENTIAL:-}
       ATTESTATION_RULEBOOK_ISSUER_URL: ${ATTESTATION_RULEBOOK_ISSUER_URL:-}
+      ATTESTATION_RULEBOOK_OFFER_CERT: ${ATTESTATION_RULEBOOK_OFFER_CERT:-}
+      ATTESTATION_RULEBOOK_OFFER_KEY: ${ATTESTATION_RULEBOOK_OFFER_KEY:-}
+      ATTESTATION_RULEBOOK_STATUS_LIST_API_KEY: ${ATTESTATION_RULEBOOK_STATUS_LIST_API_KEY:-}
+      ATTESTATION_RULEBOOK_ISSUER_CERT: ${ATTESTATION_RULEBOOK_ISSUER_CERT:-}
+      ATTESTATION_RULEBOOK_ISSUER_KEY: ${ATTESTATION_RULEBOOK_ISSUER_KEY:-}
+      # `true` when the issuer puts every credential on a Token Status List.
+      # Without it, a credential valid for more than 24 hours is refused.
+      ATTESTATION_ISSUER_STATUS_LIST: ${ATTESTATION_ISSUER_STATUS_LIST:-}
       # Identity proofing runs in the backend's own engine (`engine`, the
       # default) or the in-memory `stub`. The encryption key (hex 32 bytes)
       # seals the sessions' evidence and the webhook secrets at rest.
@@ -126,6 +134,7 @@ services:
       ID_SCAN_KEY_ID: ${ID_SCAN_KEY_ID:-}
       ID_SCAN_SECRET: ${ID_SCAN_SECRET:-}
       ID_SCAN_API_URL: ${ID_SCAN_API_URL:-}
+      ID_SCAN_QUALITY_CHECKS: ${ID_SCAN_QUALITY_CHECKS:-}
       # Comma-separated eDL CSCA files (from the ops repo); empty trusts no licence.
       IDENTITY_PROOFING_EDL_CSCA_PATHS: ${IDENTITY_PROOFING_EDL_CSCA_PATHS:-}
       # Diploma verification: the validator (`stub` or the real PDF check) and

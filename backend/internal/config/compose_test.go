@@ -210,7 +210,7 @@ func TestComposePassesProofing(t *testing.T) {
 		envIdentityProofingProvider, envIdentityProofingEncryptionKey, envIdentityProofingPublicURL,
 		envIdentityProofingAppLinkURL, envIdentityProofingStubOutcome,
 		envRegulaFaceAPIURL, envRegulaFaceAPIPublicURL, envRegulaFaceMatchThreshold,
-		envIdentityProofingEDLCSCAPaths,
+		envIdentityProofingEDLCSCAPaths, envIDScanQualityChecks,
 		envDiplomaValidatorProvider, envDiplomaTrustSource, envDiplomaTrustCacheDir, envDiplomaOCSP,
 		envEmploymentValidatorProvider,
 	} {

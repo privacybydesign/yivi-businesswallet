@@ -37,7 +37,9 @@ recipient step and the delivery route. On issue, the created offer is persisted
     - It carries the offer's SHA-256, never the offer: the deeplink is a bearer token.
 - Both link to a **public claim page** (`GET /api/v1/attestations/claim/{token}`,
   unauthenticated, opaque-token-keyed) that renders the QR + open-wallet link and
-  polls to `claimed`. Delivery failures are non-fatal (the issuing UI still shows the
+  polls to `claimed`. It hands out the offer only while the row is `offered`; a
+  cancelled, declined, failed or revoked row returns the status alone, since `Cancel`
+  does not reach the issuer. Delivery failures are non-fatal (the issuing UI still shows the
   QR). Delivery routing + the claim flow are integration-tested.
 
 **Divergences from the v1 design below (deliberate):**
@@ -111,6 +113,20 @@ recipient step and the delivery route. On issue, the created offer is persisted
     with it is refused (`vct_rulebook`).
   - Issued claims are any JSON and are validated against the rulebook schema
     (`invalid_claims`). Organization-defined schemas still take string values only.
+- The issue wizard builds a form from the rulebook schema (`rulebook.Entry.Form`, served on
+  `GET .../attestations/rulebooks` as `form`): a field per claim, objects as groups, arrays as
+  rows, `oneOf` branches as a variant choice. The sample is only placeholders.
+  - Hidden and set server-side by `Entry.Complete` on issue: the protocol claims and
+    `trust_anchor`, `trust_anchor_url`, `schema_version`, `issuance_date` (the latter set to now).
+  - Nothing sets `trust_anchor`/`trust_anchor_url` until WE BUILD gives us a trust anchor, so
+    neither check requires them (`trustAnchorClaims`), like `status`.
+  - Issuer claims (EUCC `issuing_*`, VAT-ID `issuer.*`, LEI `issuing_country`) come from the
+    issuing org's name and EUID (`issuerClaims`); the form shows them read-only and the server
+    overrides whatever the client sends. A value the org lacks stays editable.
+  - An organization recipient's address-book name and EUID prefill EUCC and VAT-ID fields,
+    editable, since the address book is typed in by an admin.
+  - Claim labels: `attestations.rulebookForm.claims` in en/nl; `rulebook-form.test.ts` checks
+    every vendored schema property has one.
 - Validation leaves out what the issuer sets:
   - Protocol claims (`iss`, `iat`, `exp`, `cnf`, …) are not required before issuance.
   - `status` accepts any shape. EUCC, EU-PoA, UBO and LEI define a W3C-style status
@@ -119,6 +135,7 @@ recipient step and the delivery route. On issue, the created offer is persisted
   LEI claims are `sd: never`, as its rulebook says.
 - Holder: nested claim labels come back as `nestedLabels`. The held detail view says
   whether a rulebook-type credential matches its rulebook (`rulebookViolations`).
+- Issuing an EU-PoA from a granted mandate (claims filled in, revoked with the mandate): see `.ai/features/mandates.md` §6b.
 - Real issuance needs each rulebook's credential config (`we-build-<id>`) on the Veramo
   instance, through the generated GitOps bundle. Until then only the stub issuer issues them.
 **Regulation:** COM(2025) 838 Art 5(1)(a), (f), (g), (h), Art 6(1)(a), (b), (k), (l),
@@ -506,6 +523,14 @@ batch (revoked if any copy is; last check is the latest).
   (admin). That one re-reads only that credential's list (`Engine.RefreshStatus`
   hands irmago a `batchStatusStore` narrowed to its batch) and answers `changed`
   for it.
+- Opening the held list or a held credential re-checks the org first when its last
+  view-triggered re-check is over `heldViewFreshness` (1 minute) old
+  (`refreshHeldIfStale`). The page waits up to `heldViewWait` (3 s); a slower
+  re-check finishes in the background. Concurrent views share one re-check.
+- Revoking a credential issued over QERDS sends the holding org an
+  `eaa-credential-revoked/v1` message (`notifyRevoked`). Its `RevokedReceiver`
+  re-checks that org's held credentials at once. The message marks nothing revoked
+  itself: only the status list does, so a forged notice changes nothing.
 - After every refresh, also a failed or timed-out one, each held credential with a
   status list whose current status differs from its last audited one is audited
   `attestation.held_status_changed` on the held target (`auditHeldStatuses`).
@@ -661,6 +686,41 @@ Two distinct terminal withdrawals, because they are different events:
     local flip (same fail-safe ordering as `DeleteHeld`). A deployment issuing
     without a status list, or a legacy claimed row with no captured uuid, flips
     locally only. Propagation to external validators beyond the status list is v2.
+- **A validity over 24 hours needs a status list** (WE BUILD CS-10, EBWOID rulebook;
+  YIV-532). The backend cannot see whether the issuer reserves a bit: `create-offer`
+  answers the same either way, and Veramo leaves the status list out of its metadata.
+  So the deployment says so with `ATTESTATION_ISSUER_STATUS_LIST=true`.
+  - Without it, and outside `DEV_MODE`, a validity over 24 hours is refused
+    (400 `status_list_required`): on saving a template and again on issuing, so a
+    template saved before the rule cannot issue either. No validity (the one-year
+    default) and a validity of 0 (never expires) count as over 24 hours.
+  - The stub issuer keeps no status list, so `true` with `ATTESTATION_ISSUER=stub`
+    fails at boot.
+  - Set it only where every issuer instance the deployment uses has a status list:
+    the instance's `statusLists` block or the credential config's `statuslist`, plus
+    a deployed `statuslist-agent` (`openid4vc-poc-ops`).
+- **Rulebook credentials get their status list from this backend** (`internal/issuerstatus`).
+  The EU reference issuer (`ATTESTATION_RULEBOOK_ISSUER_URL`) ignores the template
+  validity (its credential configs set it, a year) and runs no status list. Pointed
+  at this backend (`revocation.take_url`), it reserves an entry per credential it
+  signs:
+  - `POST /api/v1/attestations/status-lists/take` (header `X-Api-Key`, form
+    `issuer_state`, `expiry_date`) answers `{status_list: {idx, uri}}`: a random
+    free index tied to the offer whose issuance id is `eudi:<issuer_state>`. The
+    upstream issuer does not send `issuer_state`; ops runs it with a patch that
+    does. A reservation without it is refused (400), and the issuer then signs the
+    credential without a status, so the patch is required.
+  - `GET /api/v1/attestations/status-lists/{list}` serves the Status List Token,
+    unauthenticated, signed with the EU issuer's own key and certificate.
+  - An entry reads invalid once its `issued_attestations` row is `revoked`, so the
+    ledger revoke is the revocation, and like it final (CS-10 ISS-RV-06). It shows
+    within the token's one-hour `ttl` (ISS-RV-05).
+  - A reservation is also the first sign the wallet collected the offer: the issuer
+    status of a rulebook offer reads issued once it has an entry, so it moves to
+    claimed and can be revoked.
+  - Outside `DEV_MODE`, with the rulebook issuer set and no rulebook status list, a
+    rulebook template is refused (400 `rulebook_status_list_required`), whatever its
+    validity.
 
 ### 9.5 Receive / hold (holder side, Art 5(1)(a))
 Inbound EAAs land in the org's **irmago EUDI holder engine** (§6.5) with a
@@ -757,11 +817,11 @@ All org-scoped (`auth.RequireUser` → `organization.Handler.Authorize`, org via
 **Held** (member read; admin delete): `GET .../attestations/held`, `DELETE .../attestations/held/{id}`
 **Inbound offers** (member read; admin decides, §9.6): `GET .../attestations/offers`,
 `POST .../attestations/offers/{id}/accept` → `200` the held row, `POST .../attestations/offers/{id}/decline` → `204`
-**Export** (Art 5(1)(l)): `GET .../attestations/export` — structured, machine-readable
-(issued + held), admin. The bundle contract (manifest schema, format profile,
-container, versioning) is [`export.md`](./export.md); the unified org-scoped endpoint
-is `GET /api/v1/orgs/{slug}/export`, and whether this per-slice route survives
-alongside it is an open decision there (§8).
+**Export** (Art 5(1)(l)): there is **no** per-slice `attestations/export` route. The
+issued + held ledger is a section of the one org-scoped bundle,
+`GET /api/v1/orgs/{slug}/export?sections=attestations` — same ZIP, same manifest,
+fewer writers run. The bundle contract (manifest schema, format profile, container,
+versioning) is [`export.md`](./export.md).
 
 The recipient wallet's OpenID4VCI callbacks hit the **hosted issuer**, not our routes.
 
@@ -814,6 +874,12 @@ invalidation cascades. The screen is the mockup:
 | `ATTESTATION_ISSUER_URL` | Veramo issuer base (`veramo-issuer.openid4vc.staging.yivi.app`) | when `veramo` |
 | `ATTESTATION_ISSUER_ADMIN_TOKEN` | Veramo issuer Bearer admin token | when `veramo` |
 | `ATTESTATION_ISSUER_INSTANCE` | Veramo issuer instance name (`issuerName` in the path) | when `veramo` |
+| `ATTESTATION_ISSUER_STATUS_LIST` | `true` when the issuer puts every credential on a Token Status List (§9.4) | outside `DEV_MODE`, to issue a credential valid over 24 h |
+| `ATTESTATION_RULEBOOK_ISSUER_URL` | the EU reference issuer (v0.11) for the rulebook credentials, reached over the cluster service | no; empty sends them to `ATTESTATION_ISSUER` |
+| `ATTESTATION_RULEBOOK_OFFER_CERT` / `_KEY` | certificate (PEM chain) and P-256 key that sign the offer requests (`/credentialOfferReq2`); the issuer trusts the certificate for them (`trusted_CAs_paths.offer_request`) | with the issuer URL |
+| `ATTESTATION_RULEBOOK_STATUS_LIST_API_KEY` | key the rulebook issuer reserves status list entries with (its `revocation.api_key`, §9.4) | outside `DEV_MODE`, to issue rulebook credentials |
+| `ATTESTATION_STATUS_LIST_BASE_URL` | base URL (no `/api/v1`) of the status lists our backend keeps; the dev stack sets `http://host.docker.internal:8080`, since the containers cannot reach `localhost:5173` | no, defaults to `APP_BASE_URL` |
+| `ATTESTATION_RULEBOOK_ISSUER_CERT` / `_KEY` | the rulebook issuer's certificate (PEM chain) and key, which sign its status lists | with the API key |
 | `ATTESTATION_OFFER_TTL` | credential-offer lifetime before `expired` | no (has default) |
 | `ATTESTATION_VCT_NAMESPACE` | org `vct` namespace prefix (e.g. `nl.<org>`) | no (derived) |
 | `ATTESTATION_HOLDER_ENCRYPTION_KEY` | per-org holder at-rest key material (§6.5) | when holder enabled |

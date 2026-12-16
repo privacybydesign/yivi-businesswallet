@@ -5,11 +5,7 @@ import type { TFunction } from "i18next";
 // as a plain string, so an unknown status renders neutrally rather than
 // breaking the screen.
 export type ScreeningStatusTone =
-  | "default"
-  | "green"
-  | "amber"
-  | "red"
-  | "blue";
+  "default" | "green" | "amber" | "red" | "blue";
 
 const TONES: Record<string, ScreeningStatusTone> = {
   valid: "green",

@@ -148,6 +148,8 @@ func SignRequestObject(id Signer, req Request) (string, error) {
 	token := jwt.NewWithClaims(jwt.SigningMethodES256, claims)
 	token.Header["typ"] = requestObjectTyp
 	token.Header["x5c"] = id.x5c()
+	// ETSI TS 119 472-2 RO_REQ-22; strict CS-02 wallets read iat from the header, not the body.
+	token.Header["iat"] = claims["iat"]
 	signed, err := token.SignedString(id.Key)
 	if err != nil {
 		return "", fmt.Errorf("relyingparty: sign request object: %w", err)

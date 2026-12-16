@@ -186,6 +186,18 @@ func (s *Server) CreateFlow(ctx context.Context, t pp.Tenant, in pp.FlowSpec) (p
 	return toFlow(fd), nil
 }
 
+// CheckFlow runs CreateFlow's checks on in and saves nothing.
+func (s *Server) CheckFlow(_ context.Context, t pp.Tenant, in pp.FlowSpec) (pp.Flow, error) {
+	if err := s.checkFlowSpec(in); err != nil {
+		return pp.Flow{}, err
+	}
+	fd := toDefinition(t.ID, "", in)
+	if err := flow.Validate(fd); err != nil {
+		return pp.Flow{}, flowError("check flow", err)
+	}
+	return toFlow(fd), nil
+}
+
 // CreateFlowVersion saves the next version of flow id, active at once.
 func (s *Server) CreateFlowVersion(ctx context.Context, t pp.Tenant, id string, in pp.FlowSpec) (pp.Flow, error) {
 	if err := s.checkFlowSpec(in); err != nil {
@@ -526,6 +538,7 @@ type resultView struct {
 		FaceCheck  *faceCheckInfo `json:"faceCheck"`
 		Disclosure *struct {
 			Source     string            `json:"source"`
+			Credential string            `json:"credential"`
 			Attributes map[string]string `json:"attributes"`
 		} `json:"disclosure"`
 		AgeOver           *pp.AgeOver        `json:"ageOver"`
@@ -536,6 +549,7 @@ type resultView struct {
 		DocumentImage     *imageView         `json:"documentImage"`
 		DocumentImageBack *imageView         `json:"documentImageBack"`
 		DocumentCheck     *documentCheckInfo `json:"documentCheck"`
+		ZoneDiffs         []pp.ZoneDiff      `json:"documentZoneDiffs"`
 	} `json:"result"`
 	Devices []struct {
 		Role string `json:"role"`
@@ -633,35 +647,28 @@ func (s *Server) SessionResult(_ context.Context, t pp.Tenant, id, token string)
 	return res, nil
 }
 
-// SessionIdentity reads who was proofed and on what evidence: never the
-// document number or place of birth.
-func (s *Server) SessionIdentity(ctx context.Context, t pp.Tenant, id, token string) (pp.Identity, error) {
-	v, err := s.readResult(t, id, token)
-	if err != nil {
-		return pp.Identity{}, err
-	}
-	out := pp.Identity{Result: v.base()}
-	sess, err := s.session(t, id, token)
-	if err != nil {
-		return pp.Identity{}, err
-	}
-	if out.Asked, err = s.sessionAsked(ctx, sess); err != nil {
-		return pp.Identity{}, err
-	}
+// sharedKind is the kind of document v's session shared, the personal data
+// for BRP data, or "" when nothing was shared.
+func sharedKind(v resultView) string {
 	res := v.Result
-	if res == nil {
-		return out, nil
+	switch {
+	case res == nil:
+		return ""
+	case res.Disclosure != nil && disclosesPersonalData(disclosureInfo{Credential: res.Disclosure.Credential}):
+		return flow.DocumentKindPersonalData
+	case res.Document != nil:
+		return res.Document.Kind
+	case res.Disclosure != nil:
+		// A flow asking no document details releases no document; the
+		// credential still tells which kind was shared.
+		return documentFromDisclosure(disclosureInfo{Credential: res.Disclosure.Credential}).Kind
 	}
-	ev := &pp.Evidence{
-		Type:        evidenceTypeOf(res.Disclosure != nil, res.FaceReference, v.chipRead),
-		PassiveAuth: pp.CheckNotPerformed, ActiveAuth: pp.CheckNotPerformed,
-	}
-	if doc := res.Document; doc != nil {
-		out.GivenName, out.FamilyName = strings.TrimSpace(doc.FirstName), strings.TrimSpace(doc.LastName)
-		out.FullGivenName, out.FullFamilyName = strings.TrimSpace(doc.FullFirstName), strings.TrimSpace(doc.FullLastName)
-		out.BirthDate, out.Nationality, out.PersonalNumber = doc.DateOfBirth, doc.Nationality, doc.PersonalNumber
-		ev.DocumentType, ev.DocumentKind, ev.IssuingState, ev.ExpiryDate = doc.Type, doc.Kind, doc.IssuingState, doc.DateOfExpiry
-	}
+	return ""
+}
+
+// addChipEvidence sets ev's chip checks from v's result.
+func addChipEvidence(ev *pp.Evidence, v resultView) {
+	res := v.Result
 	if chip := res.ChipChecks; chip != nil {
 		if p := chip.Passive; p != nil {
 			ev.PassiveAuth = checkOf(allTrue(p.SODSignatureValid, p.DataGroupHashesValid, p.CSCATrustChainValid))
@@ -674,6 +681,44 @@ func (s *Server) SessionIdentity(ctx context.Context, t pp.Tenant, id, token str
 		ev.PassiveAuth = res.Assurance.check(flow.CheckNFCPassiveAuth)
 		ev.ActiveAuth = res.Assurance.check(flow.CheckNFCChipAuth)
 	}
+}
+
+// SessionIdentity reads who was proofed and on what evidence: never the
+// document number or place of birth.
+func (s *Server) SessionIdentity(ctx context.Context, t pp.Tenant, id, token string) (pp.Identity, error) {
+	v, err := s.readResult(t, id, token)
+	if err != nil {
+		return pp.Identity{}, err
+	}
+	out := pp.Identity{Result: v.base()}
+	sess, err := s.session(t, id, token)
+	if err != nil {
+		return pp.Identity{}, err
+	}
+	res := v.Result
+	shared := sharedKind(v)
+	if out.Asked, err = s.sessionAsked(ctx, sess, shared); err != nil {
+		return pp.Identity{}, err
+	}
+	if res == nil {
+		return out, nil
+	}
+	ev := &pp.Evidence{
+		Type:        evidenceTypeOf(res.Disclosure != nil, res.FaceReference, v.chipRead),
+		PassiveAuth: pp.CheckNotPerformed, ActiveAuth: pp.CheckNotPerformed,
+	}
+	if doc := res.Document; doc != nil {
+		out.GivenName, out.FamilyName = strings.TrimSpace(doc.FirstName), strings.TrimSpace(doc.LastName)
+		out.FullGivenName, out.FullFamilyName = strings.TrimSpace(doc.FullFirstName), strings.TrimSpace(doc.FullLastName)
+		// A session disclosed before its dates were stored as YYYY-MM-DD holds
+		// them as the Yivi app gave them (DD-MM-YYYY): read as the spec says.
+		out.BirthDate, out.Nationality, out.PersonalNumber = isoDisclosedDate(doc.DateOfBirth), doc.Nationality, doc.PersonalNumber
+		ev.DocumentType, ev.DocumentKind, ev.IssuingState, ev.ExpiryDate = doc.Type, doc.Kind, doc.IssuingState, isoDisclosedDate(doc.DateOfExpiry)
+	}
+	if ev.DocumentKind == "" && res.Disclosure != nil && shared != flow.DocumentKindPersonalData {
+		ev.DocumentKind = shared
+	}
+	addChipEvidence(ev, v)
 	if b := res.Biometrics; b != nil {
 		ev.FaceMatch, ev.Liveness = b.FaceMatchScore, b.LivenessResult
 	} else if f := res.FaceCheck; f != nil {
@@ -687,6 +732,7 @@ func (s *Server) SessionIdentity(ctx context.Context, t pp.Tenant, id, token str
 	}
 	out.Photo, out.Selfie, out.ReferencePhoto = res.Photo.image(), res.Selfie.image(), res.ReferencePhoto.image()
 	out.DocumentImage, out.DocumentImageBack = res.DocumentImage.image(), res.DocumentImageBack.image()
+	out.ZoneDiffs = res.ZoneDiffs
 	return out, nil
 }
 
@@ -722,6 +768,7 @@ func addDocumentCheckEvidence(ev *pp.Evidence, c *documentCheckInfo) {
 	}
 	ev.DocumentVerdict, ev.DocumentScore = c.Verdict, c.Score
 	ev.DocumentFields, ev.DocumentZones = checkOf(c.FieldsValid), checkOf(c.ZonesMatch)
+	ev.DocumentZonesMismatch = c.ZonesMismatch
 	if ev.DocumentKind == "" {
 		ev.DocumentKind = c.DocumentKind
 	}
@@ -928,13 +975,14 @@ func needsReferencePhoto(fd *flow.FlowDefinition) bool {
 }
 
 // yiviFits refuses the Yivi method on fd where it does not fit. The Yivi
-// method is the disclosure, with no face check and no chip read: it reaches
-// eIDAS low and matches no reference photo. The wallet offers it only where
-// that fits (yiviAppAvailable); the engine refuses the rest too.
+// method is the disclosure, with no face check and no chip read here: it
+// reaches eIDAS substantial at most (yiviAssurance) and matches no reference
+// photo. The wallet offers it only where that fits (yiviAppAvailable); the
+// engine refuses the rest too.
 func yiviFits(fd *flow.FlowDefinition) error {
 	switch {
-	case !flow.MeetsLevel(flow.AssuranceLevelLow, fd.RequiredAssuranceLevel):
-		return rejected(http.StatusBadRequest, "the Yivi method reaches eIDAS low only, below the flow's required level")
+	case !flow.MeetsLevel(flow.AssuranceLevelSubstantial, fd.RequiredAssuranceLevel):
+		return rejected(http.StatusBadRequest, "the Yivi method reaches eIDAS substantial at most, below the flow's required level")
 	case needsReferencePhoto(fd):
 		return rejected(http.StatusBadRequest, "the Yivi method runs no face check, so it matches no reference photo")
 	}
@@ -946,7 +994,7 @@ func yiviFits(fd *flow.FlowDefinition) error {
 func methodAllowed(fd *flow.FlowDefinition, method session.Method) error {
 	switch method {
 	case session.MethodNFCPassport:
-		if !fd.AllowsApp(flow.AppIdem) {
+		if !fd.AllowsApp(flow.AppIdem) || !fd.HasAppStep() {
 			return rejected(http.StatusBadRequest, "this flow does not run in the Idem app")
 		}
 	case session.MethodBiometricBoundLogin:
@@ -1278,11 +1326,21 @@ func (s *Server) auditDocumentPhoto(updated session.Session, fd *flow.FlowDefini
 	s.auditStepSubmitted(updated, fd, faceStepName(fd), face)
 }
 
+// sessionZoneDiffs are diffs as the session keeps them.
+func sessionZoneDiffs(diffs []pp.ZoneDiff) []session.ZoneDiff {
+	var out []session.ZoneDiff
+	for _, d := range diffs {
+		out = append(out, session.ZoneDiff(d))
+	}
+	return out
+}
+
 // documentCheckEvidence is c as the session keeps it.
 func documentCheckEvidence(c pp.DocumentCheck) *session.DocumentCheck {
 	d := c.Document
 	return &session.DocumentCheck{
 		Verdict: string(c.Verdict), Score: c.Score, FieldsValid: c.FieldsValid, ZonesMatch: c.ZonesMatch,
+		ZonesMismatch: c.ZonesMismatch, ZoneDiffs: sessionZoneDiffs(c.ZoneDiffs),
 		Document: session.ScannedDocument{
 			Kind: d.Kind, IssuingState: flow.IssuingStateCode(d.IssuingState), Nationality: d.Nationality, Number: d.Number,
 			Surname: d.Surname, GivenNames: d.GivenNames, DateOfBirth: d.DateOfBirth, DateOfExpiry: d.DateOfExpiry,

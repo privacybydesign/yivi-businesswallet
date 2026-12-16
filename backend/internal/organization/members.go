@@ -405,6 +405,7 @@ func (h *Handler) offboardMember(w http.ResponseWriter, r *http.Request) error {
 	case err != nil:
 		return fmt.Errorf("removing member: %w", err)
 	}
+	h.notifyBasisEnded(r.Context(), org.ID)
 
 	w.WriteHeader(http.StatusNoContent)
 	return nil

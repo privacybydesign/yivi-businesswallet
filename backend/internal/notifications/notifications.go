@@ -130,11 +130,15 @@ var catalog = []CatalogEntry{
 
 	{audit.WalletBootstrapped, GroupWallet},
 	{audit.WalletSuspended, GroupWallet},
+	{audit.WalletResumed, GroupWallet},
 	{audit.WalletRevoked, GroupWallet},
 	{audit.RepresentationClaimed, GroupWallet},
 	{audit.RepresentationRevoked, GroupWallet},
 	{audit.WalletUnitActivated, GroupWallet},
 	{audit.WalletUnitRevoked, GroupWallet},
+	// An admin downloaded all of the org's data; its metadata is the bundle id
+	// and the sections, so the other admins can see a download they did not make.
+	{audit.ExportRequested, GroupWallet},
 
 	{audit.QerdsMessageSent, GroupQerds},
 	{audit.QerdsMessageReceived, GroupQerds},
@@ -156,6 +160,9 @@ var catalog = []CatalogEntry{
 	{audit.AttestationKeyAdded, GroupAttestation},
 	{audit.AttestationKeySuspended, GroupAttestation},
 	{audit.AttestationKeyRevoked, GroupAttestation},
+	// A held credential found revoked or valid again (CS-10 WU-RV-02); its
+	// metadata is the credential type and the status.
+	{audit.AttestationHeldStatusChanged, GroupAttestation},
 
 	// Signing lifecycle. Safe to publish: the metadata these actions record is the
 	// org's own document filename, the signing mode, signer counts, and redaction-safe

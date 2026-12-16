@@ -12,6 +12,23 @@ func sampleVars(kind Kind) map[string]string {
 	switch kind {
 	case KindCredentialOffer:
 		return offerVars()
+	case KindCredentialRevoked:
+		return map[string]string{
+			varOrgName:        "Acme BV",
+			varCredentialName: "Employee badge",
+			varReason:         "You no longer work at Acme.",
+		}
+	case KindMandateGranted:
+		return map[string]string{
+			varOrgName:   "Acme BV",
+			varWalletURL: "https://wallet.example.org/acme",
+		}
+	case KindMandateRevoked:
+		return map[string]string{
+			varOrgName:   "Acme BV",
+			varReason:    "Your role changed.",
+			varWalletURL: "https://wallet.example.org/acme",
+		}
 	case KindInvitation:
 		return map[string]string{
 			varOrgName:   "Acme BV",
@@ -69,6 +86,12 @@ func sampleVars(kind Kind) map[string]string {
 			varOrgName: "Acme BV",
 			varVogURL:  "https://wallet.example.org/vog/abc",
 			varDueDate: "2026-08-01",
+		}
+	case KindProviderDelisted, KindProviderRelisted, KindWalletCeased:
+		return map[string]string{
+			varOrgName:   "Acme BV",
+			varWalletURL: "https://wallet.example.org/acme",
+			varPolicyURL: "https://example.org/revocation-policy",
 		}
 	case KindVogRequested:
 		return map[string]string{
@@ -349,6 +372,8 @@ func TestValidateSamplesRejectsGapsAndLeftovers(t *testing.T) {
 		varValidMinutes:   "10",
 		varSupportContact: "support@example.org",
 		varPrivacyURL:     "https://example.org/privacy",
+		varWalletURL:      "https://wallet.example.org/acme",
+		varPolicyURL:      "https://example.org/revocation-policy",
 	}
 	if err := validateSamples(complete); err != nil {
 		t.Fatalf("validateSamples on the complete set = %v, want nil", err)

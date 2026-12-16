@@ -55,7 +55,7 @@ const COLOR_GROUPS = [
 
 // One theme colour: a picker, its hex and a reset; empty shows `fallback`.
 // Laid out as two cells of a label/control grid.
-function ColorField({
+export function ColorField({
   label,
   value,
   fallback,

@@ -26,13 +26,16 @@ import (
 // no-restart caveat); a per-request in-flight lock serialises the signers of one
 // document, because incremental PAdES cannot merge concurrent signatures.
 type Service struct {
-	store       *Store
-	provider    provider
-	settings    connectionResolver
-	members     memberDirectory
-	orgs        orgDirectory
-	deliverer   documentDeliverer
-	notifier    signerNotifier
+	store     *Store
+	provider  provider
+	settings  connectionResolver
+	members   memberDirectory
+	orgs      orgDirectory
+	deliverer documentDeliverer
+	notifier  signerNotifier
+	// mail, when set, is asked whether the organisation can send mail before a
+	// request that depends on mail is made (see RequireMail).
+	mail        mailStatus
 	redirectURI string
 	appBaseURL  string
 	// issuerInternal, when set, is the OAuth issuer base the backend uses for its
@@ -159,6 +162,27 @@ func (s *Service) UseHostedProvider(baseURL, redirectURI string) {
 	s.hostedBaseURL, s.hostedRedirectURI = baseURL, redirectURI
 }
 
+// RequireMail makes the service refuse a request whose signers or recipient are
+// reached by mail while the organisation cannot send any: without it such a
+// request is made and nobody is ever told. Call it before the service serves a
+// request.
+func (s *Service) RequireMail(mail mailStatus) { s.mail = mail }
+
+// MailConfigured reports whether the organisation can send mail. A deployment
+// that does not check (RequireMail was not called) answers true.
+func (s *Service) MailConfigured(ctx context.Context, orgID uuid.UUID) (bool, error) {
+	if s.mail == nil {
+		return true, nil
+	}
+	return s.mail.MailConfigured(ctx, orgID)
+}
+
+// needsMail reports whether a request depends on mail being sent: its signers
+// are told by mail, or the finished document is mailed.
+func needsMail(origin Origin, rec RecipientInput) bool {
+	return origin.notifySigners || rec.Channel == ChannelEmail || rec.Channel == ChannelSigners
+}
+
 // tokenIssuer returns the OAuth issuer base to use for the backend's own
 // server-side token exchange: the internal override when configured (local Docker,
 // where the browser-facing issuer host is not reachable from the backend), else
@@ -235,6 +259,15 @@ func (s *Service) createRequest(ctx context.Context, orgID uuid.UUID, origin Ori
 	}
 	if err := validateRecipient(rec); err != nil {
 		return uuid.Nil, nil, err
+	}
+	if needsMail(origin, rec) {
+		configured, err := s.MailConfigured(ctx, orgID)
+		if err != nil {
+			return uuid.Nil, nil, err
+		}
+		if !configured {
+			return uuid.Nil, nil, ErrMailNotConfigured
+		}
 	}
 	// Reading the geometry doubles as the upload check: a file whose pages cannot be
 	// measured is one the signing pass could not open either. The placements are
@@ -709,25 +742,48 @@ func (s *Service) setDeliveryFailed(ctx context.Context, orgID, requestID uuid.U
 	}
 }
 
-// notifySigner e-mails one signer that a document awaits their signature. A member's
-// address is resolved from the already-fetched member list and links to the org's
-// signing page; an external signee gets a freshly issued one-time invitation link,
-// which is their only way in. Best-effort: a nil notifier, an unknown address, or a
-// send failure is logged, never fatal.
+// notifySigner e-mails one signer that a document awaits their signature.
+// Best-effort: a nil notifier, an unknown address, or a send failure is logged,
+// never fatal.
 func (s *Service) notifySigner(ctx context.Context, orgID uuid.UUID, slug, documentName string, requestID uuid.UUID, sg Signer, members []OrgMember) {
 	if s.notifier == nil {
 		return
 	}
+	err := s.sendSignerNotice(ctx, orgID, slug, documentName, requestID, sg, members)
+	if err != nil && !errors.Is(err, errNoSignerAddress) {
+		slog.WarnContext(ctx, "signing: notify signer", slog.String("error", err.Error()))
+	}
+}
+
+// errNoSignerAddress means a member signer has no address to mail: they left
+// the organisation since they were selected.
+var errNoSignerAddress = errors.New("signing: the signer has no e-mail address")
+
+// sendSignerNotice mails one signer that a document awaits their signature. A
+// member's address is resolved from the already-fetched member list and links to
+// the org's signing page; an external signee gets a freshly issued invitation
+// link, which is their only way in and replaces the one they had.
+func (s *Service) sendSignerNotice(ctx context.Context, orgID uuid.UUID, slug, documentName string, requestID uuid.UUID, sg Signer, members []OrgMember) error {
 	if sg.Kind == KindExternal {
+		// The new link replaces the one in an earlier mail. If this mail cannot
+		// be sent the signee never gets the new one, so the earlier link is put
+		// back: a failed reminder must not cost them the link they have.
+		earlier, err := s.store.externalInviteOf(ctx, requestID, sg.ID)
+		if err != nil {
+			return err
+		}
 		token, err := s.store.IssueExternalToken(ctx, requestID, sg.ID)
 		if err != nil {
-			slog.ErrorContext(ctx, "signing: issue external signing link", slog.String("error", err.Error()))
-			return
+			return fmt.Errorf("signing: issue external signing link: %w", err)
 		}
-		if err := s.notifier.NotifyExternalSignatureRequested(ctx, orgID, sg.Email, documentName, token); err != nil {
-			slog.WarnContext(ctx, "signing: notify external signee", slog.String("error", err.Error()))
+		sendErr := s.notifier.NotifyExternalSignatureRequested(ctx, orgID, sg.Email, documentName, token)
+		if sendErr == nil {
+			return nil
 		}
-		return
+		if err := s.store.restoreExternalInvite(ctx, requestID, sg.ID, earlier); err != nil {
+			return errors.Join(sendErr, err)
+		}
+		return sendErr
 	}
 	var email string
 	for _, m := range members {
@@ -737,11 +793,9 @@ func (s *Service) notifySigner(ctx context.Context, orgID uuid.UUID, slug, docum
 		}
 	}
 	if email == "" {
-		return
+		return errNoSignerAddress
 	}
-	if err := s.notifier.NotifySignatureRequested(ctx, orgID, email, documentName, slug); err != nil {
-		slog.WarnContext(ctx, "signing: notify signer", slog.String("error", err.Error()))
-	}
+	return s.notifier.NotifySignatureRequested(ctx, orgID, email, documentName, slug)
 }
 
 // notifyNextSequential notifies the signer whose turn it now is after a signature
@@ -814,6 +868,7 @@ func (s *Service) GetRequest(ctx context.Context, orgID, userID, id uuid.UUID, i
 		return Request{}, ErrNotFound
 	}
 	s.enrich(ctx, orgID, []*Request{&req})
+	req.CanRemind = canRemind(req, userID, isAdmin)
 	return req, nil
 }
 
@@ -858,13 +913,28 @@ func (s *Service) ListPending(ctx context.Context, orgID, userID uuid.UUID) ([]R
 	return reqs, nil
 }
 
-// ListRequests returns the org's signing requests, newest first, cursor-paginated.
-func (s *Service) ListRequests(ctx context.Context, orgID uuid.UUID, cursor string, limit int) ([]Request, string, error) {
-	reqs, next, err := s.store.ListRequests(ctx, orgID, cursor, limit)
+// ListRequests returns the signing requests the acting member may read, newest
+// first, cursor-paginated: every request of the org for an admin, and for any
+// other member the ones they made or are a signer of. That is GetRequest's access
+// rule, so the list never names a request its reader could not open.
+func (s *Service) ListRequests(ctx context.Context, orgID, userID uuid.UUID, isAdmin bool, cursor string, limit int) ([]Request, string, error) {
+	var (
+		reqs []Request
+		next string
+		err  error
+	)
+	if isAdmin {
+		reqs, next, err = s.store.ListRequests(ctx, orgID, cursor, limit)
+	} else {
+		reqs, next, err = s.store.ListRequestsInvolving(ctx, orgID, userID, cursor, limit)
+	}
 	if err != nil {
 		return nil, "", err
 	}
 	s.enrichSlice(ctx, orgID, reqs)
+	for i := range reqs {
+		reqs[i].CanRemind = canRemind(reqs[i], userID, isAdmin)
+	}
 	return reqs, next, nil
 }
 

@@ -51,10 +51,7 @@ export function partState(step: ProofingStep): PartState {
 
 // Where a session stands as a whole: its identity and every step.
 export type SessionSummary =
-  | "needs_review"
-  | "in_progress"
-  | "incomplete"
-  | "complete";
+  "needs_review" | "in_progress" | "incomplete" | "complete";
 
 export const SUMMARY_TONES = {
   needs_review: "amber",
@@ -104,11 +101,7 @@ export function summaryKinds(
 // How a step reads to the person on their end screen: whether it reached the
 // org, not what a reviewer decided beyond accepting or not.
 export type PersonStepState =
-  | "received"
-  | "checking"
-  | "rejected"
-  | "missing"
-  | "open";
+  "received" | "checking" | "rejected" | "missing" | "open";
 
 export const PERSON_STEP_TONES = {
   received: "green",

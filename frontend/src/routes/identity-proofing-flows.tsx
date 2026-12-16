@@ -18,7 +18,7 @@ import {
 } from "../lib/identity-proofing";
 import { blockingError } from "../lib/query-state";
 import { Button, Card, Icon, StatusText, Table, TopBar } from "../ui";
-import { FlowEditor } from "./flow-editor";
+import { FlowWizard } from "./flow-wizard";
 
 const ERROR = "text-error text-[12.5px]";
 const OPEN_ICON_SIZE = 16;
@@ -54,16 +54,17 @@ export default function IdentityProofingFlows(): React.JSX.Element {
     body = <p className={ERROR}>{proofingErrorMessage(flowsError, t)}</p>;
   } else if (flows.data === undefined) {
     body = loading;
+  } else if (creating) {
+    body = (
+      <FlowWizard
+        slug={slug}
+        mode={{ kind: "new" }}
+        onDone={() => setCreating(false)}
+      />
+    );
   } else {
     body = (
       <>
-        {creating && (
-          <FlowEditor
-            slug={slug}
-            mode={{ kind: "new" }}
-            onDone={() => setCreating(false)}
-          />
-        )}
         <FlowsTable slug={slug} flows={flows.data} />
         <DataRequestsNote slug={slug} />
       </>
@@ -73,8 +74,12 @@ export default function IdentityProofingFlows(): React.JSX.Element {
   return (
     <>
       <TopBar
-        title={t("identityProofingFlows.title")}
-        subtitle={t("identityProofingFlows.subtitle")}
+        title={
+          creating
+            ? t("identityProofingFlows.wizard.title.new")
+            : t("identityProofingFlows.title")
+        }
+        subtitle={creating ? undefined : t("identityProofingFlows.subtitle")}
         actions={
           isAdmin &&
           !creating && (

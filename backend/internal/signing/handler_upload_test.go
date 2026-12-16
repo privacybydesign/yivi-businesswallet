@@ -62,7 +62,15 @@ func (s *recordingService) ListPending(context.Context, uuid.UUID, uuid.UUID) ([
 	panic("unused")
 }
 
-func (s *recordingService) ListRequests(context.Context, uuid.UUID, string, int) ([]Request, string, error) {
+func (s *recordingService) RemindSigners(context.Context, uuid.UUID, uuid.UUID, bool, string, uuid.UUID) (Reminded, error) {
+	panic("unused")
+}
+
+func (s *recordingService) MailConfigured(context.Context, uuid.UUID) (bool, error) {
+	panic("unused")
+}
+
+func (s *recordingService) ListRequests(context.Context, uuid.UUID, uuid.UUID, bool, string, int) ([]Request, string, error) {
 	panic("unused")
 }
 

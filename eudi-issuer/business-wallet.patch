@@ -1,0 +1,78 @@
+diff --git a/app/services/dynamic_formatter.py b/app/services/dynamic_formatter.py
+index e549fa1..04c2126 100644
+--- a/app/services/dynamic_formatter.py
++++ b/app/services/dynamic_formatter.py
+@@ -413,7 +413,8 @@ def credentialCreation(
+     credential_response: Dict[str, Any] = {"credentials": []}
+     for proof in credential_request["proofs"]:
+         device_publickey = proof.get("attestation", proof.get("jwt"))
+-        form_data = {**data, "issuing_country": issuing_country_code(country)}
++        # The offer's own issuing_country wins, as it did in 0.9.4.
++        form_data = {"issuing_country": issuing_country_code(country), **data}
+         credential_response["credentials"].append(
+             {"credential": dynamic_formatter(format, scope, form_data, device_publickey, session_id)}
+         )
+diff --git a/app/services/formatters.py b/app/services/formatters.py
+index 64fd738..724061a 100644
+--- a/app/services/formatters.py
++++ b/app/services/formatters.py
+@@ -383,7 +383,7 @@ def sdjwtFormatter(PID: Dict[str, Any], country: str, scope: Optional[str], sess
+ 
+     revocation_json = None
+     if CONFIGURATION["revocation"]["enabled"]:
+-        revocation_json = reserve_status_entry(vct, country, validity)
++        revocation_json = reserve_status_entry(vct, country, validity, session_id)
+         if revocation_json is not None:
+             revocation_json.pop("identifier_list", None)
+             session_manager.update_key_status_by_key(
+@@ -405,8 +405,8 @@ def sdjwtFormatter(PID: Dict[str, Any], country: str, scope: Optional[str], sess
+ 
+     certificate_base64 = base64.b64encode(_country_key_entry(country)["certificate"]).decode("utf-8")
+     private_key = load_country_signing_key(country)
+-    # kid selects the key in the issuer's /.well-known/jwt-vc-issuer JWKS.
+-    header_parameters = {"x5c": [certificate_base64], "kid": ec_public_jwk(private_key)["kid"]}
++    # x5c only, as in 0.9.4: irmago rejects a header with both x5c and kid.
++    header_parameters = {"x5c": [certificate_base64]}
+ 
+     private_key_curve, private_key_x, private_key_y = KeyData(private_key, "private")
+ 
+diff --git a/app/services/revocation_status.py b/app/services/revocation_status.py
+index add6ddb..df0df2e 100644
+--- a/app/services/revocation_status.py
++++ b/app/services/revocation_status.py
+@@ -30,7 +30,7 @@ from __future__ import annotations
+ 
+ import logging
+ from typing import Any, Dict, List, Optional, Union
+-from urllib.parse import urlparse
++from urllib.parse import quote_plus, urlparse
+ 
+ import cbor2
+ import requests
+@@ -65,7 +65,9 @@ def _headers() -> Dict[str, str]:
+     }
+ 
+ 
+-def reserve_status_entry(doctype: str, country: str, expiry_date: str) -> Optional[Dict[str, Any]]:
++def reserve_status_entry(
++    doctype: str, country: str, expiry_date: str, issuer_state: Optional[str] = None
++) -> Optional[Dict[str, Any]]:
+     """Reserves a status list entry for a credential about to be issued.
+ 
+     Args:
+@@ -77,10 +79,14 @@ def reserve_status_entry(doctype: str, country: str, expiry_date: str) -> Option
+         The service response (``status_list`` / ``identifier_list``
+         pointers), or ``None`` when the service does not answer ``200``.
+     """
++    data = f"doctype={doctype}&country={country}&expiry_date={expiry_date}"
++    # The offer's issuer_state, so the status list ties the entry to the offer.
++    if issuer_state:
++        data += "&issuer_state=" + quote_plus(issuer_state)
+     response = requests.post(
+         CONFIGURATION["revocation"]["take_url"],
+         headers=_headers(),
+-        data=f"doctype={doctype}&country={country}&expiry_date={expiry_date}",
++        data=data,
+         timeout=_HTTP_TIMEOUT,
+     )
+     if response.status_code != 200:

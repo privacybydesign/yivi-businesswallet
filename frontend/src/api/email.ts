@@ -175,12 +175,15 @@ export interface TestEmailInput {
 // renders the matrix the list endpoint returns.
 export const MAIL_TEMPLATE_KINDS = [
   "credential_offer",
+  "credential_revoked",
   "event_notification",
   "identity_overdue",
   "identity_proofing_requested",
   "identity_reminder",
   "identity_requested",
   "invitation",
+  "mandate_granted",
+  "mandate_revoked",
   "postguard_file",
   "signature_declined",
   "signature_requested",

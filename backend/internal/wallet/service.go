@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/auth"
+	"github.com/privacybydesign/yivi-businesswallet/backend/internal/database"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/eudiholder"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/euid"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/organization"
@@ -30,6 +31,10 @@ const discardTimeout = 10 * time.Second
 type walletStore interface {
 	RegisterOrganization(ctx context.Context, reg Registration) (organization.Organization, error)
 	SetStatus(ctx context.Context, orgID uuid.UUID, status string) (organization.Organization, error)
+	Cease(ctx context.Context, orgID uuid.UUID) error
+	SuspendForProvider(ctx context.Context, then func(ctx context.Context, q database.Querier, changed []uuid.UUID) error) ([]uuid.UUID, error)
+	ResumeForProvider(ctx context.Context, then func(ctx context.Context, q database.Querier, resumed []uuid.UUID) error) ([]uuid.UUID, error)
+	SendCeasedNotices(ctx context.Context, notify CeasedNotifier, alert Alerter, now time.Time) (int64, error)
 	ListRepresentations(ctx context.Context, orgID uuid.UUID) ([]Representation, error)
 	ClaimRepresentation(ctx context.Context, orgID, repID, userID uuid.UUID) error
 }
@@ -82,14 +87,16 @@ type qerdsInbox interface {
 // Service coordinates wallet registration and lifecycle across the wallet store,
 // registry, disclosure, user directory and QERDS inbox.
 type Service struct {
-	store         walletStore
-	registry      registry
-	ownerID       ownerIDIssuer
-	holder        ownerIDHolder
-	discloser     identityDiscloser
-	users         userDirectory
-	inbox         qerdsInbox
-	addressDomain string
+	store     walletStore
+	registry  registry
+	ownerID   ownerIDIssuer
+	holder    ownerIDHolder
+	discloser identityDiscloser
+	users     userDirectory
+	inbox     qerdsInbox
+
+	ceasedNotifier CeasedNotifier
+	alert          Alerter
 }
 
 func NewService(
@@ -99,17 +106,15 @@ func NewService(
 	discloser identityDiscloser,
 	users userDirectory,
 	inbox qerdsInbox,
-	addressDomain string,
 ) *Service {
 	return &Service{
-		store:         store,
-		registry:      reg,
-		ownerID:       ownerID.Issuer,
-		holder:        ownerID.Holder,
-		discloser:     discloser,
-		users:         users,
-		inbox:         inbox,
-		addressDomain: addressDomain,
+		store:     store,
+		registry:  reg,
+		ownerID:   ownerID.Issuer,
+		holder:    ownerID.Holder,
+		discloser: discloser,
+		users:     users,
+		inbox:     inbox,
 	}
 }
 
@@ -220,11 +225,14 @@ func (s *Service) OpenWallet(ctx context.Context, requestorUserID uuid.UUID, req
 	}
 	att.LegalName, att.EUID = ebwoid.legalName, ebwoid.euid
 
-	// The org's own default (sending) address is slug-based. KVK is saved as a
-	// recipient in the address book at the address it delivers the attestation
-	// from (kvkSenderAddress) — so the contact matches the message's "from" and
-	// replies reach KVK, rather than a synthetic org-derived address.
-	digitalAddress := fmt.Sprintf("%s@%s", slug, s.addressDomain)
+	// WE BUILD knows the company by its ebcore id alone (CS-15 §6.1). KVK is
+	// saved as a recipient in the address book at the address it delivers the
+	// attestation from (kvkSenderAddress), so replies reach KVK.
+	digitalAddress, err := qerds.EbcoreAddress(registered)
+	if err != nil {
+		s.discardHolder(ctx, orgID)
+		return RegistrationResult{}, err
+	}
 	org, err := s.store.RegisterOrganization(ctx, Registration{
 		OrgID:             orgID,
 		RequestorUserID:   requestorUserID,
@@ -335,7 +343,7 @@ func (s *Service) depositAttestation(ctx context.Context, orgID uuid.UUID, recip
 		Subject:     "KVK registration attestation — " + att.LegalName,
 		Body:        body,
 		Evidence: []qerdsprovider.Evidence{{
-			Type:               qerdsprovider.EvidenceDelivery,
+			Type:               qerdsprovider.EventDeliveryConfirmed,
 			ProviderRef:        ref,
 			QualifiedTimestamp: now,
 			Raw:                []byte(body),
@@ -375,4 +383,52 @@ func (s *Service) Suspend(ctx context.Context, orgID uuid.UUID) (organization.Or
 // Revoke revokes an org's wallet (Art 6(2)).
 func (s *Service) Revoke(ctx context.Context, orgID uuid.UUID) (organization.Organization, error) {
 	return s.store.SetStatus(ctx, orgID, organization.StatusRevoked)
+}
+
+// OwnerIDRevoked revokes the wallet and wallet unit of an org whose EBWOID its
+// issuer revoked: KVK revokes it when the company ends (Art 6(2)(f)). Its admins
+// are told by SendCeasedNotices.
+func (s *Service) OwnerIDRevoked(ctx context.Context, orgID uuid.UUID) error {
+	return s.store.Cease(ctx, orgID)
+}
+
+// ceasedNoticeWarnAfter is how long a ceased notice may stay unsent before we
+// are alerted, half the 24 hours Annex 6(2) gives.
+const ceasedNoticeWarnAfter = 12 * time.Hour
+
+// CeasedNotifier tells an org's admins its wallet was revoked because its
+// activity ended, and why.
+type CeasedNotifier interface {
+	WalletCeased(ctx context.Context, orgID uuid.UUID) error
+}
+
+// Alerter tells us, Yivi, something needs a person. An error means it reached
+// nobody.
+type Alerter interface {
+	Alert(ctx context.Context, text string) error
+}
+
+// SetCeasedNotices sets how the admins of a ceased org are told and how we are
+// alerted when that fails.
+func (s *Service) SetCeasedNotices(notify CeasedNotifier, alert Alerter) {
+	s.ceasedNotifier, s.alert = notify, alert
+}
+
+// SendCeasedNotices sends the notices OwnerIDRevoked queued and reports how many.
+func (s *Service) SendCeasedNotices(ctx context.Context) (int64, error) {
+	return s.store.SendCeasedNotices(ctx, s.ceasedNotifier, s.alert, time.Now())
+}
+
+// ProviderDelisted revokes the validity of every wallet because we as provider
+// are off the trusted list (Art 6(2)(f)): its unit is revoked and the wallet is
+// suspended, so read-only. then runs in the same transaction with the orgs it
+// changed, which it also returns.
+func (s *Service) ProviderDelisted(ctx context.Context, then func(ctx context.Context, q database.Querier, changed []uuid.UUID) error) ([]uuid.UUID, error) {
+	return s.store.SuspendForProvider(ctx, then)
+}
+
+// ProviderRelisted makes the wallets ProviderDelisted suspended active again,
+// each with a new unit. Like ProviderDelisted.
+func (s *Service) ProviderRelisted(ctx context.Context, then func(ctx context.Context, q database.Querier, resumed []uuid.UUID) error) ([]uuid.UUID, error) {
+	return s.store.ResumeForProvider(ctx, then)
 }

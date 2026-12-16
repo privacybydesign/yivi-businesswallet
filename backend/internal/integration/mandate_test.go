@@ -269,3 +269,84 @@ func TestMandateOrgWithoutMandatesIsUnaffected(t *testing.T) {
 		t.Errorf("GET members = %d, want 200", resp.StatusCode)
 	}
 }
+
+// grantFullAs grants grantee an org-wide full mandate as the logged-in caller.
+func (e *testEnv) grantFullAs(slug string, grantee uuid.UUID) {
+	e.t.Helper()
+	resp := e.do(http.MethodPost, "/api/v1/orgs/"+slug+"/mandates",
+		jsonBody(`{"type":"full","granteeUserId":"`+grantee.String()+`","scope":"organization"}`))
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusCreated {
+		e.t.Fatalf("POST mandate = %d, want 201", resp.StatusCode)
+	}
+}
+
+// A plain member sees only their own mandates, and may read their own authority,
+// but not the organization's register.
+func TestMandatesMineForAPlainMember(t *testing.T) {
+	env := setup(t)
+	orgID := env.createOrg("Acme", "acme")
+	boss := env.login("boss@example.test")
+	env.addMembership(boss.ID, orgID, organization.RoleAdmin)
+	env.claimRepresentation(orgID, boss.ID)
+
+	member := env.createUser("member@example.test")
+	env.addMembership(member, orgID, organization.RoleMember)
+	other := env.createUser("other@example.test")
+	env.addMembership(other, orgID, organization.RoleMember)
+	resp := env.do(http.MethodPost, "/api/v1/orgs/acme/mandates",
+		jsonBody(`{"type":"administrative","granteeUserId":"`+member.String()+`","scope":"organization"}`))
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusCreated {
+		t.Fatalf("POST mandate = %d, want 201", resp.StatusCode)
+	}
+	env.grantFullAs("acme", other)
+
+	env.loginAs("member@example.test")
+	resp = env.do(http.MethodGet, "/api/v1/orgs/acme/mandates/mine", nil)
+	if resp.StatusCode != http.StatusOK {
+		_ = resp.Body.Close()
+		t.Fatalf("GET mandates/mine = %d, want 200", resp.StatusCode)
+	}
+	var mine []organization.Mandate
+	decode(t, resp, &mine)
+	_ = resp.Body.Close()
+	if len(mine) != 1 || mine[0].GranteeUserID != member || mine[0].Type != organization.MandateAdministrative {
+		t.Fatalf("mine = %+v, want only the member's administrative mandate", mine)
+	}
+
+	if got := env.mandateAuthority("acme"); got != (mandateAuthority{}) {
+		t.Errorf("authority for a plain member = %+v, want none", got)
+	}
+	resp = env.do(http.MethodGet, "/api/v1/orgs/acme/mandates", nil)
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusForbidden {
+		t.Errorf("GET register as plain member = %d, want 403", resp.StatusCode)
+	}
+}
+
+// A full-mandate holder may grant, so they may read the register they grant into,
+// admin role or not.
+func TestMandateRegisterReadableByAFullMandateMember(t *testing.T) {
+	env := setup(t)
+	orgID := env.createOrg("Acme", "acme")
+	boss := env.login("boss@example.test")
+	env.addMembership(boss.ID, orgID, organization.RoleAdmin)
+	env.claimRepresentation(orgID, boss.ID)
+	deputy := env.createUser("deputy@example.test")
+	env.addMembership(deputy, orgID, organization.RoleMember)
+	env.grantFullAs("acme", deputy)
+
+	env.loginAs("deputy@example.test")
+	resp := env.do(http.MethodGet, "/api/v1/orgs/acme/mandates", nil)
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Errorf("GET register as full-mandate member = %d, want 200", resp.StatusCode)
+	}
+	// The grant form picks its grantee from the member list.
+	resp = env.do(http.MethodGet, "/api/v1/orgs/acme/members?status=active", nil)
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Errorf("GET members as full-mandate member = %d, want 200", resp.StatusCode)
+	}
+}

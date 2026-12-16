@@ -31,6 +31,8 @@ import type {
   LegalRetentionUnit,
 } from "../lib/legal-retention";
 import { Button, Card, ConfirmDialog, Input, Select } from "../ui";
+import { downloadOrgExport } from "../api/export";
+import { toast } from "../lib/toast";
 
 const LABEL = "text-ink text-[13px] font-semibold";
 const HINT = "text-muted text-[12px]";
@@ -79,6 +81,42 @@ export function PrivacySettingsPanel({
       <LegalRetentionCard slug={slug} settings={settings.data} />
       <RedirectOriginsCard slug={slug} settings={settings.data} />
     </div>
+  );
+}
+
+// The organisation's own copy of everything it holds (Art 5(1)(l)).
+export function DataExportCard({
+  slug,
+}: Readonly<{ slug: string }>): React.JSX.Element {
+  const { t } = useTranslation();
+  const [downloading, setDownloading] = useState(false);
+
+  async function download(): Promise<void> {
+    setDownloading(true);
+    try {
+      await downloadOrgExport(slug);
+    } catch {
+      toast.error(t("settings.dataExport.error"));
+    } finally {
+      setDownloading(false);
+    }
+  }
+
+  return (
+    <Card>
+      <div className="border-line border-b px-6 py-4">
+        <h2 className="font-display text-[17px] font-bold">
+          {t("settings.dataExport.title")}
+        </h2>
+        <p className={`${HINT} mt-1`}>{t("settings.dataExport.intro")}</p>
+      </div>
+      <div className="flex flex-col items-start gap-3 px-6 py-4">
+        <p className={HINT}>{t("settings.dataExport.audit")}</p>
+        <Button onClick={() => void download()} loading={downloading}>
+          {t("settings.dataExport.button")}
+        </Button>
+      </div>
+    </Card>
   );
 }
 

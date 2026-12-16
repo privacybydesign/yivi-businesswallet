@@ -60,35 +60,17 @@ import {
 } from "../ui";
 import type { IconName } from "../ui";
 import { AttestationIssueWizard } from "./attestations-issue";
+import { RevokeDialog } from "./attestations-revoke-dialog";
 import { AttestationRulebookImport } from "./attestations-rulebook-import";
 import { AttestationSchemaForm } from "./attestations-schema-form";
 import { AttestationTemplateForm } from "./attestations-template-form";
 import { WscaActivationNotice } from "./wsca-activation-notice";
+import { issuedTone } from "../lib/issued-status";
 
 const ISSUED_COLUMN_COUNT = 5;
 const CHIP_LIMIT = 3;
 const ADMIN_ROLE = "admin";
 const SEARCH_DEBOUNCE_MS = 300;
-
-type IssuedTone = "default" | "green" | "amber" | "red" | "blue";
-
-function issuedTone(status: string): IssuedTone {
-  switch (status) {
-    case "claimed":
-      return "green";
-    case "offered":
-      return "amber";
-    case "revoked":
-    case "failed":
-      return "red";
-    case "cancelled":
-    case "declined":
-    case "expired":
-      return "default";
-    default:
-      return "default";
-  }
-}
 
 type Tab = "held" | "templates" | "issued" | "schemas";
 
@@ -478,6 +460,7 @@ function IssuedTab({
   const { t } = useTranslation();
   const revoke = useRevokeIssuedAttestationMutation(slug);
   const cancel = useCancelIssuedAttestationMutation(slug);
+  const [revoking, setRevoking] = useState<string | null>(null);
   const columnCount = isAdmin ? ISSUED_COLUMN_COUNT : ISSUED_COLUMN_COUNT - 1;
 
   if (error) {
@@ -529,7 +512,11 @@ function IssuedTab({
                   {row.schemaVct}
                 </Table.Cell>
                 <Table.Cell>
-                  <Tag tone={issuedTone(row.status)} dot>
+                  <Tag
+                    tone={issuedTone(row.status)}
+                    dot
+                    title={row.revocationReason}
+                  >
                     <span className="capitalize">{row.status}</span>
                   </Tag>
                 </Table.Cell>
@@ -551,7 +538,10 @@ function IssuedTab({
                       <Button
                         variant="dangerGhost"
                         size="sm"
-                        onClick={() => revoke.mutate({ issuedId: row.id })}
+                        onClick={() => {
+                          revoke.reset();
+                          setRevoking(row.id);
+                        }}
                       >
                         {t("attestations.issued.revoke")}
                       </Button>
@@ -563,6 +553,19 @@ function IssuedTab({
           )}
         </Table.Body>
       </Table>
+      {revoking !== null && (
+        <RevokeDialog
+          busy={revoke.isPending}
+          error={revoke.error?.message}
+          onClose={() => setRevoking(null)}
+          onConfirm={(reason) =>
+            revoke.mutate(
+              { issuedId: revoking, reason },
+              { onSuccess: () => setRevoking(null) },
+            )
+          }
+        />
+      )}
     </Card>
   );
 }

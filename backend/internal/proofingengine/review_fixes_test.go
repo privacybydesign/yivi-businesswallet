@@ -108,11 +108,12 @@ func TestFaceAttemptRefundedOnlyWhenNotTheSubjects(t *testing.T) {
 }
 
 // The engine refuses the Yivi method on a flow it cannot serve, whatever the
-// wallet offers: one requiring more than low, one matching a reference photo.
+// wallet offers: one requiring more than substantial, one matching a reference
+// photo.
 func TestYiviRefusedOnFlowsItCannotServe(t *testing.T) {
 	for name, fd := range map[string]flow.FlowDefinition{
-		"requires substantial": {Name: "Chip", Steps: []flow.Step{flow.StepDocumentCapture, flow.StepNFCRead}, RequiredAssuranceLevel: flow.AssuranceLevelSubstantial},
-		"reference photo":      {Name: "Face", Steps: []flow.Step{flow.StepFaceVerification}},
+		"requires high":   {Name: "Chip", Steps: []flow.Step{flow.StepDocumentCapture, flow.StepNFCRead}, RequiredAssuranceLevel: flow.AssuranceLevelHigh},
+		"reference photo": {Name: "Face", Steps: []flow.Step{flow.StepFaceVerification}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			cfg := DefaultConfig()

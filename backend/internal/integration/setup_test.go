@@ -28,6 +28,7 @@ import (
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/crypto"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/devverifier"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/eudiholder"
+	"github.com/privacybydesign/yivi-businesswallet/backend/internal/eupoa"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/issuersettings"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/openid4vciissuer"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/openid4vppresenter"
@@ -139,6 +140,10 @@ func (f *fakeVerifier) Status(_ context.Context, _ string) (string, error) {
 // without sending anything (delivery is best-effort and not the unit under test).
 type stubEmailNotifier struct{}
 
+func (stubEmailNotifier) SendCredentialRevoked(_ context.Context, _ uuid.UUID, _, _, _, _ string) error {
+	return nil
+}
+
 func (stubEmailNotifier) SendCredentialOffer(_ context.Context, _ uuid.UUID, _, _, _, _, _ string) error {
 	return nil
 }
@@ -149,7 +154,7 @@ func (stubQerdsNotifier) SendCredentialOffer(_ context.Context, _ uuid.UUID, _, 
 	return nil
 }
 
-func (stubQerdsNotifier) SendOfferDeclined(_ context.Context, _ uuid.UUID, _, _, _ string) error {
+func (stubQerdsNotifier) SendCredentialRevoked(_ context.Context, _ uuid.UUID, _, _, _ string) error {
 	return nil
 }
 
@@ -238,6 +243,9 @@ func newTestEnv(t *testing.T, mode presenterMode, platformAdmins ...string) *tes
 	)
 	orgService.SetOnboardingIssuer(attestation.NewOnboardingIssuer(attestationStore, attestationService))
 	attestationHandler := attestation.NewHandler(attestationStore, attestationService, issuerSettingsStore, orgStore, "", requireUser, orgHandler.Authorize)
+	eupoaService := eupoa.NewService(eupoa.NewStore(pool), orgStore, attestationService, attestationService)
+	eupoaHandler := eupoa.NewHandler(eupoaService, requireUser, orgHandler.Authorize)
+	orgHandler.SetBasisEndedHook(eupoaService.BasisEnded)
 
 	// Inbound OpenID4VP under the dev posture the Compose stack runs with: plain
 	// http to the in-process fake verifier, request objects signed by a relying
@@ -291,10 +299,10 @@ func newTestEnv(t *testing.T, mode presenterMode, platformAdmins ...string) *tes
 	// The hosted page takes its theme and logo from the Idem app's branding, as
 	// cmd/api wires it.
 	proofingHandler.SetAppBranding(proofing.NewAppBrandingResolver(proofingRequests,
-		proofing.NewOrgSettingsStore(pool, proofingRecorder), proofing.NewFlowBrandingStore(pool, proofingRecorder),
+		proofing.NewOrgSettingsStore(pool, proofingRecorder), proofing.NewBrandStore(pool, proofingRecorder),
 		themesettings.NewStore(pool, proofingRecorder)))
 
-	srv := httptest.NewServer(server.New(pool, "", authHandler, orgHandler, attestationHandler, presenterHandler, proofingHandler))
+	srv := httptest.NewServer(server.New(pool, "", authHandler, orgHandler, attestationHandler, eupoaHandler, presenterHandler, proofingHandler))
 	t.Cleanup(srv.Close)
 
 	jar, err := cookiejar.New(nil)

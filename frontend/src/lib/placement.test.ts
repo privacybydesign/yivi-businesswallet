@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { PLACEMENT_KIND, SIGNER_KIND } from "../api/signing";
 import type { Placement } from "../api/signing";
 import {
+  DEFAULT_DATETIME_SIZE,
+  DEFAULT_DATE_SIZE,
   DEFAULT_PARAPH_SIZE,
   DEFAULT_SIGNATURE_SIZE,
   MIN_PLACEMENT_SIZE,
@@ -16,6 +18,7 @@ import {
   resizeTo,
   signerAccent,
   SIGNER_ACCENTS,
+  withDateKind,
   withPlacement,
   withoutParaphs,
   withoutPlacement,
@@ -327,5 +330,88 @@ describe("placementsIncomplete", () => {
         },
       ]),
     ).toEqual([]);
+  });
+
+  it("does not ask for signature blocks over a signing date alone", () => {
+    const date = placeAt(
+      PLACEMENT_KIND.date,
+      1,
+      { x: 300, y: 100 },
+      defaultSize(PLACEMENT_KIND.date),
+      a4,
+    );
+    expect(
+      placementsIncomplete([
+        { kind: SIGNER_KIND.internal, userId: "u-1", placements: [date] },
+        { kind: SIGNER_KIND.internal, userId: "u-2", placements: [] },
+      ]),
+    ).toEqual([]);
+  });
+});
+
+describe("the signing date", () => {
+  function date(
+    kind: Placement["kind"] = PLACEMENT_KIND.date,
+    page = 1,
+  ): Placement {
+    return placeAt(kind, page, { x: 300, y: 100 }, defaultSize(kind), a4);
+  }
+  const block = placeAt(
+    PLACEMENT_KIND.signature,
+    1,
+    { x: 100, y: 100 },
+    defaultSize(PLACEMENT_KIND.signature),
+    a4,
+  );
+
+  it("is one mark per signer, with or without the time", () => {
+    const placed = withPlacement(
+      withPlacement([block, paraph(1)], date(PLACEMENT_KIND.date, 1)),
+      date(PLACEMENT_KIND.datetime, 2),
+    );
+    expect(placed.map((p) => p.kind)).toEqual([
+      PLACEMENT_KIND.signature,
+      PLACEMENT_KIND.datetime,
+      PLACEMENT_KIND.paraph,
+    ]);
+    expect(findPlacement(placed, PLACEMENT_KIND.date, 1)?.page).toBe(2);
+  });
+
+  it("is removed whichever of the two kinds is asked for", () => {
+    const placed = [block, date(PLACEMENT_KIND.datetime), paraph(1)];
+    expect(
+      withoutPlacement(placed, PLACEMENT_KIND.date, 1).map((p) => p.kind),
+    ).toEqual([PLACEMENT_KIND.signature, PLACEMENT_KIND.paraph]);
+  });
+
+  it("widens with its text when the time is added, and stays where it is", () => {
+    const placed = date(PLACEMENT_KIND.date);
+    const [withTime] = withDateKind([placed], PLACEMENT_KIND.datetime, a4);
+    expect(withTime.kind).toBe(PLACEMENT_KIND.datetime);
+    expect(withTime.width).toBe(DEFAULT_DATETIME_SIZE.width);
+    expect({ x: withTime.x, y: withTime.y, page: withTime.page }).toEqual({
+      x: placed.x,
+      y: placed.y,
+      page: placed.page,
+    });
+
+    const [back] = withDateKind([withTime], PLACEMENT_KIND.date, a4);
+    expect(back.width).toBe(DEFAULT_DATE_SIZE.width);
+  });
+
+  it("keeps a width the requester chose when the time is added", () => {
+    const resized = resizeTo(date(), { width: 200, height: 30 }, a4);
+    const [withTime] = withDateKind([resized], PLACEMENT_KIND.datetime, a4);
+    expect(withTime.width).toBe(200);
+  });
+
+  it("leaves the other marks alone when its kind changes", () => {
+    const next = withDateKind(
+      [block, date(), paraph(1)],
+      PLACEMENT_KIND.datetime,
+      a4,
+    );
+    expect(next[0]).toEqual(block);
+    expect(next[2]).toEqual(paraph(1));
   });
 });

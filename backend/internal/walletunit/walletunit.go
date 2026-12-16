@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+
+	"github.com/privacybydesign/yivi-businesswallet/backend/internal/statuslist"
 )
 
 // Wallet unit lifecycle.
@@ -24,6 +26,15 @@ const (
 	ReasonKeyCompromise = "key_compromise"
 )
 
+// ReasonCessation is the wallet unit's revocation when the owner's activity ends,
+// seen as its EBWOID being revoked (Art 6(2)(f)). Only the system sets it.
+const ReasonCessation = "cessation"
+
+// ReasonProviderDelisted is the wallet unit's revocation when we as provider are
+// not on the trusted list (Art 6(2)(f)). Only the system sets it, and gives the
+// org a new unit once we are back on the list.
+const ReasonProviderDelisted = "provider_delisted"
+
 // Attestation kinds as stored.
 const (
 	KindBWIA = "bwia"
@@ -33,7 +44,7 @@ const (
 const (
 	bwiaTyp       = "oauth-client-attestation+jwt"
 	skaTyp        = "key-attestation+jwt"
-	statusListTyp = "statuslist+jwt"
+	statusListTyp = statuslist.TokenTyp
 
 	// tokenTTL is the technical validity of a BWIA and SKA; CS-05 7.1 wants it
 	// under 24 hours and keeps them single-use.

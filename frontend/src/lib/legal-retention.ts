@@ -128,8 +128,7 @@ export function legalDraftDirty(
 // period, purges every check past what is left within the hour. A longer
 // period, a new one, or new reasons take nothing.
 export type LegalRetentionLoss =
-  | { kind: "removed" }
-  | { kind: "shortened"; months: number };
+  { kind: "removed" } | { kind: "shortened"; months: number };
 
 export function legalRetentionLoss(
   draft: LegalRetentionDraft,

@@ -7,7 +7,7 @@ import (
 )
 
 // The public API's setup routes: an org's software sets up its flows, their
-// hosted page and steps, the org's settings and its webhook endpoint, as an
+// hosted page and steps, the org's settings and brands and its webhook endpoint, as an
 // admin does in the wallet. They share the admin's handlers, which read the
 // key's org (orgFromRequest).
 func (h *Handler) registerPublicSetupAPI(mux *http.ServeMux) {
@@ -18,6 +18,8 @@ func (h *Handler) registerPublicSetupAPI(mux *http.ServeMux) {
 	mux.Handle("PUT /proofing/flow-selection", h.requireAPIKey(ScopeFlowsWrite, h.apiConfigureFlows))
 	mux.Handle("GET /proofing/flows/{flowID}/hosted", h.requireAPIKey(ScopeFlowsRead, h.getFlowHosted))
 	mux.Handle("PUT /proofing/flows/{flowID}/hosted", h.requireAPIKey(ScopeFlowsWrite, h.saveFlowHosted))
+	mux.Handle("GET /proofing/flows/{flowID}/brand", h.requireAPIKey(ScopeFlowsRead, h.getFlowBrand))
+	mux.Handle("PUT /proofing/flows/{flowID}/brand", h.requireAPIKey(ScopeFlowsWrite, h.saveFlowBrand))
 	mux.Handle("GET /proofing/flows/{flowID}/address", h.requireAPIKey(ScopeFlowsRead, h.getFlowAddress))
 	mux.Handle("PUT /proofing/flows/{flowID}/address", h.requireAPIKey(ScopeFlowsWrite, h.saveFlowAddress))
 	mux.Handle("GET /proofing/flows/{flowID}/diplomas", h.requireAPIKey(ScopeFlowsRead, h.getFlowDiplomas))
@@ -27,6 +29,13 @@ func (h *Handler) registerPublicSetupAPI(mux *http.ServeMux) {
 
 	mux.Handle("GET /proofing/settings", h.requireAPIKey(ScopeSettingsRead, h.apiGetSettings))
 	mux.Handle("PATCH /proofing/settings", h.requireAPIKey(ScopeSettingsWrite, h.apiUpdateSettings))
+
+	mux.Handle("GET /proofing/brands", h.requireAPIKey(ScopeSettingsRead, h.listBrands))
+	mux.Handle("POST /proofing/brands", h.requireAPIKey(ScopeSettingsWrite, h.createBrand))
+	mux.Handle("GET /proofing/brands/{brandID}", h.requireAPIKey(ScopeSettingsRead, h.getBrand))
+	mux.Handle("PUT /proofing/brands/{brandID}", h.requireAPIKey(ScopeSettingsWrite, h.updateBrand))
+	mux.Handle("DELETE /proofing/brands/{brandID}", h.requireAPIKey(ScopeSettingsWrite, h.deleteBrand))
+	mux.Handle("GET /proofing/brands/{brandID}/logo", h.requireAPIKey(ScopeSettingsRead, h.serveBrandLogo))
 
 	mux.Handle("GET /proofing/webhook", h.requireAPIKey(ScopeWebhooksWrite, h.getWebhook))
 	mux.Handle("PUT /proofing/webhook", h.requireAPIKey(ScopeWebhooksWrite, h.saveWebhook))

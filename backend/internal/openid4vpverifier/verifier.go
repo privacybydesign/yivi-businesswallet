@@ -33,6 +33,15 @@ const (
 	ClaimPhone       = "mobilenumber"
 	// ClaimPhoto is the passport, id-card and residence-permit portrait, base64 (ScopeProofing).
 	ClaimPhoto = "photo"
+	// ClaimDateOfExpiry is when the document itself expires (ScopeProofing).
+	ClaimDateOfExpiry = "dateOfExpiry"
+	// ClaimIssuingCountry is the state that issued a passport, id-card or
+	// residence permit; a driving licence has ClaimIssuingMemberState.
+	ClaimIssuingCountry     = "country"
+	ClaimIssuingMemberState = "issuingMemberState"
+	// ClaimActiveAuthentication is Yes when the issuer ran the chip-copy check
+	// on the document (ScopeProofing).
+	ClaimActiveAuthentication = "activeAuthentication"
 
 	// pbdf.gemeente.address claim keys (ScopeProofingAddress).
 	ClaimAddressStreet      = "street"
@@ -46,6 +55,9 @@ const (
 	ClaimPersonalFamilyName  = "familyname"
 	ClaimPersonalDateOfBirth = "dateofbirth"
 	ClaimPersonalBSN         = "bsn"
+	// ClaimPersonalDigidLevel is the DigiD level the personal data was loaded
+	// with: Basis, Midden, Substantieel or Hoog.
+	ClaimPersonalDigidLevel = "digidlevel"
 	// ClaimPersonalNationality is whether the holder is Dutch (yes/no), not a
 	// nationality; the credential may leave it out.
 	ClaimPersonalNationality = "nationality"
@@ -240,10 +252,10 @@ func disclosuresOf(sdjwt string) map[string]string {
 }
 
 // identityIssuedAt returns the `iat` of the identity credential (passport,
-// id-card or residence permit, whichever is present) in vp, zero when none is present or its
-// `iat` could not be read.
+// id-card, residence permit or driving licence, whichever is present) in vp,
+// zero when none is present or its `iat` could not be read.
 func identityIssuedAt(vp map[string][]string) time.Time {
-	for _, id := range [...]string{credIDPassport, credIDIDCard, credIDResidencePermit} {
+	for _, id := range [...]string{credIDPassport, credIDIDCard, credIDResidencePermit, credIDDrivingLicence} {
 		tokens := vp[id]
 		if len(tokens) == 0 {
 			continue

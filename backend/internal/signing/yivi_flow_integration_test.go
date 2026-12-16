@@ -416,7 +416,7 @@ func TestAPIReadsOnlyRequestsMadeOverTheAPI(t *testing.T) {
 		t.Fatalf("listed = %+v (next %q), %v; want only the API's request", listed, next, err)
 	}
 	// The wallet's own history shows both, and says which is which.
-	all, _, err := b.svc.ListRequests(ctx, orgID, "", 0)
+	all, _, err := b.svc.ListRequests(ctx, orgID, uuid.Nil, true, "", 0)
 	if err != nil || len(all) != 2 {
 		t.Fatalf("history = %d requests, %v; want both", len(all), err)
 	}

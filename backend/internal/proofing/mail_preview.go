@@ -24,12 +24,12 @@ type mailPreviewer interface {
 }
 
 // MailPreviewInput is an unsaved branding form: the org's (its name, support
-// contact and privacy link), or with FlowID a flow's own (Custom false is the
-// org's), with what the form does to the flow's logo, and Theme the unsaved
+// contact and privacy link), or with Brand a brand's (BrandID the saved one,
+// for its logo), with what the form does to the logo, and Theme the unsaved
 // wallet theme (nil is the saved one).
 type MailPreviewInput struct {
-	FlowID   string
-	Custom   bool
+	Brand    *Brand
+	BrandID  *uuid.UUID
 	Branding Branding
 	Logo     LogoChange
 	Theme    *email.PreviewTheme
@@ -55,21 +55,26 @@ func (s *Service) PreviewMail(ctx context.Context, org Org, in MailPreviewInput)
 		settings.OrgName = org.Name
 	}
 	var logo Logo
-	if in.FlowID == "" {
-		settings.Branding.DisplayName = draft.DisplayName
-		settings.Branding.SupportContact = draft.SupportContact
-		settings.Branding.PrivacyURL = draft.PrivacyURL
-	} else {
-		settings, logo, err = s.previewFlow(ctx, org, settings, draft, in)
+	switch {
+	case in.Brand != nil:
+		settings, logo, err = s.previewBrand(ctx, org, settings, in)
 		if err != nil {
 			return email.Body{}, err
 		}
+	default:
+		settings.Branding.DisplayName = draft.DisplayName
+		settings.Branding.SupportContact = draft.SupportContact
+		settings.Branding.PrivacyURL = draft.PrivacyURL
 	}
 	b := settings.Branding
+	mailBrand := &email.ProofingBrand{PrimaryColor: b.PrimaryColor, Logo: email.Logo{Bytes: logo.Bytes, ContentType: logo.ContentType}}
+	if in.Brand != nil {
+		mailBrand.Seeds = in.Brand.mailSeeds()
+	}
 	body, err := previewer.PreviewIdentityProofingRequested(ctx, org.ID, email.ProofingMail{
 		OrgName: settings.SignedAs(), RequesterName: settings.SignedAs(),
 		SupportContact: b.SupportContact, PrivacyURL: b.PrivacyURL, Locale: in.Locale,
-		Brand: &email.ProofingBrand{PrimaryColor: b.PrimaryColor, Logo: email.Logo{Bytes: logo.Bytes, ContentType: logo.ContentType}},
+		Brand: mailBrand,
 	}, in.Theme)
 	if err != nil {
 		return email.Body{}, fmt.Errorf("proofing: mail preview: %w", err)
@@ -77,25 +82,27 @@ func (s *Service) PreviewMail(ctx context.Context, org Org, in MailPreviewInput)
 	return body, nil
 }
 
-// previewFlow is the flow form's branding over the org's, and the flow's logo:
-// a picked file, else its saved one unless removed, else none (the theme's
-// shows).
-func (s *Service) previewFlow(ctx context.Context, org Org, settings Settings, draft Branding, in MailPreviewInput) (Settings, Logo, error) {
-	if err := s.orgHasFlow(ctx, org, in.FlowID); err != nil {
-		return Settings{}, Logo{}, err
+// previewBrand is the brand form over the org's branding, and its logo: a
+// picked file, else the saved brand's unless removed, else none (the theme's
+// shows). A form without a name yet signs with the org's.
+func (s *Service) previewBrand(ctx context.Context, org Org, settings Settings, in MailPreviewInput) (Settings, Logo, error) {
+	draft := *in.Brand
+	if strings.TrimSpace(draft.DisplayName) == "" {
+		draft.DisplayName = settings.SignedAs()
 	}
-	saved, err := s.flowBranding(ctx, org.ID, in.FlowID)
+	draft, err := checkBrand(draft)
 	if err != nil {
 		return Settings{}, Logo{}, err
 	}
-	settings = settings.brandedFor(FlowBranding{Custom: in.Custom, Branding: draft})
+	draft.HasLogo = false
+	settings = settings.wearing(&draft)
 	switch {
-	case !in.Custom:
-		return settings, Logo{}, nil
 	case in.Logo.Replace:
 		return settings, in.Logo.Logo, nil
+	case in.BrandID == nil:
+		return settings, Logo{}, nil
 	}
-	logo, err := s.brandLogo(ctx, org.ID, in.FlowID, saved)
+	logo, err := s.BrandLogo(ctx, org, *in.BrandID)
 	if errors.Is(err, ErrNoLogo) {
 		return settings, Logo{}, nil
 	}
@@ -107,12 +114,12 @@ type mailPreviewResponse struct {
 	HTML    string `json:"html"`
 }
 
-// mailPreviewFormBytes allows a flow logo and a theme logo in one form.
+// mailPreviewFormBytes allows a brand logo and a theme logo in one form.
 const mailPreviewFormBytes = 2*themesettings.MaxLogoBytes + brandingBodySlack
 
 // previewBrandingMail takes a branding form (displayName, supportContact,
-// privacyUrl; with flowId a flow's, plus custom, primaryColor and a logo or
-// removeLogo), the unsaved theme when theme=true (themePrimaryColor,
+// privacyUrl; with brand=true a brand's, plus primaryColor, a logo or
+// removeLogo, and brandId for a saved one), the unsaved theme when theme=true (themePrimaryColor,
 // themeTextColor, themeSurfaceColor, themeBorderColor, themeLinkColor,
 // themeFontFamily, and a themeLogo file, themeRemoveLogo=true, or neither to
 // keep the saved logo) and locale, and answers the proofing mail it gives.
@@ -134,9 +141,12 @@ func (h *Handler) previewBrandingMail(w http.ResponseWriter, r *http.Request) er
 	}
 	// An unknown locale is the deployment default.
 	locale, _ := email.ParseLocale(r.FormValue("locale"))
+	brand, savedBrand, err := previewBrandForm(r)
+	if err != nil {
+		return err
+	}
 	body, err := h.service.PreviewMail(r.Context(), orgFromRequest(r), MailPreviewInput{
-		FlowID: r.FormValue("flowId"),
-		Custom: r.FormValue("custom") == "true",
+		Brand: brand, BrandID: savedBrand,
 		Branding: Branding{
 			DisplayName:    r.FormValue("displayName"),
 			PrimaryColor:   r.FormValue("primaryColor"),
@@ -155,6 +165,31 @@ func (h *Handler) previewBrandingMail(w http.ResponseWriter, r *http.Request) er
 	}
 	respond.JSON(w, r, http.StatusOK, mailPreviewResponse{Subject: body.Subject, HTML: body.HTMLBody})
 	return nil
+}
+
+// previewBrandForm reads a brand form of a mail preview (brand=true, the brand's
+// fields and brandId for a saved one), nil without brand=true.
+func previewBrandForm(r *http.Request) (*Brand, *uuid.UUID, error) {
+	if r.FormValue("brand") != "true" {
+		return nil, nil, nil
+	}
+	b := &Brand{
+		DisplayName: r.FormValue("displayName"), SupportContact: r.FormValue("supportContact"),
+		PrivacyURL: r.FormValue("privacyUrl"), Theme: BrandTheme{
+			PrimaryColor: r.FormValue("primaryColor"), TextColor: r.FormValue("textColor"),
+			SurfaceColor: r.FormValue("surfaceColor"), LinkColor: r.FormValue("linkColor"),
+			FontFamily: r.FormValue("fontFamily"),
+		},
+	}
+	raw := r.FormValue("brandId")
+	if raw == "" {
+		return b, nil, nil
+	}
+	id, err := uuid.Parse(raw)
+	if err != nil {
+		return nil, nil, mapError(ErrBrandNotFound)
+	}
+	return b, &id, nil
 }
 
 // parsePreviewTheme reads the unsaved theme of a mail preview form, nil

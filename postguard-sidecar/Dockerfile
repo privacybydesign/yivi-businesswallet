@@ -14,6 +14,8 @@ ENV NODE_ENV=production
 # Pull in the security fixes Debian has published since the base image was
 # built. The Grype scan in delivery.yml gates the image on fixable critical
 # CVEs, and the stock base image lags the distro's patched packages (perl-base).
+# CI passes a new OS_UPGRADE_RUN per run so the GHA cache never reuses this layer.
+ARG OS_UPGRADE_RUN
 RUN apt-get update \
     && apt-get upgrade -y \
     && rm -rf /var/lib/apt/lists/*

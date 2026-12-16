@@ -10,9 +10,11 @@ import type {
 import {
   getMandateAuthority,
   getMandates,
+  getMyMandates,
   grantMandate,
   revokeMandate,
 } from "./mandates";
+import { issuedAttestationsQueryKey } from "./attestations.queries";
 import { organizationAuditEventsQueryKey } from "./organization.queries";
 import { toast } from "../lib/toast";
 
@@ -35,6 +37,17 @@ export function useMandatesQuery(
   });
 }
 
+// Under mandatesQueryKey, so every register write refetches it too.
+export function useMyMandatesQuery(
+  slug: string,
+): UseQueryResult<Mandate[], Error> {
+  return useQuery({
+    queryKey: [...mandatesQueryKey(slug), "mine"],
+    queryFn: ({ signal }) => getMyMandates(slug, signal),
+    enabled: slug !== "",
+  });
+}
+
 export function useMandateAuthorityQuery(
   slug: string,
   enabled = true,
@@ -48,17 +61,23 @@ export function useMandateAuthorityQuery(
 
 // A grant or a revocation can change the caller's own basis of authority — a
 // full mandate granted onward, or their own revoked — so the authority behind the
-// action buttons is refetched alongside the register.
+// action buttons is refetched alongside the register. A revocation also withdraws
+// the mandate's EU-PoAs, which the issued list carries.
+export function mandateWriteKeys(slug: string): readonly (readonly string[])[] {
+  return [
+    mandatesQueryKey(slug),
+    mandateAuthorityQueryKey(slug),
+    organizationAuditEventsQueryKey(slug),
+    issuedAttestationsQueryKey(slug),
+  ];
+}
+
 function useMandateWriteSettled(slug: string): () => void {
   const queryClient = useQueryClient();
   return () => {
-    void queryClient.invalidateQueries({ queryKey: mandatesQueryKey(slug) });
-    void queryClient.invalidateQueries({
-      queryKey: mandateAuthorityQueryKey(slug),
-    });
-    void queryClient.invalidateQueries({
-      queryKey: organizationAuditEventsQueryKey(slug),
-    });
+    for (const queryKey of mandateWriteKeys(slug)) {
+      void queryClient.invalidateQueries({ queryKey });
+    }
   };
 }
 

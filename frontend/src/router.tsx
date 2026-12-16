@@ -1,6 +1,7 @@
 import { Fragment } from "react";
 import type { ComponentType } from "react";
 import { createBrowserRouter } from "react-router";
+import { PRIVACY_PATH } from "./lib/policy-document";
 import { organizationLoader, sessionLoader } from "./route-loaders";
 import type { CrumbContext, RouteHandle } from "./ui";
 import type { Member, OrganizationDetail } from "./api/organization";
@@ -212,6 +213,9 @@ export const router = createBrowserRouter([
         lazy: page(() => import("./routes/hosted-preview")),
       },
       { path: "/r/:token", lazy: page(() => import("./routes/review-link")) },
+      // The wallet's own privacy statement: public, for a person on a hosted
+      // page as much as for a member.
+      { path: PRIVACY_PATH, lazy: page(() => import("./routes/privacy")) },
       { path: "*", Component: NotFound },
       {
         Component: ProtectedRoute,

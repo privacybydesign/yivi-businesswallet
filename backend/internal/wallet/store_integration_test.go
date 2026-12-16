@@ -52,6 +52,30 @@ func registration(requesterID uuid.UUID, slug, address, kvkAddress string, att r
 	}
 }
 
+// The company's ebcore address is its one QERDS address.
+func TestRegisterOrganizationWithEbcoreAddress(t *testing.T) {
+	pool, _ := testdb.Fresh(t)
+	ctx := context.Background()
+	requester, err := user.NewStore(pool).Create(ctx, user.User{Email: "alice@example.com", GivenNames: "Alice", LastName: "Owner"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	store := wallet.NewStore(pool, audit.NopRecorder{}, walletunit.NewStore(pool, audit.NopRecorder{}))
+	ebcore := "ebcore:iso6523:0106:" + stubKVK
+	org, err := store.RegisterOrganization(ctx, registration(requester.ID, "stub-co", ebcore, "kvk@qerds.localhost", stubAttestation()))
+	if err != nil {
+		t.Fatalf("RegisterOrganization: %v", err)
+	}
+	var addresses string
+	if err := pool.QueryRow(ctx, `SELECT string_agg(address || CASE WHEN is_default THEN ' (default)' ELSE '' END, ', ')
+		FROM qerds_addresses WHERE organization_id = $1`, org.ID).Scan(&addresses); err != nil {
+		t.Fatal(err)
+	}
+	if addresses != ebcore+" (default)" || org.DigitalAddress != ebcore {
+		t.Fatalf("addresses %q, org address %q; want %s alone", addresses, org.DigitalAddress, ebcore)
+	}
+}
+
 // TestRegisterOrganization is the end-to-end regression for the atomic
 // registration: one attestation must create the org (with KVK identity + digital
 // address + active status), the owner membership, and the representation list

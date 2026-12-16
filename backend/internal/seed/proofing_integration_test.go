@@ -141,7 +141,7 @@ func TestEnsureProofingDemoIsIdempotent(t *testing.T) {
 	pool, dsn := testdb.Fresh(t)
 	ctx := context.Background()
 	for range 2 {
-		if err := EnsureProofingDemo(ctx, dsn, "qerds.localhost"); err != nil {
+		if err := EnsureProofingDemo(ctx, dsn); err != nil {
 			t.Fatalf("EnsureProofingDemo: %v", err)
 		}
 	}
@@ -173,7 +173,7 @@ func TestEnsureProofingDemoRefusesForeignOrg(t *testing.T) {
 		t.Fatalf("create org: %v", err)
 	}
 
-	if err := EnsureProofingDemo(ctx, dsn, "qerds.localhost"); !errors.Is(err, ErrNotSeedOwned) {
+	if err := EnsureProofingDemo(ctx, dsn); !errors.Is(err, ErrNotSeedOwned) {
 		t.Fatalf("EnsureProofingDemo = %v, want ErrNotSeedOwned", err)
 	}
 
@@ -195,7 +195,7 @@ func TestEnsureProofingDemoRefusesForeignOrg(t *testing.T) {
 func TestEnsureProofingDemoRenamesItsOwnOrg(t *testing.T) {
 	pool, dsn := testdb.Fresh(t)
 	ctx := context.Background()
-	if err := EnsureProofingDemo(ctx, dsn, "qerds.localhost"); err != nil {
+	if err := EnsureProofingDemo(ctx, dsn); err != nil {
 		t.Fatalf("EnsureProofingDemo: %v", err)
 	}
 	want := ""
@@ -207,7 +207,7 @@ func TestEnsureProofingDemoRenamesItsOwnOrg(t *testing.T) {
 	if _, err := pool.Exec(ctx, `UPDATE organizations SET name = 'Radboud Universiteit' WHERE slug = $1`, radboudSlug); err != nil {
 		t.Fatal(err)
 	}
-	if err := EnsureProofingDemo(ctx, dsn, "qerds.localhost"); err != nil {
+	if err := EnsureProofingDemo(ctx, dsn); err != nil {
 		t.Fatalf("EnsureProofingDemo again: %v", err)
 	}
 	var name string

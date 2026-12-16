@@ -7,9 +7,12 @@ import type { Placement, PlacementKind, SignerSelection } from "../api/signing";
 // exactly once, in the component that owns the pdf.js viewport.
 
 // Default sizes, in points, for a freshly placed mark: a signature block wide enough
-// for a name, a paraph box about the size of handwritten initials.
+// for a name, a paraph box about the size of handwritten initials, and a line of
+// text for the signing date ("2026-08-11", or with its time and zone).
 export const DEFAULT_SIGNATURE_SIZE = { width: 180, height: 56 } as const;
 export const DEFAULT_PARAPH_SIZE = { width: 48, height: 28 } as const;
+export const DEFAULT_DATE_SIZE = { width: 90, height: 22 } as const;
+export const DEFAULT_DATETIME_SIZE = { width: 150, height: 22 } as const;
 
 // MIN_PLACEMENT_SIZE mirrors the backend's floor (internal/signing/placement.go): a
 // smaller rectangle is refused there, so the editor must not offer one.
@@ -37,18 +40,45 @@ export interface Size {
   height: number;
 }
 
+// The size of a freshly placed mark as the reader sees the page.
+function seenSize(kind: PlacementKind): Size {
+  switch (kind) {
+    case PLACEMENT_KIND.signature:
+      return DEFAULT_SIGNATURE_SIZE;
+    case PLACEMENT_KIND.date:
+      return DEFAULT_DATE_SIZE;
+    case PLACEMENT_KIND.datetime:
+      return DEFAULT_DATETIME_SIZE;
+    default:
+      return DEFAULT_PARAPH_SIZE;
+  }
+}
+
 // defaultSize is the size of a freshly placed mark on a page, in PDF points. The
 // defaults are wider than tall as the reader sees them, so on a sideways page the
 // two swap: a block that is wide on screen is tall in the page's own space.
 export function defaultSize(kind: PlacementKind, box?: PageBox): Size {
-  const size =
-    kind === PLACEMENT_KIND.signature
-      ? DEFAULT_SIGNATURE_SIZE
-      : DEFAULT_PARAPH_SIZE;
+  const size = seenSize(kind);
   return box?.sideways === true
     ? { width: size.height, height: size.width }
     : { ...size };
 }
+
+// isDateKind says a mark is the signing date, with or without its time. The two
+// are one slot: a signer's date is written once.
+export function isDateKind(kind: PlacementKind): boolean {
+  return kind === PLACEMENT_KIND.date || kind === PLACEMENT_KIND.datetime;
+}
+
+// The slot a mark occupies, which decides what a second one replaces: a paraph
+// has one per page, and every other mark has one per signer.
+function slotOf(kind: PlacementKind): "signature" | "paraph" | "date" {
+  if (isDateKind(kind)) return "date";
+  return kind === PLACEMENT_KIND.signature ? "signature" : "paraph";
+}
+
+// Where a kind sorts among a signer's marks.
+const SLOT_ORDER = { signature: 0, date: 1, paraph: 2 } as const;
 
 function clampBetween(value: number, low: number, high: number): number {
   return Math.min(Math.max(value, low), high);
@@ -124,11 +154,12 @@ export function resizeTo(
 }
 
 // samePlacement identifies the slot a mark occupies: a signer has one signature block
-// wherever it sits, and one paraph per page. Placing a second one replaces the first
-// rather than adding a mark the backend would refuse.
+// and one signing date wherever they sit, and one paraph per page. Placing a second
+// one replaces the first rather than adding a mark the backend would refuse.
 function samePlacement(a: Placement, b: Placement): boolean {
-  if (a.kind !== b.kind) return false;
-  return a.kind === PLACEMENT_KIND.signature ? true : a.page === b.page;
+  const slot = slotOf(a.kind);
+  if (slot !== slotOf(b.kind)) return false;
+  return slot === "paraph" ? a.page === b.page : true;
 }
 
 export function withPlacement(
@@ -145,9 +176,9 @@ export function withoutPlacement(
   kind: PlacementKind,
   page: number,
 ): Placement[] {
+  const slot = slotOf(kind);
   return placements.filter(
-    (p) =>
-      p.kind !== kind || (kind === PLACEMENT_KIND.paraph && p.page !== page),
+    (p) => slotOf(p.kind) !== slot || (slot === "paraph" && p.page !== page),
   );
 }
 
@@ -199,11 +230,11 @@ export function withoutParaphs(placements: Placement[]): Placement[] {
 }
 
 // sortPlacements keeps a signer's marks in a stable, readable order: the signature
-// block first, then the paraphs by page.
+// block first, then the signing date, then the paraphs by page.
 function sortPlacements(placements: Placement[]): Placement[] {
   return [...placements].sort((a, b) => {
-    if (a.kind !== b.kind) return a.kind === PLACEMENT_KIND.signature ? -1 : 1;
-    return a.page - b.page;
+    const order = SLOT_ORDER[slotOf(a.kind)] - SLOT_ORDER[slotOf(b.kind)];
+    return order !== 0 ? order : a.page - b.page;
   });
 }
 
@@ -212,11 +243,28 @@ export function findPlacement(
   kind: PlacementKind,
   page: number,
 ): Placement | undefined {
-  return placements.find((p) =>
-    kind === PLACEMENT_KIND.signature
-      ? p.kind === kind
-      : p.kind === kind && p.page === page,
+  const slot = slotOf(kind);
+  return placements.find(
+    (p) => slotOf(p.kind) === slot && (slot !== "paraph" || p.page === page),
   );
+}
+
+// withDateKind switches a signer's signing date between the day alone and the day
+// with its time, keeping the mark where it is. The box takes the new kind's width
+// when it still has the old one's, so a date that was never resized fits its text.
+export function withDateKind(
+  placements: Placement[],
+  kind: PlacementKind,
+  box: PageBox,
+): Placement[] {
+  return placements.map((p) => {
+    if (!isDateKind(p.kind) || p.kind === kind) return p;
+    const untouched = p.width === defaultSize(p.kind).width;
+    const next = { ...p, kind };
+    return untouched
+      ? resizeTo(next, { ...defaultSize(kind), height: p.height }, box)
+      : next;
+  });
 }
 
 export function placementsOnPage(
@@ -256,11 +304,14 @@ export function signerAccent(index: number): (typeof SIGNER_ACCENTS)[number] {
 // placementsIncomplete names the signers who still need a signature block. Placement
 // is optional as a whole — a request with no marks at all signs invisibly, as it did
 // before placement existed — but a request where only some signatures are visible is a
-// half-finished one, so it is refused before it is created.
+// half-finished one, so it is refused before it is created. A signing date is not a
+// signature mark: a date on its own asks nobody for a signature block.
 export function placementsIncomplete(
   signers: (SignerSelection & { placements: Placement[] })[],
 ): number[] {
-  const anyPlaced = signers.some((s) => s.placements.length > 0);
+  const anyPlaced = signers.some((s) =>
+    s.placements.some((p) => !isDateKind(p.kind)),
+  );
   if (!anyPlaced) return [];
   return signers
     .map((s, index) =>

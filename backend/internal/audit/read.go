@@ -90,6 +90,7 @@ var memberVisibleTargets = []string{
 	TargetCSCSettings,
 	TargetIdentityProofingSettings,
 	TargetIdentityProofingFlow,
+	TargetIdentityProofingBrand,
 }
 
 type Page struct {

@@ -26,6 +26,7 @@ import {
   linkExternalCredential,
   linkSigningCredential,
   listSigningRequests,
+  remindSigners,
   startExternalSign,
   startSignRequest,
 } from "./signing";
@@ -34,6 +35,7 @@ import type {
   LinkedCredential,
   NewSigningRequest,
   SigningAvailability,
+  SigningReminded,
   SigningRequest,
   SigningRequestPage,
   SigningStart,
@@ -163,7 +165,8 @@ export function usePendingSigningRequestsQuery(
   });
 }
 
-// useSigningRequestsQuery is the admin-only signed-documents history, paginated.
+// useSigningRequestsQuery is the signing-request history, paginated: every request
+// of the org for an admin, the caller's own (made or to sign) for any other member.
 export function useSigningRequestsQuery(
   slug: string,
   enabled: boolean,
@@ -200,6 +203,26 @@ export function useCreateSigningRequestMutation(
       });
       void queryClient.invalidateQueries({
         queryKey: signingPendingQueryKey(slug),
+      });
+    },
+  });
+}
+
+// useRemindSignersMutation mails a request's awaited signers once more. The
+// history shows when each was last reminded, so it is read again afterwards.
+export function useRemindSignersMutation(
+  slug: string,
+): UseMutationResult<SigningReminded, Error, string> {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id) => remindSigners(slug, id),
+    meta: { suppressErrorToast: true },
+    onSuccess: (_data, id) => {
+      void queryClient.invalidateQueries({
+        queryKey: signingRequestsQueryKey(slug),
+      });
+      void queryClient.invalidateQueries({
+        queryKey: signingRequestQueryKey(slug, id),
       });
     },
   });

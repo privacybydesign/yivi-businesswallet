@@ -2,17 +2,16 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { UseMutationResult, UseQueryResult } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import {
-  createQerdsAddress,
   createQerdsContact,
-  deleteQerdsAddress,
   deleteQerdsContact,
   getQerdsAddresses,
   getQerdsContacts,
   getQerdsMessage,
   getQerdsMessages,
+  getQerdsUnread,
+  markQerdsMessageRead,
   pollQerdsInbox,
   sendQerdsMessage,
-  setDefaultQerdsAddress,
 } from "./qerds";
 import type {
   QerdsAddress,
@@ -20,6 +19,7 @@ import type {
   QerdsMessage,
   QerdsMessageWithEvidence,
   QerdsPollResult,
+  QerdsUnread,
 } from "./qerds";
 import { useOrgStreamConnected } from "./org-events";
 import { toast } from "../lib/toast";
@@ -31,6 +31,11 @@ const MESSAGES_REFETCH_INTERVAL_MS = 30_000;
 
 export function qerdsMessagesQueryKey(slug: string): readonly string[] {
   return ["organizations", "detail", slug, "qerds", "messages"];
+}
+
+// Under the messages key, so whatever re-reads the inbox re-counts it too.
+export function qerdsUnreadQueryKey(slug: string): readonly string[] {
+  return [...qerdsMessagesQueryKey(slug), "unread"];
 }
 
 export function qerdsMessageQueryKey(
@@ -66,6 +71,36 @@ export function useQerdsMessageQuery(
     queryKey: qerdsMessageQueryKey(slug, messageId),
     queryFn: ({ signal }) => getQerdsMessage(slug, messageId, signal),
     enabled: enabled && slug !== "" && messageId !== "",
+  });
+}
+
+export function useQerdsUnreadQuery(
+  slug: string,
+  enabled = true,
+): UseQueryResult<QerdsUnread, Error> {
+  return useQuery({
+    queryKey: qerdsUnreadQueryKey(slug),
+    queryFn: ({ signal }) => getQerdsUnread(slug, signal),
+    enabled: enabled && slug !== "",
+  });
+}
+
+export function useMarkQerdsMessageReadMutation(
+  slug: string,
+): UseMutationResult<void, Error, { messageId: string }> {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ messageId }) => markQerdsMessageRead(slug, messageId),
+    // Opening a message is not something to toast about when it fails.
+    meta: { suppressErrorToast: true },
+    onSuccess: (_data, { messageId }) => {
+      void queryClient.invalidateQueries({
+        queryKey: qerdsMessagesQueryKey(slug),
+      });
+      void queryClient.invalidateQueries({
+        queryKey: qerdsMessageQueryKey(slug, messageId),
+      });
+    },
   });
 }
 
@@ -116,61 +151,6 @@ export function usePollQerdsInboxMutation(
       toast.success(t("toasts.qerdsInboxChecked", { count: result.received }));
       void queryClient.invalidateQueries({
         queryKey: qerdsMessagesQueryKey(slug),
-      });
-    },
-  });
-}
-
-export function useCreateQerdsAddressMutation(
-  slug: string,
-): UseMutationResult<
-  QerdsAddress,
-  Error,
-  { localPart?: string; default?: boolean }
-> {
-  const queryClient = useQueryClient();
-  const { t } = useTranslation();
-  return useMutation({
-    mutationFn: (input) => createQerdsAddress(slug, input),
-    meta: { suppressErrorToast: true },
-    onSuccess: () => {
-      toast.success(t("toasts.qerdsAddressAdded"));
-      void queryClient.invalidateQueries({
-        queryKey: qerdsAddressesQueryKey(slug),
-      });
-    },
-  });
-}
-
-export function useSetDefaultQerdsAddressMutation(
-  slug: string,
-): UseMutationResult<QerdsAddress, Error, { addressId: string }> {
-  const queryClient = useQueryClient();
-  const { t } = useTranslation();
-  return useMutation({
-    mutationFn: ({ addressId }) => setDefaultQerdsAddress(slug, addressId),
-    meta: { suppressErrorToast: true },
-    onSuccess: () => {
-      toast.success(t("toasts.qerdsAddressDefaultChanged"));
-      void queryClient.invalidateQueries({
-        queryKey: qerdsAddressesQueryKey(slug),
-      });
-    },
-  });
-}
-
-export function useDeleteQerdsAddressMutation(
-  slug: string,
-): UseMutationResult<void, Error, { addressId: string }> {
-  const queryClient = useQueryClient();
-  const { t } = useTranslation();
-  return useMutation({
-    mutationFn: ({ addressId }) => deleteQerdsAddress(slug, addressId),
-    meta: { suppressErrorToast: true },
-    onSuccess: () => {
-      toast.success(t("toasts.qerdsAddressDeleted"));
-      void queryClient.invalidateQueries({
-        queryKey: qerdsAddressesQueryKey(slug),
       });
     },
   });

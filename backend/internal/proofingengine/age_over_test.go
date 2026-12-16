@@ -2,6 +2,7 @@ package proofingengine
 
 import (
 	"context"
+	"slices"
 	"testing"
 	"time"
 
@@ -181,9 +182,47 @@ func TestAskedOf(t *testing.T) {
 		"chip in the Idem app":      {chip, session.MethodNFCPassport, []string{"dg1"}, pp.Asked{Nationality: true, ChipChecks: true, Face: true}},
 		"chip flow in the Yivi app": {chip, session.MethodBiometricBoundLogin, []string{"dg1"}, pp.Asked{Nationality: true, Face: true}},
 	} {
-		got := askedOf(tc.fd, session.Session{Method: tc.method, RequestedAttributes: tc.attrs})
+		got := askedOf(tc.fd, session.Session{Method: tc.method, RequestedAttributes: tc.attrs}, "")
 		if *got != tc.want {
 			t.Errorf("%s: asked = %+v, want %+v", name, *got, tc.want)
 		}
+	}
+}
+
+// A Yivi session asks only what the credential it shared can give: no
+// nationality from a driving licence, a BSN only from the BRP data or the
+// document photo, and no face check in the app.
+func TestAskedOfYiviShare(t *testing.T) {
+	all := []string{flow.DocumentKindPassport, flow.DocumentTypeDrivingLicence, flow.DocumentKindPersonalData}
+	kyc := flow.FlowDefinition{
+		Steps:                 []flow.Step{flow.StepDocumentCapture, flow.StepNFCRead, flow.StepFaceVerification},
+		SelfieLocation:        flow.LocationNative,
+		AcceptedDocumentTypes: all, BSNPolicy: privacy.BSNPolicyMask,
+	}
+	photo := kyc
+	photo.Steps = append(slices.Clone(kyc.Steps), flow.StepDocumentPhoto)
+	browserFace := kyc
+	browserFace.SelfieLocation = flow.LocationBrowser
+	yivi := session.Session{Method: session.MethodBiometricBoundLogin, RequestedAttributes: []string{"dg1", "dg11", "chip_checks"}}
+	noChecks := session.Session{Method: session.MethodBiometricBoundLogin, RequestedAttributes: []string{"dg1", "dg11"}}
+	for name, tc := range map[string]struct {
+		fd     flow.FlowDefinition
+		shared string
+		want   pp.Asked
+	}{
+		"passport":                      {kyc, flow.DocumentKindPassport, pp.Asked{Nationality: true, ChipChecks: true}},
+		"driving licence":               {kyc, flow.DocumentTypeDrivingLicence, pp.Asked{ChipChecks: true}},
+		"BRP data":                      {kyc, flow.DocumentKindPersonalData, pp.Asked{DutchNationality: true, BSN: true}},
+		"passport and a document photo": {photo, flow.DocumentKindPassport, pp.Asked{Nationality: true, BSN: true, ChipChecks: true, DocumentCheck: true}},
+		"passport and a browser selfie": {browserFace, flow.DocumentKindPassport, pp.Asked{Nationality: true, ChipChecks: true, Face: true}},
+	} {
+		got := askedOf(tc.fd, yivi, tc.shared)
+		if *got != tc.want {
+			t.Errorf("%s: asked = %+v, want %+v", name, *got, tc.want)
+		}
+	}
+	// The issuer's chip check shows only when the flow releases chip_checks.
+	if got := askedOf(kyc, noChecks, flow.DocumentKindPassport); got.ChipChecks {
+		t.Errorf("without chip_checks: asked = %+v, want no chip checks", *got)
 	}
 }

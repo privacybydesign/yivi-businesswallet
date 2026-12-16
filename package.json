@@ -8,11 +8,11 @@
     "dev:reset": "tsx dev-setup --reset"
   },
   "devDependencies": {
-    "@types/node": "^26.0.0",
+    "@types/node": "^26.6.11",
     "husky": "^9.1.7",
-    "lint-staged": "^17.0.7",
-    "tsx": "^4.22.4",
-    "typescript": "^6.0.3"
+    "lint-staged": "^17.6.3",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2"
   },
   "lint-staged": {
     "backend/**/*.go": [

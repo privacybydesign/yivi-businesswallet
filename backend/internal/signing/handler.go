@@ -51,9 +51,11 @@ type signingService interface {
 	GetSignedDocument(ctx context.Context, orgID, userID, id uuid.UUID, isAdmin bool) ([]byte, string, error)
 	GetDocumentPreview(ctx context.Context, orgID, userID, id uuid.UUID, isAdmin bool) ([]byte, string, error)
 	ListPending(ctx context.Context, orgID, userID uuid.UUID) ([]Request, error)
-	ListRequests(ctx context.Context, orgID uuid.UUID, cursor string, limit int) ([]Request, string, error)
+	ListRequests(ctx context.Context, orgID, userID uuid.UUID, isAdmin bool, cursor string, limit int) ([]Request, string, error)
+	RemindSigners(ctx context.Context, orgID, userID uuid.UUID, isAdmin bool, slug string, requestID uuid.UUID) (Reminded, error)
 	GetCredential(ctx context.Context, orgID, userID uuid.UUID) (LinkedCredential, error)
 	Available(ctx context.Context, orgID uuid.UUID) (bool, error)
+	MailConfigured(ctx context.Context, orgID uuid.UUID) (bool, error)
 
 	// The external-signee flow, keyed by the invitation token alone (no session).
 	ExternalView(ctx context.Context, token string) (ExternalView, error)
@@ -64,10 +66,10 @@ type signingService interface {
 	ExternalDocument(ctx context.Context, token string) ([]byte, string, error)
 }
 
-// Handler serves the co-signing workflow. The per-org routes are member-gated; the
-// history list is additionally admin-gated. Routes that read a specific request
-// widen access to org admins, else require the caller to be its creator or a
-// signer. The OAuth callback is a central, unauthenticated route correlated by an
+// Handler serves the co-signing workflow. The per-org routes are member-gated.
+// Routes that read requests widen access to org admins, else require the caller to
+// be the request's creator or a signer; reminding its signers is for its creator
+// or an admin. The OAuth callback is a central, unauthenticated route correlated by an
 // unguessable state.
 type Handler struct {
 	svc         signingService
@@ -88,17 +90,15 @@ func (h *Handler) Register(mux *http.ServeMux) {
 	member := func(next http.Handler) http.Handler {
 		return h.requireUser(h.authorize(next))
 	}
-	admin := func(next http.Handler) http.Handler {
-		return h.requireUser(h.authorize(organization.RequireOrgAdmin(next)))
-	}
 	mux.Handle("GET /orgs/{slug}/signing/availability", member(respond.HandlerFunc(h.getAvailability)))
 	mux.Handle("GET /orgs/{slug}/signing/credential", member(respond.HandlerFunc(h.getCredential)))
 	mux.Handle("POST /orgs/{slug}/signing/credential/link", member(respond.HandlerFunc(h.linkCredential)))
 	mux.Handle("POST /orgs/{slug}/signing/requests", member(respond.HandlerFunc(h.createRequest)))
-	mux.Handle("GET /orgs/{slug}/signing/requests", admin(respond.HandlerFunc(h.listRequests)))
+	mux.Handle("GET /orgs/{slug}/signing/requests", member(respond.HandlerFunc(h.listRequests)))
 	mux.Handle("GET /orgs/{slug}/signing/requests/pending", member(respond.HandlerFunc(h.listPending)))
 	mux.Handle("POST /orgs/{slug}/signing/requests/{id}/sign", member(respond.HandlerFunc(h.signRequest)))
 	mux.Handle("POST /orgs/{slug}/signing/requests/{id}/decline", member(respond.HandlerFunc(h.declineRequest)))
+	mux.Handle("POST /orgs/{slug}/signing/requests/{id}/remind", member(respond.HandlerFunc(h.remindSigners)))
 	mux.Handle("GET /orgs/{slug}/signing/requests/{id}", member(respond.HandlerFunc(h.getRequest)))
 	mux.Handle("GET /orgs/{slug}/signing/requests/{id}/document", member(respond.HandlerFunc(h.getDocument)))
 	mux.Handle("GET /orgs/{slug}/signing/requests/{id}/preview", member(respond.HandlerFunc(h.getDocumentPreview)))
@@ -119,16 +119,21 @@ func (h *Handler) Register(mux *http.ServeMux) {
 	mux.Handle("POST /signing/external/{token}/decline", respond.HandlerFunc(h.externalDecline))
 }
 
-// getAvailability reports whether a signing provider is configured for the org.
-// Member-safe (no secret), so members — who cannot read the admin-only CSC
-// settings — can still have the signing feature gated for them in the UI.
+// getAvailability reports whether a signing provider is configured for the org,
+// and whether the org can send the mail a new request depends on. Member-safe (no
+// secret), so members — who cannot read the admin-only CSC and e-mail settings —
+// can still have the signing feature gated for them in the UI.
 func (h *Handler) getAvailability(w http.ResponseWriter, r *http.Request) error {
 	org := organization.OrgFromContext(r.Context())
 	available, err := h.svc.Available(r.Context(), org.ID)
 	if err != nil {
 		return fmt.Errorf("checking signing availability: %w", err)
 	}
-	respond.JSON(w, r, http.StatusOK, map[string]bool{"available": available})
+	mailConfigured, err := h.svc.MailConfigured(r.Context(), org.ID)
+	if err != nil {
+		return fmt.Errorf("checking signing mail availability: %w", err)
+	}
+	respond.JSON(w, r, http.StatusOK, map[string]bool{"available": available, "mailConfigured": mailConfigured})
 	return nil
 }
 
@@ -311,12 +316,32 @@ func (h *Handler) listPending(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
+// remindSigners mails the signers a request is still waiting on once more. Only
+// the request's creator or an admin may.
+func (h *Handler) remindSigners(w http.ResponseWriter, r *http.Request) error {
+	org := organization.OrgFromContext(r.Context())
+	u := auth.UserFromContext(r.Context())
+	id, err := uuid.Parse(r.PathValue("id"))
+	if err != nil {
+		return &respond.APIError{Status: http.StatusBadRequest, Code: "invalid_id", Message: "invalid request id"}
+	}
+	reminded, err := h.svc.RemindSigners(r.Context(), org.ID, u.ID, organization.IsAdmin(r.Context()), org.Slug, id)
+	if err := h.mapStartError(err); err != nil {
+		return err
+	}
+	respond.JSON(w, r, http.StatusOK, reminded)
+	return nil
+}
+
+// listRequests pages the requests the caller may read: all of the org's for an
+// admin, their own (made or to sign) for any other member.
 func (h *Handler) listRequests(w http.ResponseWriter, r *http.Request) error {
 	org := organization.OrgFromContext(r.Context())
+	u := auth.UserFromContext(r.Context())
 	// A missing or unparseable limit becomes 0; Store.ListRequests is the single
 	// authority that clamps it into range (see its page-limit consts).
 	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
-	reqs, next, err := h.svc.ListRequests(r.Context(), org.ID, r.URL.Query().Get("cursor"), limit)
+	reqs, next, err := h.svc.ListRequests(r.Context(), org.ID, u.ID, organization.IsAdmin(r.Context()), r.URL.Query().Get("cursor"), limit)
 	if errors.Is(err, ErrInvalidRequest) {
 		return &respond.APIError{Status: http.StatusBadRequest, Code: "invalid_cursor", Message: "invalid pagination cursor"}
 	}
@@ -583,6 +608,16 @@ func mapStartError(err error) error {
 		return &respond.APIError{Status: http.StatusConflict, Code: "already_signed", Message: "you have already signed this document"}
 	case errors.Is(err, ErrNotYourTurn):
 		return &respond.APIError{Status: http.StatusConflict, Code: "not_your_turn", Message: "an earlier signer must sign first"}
+	case errors.Is(err, ErrMailNotConfigured):
+		return &respond.APIError{Status: http.StatusConflict, Code: "mail_not_configured", Message: "configure and enable this organization's e-mail settings first: signers are asked to sign by e-mail"}
+	case errors.Is(err, ErrNotRequester):
+		return &respond.APIError{Status: http.StatusForbidden, Code: "not_requester", Message: "only the member who made this request or an admin may do this"}
+	case errors.Is(err, ErrNothingToRemind):
+		return &respond.APIError{Status: http.StatusConflict, Code: "nothing_to_remind", Message: "no signer of this request is being waited on"}
+	case errors.Is(err, ErrReminderTooSoon):
+		return &respond.APIError{Status: http.StatusConflict, Code: "reminded_recently", Message: "the signers were reminded only recently; try again later"}
+	case errors.Is(err, ErrReminderFailed):
+		return &respond.APIError{Status: http.StatusBadGateway, Code: "reminder_failed", Message: "the reminder could not be sent"}
 	case errors.Is(err, ErrSignInProgress):
 		return &respond.APIError{Status: http.StatusConflict, Code: "sign_in_progress", Message: "another signature is in progress; try again shortly"}
 	default:

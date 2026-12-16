@@ -21,7 +21,7 @@ func TestEnsureBewindDemoSeedsAndIsIdempotent(t *testing.T) {
 	ctx := context.Background()
 
 	for range 2 {
-		if err := EnsureBewindDemo(ctx, dsn, "qerds.localhost"); err != nil {
+		if err := EnsureBewindDemo(ctx, dsn); err != nil {
 			t.Fatalf("EnsureBewindDemo: %v", err)
 		}
 	}
