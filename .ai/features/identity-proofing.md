@@ -2770,7 +2770,7 @@ step runs with the Idem app or the Yivi app alike.
   | Rule | CM setting |
   |---|---|
   | The flow's age check | `minimumAge` = the flow's `ageOver` |
-  | Both sides, camera only | `requireBothSides`, `captureSources` |
+  | Both sides, camera only; front-only (`requireBothSides: false`) when the flow accepts a passport and keeps no BSN. A card without its back is then refused (`document_scan_failed`) and the next scan asks both sides | `requireBothSides`, `captureSources` |
   | The page with the BSN (a Dutch passport's back) | `desiredFields: ["personal_number"]` |
   | BSN blacked out, only under BlurBSN | `redactFields: ["personal_number", "mrz_strings", "signature"]` |
   | Printed portrait blacked out, unless the flow keeps face photos | `redactFields: ["portrait", "ghost_portrait"]` |

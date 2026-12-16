@@ -134,7 +134,11 @@ func (s *Service) startDocumentScan(ctx context.Context, req Request, language s
 	if err != nil {
 		return "", err
 	}
-	trx, err := s.documentScanner.CreateTransaction(ctx, documentScanLocale(language), documentScanOptions(f))
+	opts := documentScanOptions(f)
+	if opts.FrontOnly && s.lastScanRefused(ctx, req) {
+		opts.FrontOnly = false
+	}
+	trx, err := s.documentScanner.CreateTransaction(ctx, documentScanLocale(language), opts)
 	if err != nil {
 		return "", fmt.Errorf("proofing: start document scan request %s: %w", req.ID, err)
 	}
@@ -245,6 +249,9 @@ func (s *Service) finishDocumentScan(ctx context.Context, req Request, transacti
 	if err != nil {
 		return err
 	}
+	if missesBack(res, f) {
+		return ErrDocumentScanFailed
+	}
 	if err := s.ips.SubmitDocumentPhoto(ctx, requestTenant(req), sess.ID, sess.Token, documentPhotoOf(res, f)); err != nil {
 		return documentScanStepError(err)
 	}
@@ -328,13 +335,47 @@ func (s *Service) withSpentDocumentScan(ctx context.Context, req Request) Reques
 // faceScanTasks are the scan service's face checks.
 var faceScanTasks = []string{idscan.TaskFaceLiveness, idscan.TaskFaceMatch}
 
+// scansFrontOnly reports whether f's scan may take a passport's front alone: f
+// accepts a passport and takes no BSN from the scan (it is on the back page).
+func scansFrontOnly(f proofingprovider.Flow) bool {
+	documents := scanDocuments(f)
+	return !keepsBSN(f) && (len(documents) == 0 || slices.ContainsFunc(documents, isPassport))
+}
+
+func isPassport(documentType string) bool {
+	return strings.EqualFold(documentType, proofingprovider.DocumentKindPassport)
+}
+
+// missesBack reports whether a front-only scan gave a document other than a
+// passport without its back: the scan service only learns the document during
+// the scan, so this is checked after.
+func missesBack(res idscan.Result, f proofingprovider.Flow) bool {
+	return scansFrontOnly(f) && res.Back == nil && !isPassport(res.Document.Type)
+}
+
+// lastScanRefused reports whether req's previous scan completed but was not
+// taken (missesBack): the next one asks both sides. So does a status the scan
+// service fails to give.
+func (s *Service) lastScanRefused(ctx context.Context, req Request) bool {
+	if req.documentScanTransactionID == "" {
+		return false
+	}
+	status, err := s.documentScanner.TransactionStatus(ctx, req.documentScanTransactionID)
+	if err != nil {
+		slog.WarnContext(ctx, "identity proofing: could not read the previous document scan's status",
+			slog.String("request_id", req.ID.String()), slog.Any("error", err))
+		return true
+	}
+	return status.State == idscan.StateCompleted
+}
+
 // documentScanOptions are the rules of flow f the scan service enforces: the
 // BSN blacked out when f says so, the portrait unless f keeps face photos, the
 // passport's BSN page only when f keeps the BSN, and f's age check.
 func documentScanOptions(f proofingprovider.Flow) idscan.ScanOptions {
 	opts := idscan.ScanOptions{
 		RedactBSN: redactsDocumentBSN(f), RedactPortrait: !keepsFacePhotos(f), Face: scansFace(f),
-		PersonalNumber: keepsBSN(f),
+		PersonalNumber: keepsBSN(f), FrontOnly: scansFrontOnly(f),
 	}
 	if slices.Contains(f.RequestedAttributes, attributeAgeOver) {
 		opts.MinimumAge = f.AgeOver
