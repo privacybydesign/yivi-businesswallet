@@ -34,7 +34,8 @@ const (
 	Qerds    Kind = "qerds"
 	Signing  Kind = "signing"
 	Webhooks Kind = "webhooks"
-	// An issued attestation or an incoming credential offer moved.
+	// An issued attestation, an incoming credential offer or a request for a
+	// recipient's company data moved.
 	Attestations Kind = "attestations"
 	// A step of a verify session moved: its request, or its engine session.
 	ProofingProgress Kind = "proofing-progress"

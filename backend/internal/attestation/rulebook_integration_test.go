@@ -7,6 +7,7 @@ import (
 	"errors"
 	"reflect"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -198,7 +199,7 @@ func TestRulebookRecipientReadsOnlyTheAddressBook(t *testing.T) {
 	if _, err := e.pool.Exec(ctx, `INSERT INTO qerds_addresses (organization_id, address, is_default) VALUES ($1, $2, true)`, other, address); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := e.store.RulebookRecipient(ctx, e.orgID, address); err != nil || !reflect.DeepEqual(got, rulebook.Recipient{}) {
+	if got, _, err := e.store.RulebookRecipient(ctx, e.orgID, address); err != nil || !reflect.DeepEqual(got, rulebook.Recipient{}) {
 		t.Errorf("tenant outside the address book = %+v, %v, want nothing", got, err)
 	}
 
@@ -206,9 +207,79 @@ func TestRulebookRecipientReadsOnlyTheAddressBook(t *testing.T) {
 		VALUES ($1, 'Typed', $2, 'Typed B.V.', 'NLNHR.12345678')`, e.orgID, address); err != nil {
 		t.Fatal(err)
 	}
-	got, err := e.store.RulebookRecipient(ctx, e.orgID, "EBCORE:iso6523:0106:12345678")
+	got, _, err := e.store.RulebookRecipient(ctx, e.orgID, "EBCORE:iso6523:0106:12345678")
 	want := rulebook.Recipient{Name: "Typed", LegalName: "Typed B.V.", EUID: "NLNHR.12345678"}
 	if err != nil || got != want {
 		t.Errorf("address book entry = %+v, %v, want %+v and nothing of the tenant", got, err, want)
+	}
+}
+
+// TestRulebookRecipientFromVerifiedAnswer: the issuer's own request for the
+// recipient's EBWOID, once answered, fills the name and EUID over the address
+// book; another organization's request to the same address is never read.
+func TestRulebookRecipientFromVerifiedAnswer(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	const address = "ebcore:iso6523:0106:12345678"
+	if _, err := e.pool.Exec(ctx, `INSERT INTO qerds_contacts (organization_id, name, address, legal_name, euid)
+		VALUES ($1, 'Typed', $2, 'Typed B.V.', 'NLNHR.12345678')`, e.orgID, address); err != nil {
+		t.Fatal(err)
+	}
+	var other uuid.UUID
+	if err := e.pool.QueryRow(ctx, `INSERT INTO organizations (name, slug, kvk_number, euid, digital_address)
+		VALUES ('Other Tenant B.V.', 'other', '11111111', 'NLNHR.11111111', 'ebcore:iso6523:0106:11111111') RETURNING id`).Scan(&other); err != nil {
+		t.Fatal(err)
+	}
+	const ebwoid = `[{"id":"q0","vct":"uri:eu.ebw.oid.1","claims":["id","name"]}]`
+	outbound := func(org uuid.UUID, to, credentials, status string, disclosed *string, expiresIn, age time.Duration) {
+		t.Helper()
+		if _, err := e.pool.Exec(ctx, `INSERT INTO openid4vp_outbound_requests
+			(organization_id, sender_address, recipient_address, client_id, nonce, state, credentials,
+			 request_object, status, disclosed, created_at, expires_at, responded_at)
+			VALUES ($1, 'ebcore:iso6523:0106:00000000', $2, 'x509_hash:x', 'n', 's', $3, 'jar', $4, $5,
+			        now() - $6::interval, now() + $7::interval,
+			        CASE WHEN $4 = 'sent' THEN NULL ELSE now() END)`,
+			org, to, credentials, status, disclosed, age.String(), expiresIn.String()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	get := func(to string) (rulebook.Recipient, *attestation.RecipientRequest) {
+		t.Helper()
+		r, req, err := e.store.RulebookRecipient(ctx, e.orgID, to)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r, req
+	}
+	typed := rulebook.Recipient{Name: "Typed", LegalName: "Typed B.V.", EUID: "NLNHR.12345678"}
+
+	if r, req := get(address); r != typed || req != nil {
+		t.Errorf("no request = %+v, %+v, want the address book and no request", r, req)
+	}
+
+	outbound(e.orgID, address, `[{"id":"q0","vct":"urn:other","claims":["x"]}]`, "sent", nil, time.Hour, 0)
+	if _, req := get(address); req != nil {
+		t.Errorf("a request for another credential = %+v, want none", req)
+	}
+
+	outbound(e.orgID, address, ebwoid, "sent", nil, time.Hour, time.Minute)
+	if r, req := get(address); r != typed || req == nil || req.Status != attestation.RecipientRequestSent {
+		t.Errorf("waiting = %+v, %+v, want the address book and status sent", r, req)
+	}
+
+	answer := `[{"queryId":"q0","vct":"uri:eu.ebw.oid.1","issuer":"https://kvk.example","claims":{"id":"NLNHR.87654321","name":"Verified B.V."}}]`
+	outbound(e.orgID, address, ebwoid, "completed", &answer, time.Hour, 0)
+	stolen := `[{"queryId":"q0","vct":"uri:eu.ebw.oid.1","issuer":"https://kvk.example","claims":{"id":"NLNHR.99999999","name":"Not Yours B.V."}}]`
+	outbound(other, address, ebwoid, "completed", &stolen, time.Hour, -time.Minute)
+	r, req := get(address)
+	want := rulebook.Recipient{Name: "Typed", LegalName: "Verified B.V.", EUID: "NLNHR.87654321"}
+	if r != want || req == nil || req.Status != attestation.RecipientRequestCompleted || req.RespondedAt == nil {
+		t.Errorf("answered = %+v, %+v, want %+v from the issuer's own answer", r, req, want)
+	}
+
+	const lapsed = "ebcore:iso6523:0106:22222222"
+	outbound(e.orgID, lapsed, ebwoid, "sent", nil, -time.Minute, time.Hour)
+	if _, req := get(lapsed); req == nil || req.Status != attestation.RecipientRequestExpired {
+		t.Errorf("unanswered past expiry = %+v, want status expired", req)
 	}
 }

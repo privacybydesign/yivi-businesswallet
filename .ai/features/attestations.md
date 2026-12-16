@@ -125,6 +125,16 @@ recipient step and the delivery route. On issue, the created offer is persisted
     overrides whatever the client sends. A value the org lacks stays editable.
   - An organization recipient's address-book name and EUID prefill EUCC and VAT-ID fields,
     editable, since the address book is typed in by an admin.
+  - The issuer can ask the recipient for its company data instead (`RecipientRequestPanel`):
+    - It is an ordinary org-to-org credential request for the recipient's EBWOID (`id`, `name`),
+      over QERDS (`.ai/features/oid4vp-over-qerds.md`). The recipient's admin approves or declines.
+    - `RulebookRecipient` reads the issuer's own newest such request to that address. A completed
+      answer's name and EUID replace the address book's. It never reads the other tenant.
+    - `GET …/rulebooks/{id}/recipient` returns `request` (`sent | completed | failed | expired`, or null).
+    - No polling: a trigger on `openid4vp_outbound_requests` sends the `attestations` event, and the
+      recipient read is in `attestationReads`.
+    - Limit: every EBWOID today is the unsigned stub (`.ai/features/wallet-bootstrap.md`). A real answer
+      needs a signed EBWOID from KVK. Until then the request ends `failed` or unanswered.
   - Claim labels: `attestations.rulebookForm.claims` in en/nl; `rulebook-form.test.ts` checks
     every vendored schema property has one.
 - Validation leaves out what the issuer sets:

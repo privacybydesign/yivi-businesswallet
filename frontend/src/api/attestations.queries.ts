@@ -126,6 +126,7 @@ export function attestationReads(
     issuedAttestationsQueryKey(slug),
     credentialOffersQueryKey(slug),
     heldAttestationsBaseQueryKey(slug),
+    rulebookRecipientsQueryKey(slug),
   ];
   return ({ queryKey }) =>
     prefixes.some((prefix) => prefix.every((part, i) => queryKey[i] === part));
@@ -308,18 +309,27 @@ export function useAttestationRulebooksQuery(
   });
 }
 
+// What a recipient organization shared for the issue form. The answer arrives
+// as an "attestations" event (attestationReads), so nothing polls for it.
+export function rulebookRecipientQueryKey(
+  slug: string,
+  rulebookId: string | undefined,
+  address: string,
+): readonly unknown[] {
+  return [...rulebookRecipientsQueryKey(slug), rulebookId, address];
+}
+
+function rulebookRecipientsQueryKey(slug: string): readonly string[] {
+  return [...attestationRulebooksQueryKey(slug), "recipient"];
+}
+
 export function useRulebookRecipientQuery(
   slug: string,
   rulebookId: string | undefined,
   address: string,
 ): UseQueryResult<RulebookRecipient, Error> {
   return useQuery({
-    queryKey: [
-      ...attestationRulebooksQueryKey(slug),
-      rulebookId,
-      "recipient",
-      address,
-    ],
+    queryKey: rulebookRecipientQueryKey(slug, rulebookId, address),
     queryFn: ({ signal }) =>
       getRulebookRecipient(slug, rulebookId ?? "", address, signal),
     enabled: slug !== "" && rulebookId !== undefined && address !== "",
