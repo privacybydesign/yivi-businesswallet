@@ -2090,7 +2090,7 @@ export const nl: Translation<typeof en> = {
       dg2: "De pasfoto van de houder op de chip, getoond naast de selfie.",
       chip_checks: "Of de chip echt bleek en geen kopie.",
       document_image:
-        "De voor- en achterkant van een ID-kaart of rijbewijs, en van een paspoort de voorkant, plus de pagina met het BSN als de flow het BSN bewaart.",
+        "De voor- en achterkant van het document. Alleen de voorkant als de flow alleen paspoorten accepteert en geen BSN bewaart.",
       selfie:
         "De foto van het gezicht die tijdens de gezichtscontrole is gemaakt.",
       biometrics:
@@ -2273,7 +2273,7 @@ export const nl: Translation<typeof en> = {
           },
           docImages: {
             title: "Foto's van het document",
-            hint: "Voor- en achterkant, zoals gefotografeerd. Het BSN en de handtekening zijn vervaagd, tenzij je dat uitzet.",
+            hint: "Het document zoals gefotografeerd. Het BSN en de handtekening zijn vervaagd, tenzij je dat uitzet.",
             example: "Om een kopie te bewaren voor de wet.",
           },
         },
@@ -2439,7 +2439,7 @@ export const nl: Translation<typeof en> = {
           photo: {
             title: "Fotograferen in de browser",
             app: "Geen app nodig",
-            hint: "Voor- en achterkant, geen app nodig. Ook voor documenten zonder chip.",
+            hint: "Voor- en achterkant. Alleen de voorkant als je alleen paspoorten accepteert en geen BSN bewaart. Ook voor documenten zonder chip.",
           },
           both: {
             title: "Allebei",
@@ -2658,7 +2658,7 @@ export const nl: Translation<typeof en> = {
             "Berekent de leeftijd en laat de geboortedatum daarna weg.",
         },
         photo: {
-          action: "Fotografeert de voor- en achterkant van het document",
+          action: "Fotografeert het document",
           short: "Document fotograferen",
           chosen: "Je koos ervoor het document te fotograferen.",
           asked: "Je vroeg om foto's van het document.",
@@ -2801,7 +2801,7 @@ export const nl: Translation<typeof en> = {
             chipPhoto: "De foto uit de chip.",
             selfie: "De selfie die tijdens de gezichtscontrole is gemaakt.",
             docImages:
-              "Voor- en achterkant van het document, het BSN en de handtekening vervaagd, tenzij je dat uitzet.",
+              "De foto's van het document, het BSN en de handtekening vervaagd, tenzij je dat uitzet.",
           },
           apps: { idem: "Idem-app:", yivi: "Yivi-app:" },
           idem: {
