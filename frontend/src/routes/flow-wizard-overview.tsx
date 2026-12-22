@@ -5,8 +5,8 @@ import { DOCUMENT_KINDS, draftReason } from "../lib/identity-proofing";
 import type { ProofingFlowDraft } from "../lib/identity-proofing";
 import {
   NEEDS,
-  appsChoosable,
   flowAddons,
+  untouchedSettings,
   explainedNeeds,
   flowDelivery,
   needReasonKey,
@@ -15,18 +15,12 @@ import {
   yiviDifferences,
   yiviSkipsFaceCheck,
 } from "../lib/flow-wizard";
-import type {
-  Need,
-  ResolvedFlow,
-  ReviewSection as ReviewSectionId,
-  WizardState,
-} from "../lib/flow-wizard";
+import type { Need, ResolvedFlow, WizardState } from "../lib/flow-wizard";
 import {
   countriesText,
   lifetimeText,
   privacyLines,
   thresholdWords,
-  useExtraChecks,
   worksInText,
 } from "./flow-wizard-journey";
 import type { JourneyView } from "./flow-wizard-journey";
@@ -39,14 +33,6 @@ import {
   SMALL_HINT,
 } from "./flow-wizard-parts";
 import { Icon } from "../ui";
-import {
-  AppsChoice,
-  DocumentsEditor,
-  ExtraChecks,
-  HowEditor,
-  PrivacyEditor,
-  SendingEditor,
-} from "./flow-wizard-steps";
 import type { StepProps } from "./flow-wizard-steps";
 
 const JOURNEY_LABEL_WIDTH = 128;
@@ -73,7 +59,85 @@ export function JourneyTable({
 
   return (
     <>
-      <div className="overflow-x-auto px-4 py-3.5">
+      <div className="flex flex-col gap-3 px-4 py-3.5 sm:hidden">
+        {journey.map((step) => (
+          <div
+            key={step.n}
+            className="border-line flex flex-col gap-2 rounded-lg border p-3 text-[12.5px] leading-[18px]"
+          >
+            <div className="border-ink bg-surface flex flex-col gap-1 rounded-lg border-[1.5px] px-3 py-2.5">
+              <span className="flex items-center gap-1.5">
+                <span
+                  aria-hidden="true"
+                  className="bg-ink text-surface inline-flex h-5 w-5 flex-none items-center justify-center rounded-full text-[11px] font-bold"
+                >
+                  {step.n}
+                </span>
+                <span className="text-ink-soft text-[11.5px] font-semibold">
+                  {step.actor}
+                </span>
+              </span>
+              <span className="text-[13px] font-semibold">{step.action}</span>
+              {step.why && <span className="text-ink-soft">{step.why}</span>}
+            </div>
+            {step.service ? (
+              <div className="border-highlight-border bg-highlight text-link flex flex-col gap-1 rounded-lg border px-3 py-2.5">
+                <span className="flex items-center gap-1.5 text-[13px] font-bold">
+                  ↓ {step.service.name}
+                  {step.service.info && (
+                    <InfoTip
+                      label={t("identityProofingFlows.wizard.info", {
+                        item: step.service.name,
+                      })}
+                    >
+                      {step.service.info}
+                    </InfoTip>
+                  )}
+                </span>
+                {step.service.only && (
+                  <span className="text-[11.5px] font-semibold">
+                    {step.service.only}
+                  </span>
+                )}
+                <span>
+                  <span className="font-semibold">{t(`${key}.gets`)}</span>{" "}
+                  {step.service.gets}
+                </span>
+                <span>
+                  <span className="font-semibold">{t(`${key}.returns`)}</span>{" "}
+                  {step.service.returns}
+                </span>
+                {step.service.keeps && (
+                  <span>
+                    <span className="font-semibold">{t(`${key}.keeps`)}</span>{" "}
+                    {step.service.keeps}
+                  </span>
+                )}
+              </div>
+            ) : (
+              <div className="border-line-strong text-muted flex items-center rounded-lg border border-dashed px-3 py-2.5">
+                ↓ {t(`${key}.noService`)}
+              </div>
+            )}
+            <div className="border-line-strong bg-surface-3 flex flex-col gap-1 rounded-lg border px-3 py-2.5">
+              <span className="text-[13px] font-bold">
+                ↓ {t(`${key}.serverName`)}
+              </span>
+              {step.serverApps &&
+                (["idem", "yivi"] as const).map((app) => (
+                  <span key={app}>
+                    <span className="font-semibold">
+                      {t(`${RECEIVE_KEY}.apps.${app}`)}
+                    </span>{" "}
+                    {step.serverApps?.[app]}
+                  </span>
+                ))}
+              {step.server && <span>{step.server}</span>}
+            </div>
+          </div>
+        ))}
+      </div>
+      <div className="hidden overflow-x-auto px-4 py-3.5 sm:block">
         <div
           className="grid gap-2 text-[12.5px] leading-[18px]"
           style={{ gridTemplateColumns: columns, minWidth }}
@@ -479,26 +543,13 @@ export function Review(
     StepProps & {
       journey: readonly JourneyView[];
       keep: string;
-      openSection: ReviewSectionId | null;
-      setOpenSection: (section: ReviewSectionId | null) => void;
     }
   >,
 ): React.JSX.Element {
-  const {
-    state,
-    resolved,
-    draft,
-    settings,
-    journey,
-    keep,
-    goTo,
-    openSection,
-    setOpenSection,
-  } = props;
+  const { state, resolved, draft, settings, journey, keep, goTo } = props;
   const { t, i18n } = useTranslation();
   const key = "identityProofingFlows.wizard.review" as const;
   const level = state.choices.level === "" ? "none" : state.choices.level;
-  const extraChecks = useExtraChecks(props);
   const stepReviewsOn = flowAddons(state, resolved).filter(
     ({ addon, on }) => on && addon !== "review" && addon.startsWith("review"),
   );
@@ -519,198 +570,200 @@ export function Review(
     );
   }
   const explained = explainedNeeds(resolved);
+  // Nothing an empty flow holds is a default: its maker picked it.
+  const defaultDocuments =
+    state.template !== "empty" && untouchedSettings(draft).has("documents");
+  const untouched = untouchedSettings(draft);
   const shownLocale =
     props.locales.find((locale) => locale === i18n.language) ??
     props.locales[0];
-  const toggle = (section: ReviewSectionId) => () =>
-    setOpenSection(openSection === section ? null : section);
 
   return (
     <>
-      <ReviewSection
-        title={t(`${key}.receive.title`)}
-        hint={t(`${key}.receive.hint`)}
-        strong
-        onChange={() => goTo("needs")}
-      >
-        <ReceiveRows state={state} resolved={resolved} draft={draft} />
-      </ReviewSection>
-
-      <ReviewSection
-        title={t(`${key}.strength.title`)}
-        onChange={() => goTo("level")}
-      >
-        <div className="flex flex-col gap-1.5 px-4 py-3">
-          <span className="font-semibold">
-            {t(`identityProofingFlows.wizard.level.names.${level}`)}
-          </span>
-          <StrengthChecks state={state} resolved={resolved} draft={draft} />
-        </div>
-      </ReviewSection>
-
-      <ReviewSection
-        title={t(`${key}.apps.title`)}
-        id={`flow-section-apps`}
-        open={openSection === "apps"}
-        onChange={appsChoosable(resolved) ? toggle("apps") : undefined}
-        editor={<AppsChoice {...props} />}
-      >
-        <p className="px-4 py-3 text-[14px] font-semibold">
-          {worksInText(state, resolved, t)}
-        </p>
-        <AppLimits state={state} resolved={resolved} draft={draft} />
-      </ReviewSection>
-
-      <ReviewSection
-        title={t(`${key}.person.title`)}
-        id={`flow-section-how`}
-        open={openSection === "how"}
-        onChange={toggle("how")}
-        editor={<HowEditor {...props} />}
-      >
-        <div className="flex flex-col gap-1 px-4 pt-3">
-          <p className="text-ink-soft text-[13px] leading-[19px]">
-            {t("identityProofingFlows.wizard.journey.hint")}
-          </p>
-        </div>
-        <JourneyTable
-          journey={journey}
-          keep={keep}
-          alwaysReview={draft.alwaysReview}
-        />
-      </ReviewSection>
-
-      {extraChecks.length > 0 && (
-        <ReviewSection title={t(`${key}.extra.title`)}>
-          <div className="flex flex-col gap-2.5 px-4 py-3">
-            <span className="text-ink-soft text-[13px]">
-              {t(`${key}.extra.hint`)}
+      <section className="flex flex-col gap-3">
+        <h2 className="text-[13px] font-bold tracking-wide">
+          {t(`${key}.bands.required`)}
+        </h2>
+        <ReviewSection
+          title={t(`${key}.strength.title`)}
+          onChange={() => goTo("start", "flow-level")}
+        >
+          <div className="flex flex-col gap-1.5 px-4 py-3">
+            <span className="font-semibold">
+              {t(`identityProofingFlows.wizard.level.names.${level}`)}
             </span>
-            <ExtraChecks rows={extraChecks} />
+            {level === "none" ? (
+              <span className="text-ink-soft text-[13px]">
+                {t(`${key}.strength.noneRequired`)}
+              </span>
+            ) : (
+              <StrengthChecks state={state} resolved={resolved} draft={draft} />
+            )}
           </div>
         </ReviewSection>
-      )}
+      </section>
 
-      <ReviewSection
-        title={t(`${key}.decides.title`)}
-        onChange={() => goTo("needs")}
-      >
-        <div className="flex flex-col gap-1 px-4 py-3">
-          <span className="font-semibold">
-            {t(
-              draft.alwaysReview
-                ? `${key}.decides.colleague`
-                : `${key}.decides.auto`,
+      <section className="flex flex-col gap-3">
+        <h2 className="text-[13px] font-bold tracking-wide">
+          {t(`${key}.bands.choices`)}
+        </h2>
+        <ReviewSection
+          title={t(`${key}.receive.title`)}
+          hint={t(`${key}.receive.hint`)}
+          strong
+          onChange={() => goTo("needs")}
+        >
+          <ReceiveRows state={state} resolved={resolved} draft={draft} />
+        </ReviewSection>
+
+        <ReviewSection
+          title={t(`${key}.apps.title`)}
+          onChange={() => goTo("how")}
+        >
+          <p className="px-4 py-3 text-[14px] font-semibold">
+            {worksInText(state, resolved, t)}
+          </p>
+          <AppLimits state={state} resolved={resolved} draft={draft} />
+        </ReviewSection>
+
+        <ReviewSection
+          title={t(`${key}.person.title`)}
+          onChange={() => goTo("how")}
+        >
+          <div className="flex flex-col gap-1 px-4 pt-3">
+            <p className="text-ink-soft text-[13px] leading-[19px]">
+              {t("identityProofingFlows.wizard.journey.hint")}
+            </p>
+          </div>
+          <JourneyTable
+            journey={journey}
+            keep={keep}
+            alwaysReview={draft.alwaysReview}
+          />
+        </ReviewSection>
+
+        <ReviewSection
+          title={t(`${key}.decides.title`)}
+          onChange={() => goTo("needs")}
+        >
+          <div className="flex flex-col gap-1 px-4 py-3">
+            <span className="font-semibold">
+              {t(
+                draft.alwaysReview
+                  ? `${key}.decides.colleague`
+                  : `${key}.decides.auto`,
+              )}
+            </span>
+            {stepReviewsOn.length > 0 && (
+              <span className="text-ink-soft text-[13px] leading-[19px]">
+                {t(`${key}.decides.alsoApproved`, {
+                  items: stepReviewsOn
+                    .map(({ addon }) =>
+                      t(
+                        `${key}.decides.items.${addon as "reviewAddress" | "reviewDiploma" | "reviewEmployment"}`,
+                      ),
+                    )
+                    .join(", "),
+                })}
+              </span>
             )}
-          </span>
-          {stepReviewsOn.length > 0 && (
-            <span className="text-ink-soft text-[13px] leading-[19px]">
-              {t(`${key}.decides.alsoApproved`, {
-                items: stepReviewsOn
-                  .map(({ addon }) =>
-                    t(
-                      `${key}.decides.items.${addon as "reviewAddress" | "reviewDiploma" | "reviewEmployment"}`,
-                    ),
-                  )
-                  .join(", "),
+          </div>
+        </ReviewSection>
+
+        <ReviewSection
+          title={t(`${key}.explain.title`)}
+          onChange={() => goTo("explain")}
+        >
+          <div className="px-4 py-3">
+            {explained.length === 0 ? (
+              <span className="text-ink-soft text-[13px]">
+                {t(`${key}.explain.none`)}
+              </span>
+            ) : (
+              <ul className={LIST}>
+                {explained.map((need) => {
+                  const reason =
+                    shownLocale === undefined
+                      ? ""
+                      : draftReason(
+                          draft,
+                          needReasonKey(need) ?? need,
+                          shownLocale,
+                        );
+                  return (
+                    <li key={need}>
+                      <span className="font-semibold">
+                        {t(
+                          `identityProofingFlows.wizard.needs.items.${need}.title`,
+                        )}
+                        :
+                      </span>{" "}
+                      <span
+                        className={`italic ${reason ? "" : "text-ink-soft"}`}
+                      >
+                        {reason
+                          ? `“${reason}”`
+                          : t("identityProofingFlows.wizard.explain.noReason")}
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
+        </ReviewSection>
+      </section>
+
+      <section className="flex flex-col gap-3">
+        <h2 className="text-[13px] font-bold tracking-wide">
+          {t(`${key}.bands.settings`)}
+        </h2>
+        <ReviewSection
+          tag={defaultDocuments ? t(`${key}.default`) : undefined}
+          title={t(`${key}.documents.title`)}
+          onChange={() => goTo("how")}
+        >
+          <div className="px-4 py-3">
+            <p className="text-[13.5px] leading-5">
+              {documents.length > 0
+                ? documents.join(", ")
+                : t(`${key}.documents.none`)}
+            </p>
+            <p className="text-ink-soft mt-1 text-[13px]">
+              {t(`${key}.documents.issuedBy`, {
+                countries: countriesText(draft, i18n.language, t),
               })}
-            </span>
-          )}
-        </div>
-      </ReviewSection>
+            </p>
+          </div>
+        </ReviewSection>
 
-      <ReviewSection
-        title={t(`${key}.documents.title`)}
-        id={`flow-section-documents`}
-        open={openSection === "documents"}
-        onChange={toggle("documents")}
-        editor={<DocumentsEditor {...props} />}
-      >
-        <div className="px-4 py-3">
-          <p className="text-[13.5px] leading-5">
-            {documents.length > 0
-              ? documents.join(", ")
-              : t(`${key}.documents.none`)}
-          </p>
-          <p className="text-ink-soft mt-1 text-[13px]">
-            {t(`${key}.documents.issuedBy`, {
-              countries: countriesText(draft, i18n.language, t),
-            })}
-          </p>
-        </div>
-      </ReviewSection>
-
-      <ReviewSection
-        title={t(`${key}.privacy.title`)}
-        id={`flow-section-privacy`}
-        open={openSection === "privacy"}
-        onChange={toggle("privacy")}
-        editor={<PrivacyEditor {...props} />}
-      >
-        <div className="px-4 py-3">
-          <ul className={LIST}>
-            {privacyLines(resolved, draft, keep, t).map((line) => (
-              <li key={line}>{line}</li>
-            ))}
-          </ul>
-        </div>
-      </ReviewSection>
-
-      <ReviewSection
-        title={t(`${key}.sending.title`)}
-        id={`flow-section-sending`}
-        open={openSection === "sending"}
-        onChange={toggle("sending")}
-        editor={<SendingEditor {...props} />}
-      >
-        <div className="px-4 py-3">
-          <p className="text-[13.5px] leading-5">{deliveryText}</p>
-          <p className="text-ink-soft mt-1 text-[13px]">
-            {lifetimeText(draft, settings, t)}
-          </p>
-        </div>
-      </ReviewSection>
-
-      <ReviewSection
-        title={t(`${key}.explain.title`)}
-        onChange={() => goTo("explain")}
-      >
-        <div className="px-4 py-3">
-          {explained.length === 0 ? (
-            <span className="text-ink-soft text-[13px]">
-              {t(`${key}.explain.none`)}
-            </span>
-          ) : (
+        <ReviewSection
+          tag={untouched.has("privacy") ? t(`${key}.default`) : undefined}
+          title={t(`${key}.privacy.title`)}
+          onChange={() => goTo("explain", "flow-privacy")}
+        >
+          <div className="px-4 py-3">
             <ul className={LIST}>
-              {explained.map((need) => {
-                const reason =
-                  shownLocale === undefined
-                    ? ""
-                    : draftReason(
-                        draft,
-                        needReasonKey(need) ?? need,
-                        shownLocale,
-                      );
-                return (
-                  <li key={need}>
-                    <span className="font-semibold">
-                      {t(
-                        `identityProofingFlows.wizard.needs.items.${need}.title`,
-                      )}
-                      :
-                    </span>{" "}
-                    <span className={`italic ${reason ? "" : "text-ink-soft"}`}>
-                      {reason
-                        ? `“${reason}”`
-                        : t("identityProofingFlows.wizard.explain.noReason")}
-                    </span>
-                  </li>
-                );
-              })}
+              {privacyLines(resolved, draft, keep, t).map((line) => (
+                <li key={line}>{line}</li>
+              ))}
             </ul>
-          )}
-        </div>
-      </ReviewSection>
+          </div>
+        </ReviewSection>
+
+        <ReviewSection
+          tag={untouched.has("sending") ? t(`${key}.default`) : undefined}
+          title={t(`${key}.sending.title`)}
+          onChange={() => goTo("explain", "flow-privacy")}
+        >
+          <div className="px-4 py-3">
+            <p className="text-[13.5px] leading-5">{deliveryText}</p>
+            <p className="text-ink-soft mt-1 text-[13px]">
+              {lifetimeText(draft, settings, t)}
+            </p>
+          </div>
+        </ReviewSection>
+      </section>
     </>
   );
 }
@@ -721,14 +774,14 @@ export function FlowSummary({
   resolved,
   journey,
   keep,
-  problem,
+  problems,
 }: Readonly<{
   state: WizardState;
   resolved: ResolvedFlow;
   journey: readonly JourneyView[];
   keep: string;
-  // The problem count, and what opens the first problem.
-  problem: { text: string; fix: () => void } | null;
+  // What blocks creating the flow, each with what opens it.
+  problems: readonly { text: string; fix: () => void }[];
 }>): React.JSX.Element {
   const { t } = useTranslation();
   const key = "identityProofingFlows.wizard.summary" as const;
@@ -737,7 +790,7 @@ export function FlowSummary({
   return (
     <aside
       aria-label={t(`${key}.title`)}
-      className="bg-surface border-line rounded-card flex max-w-[380px] min-w-0 flex-[1_1_300px] flex-col gap-4.5 border p-5"
+      className="bg-surface border-line rounded-card flex max-w-[380px] min-w-0 flex-[1_1_300px] flex-col gap-4.5 border p-5 @[884px]:sticky @[884px]:top-28 @[884px]:max-h-[calc(100vh-8rem)] @[884px]:self-start @[884px]:overflow-y-auto"
     >
       <div className="flex flex-col gap-0.5">
         <h2 className="font-display text-[16px] font-bold">
@@ -805,14 +858,25 @@ export function FlowSummary({
           {t(`identityProofingFlows.wizard.level.names.${level}`)}
         </span>
       </div>
-      {problem && (
-        <button
-          type="button"
-          className="bg-error-bg text-error cursor-pointer rounded-lg px-3 py-2.5 text-left text-[13px] leading-[19px] underline"
-          onClick={problem.fix}
-        >
-          {problem.text}
-        </button>
+      {problems.length > 0 && (
+        <div className="bg-error-bg text-error flex flex-col gap-1 rounded-lg px-3 py-2.5 text-[13px] leading-[19px]">
+          <span className="font-semibold">
+            {t("identityProofingFlows.wizard.review.problems")}
+          </span>
+          <ul className={LIST}>
+            {problems.map((problem) => (
+              <li key={problem.text}>
+                <button
+                  type="button"
+                  className="inline cursor-pointer text-left underline"
+                  onClick={problem.fix}
+                >
+                  {problem.text}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
     </aside>
   );

@@ -3,6 +3,7 @@ import i18n from "../i18n";
 import { newWizardState, resolveFlow, wizardDraft } from "../lib/flow-wizard";
 import type { FlowTemplate, WizardState } from "../lib/flow-wizard";
 import {
+  countriesText,
   flowChanges,
   flowFacts,
   journeyViews,
@@ -144,5 +145,139 @@ describe("lowerFirst", () => {
   it("leaves an empty or one-letter title readable", () => {
     expect(lowerFirst("")).toBe("");
     expect(lowerFirst("A")).toBe("a");
+  });
+});
+
+describe("who picked a method", () => {
+  function stateWith(
+    template: FlowTemplate,
+    choices: Partial<WizardState["choices"]>,
+  ): WizardState {
+    const base = newWizardState(template);
+    return { ...base, choices: { ...base.choices, ...choices } };
+  }
+
+  function views(state: WizardState) {
+    const resolved = resolveFlow(state);
+    return journeyViews(
+      state,
+      resolved,
+      wizardDraft(state, resolved),
+      "7 days",
+      t,
+    );
+  }
+
+  it("says the level asked for the chip", () => {
+    const state = newWizardState("kyc");
+    expect(resolveFlow(state).methodOrigin).toBe("level");
+    expect(views(state)[0].why).toBe("Needed for the strength you chose.");
+  });
+
+  it("says a chip item asked for the chip", () => {
+    const state = stateWith("age", {
+      level: "",
+      needs: new Set(["chipChecks"]),
+    });
+    expect(resolveFlow(state).methodOrigin).toBe("items");
+    expect(views(state)[0].why).toBe(
+      "Needed for what you ticked from the chip.",
+    );
+  });
+
+  it("says the example set a fork the maker never touched", () => {
+    const state = newWizardState("browser");
+    expect(resolveFlow(state).methodOrigin).toBe("example");
+    const photo = views(state).find(
+      (view) => view.short === "Photograph the document",
+    );
+    expect(photo?.why).toBe("Set by the example.");
+  });
+
+  it("says the ticked photos asked for the photo", () => {
+    const state = stateWith("empty", { needs: new Set(["docImages"]) });
+    expect(resolveFlow(state).methodOrigin).toBe("photos");
+    const photo = views(state).find(
+      (view) => view.short === "Photograph the document",
+    );
+    expect(photo?.why).toBe("You asked for photos of the document.");
+  });
+
+  it("says the maker chose a fork that differs from the example", () => {
+    const state = stateWith("browser", { docFork: "chip" });
+    expect(resolveFlow(state).methodOrigin).toBe("chosen");
+    expect(views(state)[0].why).toBe("You chose to read the chip.");
+  });
+
+  it("does not call a fork in a flow without an example an example", () => {
+    const base = newWizardState("kyc");
+    const state: WizardState = { ...base, template: null };
+    expect(
+      resolveFlow({ ...state, choices: { ...state.choices, level: "" } })
+        .methodOrigin,
+    ).toBe("chosen");
+  });
+
+  it("says the example turned the Yivi app off", () => {
+    const state = stateWith("browser", { docFork: "chip" });
+    expect(worksInText(state, resolveFlow(state), t)).toBe(
+      "People need the Idem app. The example turned the Yivi app off.",
+    );
+  });
+
+  it("asks for the document question before saying where it works", () => {
+    const state = stateWith("empty", {
+      needs: new Set(["details", "holder"]),
+    });
+    expect(worksInText(state, resolveFlow(state), t)).toBe(
+      "Depends on how the person shows the document. Choose that first.",
+    );
+  });
+
+  it("asks for the selfie place before saying where it works", () => {
+    const state = stateWith("empty", {
+      needs: new Set(["details", "holder", "docImages"]),
+      level: "low",
+    });
+    expect(worksInText(state, resolveFlow(state), t)).toBe(
+      "Depends on where the selfie is taken. Choose that first.",
+    );
+  });
+
+  it("says the maker turned the Yivi app off", () => {
+    const state = stateWith("kyc", { yivi: false });
+    expect(worksInText(state, resolveFlow(state), t)).toBe(
+      "People need the Idem app. You left the Yivi app off.",
+    );
+  });
+});
+
+describe("countriesText", () => {
+  const draft = wizardDraft(newWizardState("kyc"), undefined);
+
+  it("names the chosen countries", () => {
+    expect(
+      countriesText(
+        { ...draft, countryScope: "only", issuingCountries: ["NLD", "DEU"] },
+        "en",
+        t,
+      ),
+    ).toBe("Netherlands, Germany");
+  });
+
+  it("says no country is chosen yet when only chosen countries count and none is added", () => {
+    expect(
+      countriesText(
+        { ...draft, countryScope: "only", issuingCountries: [] },
+        "en",
+        t,
+      ),
+    ).toBe("no country chosen yet");
+  });
+
+  it("keeps the any-country text", () => {
+    expect(countriesText({ ...draft, countryScope: "any" }, "en", t)).toBe(
+      t("identityProofingFlows.editor.documents.any"),
+    );
   });
 });

@@ -33,22 +33,12 @@ import type {
 
 export const WIZARD_STEPS = [
   "start",
-  "level",
   "needs",
+  "how",
   "explain",
   "review",
 ] as const;
 export type WizardStep = (typeof WIZARD_STEPS)[number];
-
-// The parts of the review that open in place instead of as a step.
-export const REVIEW_SECTIONS = [
-  "apps",
-  "how",
-  "documents",
-  "privacy",
-  "sending",
-] as const;
-export type ReviewSection = (typeof REVIEW_SECTIONS)[number];
 
 export const NEEDS = [
   "age",
@@ -123,8 +113,9 @@ export type FlowTemplate = (typeof FLOW_TEMPLATES)[number];
 export interface WizardChoices {
   needs: ReadonlySet<Need>;
   level: Inherit<AssuranceLevel>;
-  docFork: DocFork;
-  faceWhere: FaceWhere;
+  // null: nobody chose, so the needs and the level decide.
+  docFork: DocFork | null;
+  faceWhere: FaceWhere | null;
   yivi: boolean;
   idem: boolean;
   chipAuth: boolean;
@@ -135,6 +126,8 @@ export interface WizardChoices {
   // against a photo the sender sends. The wizard keeps it; it offers it to no
   // new flow.
   photoReference: boolean;
+  // Whether someone chose which countries issue the document.
+  countriesChosen: boolean;
 }
 
 export interface WizardState {
@@ -149,8 +142,8 @@ export interface WizardState {
 const BASE_CHOICES: WizardChoices = {
   needs: new Set(),
   level: "",
-  docFork: "chip",
-  faceWhere: "app",
+  docFork: null,
+  faceWhere: null,
   yivi: true,
   idem: true,
   chipAuth: false,
@@ -158,6 +151,7 @@ const BASE_CHOICES: WizardChoices = {
   reviewDiploma: false,
   reviewEmployment: false,
   photoReference: false,
+  countriesChosen: true,
 };
 
 const TEMPLATE_CHOICES: Record<FlowTemplate, Partial<WizardChoices>> = {
@@ -174,13 +168,46 @@ const TEMPLATE_CHOICES: Record<FlowTemplate, Partial<WizardChoices>> = {
     faceWhere: "browser",
     yivi: false,
   },
-  empty: {},
+  empty: { yivi: false, idem: false, countriesChosen: false },
 };
 
 export const DEFAULT_TEMPLATE: FlowTemplate = "kyc";
 
 export function templateChoices(template: FlowTemplate): WizardChoices {
   return { ...BASE_CHOICES, ...TEMPLATE_CHOICES[template] };
+}
+
+type DocumentSettings = Pick<
+  ProofingFlowDraft,
+  | "documentKinds"
+  | "otherDocumentTypes"
+  | "personalData"
+  | "countryScope"
+  | "issuingCountries"
+>;
+
+// The documents an example accepts: any, or none picked yet in an empty flow.
+function templateDocuments(template: FlowTemplate): DocumentSettings {
+  const fresh = emptyFlowDraft();
+  return {
+    documentKinds: template === "empty" ? new Set() : fresh.documentKinds,
+    otherDocumentTypes: fresh.otherDocumentTypes,
+    personalData: fresh.personalData,
+    countryScope: fresh.countryScope,
+    issuingCountries: fresh.issuingCountries,
+  };
+}
+
+function sameDocuments(a: DocumentSettings, b: DocumentSettings): boolean {
+  const same = (x: readonly unknown[], y: readonly unknown[]): boolean =>
+    x.length === y.length && x.every((value) => y.includes(value));
+  return (
+    same([...a.documentKinds], [...b.documentKinds]) &&
+    same(a.otherDocumentTypes, b.otherDocumentTypes) &&
+    a.personalData === b.personalData &&
+    a.countryScope === b.countryScope &&
+    same(a.issuingCountries, b.issuingCountries)
+  );
 }
 
 // A new flow from an example. A face check in a new flow also checks the
@@ -191,7 +218,11 @@ export function newWizardState(
   return {
     template,
     choices: templateChoices(template),
-    draft: { ...emptyFlowDraft(), liveness: true },
+    draft: {
+      ...emptyFlowDraft(),
+      ...templateDocuments(template),
+      liveness: true,
+    },
   };
 }
 
@@ -200,7 +231,33 @@ export function withTemplate(
   state: WizardState,
   template: FlowTemplate,
 ): WizardState {
-  return { ...state, template, choices: templateChoices(template) };
+  return {
+    ...state,
+    template,
+    choices: templateChoices(template),
+    draft: { ...state.draft, ...templateDocuments(template) },
+  };
+}
+
+// Whether the choices differ from the ones the picked example set; with no
+// example, from an empty start.
+export function choicesEdited(state: WizardState): boolean {
+  const template = state.template ?? "empty";
+  const example = templateChoices(template);
+  const { needs, ...rest } = state.choices;
+  const keys = Object.keys(rest) as (keyof typeof rest)[];
+  return (
+    needs.size !== example.needs.size ||
+    [...needs].some((need) => !example.needs.has(need)) ||
+    keys.some((key) => rest[key] !== example[key]) ||
+    !sameDocuments(state.draft, templateDocuments(template))
+  );
+}
+
+// state with its draft as the wizard saves it: what a new flow, never
+// stored, is compared with (wizardChanged).
+export function withBuiltDraft(state: WizardState): WizardState {
+  return { ...state, draft: wizardDraft(state) };
 }
 
 export interface FlowModes {
@@ -271,12 +328,14 @@ export function wizardStateFromDraft(
         !draft.documentAndChip &&
         draft.faceVerification &&
         !scansFace(draft),
+      countriesChosen: true,
     },
   };
 }
 
-// Why the chip is read: the level, a chip-only item, or the sender's choice.
-export type ChipReason = "level" | "items" | "chosen";
+// Who picked the document method: the level, a chip-only item, ticked
+// document photos, the maker, or the example the flow started from.
+export type MethodOrigin = "level" | "items" | "photos" | "chosen" | "example";
 // Why the Yivi app cannot run the flow.
 export type YiviBlock = "reference" | "age";
 // Why the Idem app cannot run the flow.
@@ -290,8 +349,11 @@ export interface ResolvedFlow {
   chipForced: boolean;
   photoForced: boolean;
   docDataNeeded: boolean;
-  chipReason: ChipReason;
-  docFork: DocFork;
+  methodOrigin: MethodOrigin;
+  // null while the document question has no answer (methodOpen).
+  docFork: DocFork | null;
+  // No level, no choice, and the needs ask a document without saying how.
+  methodOpen: boolean;
   chip: boolean;
   photo: boolean;
   refOnly: boolean;
@@ -301,6 +363,12 @@ export interface ResolvedFlow {
   faceNeeded: boolean;
   face: boolean;
   faceWhere: FaceWhere;
+  // The selfie can be taken in either place and no one chose where.
+  faceWhereOpen: boolean;
+  // A new flow both apps can run, and no one chose which.
+  appsOpen: boolean;
+  // A document is asked, and no one chose which countries issue it.
+  countriesOpen: boolean;
   chipAuth: boolean;
   yiviBlock: YiviBlock | null;
   idemBlock: IdemBlock | null;
@@ -318,13 +386,21 @@ function firstBlock<T>(blocks: readonly (readonly [boolean, T])[]): T | null {
   return blocks.find(([blocked]) => blocked)?.[1] ?? null;
 }
 
-// The document fork after what the needs and the level force.
+// The document fork after what the needs and the level force. Without a
+// choice it follows them, and stays open (null) where they need a document
+// without saying how.
 function forcedDocFork(
-  chosen: DocFork,
+  chosen: DocFork | null,
   chipForced: boolean,
   photoForced: boolean,
   docDataNeeded: boolean,
-): DocFork {
+  identityItems: boolean,
+): DocFork | null {
+  if (chosen === null) {
+    if (chipForced) return photoForced ? "both" : "chip";
+    if (photoForced) return "photo";
+    return docDataNeeded || identityItems ? null : "none";
+  }
   let docFork = chosen;
   if (docFork === "none" && (chipForced || photoForced || docDataNeeded)) {
     docFork = !chipForced && photoForced ? "photo" : "chip";
@@ -350,7 +426,7 @@ function selfieWhere(
   }: {
     chip: boolean;
     photo: boolean;
-    chosen: FaceWhere;
+    chosen: FaceWhere | null;
     photoReference: boolean;
   },
 ): FaceWhere {
@@ -377,6 +453,16 @@ function pickApps(
   return { yivi: yiviBlock === null, idem: idemBlock === null };
 }
 
+// Whether a choice still holds the value its example sets.
+export function matchesTemplate(
+  state: WizardState,
+  key: "docFork" | "yivi" | "idem",
+): boolean {
+  const { template } = state;
+  if (template === null || template === "empty") return false;
+  return state.choices[key] === templateChoices(template)[key];
+}
+
 export function resolveFlow(state: WizardState): ResolvedFlow {
   const { choices, draft } = state;
   const uploads =
@@ -388,26 +474,33 @@ export function resolveFlow(state: WizardState): ResolvedFlow {
   }
   const levelSet = choices.level !== "";
   const substantial = choices.level === "substantial";
+  const photoForced = needs.has("docImages");
+  const bsnFromPhoto =
+    choices.docFork === "photo" || (choices.docFork === null && photoForced);
   const chipItems =
     CHIP_NEEDS.some((need) => needs.has(need)) ||
-    (needs.has("bsn") && choices.docFork !== "photo");
+    (needs.has("bsn") && !bsnFromPhoto);
   const chipForced = levelSet || chipItems;
-  const photoForced = needs.has("docImages");
   const docDataNeeded = needs.has("details") || needs.has("age");
+  const faceItems = FACE_NEEDS.some((need) => needs.has(need));
+  // The address is filled in after the identity check, so it needs one too.
   const docFork = forcedDocFork(
     choices.docFork,
     chipForced,
     photoForced,
     docDataNeeded,
+    faceItems || needs.has("address"),
   );
-  const refOnly = docFork === "none";
+  // Only a chosen "none" matches the sender's photo: one the needs leave has
+  // no step at all.
+  const refOnly = docFork === "none" && choices.docFork === "none";
   const chip = docFork === "chip" || docFork === "both";
   const photo = docFork === "photo" || docFork === "both";
 
-  const faceNeeded =
-    substantial || refOnly || FACE_NEEDS.some((need) => needs.has(need));
+  const faceNeeded = substantial || refOnly || faceItems;
   const face = faceNeeded;
-  const faceWhere = selfieWhere(face && !substantial && !refOnly, {
+  const movable = face && !substantial && !refOnly;
+  const faceWhere = selfieWhere(movable, {
     chip,
     photo,
     chosen: choices.faceWhere,
@@ -438,9 +531,11 @@ export function resolveFlow(state: WizardState): ResolvedFlow {
     yiviBlock,
     idemBlock,
   );
-  let chipReason: ChipReason = "chosen";
-  if (levelSet) chipReason = "level";
-  else if (chipItems) chipReason = "items";
+  let methodOrigin: MethodOrigin = "chosen";
+  if (levelSet) methodOrigin = "level";
+  else if (chipItems) methodOrigin = "items";
+  else if (choices.docFork === null && photoForced) methodOrigin = "photos";
+  else if (matchesTemplate(state, "docFork")) methodOrigin = "example";
 
   return {
     needs,
@@ -448,8 +543,9 @@ export function resolveFlow(state: WizardState): ResolvedFlow {
     chipForced,
     photoForced,
     docDataNeeded,
-    chipReason,
+    methodOrigin,
     docFork,
+    methodOpen: docFork === null,
     chip,
     photo,
     refOnly,
@@ -457,6 +553,16 @@ export function resolveFlow(state: WizardState): ResolvedFlow {
     faceNeeded,
     face,
     faceWhere,
+    faceWhereOpen: movable && chip && photo && choices.faceWhere === null,
+    // A stored flow that chose no app keeps running in every one that can.
+    appsOpen:
+      state.template !== null &&
+      nativeStep &&
+      yiviBlock === null &&
+      idemBlock === null &&
+      !choices.yivi &&
+      !choices.idem,
+    countriesOpen: (chip || photo) && !choices.countriesChosen,
     chipAuth: chip && (substantial || choices.chipAuth),
     yiviBlock,
     idemBlock,
@@ -524,6 +630,11 @@ export function wizardDraft(
   const bsnPolicy = askedBsnPolicy(draft, resolved.needs.has("bsn"));
   return {
     ...draft,
+    // No document is read, so there is none to pick: any, as an empty list says.
+    documentKinds:
+      resolved.refOnly && draft.documentKinds.size === 0
+        ? emptyFlowDraft().documentKinds
+        : draft.documentKinds,
     documentAndChip: resolved.chip,
     documentPhoto: resolved.photo,
     faceVerification: resolved.face,
@@ -589,30 +700,27 @@ export function wizardError(
   );
 }
 
-// Where an error is fixed: a step, or a section of the review.
+// Where an error is fixed.
 export interface ErrorTarget {
   step: WizardStep;
-  section?: ReviewSection;
 }
 
-const DOCUMENTS: ErrorTarget = { step: "review", section: "documents" };
-const HOW: ErrorTarget = { step: "review", section: "how" };
-const APPS: ErrorTarget = { step: "review", section: "apps" };
+const HOW: ErrorTarget = { step: "how" };
 
 const ERROR_TARGETS: Record<FlowDraftError, ErrorTarget> = {
   name: { step: "start" },
   steps: { step: "needs" },
   identity: { step: "needs" },
-  assuranceLevel: { step: "level" },
-  documentTypes: DOCUMENTS,
-  issuingCountries: DOCUMENTS,
+  assuranceLevel: { step: "start" },
+  documentTypes: HOW,
+  issuingCountries: HOW,
   faceMatchThreshold: HOW,
   ageOver: { step: "needs" },
-  apps: APPS,
-  appsNeeded: APPS,
-  personalDataYivi: DOCUMENTS,
-  personalDataDocument: DOCUMENTS,
-  personalDataAge: DOCUMENTS,
+  apps: HOW,
+  appsNeeded: HOW,
+  personalDataYivi: HOW,
+  personalDataDocument: HOW,
+  personalDataAge: HOW,
   reasons: { step: "explain" },
 };
 
@@ -646,7 +754,13 @@ export type JourneyStep =
 
 export function flowJourney(resolved: ResolvedFlow): JourneyStep[] {
   const steps: JourneyStep[] = [];
-  if (!resolved.refOnly && (resolved.chip || resolved.yivi)) {
+  // Neither the document nor the selfie has a place while a question is open.
+  const open = resolved.methodOpen || resolved.faceWhereOpen;
+  if (
+    !resolved.refOnly &&
+    !resolved.methodOpen &&
+    (resolved.chip || resolved.yivi)
+  ) {
     steps.push({
       kind: "document",
       viaIdem: resolved.chip && resolved.idem,
@@ -656,7 +770,7 @@ export function flowJourney(resolved: ResolvedFlow): JourneyStep[] {
   if (resolved.photo) steps.push({ kind: "photo" });
   const faceInApp = resolved.refOnly || resolved.faceWhere === "app";
   // The Idem app takes the selfie in the app: without it there is no such step.
-  if (resolved.face && (!faceInApp || resolved.idem)) {
+  if (resolved.face && !open && (!faceInApp || resolved.idem)) {
     steps.push({ kind: "face", inApp: faceInApp });
   }
   if (resolved.needs.has("address")) {
@@ -926,9 +1040,46 @@ export function flowAddons(
     .map(([addon, , on]) => ({ addon, on }));
 }
 
+export type SettingsSection = "documents" | "privacy" | "sending";
+
+// The settings sections still at what a new flow starts with.
+export function untouchedSettings(
+  draft: ProofingFlowDraft,
+): Set<SettingsSection> {
+  const fresh = emptyFlowDraft();
+  const untouched = new Set<SettingsSection>();
+  if (sameDocuments(draft, fresh)) {
+    untouched.add("documents");
+  }
+  if (
+    draft.retentionSeconds === fresh.retentionSeconds &&
+    draft.blackOutBsn === fresh.blackOutBsn
+  ) {
+    untouched.add("privacy");
+  }
+  if (draft.sessionTtlSeconds === fresh.sessionTtlSeconds) {
+    untouched.add("sending");
+  }
+  return untouched;
+}
+
 // The needs the person is asked to share, each with a reason.
 export function explainedNeeds(resolved: ResolvedFlow): Need[] {
   return NEEDS.filter(
     (need) => resolved.needs.has(need) && needReasonKey(need) !== undefined,
   );
+}
+
+export type LevelRequirement =
+  "passiveAuth" | "chipAuth" | "faceMatch" | "liveness";
+
+// What an eIDAS level makes the flow check, as flow.LevelRequirements does.
+export function requiredByLevel(
+  level: Inherit<AssuranceLevel>,
+): LevelRequirement[] {
+  if (level === "low") return ["passiveAuth"];
+  if (level === "substantial") {
+    return ["passiveAuth", "chipAuth", "faceMatch", "liveness"];
+  }
+  return [];
 }

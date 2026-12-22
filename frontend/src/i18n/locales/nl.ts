@@ -2113,6 +2113,8 @@ export const nl: Translation<typeof en> = {
       title: "Nieuwe flow",
     },
     wizard: {
+      unsaved:
+        "Je keuzes in deze flow zijn nog niet opgeslagen. Als je weggaat, ben je ze kwijt.",
       title: {
         new: "Nieuwe flow",
         edit: "Flow bewerken",
@@ -2122,11 +2124,12 @@ export const nl: Translation<typeof en> = {
         hint: "Opslaan maakt versie {{next}}, die elk nieuw verzoek gebruikt. Verzoeken die al verstuurd zijn houden versie {{version}}.",
       },
       stepsLabel: "Stappen",
+      stepOf: "Stap {{n}} van {{total}}: {{name}}",
       stepNames: {
-        start: "Start",
-        level: "Sterkte",
+        start: "Start en sterkte",
         needs: "Wat je nodig hebt",
-        explain: "Uitleg aan de persoon",
+        how: "Hoe de persoon het doet",
+        explain: "Uitleg en privacy",
         create: "Controleren en aanmaken",
         save: "Controleren en opslaan",
       },
@@ -2141,6 +2144,12 @@ export const nl: Translation<typeof en> = {
       start: {
         title: "Waarvoor is deze flow?",
         hint: "Kies het voorbeeld dat het meest lijkt op wat je klant vroeg. Het vult alleen de volgende stappen in: daar kun je elke keuze nog aanpassen.",
+        replace: {
+          title: "Ander voorbeeld kiezen?",
+          message:
+            "Dit vervangt je keuzes bij Sterkte, Wat je nodig hebt en Hoe de persoon het doet. De naam, je redenen en Privacy en versturen blijven.",
+          confirm: "Vervangen",
+        },
         templates: {
           age: {
             title: "Leeftijdscheck",
@@ -2194,7 +2203,7 @@ export const nl: Translation<typeof en> = {
       },
       needs: {
         title: "Wat moet je weten over de persoon?",
-        hint: "Vink alleen aan wat je nodig hebt. In de volgende stap leg je elk onderdeel uit aan de persoon.",
+        hint: "Vink alleen aan wat je nodig hebt. Verderop leg je elk onderdeel uit aan de persoon.",
         outcome: {
           title: "De uitkomst",
           hint: "Geslaagd of niet, en welke controles slaagden. Altijd inbegrepen.",
@@ -2226,7 +2235,7 @@ export const nl: Translation<typeof en> = {
           },
           bsn: {
             title: "BSN",
-            hint: "Alleen als de chip het bevat; veel chips doen dat niet.",
+            hint: "Alleen als het document het bevat, en veel doen dat niet. Standaard bewaar je alleen de laatste 3 cijfers.",
             example: "Om je aan te melden bij de Belastingdienst.",
           },
           address: {
@@ -2261,7 +2270,7 @@ export const nl: Translation<typeof en> = {
           },
           selfie: {
             title: "De selfie",
-            hint: "De foto die tijdens de gezichtscontrole is gemaakt. Alleen deze optie bewaart de selfie; zonder wordt de selfie na de gezichtsvergelijking verwijderd.",
+            hint: "De foto die tijdens de gezichtscontrole is gemaakt. Alleen deze optie bewaart de selfie. Zonder wordt de selfie na de gezichtsvergelijking verwijderd.",
             example: "Om hem aan de balie te vergelijken.",
           },
           docImages: {
@@ -2281,10 +2290,20 @@ export const nl: Translation<typeof en> = {
           browserStep:
             "Gebeurt in de browser na de identiteitscontrole: de flow kan op het scherm of als link, niet per e-mail.",
         },
+        levelSettles: {
+          some: "Je sterkte regelt al: {{list}}. Hieronder kies je wat je daarbovenop wilt.",
+          none: "Geen eIDAS-niveau: niets staat vast. Wat je aanvinkt bepaalt de stappen.",
+          items: {
+            passiveAuth: "dat de chipgegevens echt zijn",
+            chipAuth: "dat de chip geen kopie is",
+            faceMatch: "dat het gezicht past bij de documentfoto",
+            liveness: "dat het een levend persoon is",
+          },
+        },
         changeStrength: "Sterkte wijzigen",
         records: {
           title: "Bewaar ook bewijs voor je administratie",
-          none: "Uitkomsten van de chipcontrole, gezichtsscores, de chipfoto, de selfie, foto's van het document. Uit tenzij je ze nodig hebt.",
+          hint: "Uit tenzij je het nodig hebt.",
         },
         decides: {
           legend: "Wie beslist of de controle slaagt?",
@@ -2306,7 +2325,12 @@ export const nl: Translation<typeof en> = {
       },
       level: {
         title: "Sterkte: hoe zeker moet je zijn dat het echt deze persoon is?",
-        hint: "Elke optie is een eIDAS-niveau. Je voorbeeld koos al het gebruikelijke. Klik op ⓘ voor wat eIDAS vraagt en wat wij controleren.",
+        hint: "Elke optie is een eIDAS-niveau. Klik op ⓘ voor wat eIDAS vraagt en wat wij controleren.",
+        hintExample:
+          "Elke optie is een eIDAS-niveau. Je voorbeeld koos al het gebruikelijke. Klik op ⓘ voor wat eIDAS vraagt en wat wij controleren.",
+        brings: "Dit komt mee met deze sterkte",
+        bringsNothing:
+          "Niets staat vast. Een eIDAS-niveau gaat alleen over de identiteit. Leeftijd, adres, diploma's en bewijs kies je zelf bij Wat je nodig hebt.",
         asks: "eIDAS vraagt:",
         does: "Wij controleren:",
         whyNot: "Waarom nog niet:",
@@ -2403,29 +2427,38 @@ export const nl: Translation<typeof en> = {
         },
       },
       how: {
+        title: "Hoe de persoon het doet",
+        hint: "Elke keuze hier bepaalt welke app de persoon nodig heeft. Onderaan staat wat het wordt.",
+        documents: "Welke documenten accepteer je?",
         docFork: {
+          open: "Nog niet gekozen.",
           legend: "Hoe laat de persoon zijn document zien?",
           chip: {
             title: "De chip lezen met de telefoon",
-            hint: "Scan het document en houd het tegen de telefoon. Het sterkste bewijs; vraagt een app.",
+            app: "Vraagt een app",
+            hint: "Scan het document en houd het tegen de telefoon. Het sterkste bewijs. Het vraagt een app.",
           },
           photo: {
             title: "Fotograferen in de browser",
+            app: "Geen app nodig",
             hint: "Voor- en achterkant, geen app nodig. Ook voor documenten zonder chip.",
           },
           both: {
             title: "Allebei",
+            app: "Vraagt een app",
             hint: "Chip lezen in de app, plus foto's van het document in de browser.",
           },
           none: {
             title: "Niet: een selfie vergelijken met een foto die jij stuurt",
-            hint: "Voor mensen van wie je al een foto hebt. Je stuurt hem mee met elk verzoek via de API; alleen de Idem-app; geen documentgegevens.",
+            app: "Alleen Idem-app",
+            hint: "Voor mensen van wie je al een foto hebt. Je stuurt hem mee met elk verzoek via de API. Alleen de Idem-app. Geen documentgegevens.",
           },
           notPossible: "Hier niet mogelijk: {{reason}}",
           reasons: {
             level: "Nodig voor de sterkte die je koos.",
             items: "Nodig voor wat je uit de chip aanvinkte.",
             chosen: "Je koos ervoor de chip te lezen.",
+            example: "Zo ingesteld door het voorbeeld.",
             photos: "Je vroeg om foto's van het document.",
             data: "Je vroeg om gegevens uit het document.",
           },
@@ -2470,14 +2503,23 @@ export const nl: Translation<typeof en> = {
           },
         },
         worksIn: {
+          appsOpen: "Beide apps kunnen deze flow doen. Kies er minstens één.",
           both: "Mensen kiezen de Yivi-app of de Idem-app.",
+          methodOpen:
+            "Hangt af van hoe de persoon het document laat zien. Kies dat eerst.",
+          faceWhereOpen:
+            "Hangt af van waar de selfie wordt gemaakt. Kies dat eerst.",
           browser: "In de browser. Geen app nodig.",
           idemReference:
             "Mensen hebben de Idem-app nodig: alleen die vergelijkt een selfie met jouw foto.",
           idemAge:
             "Mensen hebben de Idem-app nodig. Kies 12, 16, 18, 21 of 65 als leeftijd om de Yivi-app ook toe te staan.",
-          idemOff: "Mensen hebben de Idem-app nodig. Je zette de Yivi-app uit.",
-          yiviOff: "Mensen hebben de Yivi-app nodig. Je zette de Idem-app uit.",
+          idemOff: "Mensen hebben de Idem-app nodig. Je liet de Yivi-app uit.",
+          idemOffExample:
+            "Mensen hebben de Idem-app nodig. Het voorbeeld zette de Yivi-app uit.",
+          yiviOff: "Mensen hebben de Yivi-app nodig. Je liet de Idem-app uit.",
+          yiviOffExample:
+            "Mensen hebben de Yivi-app nodig. Het voorbeeld zette de Idem-app uit.",
           yiviOnly:
             "Mensen hebben de Yivi-app nodig: geen stap van deze flow gebruikt de Idem-app.",
           yiviPersonalData:
@@ -2487,13 +2529,11 @@ export const nl: Translation<typeof en> = {
           costLabel: "Dan:",
           photoToo: {
             title: "Het document ook fotograferen",
-            hint: "Voor- en achterkant in de browser, naast het lezen van de chip.",
-            cost: "de flow kan niet meer per e-mail.",
           },
           chipAuth: {
             title: "Controleren dat de chip geen kopie is",
             hint: "Active Authentication: weigert een gekopieerde chip. Optioneel in de chipstandaard, dus niet elk document heeft het.",
-            cost: "een chip zonder deze functie slaagt nog steeds; de controle wordt alleen overgeslagen.",
+            cost: "een chip zonder deze functie slaagt nog steeds. De controle wordt alleen overgeslagen.",
           },
           review: {
             title: "Een collega keurt elke identiteitscontrole goed",
@@ -2522,7 +2562,12 @@ export const nl: Translation<typeof en> = {
         lifetimeHint: "Daarna verloopt het verzoek en stuur je een nieuw.",
         lifetimeDefault: "Standaard van de organisatie ({{minutes}} minuten)",
       },
+      privacy: {
+        title: "Privacy en versturen",
+        hint: "Ingevuld met de standaardwaarden. Controleer ze voordat je verdergaat.",
+      },
       documents: {
+        noCountry: "nog geen land gekozen",
         hints: {
           passport: "Elk land.",
           identity_card: "Elk land.",
@@ -2565,7 +2610,7 @@ export const nl: Translation<typeof en> = {
             title: "Beoordelingen",
             text: "In de wallet: de uitkomst en wat je vroeg.",
             textReview:
-              "In de wallet: de uitkomst en wat je vroeg; elke controle wacht op een collega.",
+              "In de wallet: de uitkomst en wat je vroeg. Elke controle wacht op een collega.",
           },
           api: {
             title: "API",
@@ -2625,7 +2670,7 @@ export const nl: Translation<typeof en> = {
           gets: "De foto's van het document.",
           returns: "De gelezen velden en een score voor echtheid.",
           returnsBlurred:
-            "De gelezen velden en een score voor echtheid; foto's met het BSN vervaagd.",
+            "De gelezen velden en een score voor echtheid. Foto's met het BSN vervaagd.",
           checks: "Controleert de uitkomst.",
           keepsPhotos: "Bewaart de foto's voor jou.",
         },
@@ -2722,13 +2767,6 @@ export const nl: Translation<typeof en> = {
         },
         problems: "Los dit eerst op",
         problemReason: "Geef de persoon een reden voor: {{item}}.",
-        problemCount_one:
-          "1 punt om op te lossen voordat je deze flow kunt aanmaken.",
-        problemCount_other:
-          "{{count}} punten om op te lossen voordat je deze flow kunt aanmaken.",
-        problemCountEdit_one: "1 punt om op te lossen voordat je kunt opslaan.",
-        problemCountEdit_other:
-          "{{count}} punten om op te lossen voordat je kunt opslaan.",
         change: "Wijzigen",
         done: "Klaar",
         changeLabel: "{{part}} wijzigen",
@@ -2807,12 +2845,13 @@ export const nl: Translation<typeof en> = {
         apps: {
           title: "Apps",
           yiviNoFaceCheck:
-            "De Yivi-app doet geen gezichtscontrole tijdens de sessie. Onder Substantieel komt een document dat vóór 24 aug 2026 aan de app is toegevoegd er zonder gezichtscontrole door; kies Substantieel of zet de Yivi-app uit om dat uit te sluiten.",
+            "De Yivi-app doet geen gezichtscontrole tijdens de sessie. Zonder het niveau Substantieel komt een document dat vóór 24 aug 2026 aan de app is toegevoegd er zonder gezichtscontrole door. Kies Substantieel of zet de Yivi-app uit om dat uit te sluiten.",
           yiviCannot: "De Yivi-app geeft je niet: {{items}}.",
           idemCannot: "De Idem-app leest geen BRP-gegevens.",
         },
         strength: {
           title: "Sterkte",
+          noneRequired: "Een flow zonder sterkte verplicht niets.",
           required: "Vereist door de sterkte",
           passiveAuth: "De gegevens van de chip zijn echt en ongewijzigd",
           expired: "Verlopen documenten worden geweigerd",
@@ -2876,6 +2915,12 @@ export const nl: Translation<typeof en> = {
           qrDefault:
             "De QR-code en link blijven geldig volgens de standaard van de organisatie ({{time}}).",
         },
+        default: "Standaard",
+        bands: {
+          required: "Verplicht door je sterkte",
+          choices: "Jouw keuzes",
+          settings: "Instellingen",
+        },
         explain: {
           title: "Uitleg aan de persoon",
           none: "Niets uit te leggen: je ontvangt alleen de uitkomst.",
@@ -2902,8 +2947,13 @@ export const nl: Translation<typeof en> = {
       orgDefaultTime: "de standaard van de organisatie",
       errors: {
         name: "Geef de flow een naam.",
-        steps:
-          "De flow heeft geen stap: vink iets aan onder Wat je nodig hebt, of kies hoe de persoon zijn document laat zien.",
+        steps: "Vink aan wat je nodig hebt.",
+        methodOpen: "Kies hoe de persoon het document laat zien.",
+        faceWhereOpen: "Kies waar de selfie wordt gemaakt.",
+        appsOpen: "Kies welke apps de persoon mag gebruiken.",
+        countriesOpen: "Kies welke landen het document mogen uitgeven.",
+        refused:
+          "De controledienst weigert deze flow zoals hij nu is. Reden van de dienst: {{reason}}",
         identity:
           "Een diploma of werkgeversverklaring vraagt de naam en geboortedatum: vink Hun naam en documentgegevens aan.",
         assuranceLevel:
@@ -2913,7 +2963,7 @@ export const nl: Translation<typeof en> = {
         faceMatchThreshold:
           "Kies een drempel voor de gezichtsvergelijking die de sterkte toestaat.",
         ageOver: "Vul een heel aantal jaren in van 1 tot 120.",
-        apps: "De Idem-app heeft niets te doen in deze flow: vink hem uit onder Wat de persoon doet.",
+        apps: "De Idem-app heeft niets te doen in deze flow: vink hem uit onder Hoe de persoon het doet.",
         appsNeeded:
           "De chip lezen en een selfie in de app vragen een app: vink de Yivi-app, de Idem-app of allebei aan.",
         personalDataYivi:
