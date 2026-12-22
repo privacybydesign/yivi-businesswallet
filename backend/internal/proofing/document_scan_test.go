@@ -299,23 +299,24 @@ func TestDocumentScanFollowsTheFlow(t *testing.T) {
 		flow func(*proofingprovider.Flow)
 		want idscan.ScanOptions
 	}{
-		"as created":          {func(*proofingprovider.Flow) {}, idscan.ScanOptions{RedactPortrait: true, FrontOnly: true}},
-		"BSN blacked":         {func(f *proofingprovider.Flow) { f.BlurBSN = new(true) }, idscan.ScanOptions{RedactBSN: true, RedactPortrait: true, FrontOnly: true}},
+		"as created":          {func(*proofingprovider.Flow) {}, idscan.ScanOptions{RedactPortrait: true}},
+		"BSN blacked":         {func(f *proofingprovider.Flow) { f.BlurBSN = new(true) }, idscan.ScanOptions{RedactBSN: true, RedactPortrait: true}},
 		"BSN kept":            {func(f *proofingprovider.Flow) { f.BSNPolicy = bsnPolicyRetrieve }, idscan.ScanOptions{RedactPortrait: true, PersonalNumber: true}},
 		"BSN masked":          {func(f *proofingprovider.Flow) { f.BSNPolicy = bsnPolicyMask }, idscan.ScanOptions{RedactPortrait: true, PersonalNumber: true}},
-		"BSN left out":        {func(f *proofingprovider.Flow) { f.BSNPolicy = "omit" }, idscan.ScanOptions{RedactPortrait: true, FrontOnly: true}},
-		"face photos kept":    {func(f *proofingprovider.Flow) { f.KeepFacePhotos = new(true) }, idscan.ScanOptions{FrontOnly: true}},
-		"face photos dropped": {func(f *proofingprovider.Flow) { f.KeepFacePhotos = new(false) }, idscan.ScanOptions{RedactPortrait: true, FrontOnly: true}},
-		"age check, 18":       {func(f *proofingprovider.Flow) { f.RequestedAttributes, f.AgeOver = []string{attributeAgeOver}, 18 }, idscan.ScanOptions{RedactPortrait: true, MinimumAge: 18, FrontOnly: true}},
+		"BSN left out":        {func(f *proofingprovider.Flow) { f.BSNPolicy = "omit" }, idscan.ScanOptions{RedactPortrait: true}},
+		"face photos kept":    {func(f *proofingprovider.Flow) { f.KeepFacePhotos = new(true) }, idscan.ScanOptions{}},
+		"face photos dropped": {func(f *proofingprovider.Flow) { f.KeepFacePhotos = new(false) }, idscan.ScanOptions{RedactPortrait: true}},
+		"age check, 18":       {func(f *proofingprovider.Flow) { f.RequestedAttributes, f.AgeOver = []string{attributeAgeOver}, 18 }, idscan.ScanOptions{RedactPortrait: true, MinimumAge: 18}},
 		"face in the scan": {func(f *proofingprovider.Flow) {
 			f.Steps, f.FaceProvider = append(slices.Clone(f.Steps), "face_verification"), faceProviderIDScan
-		}, idscan.ScanOptions{RedactPortrait: true, Face: true, FrontOnly: true}},
-		// Only a passport goes front-only: a card gives both sides.
-		"passports only":            {func(f *proofingprovider.Flow) { f.AcceptedDocumentTypes = []string{"PASSPORT"} }, idscan.ScanOptions{RedactPortrait: true, FrontOnly: true}},
-		"passport or identity card": {func(f *proofingprovider.Flow) { f.AcceptedDocumentTypes = []string{"passport", "identity_card"} }, idscan.ScanOptions{RedactPortrait: true, FrontOnly: true}},
-		"no passport": {func(f *proofingprovider.Flow) {
-			f.AcceptedDocumentTypes = []string{"identity_card", "residence_permit"}
-		}, idscan.ScanOptions{RedactPortrait: true}},
+		}, idscan.ScanOptions{RedactPortrait: true, Face: true}},
+		"passports only":             {func(f *proofingprovider.Flow) { f.AcceptedDocumentTypes = []string{"PASSPORT"} }, idscan.ScanOptions{RedactPortrait: true, FrontOnly: true}},
+		"passport code only":         {func(f *proofingprovider.Flow) { f.AcceptedDocumentTypes = []string{"P"} }, idscan.ScanOptions{RedactPortrait: true, FrontOnly: true}},
+		"passports or personal data": {func(f *proofingprovider.Flow) { f.AcceptedDocumentTypes = []string{"passport", "personal_data"} }, idscan.ScanOptions{RedactPortrait: true, FrontOnly: true}},
+		"passport or identity card":  {func(f *proofingprovider.Flow) { f.AcceptedDocumentTypes = []string{"passport", "identity_card"} }, idscan.ScanOptions{RedactPortrait: true}},
+		"passports only, BSN kept": {func(f *proofingprovider.Flow) {
+			f.AcceptedDocumentTypes, f.BSNPolicy = []string{"passport"}, bsnPolicyRetrieve
+		}, idscan.ScanOptions{RedactPortrait: true, PersonalNumber: true}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f, scanner := newScanFixture(t)
@@ -567,39 +568,43 @@ func TestPollFailsSpentDocumentScan(t *testing.T) {
 	}
 }
 
-// A front-only scan that gave a card without its back is refused, and the
-// person's next scan asks both sides; a passport's front alone is enough.
-func TestDocumentScanCardNeedsItsBack(t *testing.T) {
+// sendPassportOnly sends an on-screen request on photoFlow narrowed to
+// passports.
+func sendPassportOnly(t *testing.T, f fixture) uuid.UUID {
+	t.Helper()
+	sent := f.sendOnScreen(t, photoFlow.ID, proofingprovider.MethodIdem)
+	flow := photoFlow
+	flow.Version, flow.AcceptedDocumentTypes = sent.Request.FlowVersion, []string{"passport"}
+	f.ips.flowVersions = []proofingprovider.Flow{flow}
+	return sent.Request.ID
+}
+
+// A passport-only flow refuses any other document, back or not, and its next
+// scan still asks the front only.
+func TestDocumentScanPassportOnlyRefusesOtherDocuments(t *testing.T) {
 	f, scanner := newScanFixture(t)
 	ctx := context.Background()
-	id := f.sendOnScreen(t, photoFlow.ID, proofingprovider.MethodIdem).Request.ID
+	id := sendPassportOnly(t, f)
 	if _, err := f.svc.StartDocumentScan(ctx, testOrg.ID, id, nil, "nl"); err != nil || !scanner.options[0].FrontOnly {
 		t.Fatalf("StartDocumentScan: %v, options %+v; want front only", err, scanner.options)
 	}
-	cardFront := scannedResult
-	cardFront.Back = nil
-	scanner.result = cardFront
+	scanner.result = scannedResult
 	if err := f.svc.FinishDocumentScan(ctx, testOrg.ID, id, nil, "trx-1", "res-1"); !errors.Is(err, ErrDocumentScanFailed) {
-		t.Fatalf("a card without its back: %v, want ErrDocumentScanFailed", err)
+		t.Fatalf("an identity card: %v, want ErrDocumentScanFailed", err)
 	}
 	if len(f.ips.documentPhotos) != 0 {
-		t.Fatal("a card without its back reached the engine")
+		t.Fatal("an identity card reached the engine")
 	}
-
 	scanner.status = idscan.Status{State: idscan.StateCompleted}
-	if _, err := f.svc.StartDocumentScan(ctx, testOrg.ID, id, nil, "nl"); err != nil || scanner.options[1].FrontOnly {
-		t.Fatalf("the scan after a refused one: %v, options %+v; want both sides", err, scanner.options)
-	}
-	scanner.result = scannedResult
-	if err := f.svc.FinishDocumentScan(ctx, testOrg.ID, id, nil, "trx-2", "res-2"); err != nil || len(f.ips.documentPhotos) != 1 {
-		t.Fatalf("the card with its back: %v, %d photos", err, len(f.ips.documentPhotos))
+	if _, err := f.svc.StartDocumentScan(ctx, testOrg.ID, id, nil, "nl"); err != nil || !scanner.options[1].FrontOnly {
+		t.Fatalf("the next scan: %v, options %+v; want front only", err, scanner.options)
 	}
 }
 
 func TestDocumentScanPassportFrontOnly(t *testing.T) {
 	f, scanner := newScanFixture(t)
 	ctx := context.Background()
-	id := f.sendOnScreen(t, photoFlow.ID, proofingprovider.MethodIdem).Request.ID
+	id := sendPassportOnly(t, f)
 	if _, err := f.svc.StartDocumentScan(ctx, testOrg.ID, id, nil, "nl"); err != nil {
 		t.Fatal(err)
 	}

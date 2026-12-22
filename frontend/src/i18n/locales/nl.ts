@@ -967,8 +967,6 @@ export const nl: Translation<typeof en> = {
           sides: "Foto's van de voor- en achterkant van je {{documents}}.",
           sidesWithPassport:
             "Foto's van de voor- en achterkant van je {{documents}}. Bij een paspoort is de achterkant de pagina met je BSN.",
-          sidesPassportFront:
-            "Foto's van de voor- en achterkant van je {{documents}}. Van een paspoort alleen de voorkant.",
           passportFront: "Een foto van de voorkant van je paspoort.",
         },
       },

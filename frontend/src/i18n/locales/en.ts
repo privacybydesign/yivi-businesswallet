@@ -947,8 +947,6 @@ export const en = {
           sides: "Photos of the front and back of your {{documents}}.",
           sidesWithPassport:
             "Photos of the front and back of your {{documents}}. A passport's back is the page with your BSN.",
-          sidesPassportFront:
-            "Photos of the front and back of your {{documents}}. Of a passport, the front only.",
           passportFront: "A photo of the front of your passport.",
         },
       },
