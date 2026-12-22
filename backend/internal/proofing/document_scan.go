@@ -204,7 +204,8 @@ func documentPhotoOf(res idscan.Result, f proofingprovider.Flow) proofingprovide
 	photo := proofingprovider.DocumentPhoto{
 		Front: providerImage(res.Front), BSNRedacted: redactsDocumentBSN(f), Check: documentCheck(res, f),
 	}
-	if res.Back != nil {
+	// ID Scan may still send the facing page of a passport photographed open.
+	if res.Back != nil && (keepsBSN(f) || !isPassport(res.Document.Type)) {
 		back := providerImage(*res.Back)
 		photo.Back = &back
 	}
@@ -244,9 +245,6 @@ func (s *Service) finishDocumentScan(ctx context.Context, req Request, transacti
 	f, err := s.sessionFlow(ctx, req)
 	if err != nil {
 		return err
-	}
-	if notPassport(res, f) {
-		return ErrDocumentScanFailed
 	}
 	if err := s.ips.SubmitDocumentPhoto(ctx, requestTenant(req), sess.ID, sess.Token, documentPhotoOf(res, f)); err != nil {
 		return documentScanStepError(err)
@@ -335,32 +333,13 @@ func isPassport(documentType string) bool {
 	return strings.EqualFold(documentType, proofingprovider.DocumentKindPassport)
 }
 
-// notPassport reports whether a front-only scan gave another document than a
-// passport: ID Scan takes whatever document is shown.
-func notPassport(res idscan.Result, f proofingprovider.Flow) bool {
-	return scansFrontOnly(f) && !isPassport(res.Document.Type)
-}
-
-// passportCode is the document code an older editor saved for a passport.
-const passportCode = "P"
-
-// scansFrontOnly reports whether f's document photo takes a passport's front
-// alone: ID Scan is told the sides per scan, so only when f accepts no other
-// document, and keeps no BSN, which is on a Dutch passport's back.
-func scansFrontOnly(f proofingprovider.Flow) bool {
-	documents := scanDocuments(f)
-	return len(documents) > 0 && !keepsBSN(f) && !slices.ContainsFunc(documents, func(t string) bool {
-		return !isPassport(t) && !strings.EqualFold(t, passportCode)
-	})
-}
-
 // documentScanOptions are the rules of flow f the scan service enforces: the
 // BSN blacked out when f says so, the portrait unless f keeps face photos, the
 // passport's BSN page only when f keeps the BSN, and f's age check.
 func documentScanOptions(f proofingprovider.Flow) idscan.ScanOptions {
 	opts := idscan.ScanOptions{
 		RedactBSN: redactsDocumentBSN(f), RedactPortrait: !keepsFacePhotos(f), Face: scansFace(f),
-		PersonalNumber: keepsBSN(f), FrontOnly: scansFrontOnly(f),
+		PersonalNumber: keepsBSN(f),
 	}
 	if slices.Contains(f.RequestedAttributes, attributeAgeOver) {
 		opts.MinimumAge = f.AgeOver
