@@ -15,6 +15,7 @@ import {
   CHECK_FACE_MATCH,
   CHECK_LIVENESS,
   CHECK_PASSIVE_AUTH,
+  DOCUMENT_KINDS,
   FACE_PROVIDERS,
   STEP_FACE_VERIFICATION,
   STEP_NFC_READ,
@@ -80,13 +81,19 @@ function flowsAt(level: Level): SavedFlow[] {
             const base = newWizardState("empty");
             const state: WizardState = {
               ...base,
-              draft: { ...base.draft, name: "Flow", personalData },
+              draft: {
+                ...base.draft,
+                name: "Flow",
+                documentKinds: new Set(DOCUMENT_KINDS),
+                personalData,
+              },
               choices: {
                 ...base.choices,
                 needs,
                 level,
                 docFork,
                 faceWhere,
+                countriesChosen: true,
                 ...apps,
               },
             };

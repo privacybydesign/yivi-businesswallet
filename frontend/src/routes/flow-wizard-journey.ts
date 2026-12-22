@@ -13,6 +13,7 @@ import {
 import type { ProofingFlowDraft } from "../lib/identity-proofing";
 import {
   NEEDS,
+  matchesTemplate,
   faceReason,
   flowAddons,
   flowChecks,
@@ -135,7 +136,7 @@ function documentView(
     ),
     why: resolved.chip
       ? t(
-          `identityProofingFlows.wizard.how.docFork.reasons.${resolved.chipReason}`,
+          `identityProofingFlows.wizard.how.docFork.reasons.${resolved.methodOrigin}`,
         )
       : t(`${key}.document.yiviInstead`),
     service: step.yivi
@@ -165,6 +166,17 @@ interface JourneyContext {
   sealed: string;
 }
 
+function photoWhy(resolved: ResolvedFlow, t: TFunction): string {
+  const key = "identityProofingFlows.wizard.journey.photo" as const;
+  if (resolved.photoForced || resolved.methodOrigin === "photos") {
+    return t(`${key}.asked`);
+  }
+  if (resolved.methodOrigin === "example") {
+    return t("identityProofingFlows.wizard.how.docFork.reasons.example");
+  }
+  return t(`${key}.chosen`);
+}
+
 function photoView(ctx: JourneyContext): Omit<JourneyView, "n"> {
   const { t, resolved, draft, sealed } = ctx;
   const key = "identityProofingFlows.wizard.journey" as const;
@@ -172,7 +184,7 @@ function photoView(ctx: JourneyContext): Omit<JourneyView, "n"> {
     actor: t(`${key}.actors.browser`),
     action: t(`${key}.photo.action`),
     short: t(`${key}.photo.short`),
-    why: t(resolved.photoForced ? `${key}.photo.asked` : `${key}.photo.chosen`),
+    why: photoWhy(resolved, t),
     service: {
       name: t(`${key}.photo.service`),
       info: t(`${key}.photo.serviceInfo`),
@@ -382,14 +394,27 @@ export function worksInText(
   t: TFunction,
 ): string {
   const key = "identityProofingFlows.wizard.how.worksIn" as const;
+  if (resolved.methodOpen) return t(`${key}.methodOpen`);
+  if (resolved.faceWhereOpen) return t(`${key}.faceWhereOpen`);
   if (resolved.browserOnly) return t(`${key}.browser`);
+  if (resolved.appsOpen) return t(`${key}.appsOpen`);
   if (resolved.yivi && resolved.idem) return t(`${key}.both`);
   if (resolved.idem) {
     if (resolved.yiviBlock === "reference") return t(`${key}.idemReference`);
     if (resolved.yiviBlock === "age") return t(`${key}.idemAge`);
-    return t(`${key}.idemOff`);
+    return t(
+      matchesTemplate(state, "yivi")
+        ? `${key}.idemOffExample`
+        : `${key}.idemOff`,
+    );
   }
-  if (resolved.idemBlock === null) return t(`${key}.yiviOff`);
+  if (resolved.idemBlock === null) {
+    return t(
+      matchesTemplate(state, "idem")
+        ? `${key}.yiviOffExample`
+        : `${key}.yiviOff`,
+    );
+  }
   return t(
     resolved.idemBlock === "personalData"
       ? `${key}.yiviPersonalData`
@@ -484,6 +509,9 @@ export function countriesText(
 ): string {
   if (draft.countryScope === "any") {
     return t("identityProofingFlows.editor.documents.any");
+  }
+  if (draft.issuingCountries.length === 0) {
+    return t("identityProofingFlows.wizard.documents.noCountry");
   }
   return draft.issuingCountries
     .map((code) => issuingCountryName(code, language, t))
@@ -640,14 +668,12 @@ export function useExtraChecks({
   const key = "identityProofingFlows.wizard.how.addons" as const;
   const { choices } = state;
   const toggles: Partial<Record<Addon, () => void>> = {
-    photoToo: () =>
-      setChoices({ docFork: resolved.docFork === "both" ? "chip" : "both" }),
     chipAuth: () => setChoices({ chipAuth: !choices.chipAuth }),
   };
   return flowAddons(state, resolved).flatMap(({ addon, on }): ExtraCheck[] => {
     const toggle = toggles[addon];
     if (toggle === undefined) return [];
-    const id = addon as "photoToo" | "chipAuth";
+    const id = addon as "chipAuth";
     return [
       {
         id: addon,

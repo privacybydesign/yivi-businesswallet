@@ -268,6 +268,31 @@ documented under the `idem-app` tag, though only the app calls them), and the de
 - **Flows live in the engine** (`proofingengine/flow`), versioned per org; the
   wallet's "Flows" pages edit them through `proofing.Service`, and it is
   `RequireOrgAdmin`. The rules are `flow.Validate`'s, mirrored in the editor:
+  - The wizard (`flow-wizard*`, `lib/flow-wizard.ts`) separates what the eIDAS
+    level requires from what the maker chooses:
+    - The level decides only what it requires: the chip read and its checks,
+      and at Substantial the face check in the app (`requiredByLevel`). The
+      strength on the first step lists them, and Wat je nodig hebt opens with them.
+    - Without a level nothing is pre-picked. How the person shows the document
+      (`methodOpen`) and where the selfie is taken (`faceWhereOpen`) stay open
+      until the maker answers or a tick decides it (document photos give the
+      photo, a chip item the chip). An open question blocks saving, and the
+      service check is not called while one is open or nothing is ticked.
+    - Every choice is made in a step, and the review only shows them:
+      - `how` holds everything that decides the app: the method, the documents
+        and countries, the place of the selfie, and the apps themselves.
+      - `start` holds the example and the strength, and `explain` the reasons
+        and the retention, blur and lifetime defaults.
+      - An empty flow also leaves the apps (`appsOpen`), the documents and the
+        countries (`countriesOpen`) to the maker. An example fills them in.
+      - Continue stops at a step with something missing, and the step bar
+        opens no step that was not reached yet.
+    - Texts say who picked the method (`MethodOrigin`: level, items, photos,
+      chosen, example), never "you chose" for something the maker did not pick.
+    - The review groups its sections into what the level requires, the
+      maker's choices, and settings tagged "Standaard" while untouched
+      (`untouchedSettings`).
+    - Every problem names what is missing and opens the field that fixes it.
   - Steps: `document_capture` (vcmrtd scans the MRZ to unlock the chip) and
     `nfc_read` (NFC chip read) toggle as a pair, shown as one step, "Scan and
     read the document"; `document_photo` (photos of the printed pages) stands

@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import {
   keepPreviousData,
+  skipToken,
   useMutation,
   useQuery,
   useQueryClient,
@@ -251,14 +252,18 @@ function proofingFlowHostedQueryKey(
 
 // The service's answer on what saving spec would do. The last answer stays
 // while the next one loads, so the wizard does not flicker.
+// A null spec is not checked.
 export function useProofingFlowCheckQuery(
   slug: string,
   flowId: string,
-  spec: ProofingFlowSpec,
+  spec: ProofingFlowSpec | null,
 ): UseQueryResult<ProofingFlowCheck, Error> {
   return useQuery({
     queryKey: [...proofingSettingsQueryKey(slug), "flowCheck", flowId, spec],
-    queryFn: ({ signal }) => checkProofingFlow(slug, flowId, spec, signal),
+    queryFn:
+      spec === null
+        ? skipToken
+        : ({ signal }) => checkProofingFlow(slug, flowId, spec, signal),
     enabled: slug !== "",
     placeholderData: keepPreviousData,
   });
