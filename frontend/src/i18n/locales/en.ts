@@ -947,8 +947,6 @@ export const en = {
           sides: "Photos of the front and back of your {{documents}}.",
           sidesWithPassport:
             "Photos of the front and back of your {{documents}}. A passport's back is the page with your BSN.",
-          sidesPassportFront:
-            "Photos of the front and back of your {{documents}}. Of a passport, the front only.",
           passportFront: "A photo of the front of your passport.",
         },
       },
@@ -2051,7 +2049,7 @@ export const en = {
       dg2: "The holder's passport photo stored on the chip, shown next to the selfie.",
       chip_checks: "Whether the chip proved genuine and not copied.",
       document_image:
-        "The front and back of an ID card or driving licence, and of a passport the front, plus the page with the BSN when the flow keeps the BSN.",
+        "The front and back of the document. Only the front when the flow accepts only passports and keeps no BSN.",
       selfie: "The photo of the person's face taken during the face check.",
       biometrics:
         "How closely the face matched the document photo, and whether it was a live person.",
@@ -2231,7 +2229,7 @@ export const en = {
           },
           docImages: {
             title: "Photos of the document",
-            hint: "Front and back, as photographed. The BSN and signature are blurred unless you turn that off.",
+            hint: "The document as photographed. The BSN and signature are blurred unless you turn that off.",
             example: "To keep a copy for the law.",
           },
         },
@@ -2397,7 +2395,7 @@ export const en = {
           photo: {
             title: "Photograph it in the browser",
             app: "No app needed",
-            hint: "Front and back, no app needed. Also for documents without a chip.",
+            hint: "Front and back. Only the front if you accept only passports and keep no BSN. Also for documents without a chip.",
           },
           both: {
             title: "Both",
@@ -2611,7 +2609,7 @@ export const en = {
           dropsBirthDate: "Works out the age, then drops the date of birth.",
         },
         photo: {
-          action: "Photographs the front and back of the document",
+          action: "Photographs the document",
           short: "Photograph the document",
           chosen: "You chose to photograph the document.",
           asked: "You asked for photos of the document.",
@@ -2751,7 +2749,7 @@ export const en = {
             chipPhoto: "The portrait from the chip.",
             selfie: "The selfie taken during the face check.",
             docImages:
-              "Front and back of the document, the BSN and signature blurred unless you turn that off.",
+              "The photos of the document, the BSN and signature blurred unless you turn that off.",
           },
           apps: { idem: "Idem app:", yivi: "Yivi app:" },
           idem: {

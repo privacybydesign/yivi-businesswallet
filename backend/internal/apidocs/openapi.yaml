@@ -7301,7 +7301,9 @@ paths:
       description: >-
         Requires organisation membership, and a request whose flow photographs the document
         (`documentScan` is `pending`). Starts (or, after a failed one, restarts) a scan at CM.com
-        ID Scan, where the person photographs both sides of the document in the browser, and
+        ID Scan, where the person photographs both sides of the document in the browser (a
+        passport's front alone when the flow accepts only passports and keeps no BSN, any other
+        document then refused), and
         answers its page's `url`, which the wallet's page embeds in an iframe. When done the
         embedded page posts its parent the transaction's id, state and result id; `locale` is
         the page's language (`nl` or `en`). Only under the flow's BlurBSN does ID Scan cover the

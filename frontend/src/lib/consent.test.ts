@@ -167,7 +167,7 @@ describe("the documents the texts name", () => {
     expect(consentDocuments(["personal_data"])).toEqual(EVERY_DOCUMENT);
   });
 
-  it("ask a passport's back, its BSN page, only of a flow keeping the BSN", () => {
+  it("ask a passport's front alone only of a passport-only flow without the BSN", () => {
     const withPassport: DocumentKind[] = ["passport", "identity_card"];
     expect(
       consentDetailKey("document_image", [], "document", CARDS, true),
@@ -177,7 +177,10 @@ describe("the documents the texts name", () => {
     ).toBe("photos.sidesWithPassport");
     expect(
       consentDetailKey("document_image", [], "document", withPassport, false),
-    ).toBe("photos.sidesPassportFront");
+    ).toBe("photos.sidesWithPassport");
+    expect(
+      consentDetailKey("document_image", [], "document", ["passport"], true),
+    ).toBe("photos.sidesWithPassport");
     expect(
       consentDetailKey("document_image", [], "document", ["passport"], false),
     ).toBe("photos.passportFront");
