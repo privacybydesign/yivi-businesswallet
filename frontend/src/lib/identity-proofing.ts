@@ -408,15 +408,6 @@ export function scanDocumentKinds(
   return kinds.length === 0 ? [...DOCUMENT_KINDS] : kinds;
 }
 
-// Whether the document photo takes a passport's front alone: only in a
-// passport-only flow that keeps no BSN (proofing.scansFrontOnly).
-export function scansPassportFrontOnly(
-  kinds: readonly DocumentKind[],
-  passportBack: boolean,
-): boolean {
-  return !passportBack && kinds.length === 1 && kinds[0] === "passport";
-}
-
 // "" is no requirement.
 export type Inherit<T extends string> = "" | T;
 

@@ -48,7 +48,6 @@ import type {
 import { EMPLOYMENT_KIND } from "../api/identity-proofing";
 import {
   scanDocumentKinds,
-  scansPassportFrontOnly,
   addressLookup,
   documentRejectionReason,
   documentScanMessage,
@@ -1004,7 +1003,6 @@ function DocumentScanStep({
   const showsFrame = scanUrl !== undefined && !unfinished && finish.isIdle;
   const locale = i18n.resolvedLanguage ?? i18n.language;
   const kinds = scanDocumentKinds(documents);
-  const passportFront = scansPassportFrontOnly(kinds, passportBack);
   const { mutateAsync: startScan } = start;
   const begin = useCallback((): void => {
     setStarting(true);
@@ -1090,14 +1088,14 @@ function DocumentScanStep({
             type: "disjunction",
           }).format(
             kinds.map((kind) =>
-              passportFront
+              kind === "passport" && !passportBack
                 ? t("identityProofing.onScreen.documentScan.passportFront")
                 : t(`identityProofing.onScreen.documentScan.sides.${kind}`),
             ),
           ),
         })}
       </p>
-      {!passportFront && kinds.includes("passport") && (
+      {passportBack && kinds.includes("passport") && (
         <p className={HINT}>
           {t("identityProofing.onScreen.documentScan.passportHint")}
         </p>

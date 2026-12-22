@@ -5,7 +5,6 @@ import {
   PERSONAL_DATA,
   STEP_DOCUMENT_PHOTO,
   documentKindOf,
-  scansPassportFrontOnly,
 } from "./identity-proofing";
 import type { DocumentKind, RequestedAttribute } from "./identity-proofing";
 import type { IconName } from "../ui/icon";
@@ -151,7 +150,7 @@ export type ConsentTextKey =
   | `dg1WithoutBirthDate.${ConsentWording}`
   | `dg11.${"registered" | "document" | "mixed" | "mixedBsnOnly"}`
   | `ageOver.${"registered" | "document" | "mixed"}`
-  | `photos.${"sides" | "sidesWithPassport" | "passportFront"}`;
+  | `photos.${"sides" | "sidesWithPassport" | "sidesPassportFront" | "passportFront"}`;
 
 // The text key of an item whose text depends on the sources; undefined for
 // one that says the same whatever the source.
@@ -180,7 +179,7 @@ export function consentDetailKey(
 }
 
 // The photos item's text: a passport's back, its BSN page, is photographed
-// unless the flow takes passports alone and keeps no BSN.
+// only when the flow keeps the BSN.
 function photosDetailKey(
   documents: readonly DocumentKind[],
   passportBack: boolean,
@@ -188,9 +187,12 @@ function photosDetailKey(
   if (!documents.includes(PASSPORT)) {
     return "photos.sides";
   }
-  return scansPassportFrontOnly(documents, passportBack)
+  if (passportBack) {
+    return "photos.sidesWithPassport";
+  }
+  return documents.length === 1
     ? "photos.passportFront"
-    : "photos.sidesWithPassport";
+    : "photos.sidesPassportFront";
 }
 
 // The BSN item's text: from the BRP, a document, or either, where a mixed

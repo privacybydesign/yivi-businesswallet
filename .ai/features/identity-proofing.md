@@ -2795,7 +2795,8 @@ step runs with the Idem app or the Yivi app alike.
   | Rule | CM setting |
   |---|---|
   | The flow's age check | `minimumAge` = the flow's `ageOver` |
-  | Both sides, camera only. Front only when the flow accepts only passports and keeps no BSN: CM sets the sides per scan, not per document. Such a flow refuses any other document (`document_scan_failed`) | `requireBothSides`, `captureSources` |
+  | Camera only | `captureSources` |
+  | Both sides of a card, a passport's front only. `requireBothSides` is never sent: it counts for the whole scan, whatever the document. A back ID Scan still sends of a passport is dropped when the flow keeps no BSN | ID Scan's default |
   | The page with the BSN (a Dutch passport's back) | `desiredFields: ["personal_number"]` |
   | BSN blacked out, only under BlurBSN | `redactFields: ["personal_number", "mrz_strings", "signature"]` |
   | Printed portrait blacked out, unless the flow keeps face photos | `redactFields: ["portrait", "ghost_portrait"]` |

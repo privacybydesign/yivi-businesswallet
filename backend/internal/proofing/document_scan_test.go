@@ -310,13 +310,6 @@ func TestDocumentScanFollowsTheFlow(t *testing.T) {
 		"face in the scan": {func(f *proofingprovider.Flow) {
 			f.Steps, f.FaceProvider = append(slices.Clone(f.Steps), "face_verification"), faceProviderIDScan
 		}, idscan.ScanOptions{RedactPortrait: true, Face: true}},
-		"passports only":             {func(f *proofingprovider.Flow) { f.AcceptedDocumentTypes = []string{"PASSPORT"} }, idscan.ScanOptions{RedactPortrait: true, FrontOnly: true}},
-		"passport code only":         {func(f *proofingprovider.Flow) { f.AcceptedDocumentTypes = []string{"P"} }, idscan.ScanOptions{RedactPortrait: true, FrontOnly: true}},
-		"passports or personal data": {func(f *proofingprovider.Flow) { f.AcceptedDocumentTypes = []string{"passport", "personal_data"} }, idscan.ScanOptions{RedactPortrait: true, FrontOnly: true}},
-		"passport or identity card":  {func(f *proofingprovider.Flow) { f.AcceptedDocumentTypes = []string{"passport", "identity_card"} }, idscan.ScanOptions{RedactPortrait: true}},
-		"passports only, BSN kept": {func(f *proofingprovider.Flow) {
-			f.AcceptedDocumentTypes, f.BSNPolicy = []string{"passport"}, bsnPolicyRetrieve
-		}, idscan.ScanOptions{RedactPortrait: true, PersonalNumber: true}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f, scanner := newScanFixture(t)
@@ -568,50 +561,27 @@ func TestPollFailsSpentDocumentScan(t *testing.T) {
 	}
 }
 
-// sendPassportOnly sends an on-screen request on photoFlow narrowed to
-// passports.
-func sendPassportOnly(t *testing.T, f fixture) uuid.UUID {
-	t.Helper()
-	sent := f.sendOnScreen(t, photoFlow.ID, proofingprovider.MethodIdem)
-	flow := photoFlow
-	flow.Version, flow.AcceptedDocumentTypes = sent.Request.FlowVersion, []string{"passport"}
-	f.ips.flowVersions = []proofingprovider.Flow{flow}
-	return sent.Request.ID
-}
-
-// A passport-only flow refuses any other document, back or not, and its next
-// scan still asks the front only.
-func TestDocumentScanPassportOnlyRefusesOtherDocuments(t *testing.T) {
-	f, scanner := newScanFixture(t)
-	ctx := context.Background()
-	id := sendPassportOnly(t, f)
-	if _, err := f.svc.StartDocumentScan(ctx, testOrg.ID, id, nil, "nl"); err != nil || !scanner.options[0].FrontOnly {
-		t.Fatalf("StartDocumentScan: %v, options %+v; want front only", err, scanner.options)
-	}
-	scanner.result = scannedResult
-	if err := f.svc.FinishDocumentScan(ctx, testOrg.ID, id, nil, "trx-1", "res-1"); !errors.Is(err, ErrDocumentScanFailed) {
-		t.Fatalf("an identity card: %v, want ErrDocumentScanFailed", err)
-	}
-	if len(f.ips.documentPhotos) != 0 {
-		t.Fatal("an identity card reached the engine")
-	}
-	scanner.status = idscan.Status{State: idscan.StateCompleted}
-	if _, err := f.svc.StartDocumentScan(ctx, testOrg.ID, id, nil, "nl"); err != nil || !scanner.options[1].FrontOnly {
-		t.Fatalf("the next scan: %v, options %+v; want front only", err, scanner.options)
-	}
-}
-
-func TestDocumentScanPassportFrontOnly(t *testing.T) {
-	f, scanner := newScanFixture(t)
-	ctx := context.Background()
-	id := sendPassportOnly(t, f)
-	if _, err := f.svc.StartDocumentScan(ctx, testOrg.ID, id, nil, "nl"); err != nil {
-		t.Fatal(err)
-	}
-	passport := scannedResult
-	passport.Document.Type, passport.Back = "passport", nil
-	scanner.result = passport
-	if err := f.svc.FinishDocumentScan(ctx, testOrg.ID, id, nil, "trx-1", "res-1"); err != nil || len(f.ips.documentPhotos) != 1 {
-		t.Fatalf("a passport's front: %v, %d photos; want it taken", err, len(f.ips.documentPhotos))
+// ID Scan may send the page facing the data page of a passport photographed
+// open: a flow that keeps no BSN never keeps it as the back. A card keeps its
+// back.
+func TestDocumentScanBack(t *testing.T) {
+	for name, tc := range map[string]struct {
+		document, bsnPolicy string
+		wantBack            bool
+	}{
+		"passport, no BSN":        {"passport", "omit", false},
+		"passport, BSN kept":      {"passport", bsnPolicyRetrieve, true},
+		"identity card, no BSN":   {"identity_card", "omit", true},
+		"identity card, BSN kept": {"identity_card", bsnPolicyRetrieve, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			flow := photoFlow
+			flow.BSNPolicy = tc.bsnPolicy
+			res := scannedResult
+			res.Document.Type = tc.document
+			if got := documentPhotoOf(res, flow).Back != nil; got != tc.wantBack {
+				t.Errorf("back kept = %v, want %v", got, tc.wantBack)
+			}
+		})
 	}
 }
