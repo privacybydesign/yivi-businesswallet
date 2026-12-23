@@ -5,6 +5,7 @@ import {
   DOCUMENT_KINDS,
   FACE_MATCH_RECOMMENDED,
   FOLLOW_ORG,
+  draftDocumentProvider,
   faceMatchValue,
   formatFaceMatch,
   ttlMinutes,
@@ -186,7 +187,9 @@ function photoView(ctx: JourneyContext): Omit<JourneyView, "n"> {
     short: t(`${key}.photo.short`),
     why: photoWhy(resolved, t),
     service: {
-      name: t(`${key}.photo.service`),
+      name: t(
+        `${key}.photo.services.${draftDocumentProvider(draft, resolved.documentProviders)}`,
+      ),
       info: t(`${key}.photo.serviceInfo`),
       gets: t(`${key}.photo.gets`),
       returns: t(

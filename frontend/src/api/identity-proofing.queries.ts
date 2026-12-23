@@ -84,6 +84,8 @@ import {
   startProofingYivi,
   startProofingDocumentScan,
   finishProofingDocumentScan,
+  getOwnDocumentScan,
+  uploadOwnDocumentScan,
   submitProofingAddress,
   lookUpAddress,
   uploadProofingDocuments,
@@ -96,6 +98,7 @@ import {
   type ProofingSettingsUpdate,
   type ProofingFlow,
   type ProofingFlowSelection,
+  type OwnDocumentScan,
   type ProofingFlowCheck,
   type ProofingFlowSpec,
   type ProofingRequest,
@@ -1077,6 +1080,28 @@ export function useStartProofingYiviMutation(
 ): UseMutationResult<ProofingYiviStart, Error, void> {
   return useMutation({
     mutationFn: () => startProofingYivi(target),
+    meta: { suppressErrorToast: true },
+  });
+}
+
+// A scan on the wallet's own scan page, read once as the page opens.
+export function useOwnDocumentScanQuery(
+  id: string,
+): UseQueryResult<OwnDocumentScan, Error> {
+  return useQuery({
+    queryKey: ["own-document-scan", id],
+    queryFn: ({ signal }) => getOwnDocumentScan(id, signal),
+    enabled: id !== "",
+    retry: false,
+    staleTime: Infinity,
+  });
+}
+
+export function useUploadOwnDocumentScanMutation(
+  id: string,
+): UseMutationResult<OwnDocumentScan, Error, { front: string; back?: string }> {
+  return useMutation({
+    mutationFn: (photos) => uploadOwnDocumentScan(id, photos),
     meta: { suppressErrorToast: true },
   });
 }

@@ -8,6 +8,8 @@ import {
   AGE_OVER_CHOICES,
   BSN_POLICY_ASKED,
   BSN_POLICY_OMIT,
+  DOCUMENT_PROVIDERS,
+  DOCUMENT_PROVIDER_REGULA,
   FACE_PROVIDERS,
   FACE_PROVIDER_ID_SCAN,
   emptyFlowDraft,
@@ -380,6 +382,9 @@ export interface ResolvedFlow {
   // A step only an app runs, and neither app can run this flow.
   noApp: boolean;
   personalData: boolean;
+  // The document scan services the deployment has, its default first, as the
+  // service answered them (withCheck); undefined while it has not.
+  documentProviders?: readonly string[];
 }
 
 function firstBlock<T>(blocks: readonly (readonly [boolean, T])[]): T | null {
@@ -598,6 +603,7 @@ export function withCheck(
     yivi: check.yiviApp,
     idem: check.idemApp,
     noApp: !check.browserOnly && !check.yiviApp && !check.idemApp,
+    documentProviders: check.documentProviders,
   };
 }
 
@@ -610,6 +616,25 @@ export function askedBsnPolicy(
   return draft.bsnPolicy === BSN_POLICY_OMIT
     ? BSN_POLICY_ASKED
     : draft.bsnPolicy;
+}
+
+// Whether the selfie is taken in the document scan, which only ID Scan does:
+// Regula DocReader cannot take such a flow's photo.
+export function scanTakesSelfie(resolved: ResolvedFlow): boolean {
+  return resolved.face && resolved.photo && resolved.faceWhere === "browser";
+}
+
+// The service the flow's document photo is taken through: none without the
+// photo, and ID Scan when the scan takes the selfie too.
+function wizardDocumentProvider(
+  draft: ProofingFlowDraft,
+  resolved: ResolvedFlow,
+): ProofingFlowDraft["documentProvider"] {
+  if (!resolved.photo) return "";
+  return scanTakesSelfie(resolved) &&
+    draft.documentProvider === DOCUMENT_PROVIDER_REGULA
+    ? DOCUMENT_PROVIDERS[0]
+    : draft.documentProvider;
 }
 
 // The draft the wizard saves.
@@ -642,6 +667,7 @@ export function wizardDraft(
       resolved.faceWhere === "browser"
         ? FACE_PROVIDER_ID_SCAN
         : FACE_PROVIDERS[0],
+    documentProvider: wizardDocumentProvider(draft, resolved),
     chipAuthentication: resolved.chipAuth,
     liveness:
       resolved.face && (draft.liveness || choices.level === "substantial"),

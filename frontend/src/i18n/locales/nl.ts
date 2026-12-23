@@ -640,7 +640,7 @@ export const nl: Translation<typeof en> = {
       documentScanPending:
         "Fotografeer eerst het document en deel daarna je gegevens vanuit de Yivi-app.",
       noDocumentScanner:
-        "Deze server fotografeert geen documenten. Vraag je beheerder ID_SCAN_KEY_ID en ID_SCAN_SECRET in te stellen.",
+        "Deze server mist de scandienst van deze flow. Vraag je beheerder CM.com ID Scan (ID_SCAN_KEY_ID en ID_SCAN_SECRET) of Regula DocReader (REGULA_DOCREADER_URL) in te stellen.",
       employmentNeedsPage:
         "Deze flow vraagt om het Verzekeringsbericht van UWV, dat wordt geüpload op de pagina waar de controle loopt. Toon hem op dit scherm of stuur een gehoste link.",
       employmentClosed:
@@ -2463,6 +2463,23 @@ export const nl: Translation<typeof en> = {
             data: "Je vroeg om gegevens uit het document.",
           },
         },
+        documentProvider: {
+          legend: "Welke dienst maakt de foto’s?",
+          idscan: {
+            title: "CM.com ID Scan",
+            hint: "De scanpagina van CM.com. Kan in dezelfde scan ook de selfie maken.",
+          },
+          regula: {
+            title: "Regula DocReader",
+            hint: "Een Regula Document Reader die deze server zelf host, op de eigen scanpagina van de business wallet. Leest alleen het document.",
+          },
+          notPossible: "Hier niet mogelijk: {{reason}}",
+          reasons: {
+            selfie:
+              "De selfie wordt in de scan gemaakt, en dat doet alleen CM.com ID Scan.",
+            notSetUp: "Niet ingesteld op deze server.",
+          },
+        },
         faceFork: {
           legend: "Waar wordt de selfie gemaakt?",
           app: {
@@ -2664,7 +2681,10 @@ export const nl: Translation<typeof en> = {
           short: "Document fotograferen",
           chosen: "Je koos ervoor het document te fotograferen.",
           asked: "Je vroeg om foto's van het document.",
-          service: "CM.com ID Scan",
+          services: {
+            idscan: "CM.com ID Scan",
+            regula: "Regula DocReader",
+          },
           serviceInfo:
             "Controleert foto's van een document op tekenen van vervalsing.",
           gets: "De foto's van het document.",
@@ -3217,6 +3237,28 @@ export const nl: Translation<typeof en> = {
     loadError:
       "De privacyverklaring kon niet worden geladen. Probeer het zo opnieuw.",
     link: "Privacyverklaring",
+  },
+  ownDocumentScan: {
+    title: "Fotografeer je document",
+    front:
+      "Houd de voorkant van je document binnen het kader. Bij een paspoort is dat de pagina met je foto.",
+    back: "Draai het document nu om en fotografeer de andere kant. Bij een Nederlands paspoort is dat de pagina met je BSN.",
+    take: "Foto maken",
+    upload: "Liever een foto uploaden",
+    uploadOnly: "Kies een foto",
+    noCamera:
+      "De camera kan hier niet worden gebruikt. Sta de camera toe, of kies een foto van het document.",
+    reading: "Het document wordt gelezen…",
+    loading: "Laden…",
+    done: "De foto’s zijn gemaakt. Je kunt verdergaan.",
+    noDocument:
+      "Er is geen document gevonden op de foto. Zorg dat het hele document in beeld is, scherp en zonder schittering, en probeer het opnieuw.",
+    failed: "Het document kon niet worden gelezen. Deze scan is beëindigd.",
+    notFound: "Deze scan bestaat niet of is verlopen. Start de scan opnieuw.",
+    error: "De foto kon nu niet worden gelezen. Probeer het opnieuw.",
+    video: "Camerabeeld",
+    stepFront: "Voorkant",
+    stepBack: "Andere kant",
   },
   notFound: {
     title: "Pagina niet gevonden",

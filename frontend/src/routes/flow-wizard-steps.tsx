@@ -7,6 +7,9 @@ import {
   BSN_POLICIES,
   BSN_POLICY_OMIT,
   DOCUMENT_KINDS,
+  DOCUMENT_PROVIDERS,
+  DOCUMENT_PROVIDER_REGULA,
+  draftDocumentProvider,
   FOLLOW_ORG,
   MAX_ATTRIBUTE_REASON_CHARS,
   SESSION_TTL_OPTIONS_SECONDS,
@@ -17,11 +20,15 @@ import {
   ttlMinutes,
   wholeDays,
 } from "../lib/identity-proofing";
-import type { ProofingFlowDraft } from "../lib/identity-proofing";
+import type {
+  DocumentProvider,
+  ProofingFlowDraft,
+} from "../lib/identity-proofing";
 import {
   FLOW_TEMPLATES,
   NEEDS,
   appsChoosable,
+  scanTakesSelfie,
   askedBsnPolicy,
   choicesEdited,
   flowAddons,
@@ -986,6 +993,53 @@ function DocForkChoice({
   );
 }
 
+// Which service takes the document photo: the ones the deployment has can be
+// picked. Regula DocReader reads the document only, so not when the scan
+// takes the selfie too.
+function DocumentProviderChoice({
+  resolved,
+  draft,
+  updateDraft,
+}: Readonly<
+  Pick<StepProps, "resolved" | "draft" | "updateDraft">
+>): React.JSX.Element {
+  const { t } = useTranslation();
+  const key = "identityProofingFlows.wizard.how.documentProvider" as const;
+  const available = resolved.documentProviders;
+  const picked = draftDocumentProvider(draft, available);
+  function reason(provider: DocumentProvider): string {
+    if (provider === DOCUMENT_PROVIDER_REGULA && scanTakesSelfie(resolved)) {
+      return t(`${key}.reasons.selfie`);
+    }
+    return available !== undefined && !available.includes(provider)
+      ? t(`${key}.reasons.notSetUp`)
+      : "";
+  }
+  return (
+    <Fork id="flow-document-provider" legend={t(`${key}.legend`)}>
+      {DOCUMENT_PROVIDERS.map((provider) => {
+        const why = reason(provider);
+        return (
+          <RadioRow
+            key={provider}
+            name="flow-document-provider"
+            checked={picked === provider}
+            disabled={why !== "" && picked !== provider}
+            title={t(`${key}.${provider}.title`)}
+            hint={[
+              t(`${key}.${provider}.hint`),
+              why ? t(`${key}.notPossible`, { reason: why }) : "",
+            ]
+              .filter(Boolean)
+              .join(" ")}
+            onPick={() => updateDraft({ documentProvider: provider })}
+          />
+        );
+      })}
+    </Fork>
+  );
+}
+
 function AppsChoice({
   state,
   resolved,
@@ -1045,6 +1099,13 @@ export function HowStep(props: Readonly<StepProps>): React.JSX.Element {
     <>
       <StepHeading title={t(`${key}.title`)} hint={t(`${key}.hint`)} />
       <DocForkChoice resolved={resolved} setChoices={setChoices} />
+      {resolved.photo && (
+        <DocumentProviderChoice
+          resolved={resolved}
+          draft={draft}
+          updateDraft={updateDraft}
+        />
+      )}
       <ExtraChecks rows={extraChecks} />
       {!resolved.refOnly && (
         <Fork id="flow-documents" legend={t(`${key}.documents`)}>

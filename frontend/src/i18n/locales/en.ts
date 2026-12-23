@@ -617,7 +617,7 @@ export const en = {
       documentScanPending:
         "Photograph the document first, then share your data from the Yivi app.",
       noDocumentScanner:
-        "This server photographs no documents. Ask your administrator to set ID_SCAN_KEY_ID and ID_SCAN_SECRET.",
+        "This server lacks the document scan service of this flow. Ask your administrator to set up CM.com ID Scan (ID_SCAN_KEY_ID and ID_SCAN_SECRET) or Regula DocReader (REGULA_DOCREADER_URL).",
       employmentNeedsPage:
         "This flow asks for the UWV Verzekeringsbericht, which is uploaded on the page that runs the check. Show it on this screen or send a hosted link.",
       employmentClosed:
@@ -2419,6 +2419,23 @@ export const en = {
             data: "You asked for data from the document.",
           },
         },
+        documentProvider: {
+          legend: "Which service takes the photos?",
+          idscan: {
+            title: "CM.com ID Scan",
+            hint: "CM.com’s hosted scan page. Can also take the selfie in the same scan.",
+          },
+          regula: {
+            title: "Regula DocReader",
+            hint: "A Regula Document Reader this server hosts itself, on the business wallet’s own scan page. Reads the document only.",
+          },
+          notPossible: "Not possible here: {{reason}}",
+          reasons: {
+            selfie:
+              "The selfie is taken in the scan, which only CM.com ID Scan does.",
+            notSetUp: "Not set up on this server.",
+          },
+        },
         faceFork: {
           legend: "Where is the selfie taken?",
           app: {
@@ -2615,7 +2632,10 @@ export const en = {
           short: "Photograph the document",
           chosen: "You chose to photograph the document.",
           asked: "You asked for photos of the document.",
-          service: "CM.com ID Scan",
+          services: {
+            idscan: "CM.com ID Scan",
+            regula: "Regula DocReader",
+          },
           serviceInfo: "Checks photos of a document for signs of forgery.",
           gets: "The document photos.",
           returns: "The fields it read and a genuineness score.",
@@ -3158,6 +3178,28 @@ export const en = {
     loadError:
       "The privacy statement could not be loaded. Try again in a moment.",
     link: "Privacy statement",
+  },
+  ownDocumentScan: {
+    title: "Photograph your document",
+    front:
+      "Hold the front of your document inside the frame. For a passport, that is the page with your photo.",
+    back: "Now turn the document over and photograph the other side. For a Dutch passport, that is the page with your BSN.",
+    take: "Take photo",
+    upload: "Upload a photo instead",
+    uploadOnly: "Choose a photo",
+    noCamera:
+      "The camera cannot be used here. Allow the camera, or choose a photo of the document.",
+    reading: "Reading the document…",
+    loading: "Loading…",
+    done: "The photos are taken. You can go on.",
+    noDocument:
+      "No document was found in the photo. Make sure the whole document is in view, sharp and without glare, and try again.",
+    failed: "The document could not be read. This scan has ended.",
+    notFound: "This scan does not exist or has expired. Start the scan again.",
+    error: "The photo could not be read right now. Try again.",
+    video: "Camera view",
+    stepFront: "Front",
+    stepBack: "Other side",
   },
   notFound: {
     title: "Page not found",
