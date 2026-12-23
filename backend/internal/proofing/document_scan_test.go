@@ -600,68 +600,76 @@ func (s *regulaFakeScanner) Owns(transactionID string) bool {
 	return strings.HasPrefix(transactionID, "rds_")
 }
 
-// A flow's document photo is taken through the scan service it names, and a
-// scan is finished with the service that started it. A flow that names none
-// takes the deployment's first: ID Scan where it has it.
-func TestDocumentScanFollowsTheFlowsProvider(t *testing.T) {
+// startProviderScan starts the scan of a flow that names provider, on a
+// deployment with Regula DocReader and, withIDScan, ID Scan.
+func startProviderScan(t *testing.T, provider string, withIDScan bool) (fixture, *fakeScanner, *regulaFakeScanner, uuid.UUID, string, error) {
+	t.Helper()
 	ctx := context.Background()
-	start := func(t *testing.T, provider string, withIDScan bool) (fixture, *fakeScanner, *regulaFakeScanner, uuid.UUID, string, error) {
-		t.Helper()
-		f, cm := newScanFixture(t)
-		regula := &regulaFakeScanner{fakeScanner{result: scannedResult}}
-		f.svc.SetDocumentScanner(DocumentProviderRegula, regula)
-		if !withIDScan {
-			f.svc.SetDocumentScanner(DocumentProviderIDScan, nil)
-		}
-		flow := photoFlow
-		flow.DocumentProvider = provider
-		f.ips.flows, f.ips.flowVersions = []proofingprovider.Flow{flow}, []proofingprovider.Flow{flow}
-		sent, err := f.svc.CreateRequest(ctx, testOrg, Requester{UserID: uuid.New(), Name: "Sam"},
-			NewRequest{SubjectUserID: alex.UserID, FlowID: flow.ID, Method: proofingprovider.MethodIdem, Channel: ChannelOnScreen})
-		if err != nil {
-			return f, cm, regula, uuid.Nil, "", err
-		}
-		flow.Version = sent.Request.FlowVersion
-		f.ips.flowVersions = []proofingprovider.Flow{flow}
-		url, err := f.svc.StartDocumentScan(ctx, testOrg.ID, sent.Request.ID, nil, "en")
-		return f, cm, regula, sent.Request.ID, url, err
+	f, cm := newScanFixture(t)
+	regula := &regulaFakeScanner{fakeScanner{result: scannedResult}}
+	f.svc.SetDocumentScanner(DocumentProviderRegula, regula)
+	if !withIDScan {
+		f.svc.SetDocumentScanner(DocumentProviderIDScan, nil)
 	}
+	flow := photoFlow
+	flow.DocumentProvider = provider
+	f.ips.flows, f.ips.flowVersions = []proofingprovider.Flow{flow}, []proofingprovider.Flow{flow}
+	sent, err := f.svc.CreateRequest(ctx, testOrg, Requester{UserID: uuid.New(), Name: "Sam"},
+		NewRequest{SubjectUserID: alex.UserID, FlowID: flow.ID, Method: proofingprovider.MethodIdem, Channel: ChannelOnScreen})
+	if err != nil {
+		return f, cm, regula, uuid.Nil, "", err
+	}
+	flow.Version = sent.Request.FlowVersion
+	f.ips.flowVersions = []proofingprovider.Flow{flow}
+	url, err := f.svc.StartDocumentScan(ctx, testOrg.ID, sent.Request.ID, nil, "en")
+	return f, cm, regula, sent.Request.ID, url, err
+}
 
-	t.Run("Regula DocReader", func(t *testing.T) {
-		f, cm, regula, id, url, err := start(t, DocumentProviderRegula, true)
-		if err != nil || url != "https://wallet.test/document-scan/rds_trx-1" || cm.starts != 0 {
-			t.Fatalf("start = %q, %v (ID Scan started %d); want Regula's page", url, err, cm.starts)
-		}
-		if err := f.svc.FinishDocumentScan(ctx, testOrg.ID, id, nil, "rds_trx-1", "res-1"); err != nil {
-			t.Fatal(err)
-		}
-		if len(regula.reads) != 1 || len(cm.reads) != 0 || len(f.ips.documentPhotos) != 1 {
-			t.Fatalf("results read: Regula %v, ID Scan %v, photos %d; want Regula's alone", regula.reads, cm.reads, len(f.ips.documentPhotos))
-		}
-	})
-	t.Run("ID Scan", func(t *testing.T) {
-		_, cm, regula, _, url, err := start(t, DocumentProviderIDScan, true)
-		if err != nil || url != "https://scan.test/s/1" || regula.starts != 0 || cm.starts != 1 {
-			t.Fatalf("start = %q, %v; want ID Scan's page", url, err)
-		}
-	})
-	t.Run("none named, ID Scan first", func(t *testing.T) {
-		_, cm, _, _, _, err := start(t, "", true)
-		if err != nil || cm.starts != 1 {
-			t.Fatalf("start: %v, ID Scan started %d; want the deployment's first", err, cm.starts)
-		}
-	})
-	t.Run("none named, Regula alone", func(t *testing.T) {
-		f, _, regula, _, _, err := start(t, "", false)
-		if err != nil || regula.starts != 1 || !slices.Equal(f.svc.DocumentProviders(), []string{DocumentProviderRegula}) {
-			t.Fatalf("start: %v, Regula started %d, providers %v", err, regula.starts, f.svc.DocumentProviders())
-		}
-	})
-	t.Run("the named one is missing", func(t *testing.T) {
-		if _, _, _, _, _, err := start(t, DocumentProviderIDScan, false); !errors.Is(err, ErrNoDocumentScanner) {
-			t.Fatalf("start: %v, want ErrNoDocumentScanner", err)
-		}
-	})
+// A flow's document photo is taken through the scan service it names. A flow
+// that names none takes the deployment's first: ID Scan where it has it.
+func TestDocumentScanFollowsTheFlowsProvider(t *testing.T) {
+	const idScanURL, regulaURL = "https://scan.test/s/1", "https://wallet.test/document-scan/rds_trx-1"
+	both, regulaAlone := []string{DocumentProviderIDScan, DocumentProviderRegula}, []string{DocumentProviderRegula}
+	for name, tc := range map[string]struct {
+		provider               string
+		providers              []string
+		wantURL                string
+		wantIDScan, wantRegula int
+		wantErr                error
+	}{
+		"Regula DocReader":          {DocumentProviderRegula, both, regulaURL, 0, 1, nil},
+		"ID Scan":                   {DocumentProviderIDScan, both, idScanURL, 1, 0, nil},
+		"none named, ID Scan first": {"", both, idScanURL, 1, 0, nil},
+		"none named, Regula alone":  {"", regulaAlone, regulaURL, 0, 1, nil},
+		"the named one is missing":  {DocumentProviderIDScan, regulaAlone, "", 0, 0, ErrNoDocumentScanner},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f, cm, regula, _, url, err := startProviderScan(t, tc.provider, len(tc.providers) == len(both))
+			if !errors.Is(err, tc.wantErr) || url != tc.wantURL {
+				t.Fatalf("start = %q, %v; want %q, %v", url, err, tc.wantURL, tc.wantErr)
+			}
+			if cm.starts != tc.wantIDScan || regula.starts != tc.wantRegula {
+				t.Errorf("started ID Scan %d, Regula %d; want %d, %d", cm.starts, regula.starts, tc.wantIDScan, tc.wantRegula)
+			}
+			if got := f.svc.DocumentProviders(); !slices.Equal(got, tc.providers) {
+				t.Errorf("providers = %v, want %v", got, tc.providers)
+			}
+		})
+	}
+}
+
+// A scan is finished with the service that started it.
+func TestFinishDocumentScanReadsTheServiceThatStartedIt(t *testing.T) {
+	f, cm, regula, id, _, err := startProviderScan(t, DocumentProviderRegula, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.svc.FinishDocumentScan(context.Background(), testOrg.ID, id, nil, "rds_trx-1", "res-1"); err != nil {
+		t.Fatal(err)
+	}
+	if len(regula.reads) != 1 || len(cm.reads) != 0 || len(f.ips.documentPhotos) != 1 {
+		t.Fatalf("results read: Regula %v, ID Scan %v, photos %d; want Regula's alone", regula.reads, cm.reads, len(f.ips.documentPhotos))
+	}
 }
 
 // A flow names a document provider only with the document photo, and Regula

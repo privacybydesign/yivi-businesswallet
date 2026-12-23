@@ -9,6 +9,7 @@ import {
 import type { OwnDocumentScan } from "../api/identity-proofing";
 import { showLanguage } from "../i18n";
 import { errorCode } from "../lib/api-error";
+import { embedderOrigin } from "../lib/hosted-completion";
 import {
   SCAN_PHOTO_QUALITY,
   SCAN_PHOTO_TYPE,
@@ -70,23 +71,20 @@ function useCamera(
     let left = false;
     const element = video.current;
     if (!cameraSupported()) return;
-    navigator.mediaDevices.getUserMedia(CAMERA).then(
-      (got) => {
+    navigator.mediaDevices
+      .getUserMedia(CAMERA)
+      .then(async (got) => {
         if (left) {
           got.getTracks().forEach((track) => track.stop());
           return;
         }
         stream = got;
-        if (element) {
-          element.srcObject = got;
-          void element.play().then(
-            () => setReady(true),
-            () => setFailed(true),
-          );
-        }
-      },
-      () => setFailed(true),
-    );
+        if (!element) return;
+        element.srcObject = got;
+        await element.play();
+        setReady(true);
+      })
+      .catch(() => setFailed(true));
     return () => {
       left = true;
       stream?.getTracks().forEach((track) => track.stop());
@@ -95,6 +93,111 @@ function useCamera(
     };
   }, [video, on]);
   return { ready, failed: failed || !cameraSupported() };
+}
+
+// What went wrong with the last upload, as its text's key.
+function problemKey(error: Error | null, last: OwnDocumentScan | undefined) {
+  if (error) {
+    const code = errorCode(error);
+    return code === SCAN_NOT_FOUND || code === SCAN_OVER
+      ? "ownDocumentScan.notFound"
+      : "ownDocumentScan.error";
+  }
+  return last?.problem === PROBLEM_NO_DOCUMENT
+    ? "ownDocumentScan.noDocument"
+    : undefined;
+}
+
+// Takes one photo, with the camera or from a file, unless one is being read.
+function ScanCapture({
+  reading,
+  onPhoto,
+}: Readonly<{
+  reading: boolean;
+  onPhoto: (photo: string) => void;
+}>): React.JSX.Element {
+  const { t } = useTranslation();
+  const video = useRef<HTMLVideoElement>(null);
+  const file = useRef<HTMLInputElement>(null);
+  const camera = useCamera(video, !reading);
+
+  function take(): void {
+    const element = video.current;
+    if (!element || element.videoWidth === 0) return;
+    onPhoto(photoOf(element, element.videoWidth, element.videoHeight));
+  }
+
+  async function pick(
+    event: React.ChangeEvent<HTMLInputElement>,
+  ): Promise<void> {
+    const chosen = event.target.files?.[0];
+    event.target.value = "";
+    if (!chosen) return;
+    const bitmap = await createImageBitmap(chosen);
+    onPhoto(photoOf(bitmap, bitmap.width, bitmap.height));
+    bitmap.close();
+  }
+
+  return (
+    <>
+      {reading ? (
+        <output className={`${HINT} flex items-center gap-2`}>
+          <span
+            aria-hidden="true"
+            className="text-ink h-5 w-5 animate-spin rounded-full border-2 border-current border-t-transparent"
+          />
+          {t("ownDocumentScan.reading")}
+        </output>
+      ) : (
+        <>
+          {camera.failed ? (
+            <p className={HINT}>{t("ownDocumentScan.noCamera")}</p>
+          ) : (
+            <div className="rounded-yivi relative w-full max-w-[520px] overflow-hidden bg-black">
+              <video
+                ref={video}
+                muted
+                playsInline
+                aria-label={t("ownDocumentScan.video")}
+                className="aspect-video w-full object-cover"
+              />
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-[7%] rounded-xl border-2 border-white/80"
+              />
+            </div>
+          )}
+          <div className="flex flex-wrap items-center justify-center gap-2.5">
+            {!camera.failed && (
+              <Button size="lg" disabled={!camera.ready} onClick={take}>
+                {t("ownDocumentScan.take")}
+              </Button>
+            )}
+            <Button
+              variant={camera.failed ? "primary" : "secondary"}
+              size="lg"
+              onClick={() => file.current?.click()}
+            >
+              {t(
+                camera.failed
+                  ? "ownDocumentScan.uploadOnly"
+                  : "ownDocumentScan.upload",
+              )}
+            </Button>
+            <input
+              ref={file}
+              type="file"
+              accept="image/*"
+              capture="environment"
+              hidden
+              data-own-document-scan-file=""
+              onChange={(event) => void pick(event)}
+            />
+          </div>
+        </>
+      )}
+    </>
+  );
 }
 
 // The wallet's own document scan page, with Regula DocReader: a verify page
@@ -107,15 +210,11 @@ export default function DocumentScan(): React.JSX.Element {
   const scan = useOwnDocumentScanQuery(id);
   const upload = useUploadOwnDocumentScanMutation(id);
   const { mutate: send } = upload;
-  const video = useRef<HTMLVideoElement>(null);
-  const file = useRef<HTMLInputElement>(null);
   // The front, kept while the other side is taken: both are read together.
   const [front, setFront] = useState<string>();
   const [last, setLast] = useState<OwnDocumentScan>();
   const current = last ?? scan.data;
   const state = current?.state;
-  const taking = state === "pending" && !upload.isPending;
-  const camera = useCamera(video, taking);
 
   const locale = scan.data?.locale;
   useEffect(() => {
@@ -128,11 +227,11 @@ export default function DocumentScan(): React.JSX.Element {
   useEffect(() => {
     if (state === undefined) return;
     const message = ownScanMessage(id, { state, resultId });
-    // Any origin: the wallet can be reached under more than one host name,
-    // and the message holds only ids. A page can frame this one only with
-    // the scan's id, and the result id does nothing without the session.
-    if (message && window.parent !== window) {
-      window.parent.postMessage(message, "*");
+    // The embedding page's own origin: the wallet can be reached under more
+    // than one host name.
+    const origin = embedderOrigin();
+    if (message && origin && window.parent !== window) {
+      window.parent.postMessage(message, origin);
     }
   }, [id, state, resultId]);
 
@@ -150,33 +249,7 @@ export default function DocumentScan(): React.JSX.Element {
     [front, send],
   );
 
-  function take(): void {
-    const element = video.current;
-    if (!element || element.videoWidth === 0) return;
-    submit(photoOf(element, element.videoWidth, element.videoHeight));
-  }
-
-  async function pick(
-    event: React.ChangeEvent<HTMLInputElement>,
-  ): Promise<void> {
-    const chosen = event.target.files?.[0];
-    event.target.value = "";
-    if (!chosen) return;
-    const bitmap = await createImageBitmap(chosen);
-    submit(photoOf(bitmap, bitmap.width, bitmap.height));
-    bitmap.close();
-  }
-
-  let problem: string | undefined;
-  if (upload.isError) {
-    const code = errorCode(upload.error);
-    problem =
-      code === SCAN_NOT_FOUND || code === SCAN_OVER
-        ? t("ownDocumentScan.notFound")
-        : t("ownDocumentScan.error");
-  } else if (last?.problem === PROBLEM_NO_DOCUMENT) {
-    problem = t("ownDocumentScan.noDocument");
-  }
+  const problem = problemKey(upload.error, last);
 
   let body: React.JSX.Element;
   if (scan.isPending) {
@@ -207,65 +280,10 @@ export default function DocumentScan(): React.JSX.Element {
         </p>
         {problem && (
           <p role="alert" className={ERROR}>
-            {problem}
+            {t(problem)}
           </p>
         )}
-        {upload.isPending ? (
-          <output className={`${HINT} flex items-center gap-2`}>
-            <span
-              aria-hidden="true"
-              className="text-ink h-5 w-5 animate-spin rounded-full border-2 border-current border-t-transparent"
-            />
-            {t("ownDocumentScan.reading")}
-          </output>
-        ) : (
-          <>
-            {camera.failed ? (
-              <p className={HINT}>{t("ownDocumentScan.noCamera")}</p>
-            ) : (
-              <div className="rounded-yivi relative w-full max-w-[520px] overflow-hidden bg-black">
-                <video
-                  ref={video}
-                  muted
-                  playsInline
-                  aria-label={t("ownDocumentScan.video")}
-                  className="aspect-video w-full object-cover"
-                />
-                <span
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-[7%] rounded-xl border-2 border-white/80"
-                />
-              </div>
-            )}
-            <div className="flex flex-wrap items-center justify-center gap-2.5">
-              {!camera.failed && (
-                <Button size="lg" disabled={!camera.ready} onClick={take}>
-                  {t("ownDocumentScan.take")}
-                </Button>
-              )}
-              <Button
-                variant={camera.failed ? "primary" : "secondary"}
-                size="lg"
-                onClick={() => file.current?.click()}
-              >
-                {t(
-                  camera.failed
-                    ? "ownDocumentScan.uploadOnly"
-                    : "ownDocumentScan.upload",
-                )}
-              </Button>
-              <input
-                ref={file}
-                type="file"
-                accept="image/*"
-                capture="environment"
-                hidden
-                data-own-document-scan-file=""
-                onChange={(event) => void pick(event)}
-              />
-            </div>
-          </>
-        )}
+        <ScanCapture reading={upload.isPending} onPhoto={submit} />
       </>
     );
   }

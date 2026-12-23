@@ -32,22 +32,20 @@ func page(t *testing.T, w, h int) []byte {
 	return buf.Bytes()
 }
 
-func ptr(v int) *int { return &v }
-
 func b64(raw []byte) string { return base64.StdEncoding.EncodeToString(raw) }
 
 // passport is DocReader's answer for a genuine passport's data page of 200
 // by 100, with the given extra text fields.
 func passport(t *testing.T, extra ...textField) processResponse {
 	t.Helper()
-	both := []comparison{{SourceLeft: sourceMRZ, SourceRight: sourceVisual, Status: ptr(checkPassed)}}
+	both := []comparison{{SourceLeft: sourceMRZ, SourceRight: sourceVisual, Status: new(checkPassed)}}
 	fields := []textField{
-		{FieldType: fieldSurname, Value: "MUSTERMANN", ValidityStatus: ptr(checkPassed), ComparisonList: both},
+		{FieldType: fieldSurname, Value: "MUSTERMANN", ValidityStatus: new(checkPassed), ComparisonList: both},
 		{FieldType: fieldSurname, LCID: 1031, Value: "Mustermann"},
-		{FieldType: fieldGivenNames, Value: "ERIKA", ValidityStatus: ptr(checkNotDone), ComparisonList: both},
-		{FieldType: fieldDocumentNumber, Value: "C01X00T47", ValidityStatus: ptr(checkPassed), ComparisonList: both},
-		{FieldType: fieldDateOfBirth, Value: "1964-08-12", ValidityStatus: ptr(checkPassed)},
-		{FieldType: fieldDateOfExpiry, Value: "2027-02-28", ValidityStatus: ptr(checkPassed)},
+		{FieldType: fieldGivenNames, Value: "ERIKA", ValidityStatus: new(checkNotDone), ComparisonList: both},
+		{FieldType: fieldDocumentNumber, Value: "C01X00T47", ValidityStatus: new(checkPassed), ComparisonList: both},
+		{FieldType: fieldDateOfBirth, Value: "1964-08-12", ValidityStatus: new(checkPassed)},
+		{FieldType: fieldDateOfExpiry, Value: "2027-02-28", ValidityStatus: new(checkPassed)},
 		{FieldType: fieldSex, Value: "F"},
 		{FieldType: fieldIssuingStateCode, Value: "D"},
 		{FieldType: fieldNationalityCode, Value: "D"},
@@ -67,8 +65,8 @@ func passport(t *testing.T, extra ...textField) processResponse {
 		}{DocumentType: 11}}},
 		{Status: &status{}},
 	}
-	out.ContainerList.List[3].Status.DetailsOptical.DocType = ptr(checkPassed)
-	out.ContainerList.List[3].Status.DetailsOptical.Security = ptr(checkPassed)
+	out.ContainerList.List[3].Status.DetailsOptical.DocType = new(checkPassed)
+	out.ContainerList.List[3].Status.DetailsOptical.Security = new(checkPassed)
 	return out
 }
 
@@ -153,10 +151,10 @@ func TestResultJudgesTheDocument(t *testing.T) {
 }
 
 func TestResultReportsInvalidFieldsAndDifferingZones(t *testing.T) {
-	differs := []comparison{{SourceLeft: sourceMRZ, SourceRight: sourceVisual, Status: ptr(checkFailed)}}
+	differs := []comparison{{SourceLeft: sourceMRZ, SourceRight: sourceVisual, Status: new(checkFailed)}}
 	r := passport(t,
 		textField{FieldType: fieldPersonalNumber, Value: "1", ComparisonList: differs},
-		textField{FieldType: 9999, Value: "SPECIMEN", ValidityStatus: ptr(checkFailed)},
+		textField{FieldType: 9999, Value: "SPECIMEN", ValidityStatus: new(checkFailed)},
 	).reading()
 	for i := range r.fields {
 		if r.fields[i].FieldType == fieldSex {

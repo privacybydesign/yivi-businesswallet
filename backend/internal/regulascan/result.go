@@ -166,7 +166,7 @@ func (r reading) zones() (match *bool, mismatch []string, diffs []idscan.ZoneDif
 			continue
 		}
 		for _, c := range f.ComparisonList {
-			if !comparesZones(c) || check(c.Status) == checkNotDone {
+			if !comparesZones(c) {
 				continue
 			}
 			compared = true
@@ -186,8 +186,11 @@ func (r reading) zones() (match *bool, mismatch []string, diffs []idscan.ZoneDif
 	return &ok, mismatch, diffs
 }
 
-// comparesZones reports whether c compares the MRZ with the printed text.
+// comparesZones reports whether c compared the MRZ with the printed text.
 func comparesZones(c comparison) bool {
+	if check(c.Status) == checkNotDone {
+		return false
+	}
 	return (c.SourceLeft == sourceMRZ && c.SourceRight == sourceVisual) || (c.SourceLeft == sourceVisual && c.SourceRight == sourceMRZ)
 }
 
