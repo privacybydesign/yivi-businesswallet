@@ -164,7 +164,7 @@ Business Wallet en kan die ook in haar eigen systeem ontvangen.
 | Partij                | Waarvoor                                                                                                           | Welke gegevens                                                 |
 | --------------------- | ------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------- |
 | Scaleway              | De servers waarop de dienst draait, in Amsterdam                                                                   | Alle gegevens, versleuteld opgeslagen waar dat hieronder staat |
-| CM.com                | Foto's van een document maken en controleren, alleen bij controles die daarom vragen                               | Foto's van je document en van je gezicht                       |
+| CM.com                | Foto's van een document maken en controleren, alleen bij controles die daarvoor CM.com gebruiken                   | Foto's van je document en van je gezicht                       |
 | PDOK (Kadaster)       | Een adres opzoeken bij postcode en huisnummer                                                                      | Postcode en huisnummer                                         |
 | Justis (validatie.nl) | Een VOG op echtheid controleren                                                                                    | Het VOG-document                                               |
 | Procolix              | De servers van PostGuard, onze eigen dienst om bestanden versleuteld te versturen, als de organisatie die gebruikt | Het versleutelde bestand en het e-mailadres van de ontvanger   |

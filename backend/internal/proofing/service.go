@@ -212,9 +212,9 @@ type Service struct {
 	readChecks *readThrottle
 	// hostedBaseURL is the public page a hosted link's token is appended to.
 	hostedBaseURL string
-	// documentScanner takes a document photo in the browser; nil sends no
-	// flow that takes one.
-	documentScanner documentScanner
+	// documentScanners take a document photo in the browser, by provider; a
+	// flow whose provider is missing is not sent.
+	documentScanners map[string]documentScanner
 	// dataRequests holds each flow's kind and a data request's matches; nil
 	// makes every flow an identity check.
 	dataRequests dataRequestStore
@@ -694,6 +694,23 @@ func (s *Service) ActivateFlowVersion(ctx context.Context, org Org, id string, v
 	return flow, nil
 }
 
+// checkDocumentProvider refuses a document scan service the wallet does not
+// know, or Regula DocReader for a flow that checks the face in the scan: only
+// ID Scan's page does. A flow without the document photo names none.
+func checkDocumentProvider(in *proofingprovider.FlowSpec) error {
+	if !slices.Contains(in.Steps, stepDocumentPhoto) {
+		in.DocumentProvider = ""
+		return nil
+	}
+	if in.DocumentProvider != "" && !slices.Contains(documentProviders, in.DocumentProvider) {
+		return fmt.Errorf("%w: unknown document provider %q", ErrInvalidInput, in.DocumentProvider)
+	}
+	if in.DocumentProvider == DocumentProviderRegula && in.FaceProvider == faceProviderIDScan {
+		return fmt.Errorf("%w: the face is checked in the document scan only by ID Scan", ErrInvalidInput)
+	}
+	return nil
+}
+
 // normalizeFlow checks what the wallet itself requires of a flow and fixes the
 // face capture to the app: a recipient only has vcmrtd/idem (the engine has no end-user
 // web page yet), while the engine's own default is the browser.
@@ -714,6 +731,9 @@ func normalizeFlow(in proofingprovider.FlowSpec) (proofingprovider.FlowSpec, err
 		return in, err
 	}
 	if err := checkFaceMatchThreshold(in); err != nil {
+		return in, err
+	}
+	if err := checkDocumentProvider(&in); err != nil {
 		return in, err
 	}
 	in.SelfieLocation = ""
@@ -1172,8 +1192,10 @@ func (s *Service) checkPlan(plan requestPlan, channel Channel) error {
 	if plan.employment.asked() && s.employmentChecker == nil {
 		return ErrNoEmploymentChecker
 	}
-	if takesDocumentPhoto(plan.flow) && s.documentScanner == nil {
-		return ErrNoDocumentScanner
+	if takesDocumentPhoto(plan.flow) {
+		if _, err := s.flowScanner(plan.flow); err != nil {
+			return err
+		}
 	}
 	return nil
 }

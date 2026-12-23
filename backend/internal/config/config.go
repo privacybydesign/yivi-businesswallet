@@ -178,6 +178,13 @@ const (
 	// checks as they are (Compose passes an unset one as empty).
 	envIDScanQualityChecks = "ID_SCAN_QUALITY_CHECKS"
 	idScanNoQualityChecks  = "none"
+	// A self-hosted Regula Document Reader web service: the document_photo
+	// step of a flow that picks it, taken on the wallet's own scan page.
+	// REGULA_DOCREADER_URL is what the backend calls; unset leaves such a flow
+	// unsendable. REGULA_DOCREADER_SCENARIO is the processing scenario its
+	// licence allows (FullAuth by default, FullProcess without authenticity).
+	envRegulaDocReaderURL      = "REGULA_DOCREADER_URL"
+	envRegulaDocReaderScenario = "REGULA_DOCREADER_SCENARIO"
 	// envIdentityProofingEDLCSCAPaths is a comma-separated list of the RDW's
 	// eDL CSCA certificate files (PEM or DER), mounted from the ops repo.
 	// Unset trusts no driving licence chip.
@@ -613,6 +620,11 @@ type Config struct {
 	// when SetIDScanQualityChecks.
 	IDScanQualityChecks    []string
 	SetIDScanQualityChecks bool
+	// RegulaDocReaderURL is the Regula Document Reader web service as the
+	// backend reaches it, RegulaDocReaderScenario the scenario it reads with;
+	// empty is the scanner's default.
+	RegulaDocReaderURL      string
+	RegulaDocReaderScenario string
 	// IdentityProofingEDLCSCAPaths are the driving-licence CSCA files the
 	// engine trusts; empty trusts no licence.
 	IdentityProofingEDLCSCAPaths []string
@@ -1019,6 +1031,13 @@ func loadIdentityProofing(c *Config) error {
 	if err := loadIDScan(c); err != nil {
 		return err
 	}
+	c.RegulaDocReaderURL = os.Getenv(envRegulaDocReaderURL)
+	if c.RegulaDocReaderURL != "" {
+		if err := requireAbsoluteHTTPURL(envRegulaDocReaderURL, c.RegulaDocReaderURL); err != nil {
+			return err
+		}
+	}
+	c.RegulaDocReaderScenario = strings.TrimSpace(os.Getenv(envRegulaDocReaderScenario))
 	c.IdentityProofingStubOutcome = os.Getenv(envIdentityProofingStubOutcome)
 	switch c.IdentityProofingStubOutcome {
 	case "", "approved", "rejected", "needs_review":

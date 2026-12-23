@@ -135,6 +135,10 @@ services:
       ID_SCAN_SECRET: ${ID_SCAN_SECRET:-}
       ID_SCAN_API_URL: ${ID_SCAN_API_URL:-}
       ID_SCAN_QUALITY_CHECKS: ${ID_SCAN_QUALITY_CHECKS:-}
+      # A self-hosted Regula DocReader for the document photo; empty disables
+      # it. The `docreader` profile runs one at http://docreader:8080.
+      REGULA_DOCREADER_URL: ${REGULA_DOCREADER_URL:-}
+      REGULA_DOCREADER_SCENARIO: ${REGULA_DOCREADER_SCENARIO:-}
       # Comma-separated eDL CSCA files (from the ops repo); empty trusts no licence.
       IDENTITY_PROOFING_EDL_CSCA_PATHS: ${IDENTITY_PROOFING_EDL_CSCA_PATHS:-}
       # Diploma verification: the validator (`stub` or the real PDF check) and
@@ -164,6 +168,26 @@ services:
       timeout: 3s
       retries: 3
       start_period: 5s
+
+  # Regula Document Reader web service (--profile docreader): reads and judges
+  # the document photos of a flow that picks Regula DocReader. Point the
+  # backend at it with REGULA_DOCREADER_URL=http://docreader:8080. It needs a
+  # Regula licence file, which is a secret: keep it out of the repository
+  # (regula.license is git-ignored) or mount it from elsewhere with
+  # REGULA_DOCREADER_LICENSE. It is not published on the host: only the
+  # backend talks to it, and it keeps no photo it reads.
+  docreader:
+    image: ${REGULA_DOCREADER_IMAGE:-regulaforensics/docreader:latest}
+    profiles: ["docreader"]
+    restart: unless-stopped
+    volumes:
+      - ${REGULA_DOCREADER_LICENSE:-./regula.license}:/app/extBin/unix/regula.license:ro
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8080/api/healthz || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 60s
 
 volumes:
   pgdata17:

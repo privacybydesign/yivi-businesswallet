@@ -255,6 +255,9 @@ const proofingFlowSchema = z.object({
   selfieLocation: z.string().optional(),
   // "regula", "engine", or absent for the proofing service's default.
   faceProvider: z.string().optional(),
+  // The document scan service of the document photo: "idscan", "regula", or
+  // absent for the deployment's default.
+  documentProvider: z.string().optional(),
   // The apps a session may run in ("idem", "yivi"); absent allows both.
   apps: z.array(z.string()).optional(),
   acceptedDocumentTypes: z.array(z.string()).optional(),
@@ -452,6 +455,7 @@ export interface ProofingFlowSpec {
   ageOver?: number;
   attributeReasons?: AttributeReasons;
   faceProvider?: string;
+  documentProvider?: string;
   apps?: string[];
   acceptedDocumentTypes?: string[];
   acceptedIssuingCountries?: string[];
@@ -938,6 +942,8 @@ const proofingFlowCheckSchema = z.object({
   browserOnly: z.boolean(),
   yiviApp: z.boolean(),
   idemApp: z.boolean(),
+  // The document scan services the deployment has, its default first.
+  documentProviders: z.array(z.string()).optional(),
 });
 export type ProofingFlowCheck = z.infer<typeof proofingFlowCheckSchema>;
 
@@ -1801,6 +1807,49 @@ export async function finishProofingDocumentScan(
     schema: z.unknown(),
     method: "POST",
     body: input,
+    signal,
+  });
+}
+
+// A document scan on the wallet's own scan page (Regula DocReader), as its
+// page reads it: pending while it takes photos, completed with the result the
+// page hands its parent, or failed once its uploads are used up.
+const ownDocumentScanSchema = z.object({
+  state: z.enum(["pending", "completed", "failed"]),
+  locale: z.string().optional(),
+  resultId: z.string().optional(),
+  // The document's other side is to be photographed, and sent with the front.
+  needsOtherSide: z.boolean().optional(),
+  // Why the photos were not taken ("no_document"): the person takes another.
+  problem: z.string().optional(),
+});
+export type OwnDocumentScan = z.infer<typeof ownDocumentScanSchema>;
+
+function ownDocumentScanPath(id: string): string {
+  return `/api/v1/document-scans/${encodeURIComponent(id)}`;
+}
+
+export function getOwnDocumentScan(
+  id: string,
+  signal?: AbortSignal,
+): Promise<OwnDocumentScan> {
+  return request(ownDocumentScanPath(id), {
+    schema: ownDocumentScanSchema,
+    signal,
+  });
+}
+
+// Has the photos read: the front, and the back once the scan asked for it,
+// each a JPEG in Base64.
+export function uploadOwnDocumentScan(
+  id: string,
+  photos: { front: string; back?: string },
+  signal?: AbortSignal,
+): Promise<OwnDocumentScan> {
+  return request(`${ownDocumentScanPath(id)}/photos`, {
+    schema: ownDocumentScanSchema,
+    method: "POST",
+    body: photos,
     signal,
   });
 }

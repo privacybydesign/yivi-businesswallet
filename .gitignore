@@ -14,6 +14,8 @@ Thumbs.db
 .env
 .env.*
 !.env*.example
+# The Regula DocReader licence the `docreader` Compose profile mounts.
+*.license
 
 # ---- Logs ----
 *.log

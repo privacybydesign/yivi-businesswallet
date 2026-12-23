@@ -281,8 +281,10 @@ func (s *Service) startHosted(ctx context.Context, req Request, method proofingp
 	if takesDocumentPhoto(flow) != req.DocumentScan {
 		return Sent{}, ErrFlowNotCompletable
 	}
-	if takesDocumentPhoto(flow) && s.documentScanner == nil {
-		return Sent{}, ErrNoDocumentScanner
+	if takesDocumentPhoto(flow) {
+		if _, err := s.flowScanner(flow); err != nil {
+			return Sent{}, err
+		}
 	}
 	// The reference photo was held for this start; a flow that needs one
 	// it lacks (the flow changed since the send) cannot run.

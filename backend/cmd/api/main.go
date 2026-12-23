@@ -63,6 +63,7 @@ import (
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/qerds"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/qerdsprovider"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/registryprovider"
+	"github.com/privacybydesign/yivi-businesswallet/backend/internal/regulascan"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/relyingparty"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/safehttp"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/server"
@@ -107,6 +108,11 @@ const (
 	// idScanHTTPTimeout bounds one ID Scan call: a transaction, a result, or
 	// one document photo.
 	idScanHTTPTimeout = 30 * time.Second
+
+	// regulaDocReaderHTTPTimeout bounds DocReader reading a document's photos,
+	// which takes it seconds, and regulaDocReaderProbeTimeout its ping.
+	regulaDocReaderHTTPTimeout  = 60 * time.Second
+	regulaDocReaderProbeTimeout = 5 * time.Second
 
 	// heldStatusRecheckEvery is how often held credentials' status lists are
 	// re-read: issuers publish revocations on the scale of hours, not seconds.
@@ -836,6 +842,9 @@ type wiring struct {
 	yiviCSCHandler  *yivicsc.Handler
 	proofingHandler *proofing.Handler
 	proofingApp     server.Registerer
+	// documentScanApp is the wallet's own document scan page's endpoints, with
+	// Regula DocReader.
+	documentScanApp server.Registerer
 	exportHandler   *export.Handler
 }
 
@@ -1537,13 +1546,31 @@ func (w *wiring) buildProofing(ctx context.Context) error {
 	// its key no such flow is sent.
 	if cfg.IDScanKeyID != "" {
 		scanner := idscan.New(cfg.IDScanKeyID, cfg.IDScanSecret, cfg.IDScanAPIURL, &http.Client{Timeout: idScanHTTPTimeout})
-		proofingService.SetDocumentScanner(scanner)
+		proofingService.SetDocumentScanner(proofing.DocumentProviderIDScan, scanner)
 		// Scans still run on the account's current checks if CM can't be reached.
 		if cfg.SetIDScanQualityChecks {
 			if err := scanner.SetQualityChecks(ctx, cfg.IDScanQualityChecks); err != nil {
 				slog.ErrorContext(ctx, "ID Scan quality checks not set", slog.String("error", err.Error()))
 			}
 		}
+	}
+	// A flow may take it through a self-hosted Regula DocReader instead, on the
+	// wallet's own scan page. A scan's result waits sealed for its request.
+	w.documentScanApp = noRoutes{}
+	if cfg.RegulaDocReaderURL != "" {
+		if proofingCipher == nil {
+			return errors.New("REGULA_DOCREADER_URL needs IDENTITY_PROOFING_ENCRYPTION_KEY: it seals a document scan's result")
+		}
+		reader := regulascan.NewClient(cfg.RegulaDocReaderURL, cfg.RegulaDocReaderScenario, &http.Client{Timeout: regulaDocReaderHTTPTimeout})
+		// DocReader loads its databases for a while after it starts: a scan
+		// taken before it answers fails, the API does not wait for it.
+		if err := probe(ctx, regulaDocReaderProbeTimeout, reader); err != nil {
+			slog.WarnContext(ctx, "Regula DocReader does not answer yet", slog.String("error", err.Error()))
+		}
+		scanner := regulascan.NewScanner(reader, regulascan.NewStore(w.pool), proofingCipher, cfg.AppBaseURL)
+		proofingService.SetDocumentScanner(proofing.DocumentProviderRegula, scanner)
+		w.documentScanApp = regulascan.NewHandler(scanner)
+		startPruner(proofingJobs, "identity_proofing_regula_scans", cfg.SessionPruneEvery, scanner.Prune)
 	}
 	// An external person's session keeps its personal data for the org's data retention.
 	startPruner(proofingJobs, "identity_proofing_purge", cfg.SessionPruneEvery, proofingService.PurgeDue)
@@ -1652,6 +1679,7 @@ func (w *wiring) httpServer() *http.Server {
 		w.signingAPIHandler,
 		w.proofingHandler,
 		w.proofingApp,
+		w.documentScanApp,
 		w.exportHandler,
 		events.NewHandler(w.events, w.requireUser, w.orgHandler.Authorize),
 	}

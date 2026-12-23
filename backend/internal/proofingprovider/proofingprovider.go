@@ -45,6 +45,10 @@ type FlowSpec struct {
 	// the browser, with the document photo), or empty for the engine's
 	// default (Regula when configured).
 	FaceProvider string `json:"faceProvider,omitempty"`
+	// DocumentProvider is the document scan service the document_photo step
+	// is taken through: "idscan" (CM.com's ID Scan), "regula" (a self-hosted
+	// Regula DocReader), or empty for the deployment's default.
+	DocumentProvider string `json:"documentProvider,omitempty"`
 	// Apps are the apps a session may run in ("idem", "yivi"); empty allows
 	// every app the flow suits.
 	Apps []string `json:"apps,omitempty"`

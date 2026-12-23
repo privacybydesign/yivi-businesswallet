@@ -963,7 +963,7 @@ export function Session({
   );
 }
 
-// The ID scan's frame: CM.com's page needs at least this width, and this
+// The ID scan's frame: the scan page needs at least this width, and this
 // height fits its steps. On a narrower screen it takes the full width.
 const DOCUMENT_SCAN_FRAME_MIN_WIDTH = 650;
 const DOCUMENT_SCAN_FRAME_HEIGHT = 600;
@@ -973,7 +973,8 @@ const DOCUMENT_SCAN_FRAME_HEIGHT = 600;
 export const DOCUMENT_SCAN_WIDE_PAGE =
   "has-[[data-document-scan]]:max-w-[730px]";
 
-// The document photo, taken in the browser on CM.com's ID scan page, embedded
+// The document photo, taken in the browser on the scan page (CM.com's, or
+// the wallet's own for Regula DocReader), embedded
 // here: the page posts this one its transaction and result when done
 // (documentScanMessage), and the result is handed to the backend once.
 function DocumentScanStep({
@@ -1019,7 +1020,7 @@ function DocumentScanStep({
       )
       .finally(() => setStarting(false));
   }, [startScan, locale]);
-  // Started as the step shows, so CM's page loads while the person reads
+  // Started as the step shows, so the scan page loads while the person reads
   // what to do; once only, as each start is a new transaction.
   const started = useRef(false);
   useEffect(() => {
@@ -1119,7 +1120,7 @@ function DocumentScanStep({
               className="rounded-yivi border-line h-full w-full border"
             />
           )}
-          {/* Until CM's page has loaded, so the step never looks stuck. */}
+          {/* Until the scan page has loaded, so the step never looks stuck. */}
           {!loaded && (
             <output className="rounded-yivi border-line bg-surface absolute inset-0 flex flex-col items-center justify-center gap-3 border">
               <span
