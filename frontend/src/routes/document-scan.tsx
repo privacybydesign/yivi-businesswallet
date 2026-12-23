@@ -128,11 +128,10 @@ export default function DocumentScan(): React.JSX.Element {
   useEffect(() => {
     if (state === undefined) return;
     const message = ownScanMessage(id, { state, resultId });
-    // Any origin: the wallet can be reached under more than one host name,
-    // and the message holds only ids. A page can frame this one only with
-    // the scan's id, and the result id does nothing without the session.
+    // Only to the wallet's own origin: the page that embeds this one is the
+    // wallet's on-screen or hosted page, which shares it.
     if (message && window.parent !== window) {
-      window.parent.postMessage(message, "*");
+      window.parent.postMessage(message, window.location.origin);
     }
   }, [id, state, resultId]);
 
