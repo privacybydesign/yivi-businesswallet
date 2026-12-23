@@ -37,6 +37,7 @@ func toDefinition(tenantID, flowID string, in pp.FlowSpec) flow.FlowDefinition {
 	fd := flow.FlowDefinition{
 		ID: flowID, TenantID: tenantID, Name: in.Name, Steps: toSteps(in.Steps),
 		SelfieLocation: flow.StepLocation(in.SelfieLocation), FaceProvider: flow.FaceProvider(in.FaceProvider),
+		DocumentProvider:      flow.DocumentProvider(in.DocumentProvider),
 		AcceptedDocumentTypes: in.AcceptedDocumentTypes, AcceptedIssuingCountries: in.AcceptedIssuingCountries,
 		RequiredAssuranceLevel: flow.AssuranceLevel(in.RequiredAssuranceLevel),
 		BSNPolicy:              privacyBSN(in.BSNPolicy), KeepFacePhotos: in.KeepFacePhotos, BlurBSN: in.BlurBSN,
@@ -77,6 +78,7 @@ func toFlow(fd flow.FlowDefinition) pp.Flow {
 	spec := pp.FlowSpec{
 		Name: fd.Name, RequestedAttributes: requestedAttributesOf(fd), AttributeReasons: fd.AttributeReasons,
 		SelfieLocation: string(fd.EffectiveSelfieLocation()), FaceProvider: string(fd.FaceProvider),
+		DocumentProvider:      string(fd.DocumentProvider),
 		AcceptedDocumentTypes: fd.AcceptedDocumentTypes, AcceptedIssuingCountries: fd.AcceptedIssuingCountries,
 		RequiredAssuranceLevel: string(fd.RequiredAssuranceLevel), BSNPolicy: string(fd.BSNPolicy),
 		KeepFacePhotos: fd.KeepFacePhotos, BlurBSN: fd.BlurBSN, RetentionOverrideSeconds: int(fd.RetentionOverride / time.Second),

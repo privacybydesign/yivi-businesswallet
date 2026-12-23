@@ -304,6 +304,24 @@ export const FACE_PROVIDERS = ["regula", "idscan"] as const;
 export type FaceProvider = (typeof FACE_PROVIDERS)[number];
 export const FACE_PROVIDER_ID_SCAN: FaceProvider = "idscan";
 
+// The services that take the document photo. "" on a draft is the
+// deployment's default: the first one it has.
+export const DOCUMENT_PROVIDERS = ["idscan", "regula"] as const;
+export type DocumentProvider = (typeof DOCUMENT_PROVIDERS)[number];
+// Regula DocReader reads the document only: the face is checked in the scan
+// by ID Scan alone.
+export const DOCUMENT_PROVIDER_REGULA: DocumentProvider = "regula";
+
+// The service a draft's document photo is taken through, among the ones the
+// deployment has (its default first; every one while it is not known).
+export function draftDocumentProvider(
+  draft: Pick<ProofingFlowDraft, "documentProvider">,
+  available: readonly string[] | undefined,
+): DocumentProvider {
+  if (draft.documentProvider !== "") return draft.documentProvider;
+  return oneOf(DOCUMENT_PROVIDERS, available?.[0]) || DOCUMENT_PROVIDERS[0];
+}
+
 // Whether the draft checks the face in the document scan: ID Scan's liveness
 // check and match, which only run with the document photo.
 export function scansFace(draft: ProofingFlowDraft): boolean {
@@ -403,7 +421,9 @@ export function scanDocuments(flow: {
 export function scanDocumentKinds(
   documents: readonly string[],
 ): DocumentKind[] {
-  const kinds = DOCUMENT_KINDS.filter((kind) => documents.includes(kind));
+  const kinds = DOCUMENT_KINDS.filter((kind) =>
+    documents.some((type) => documentKindOf(type) === kind),
+  );
   return kinds.length === 0 ? [...DOCUMENT_KINDS] : kinds;
 }
 
@@ -422,6 +442,8 @@ export interface ProofingFlowDraft {
   chipAuthentication: boolean;
   liveness: boolean;
   faceProvider: FaceProvider;
+  // The service the document photo is taken through; "" the deployment's.
+  documentProvider: Inherit<DocumentProvider>;
   // The apps a session may run in. Neither is a flow the browser runs alone;
   // the Idem app's steps (the chip read, the face in the app) need it ticked.
   idemApp: boolean;
@@ -681,6 +703,7 @@ export function emptyFlowDraft(): ProofingFlowDraft {
     chipAuthentication: false,
     liveness: false,
     faceProvider: FACE_PROVIDERS[0],
+    documentProvider: "",
     idemApp: true,
     yiviApp: true,
     personalData: false,
@@ -736,6 +759,7 @@ export function draftFromFlow(flow: EditableFlow): ProofingFlowDraft {
     chipAuthentication: checks.has(CHECK_CHIP_AUTH),
     liveness: checks.has(CHECK_LIVENESS),
     faceProvider: oneOf(FACE_PROVIDERS, flow.faceProvider) || FACE_PROVIDERS[0],
+    documentProvider: oneOf(DOCUMENT_PROVIDERS, flow.documentProvider),
     // A flow naming no app runs in either, or in none when the browser runs
     // it alone.
     idemApp: flow.apps?.length
@@ -977,6 +1001,9 @@ function applyDraftOverrides(
     spec.faceProvider = scansFace(draft)
       ? FACE_PROVIDER_ID_SCAN
       : FACE_PROVIDERS[0];
+  }
+  if (draft.documentPhoto && draft.documentProvider !== "") {
+    spec.documentProvider = draft.documentProvider;
   }
   // Both apps, or none for a flow the browser runs alone, name no app.
   if (draft.idemApp !== draft.yiviApp) {

@@ -88,8 +88,10 @@ func TestCreateTransaction(t *testing.T) {
 			// personal number makes ID Scan ask for it, so only a flow
 			// that keeps the BSN desires it.
 			desired, has := scan["desiredFields"].([]any)
-			if scan["requireBothSides"] != true || has != redact || has && (len(desired) != 1 || desired[0] != fieldPersonalNumber) {
-				t.Errorf("documentScan = %v, want both sides and the personal number desired %v", scan, redact)
+			// Left out, requireBothSides has ID Scan ask both sides of a card and
+			// a passport's front; sent, it counts for every document.
+			if _, sides := scan["requireBothSides"]; sides || has != redact || has && (len(desired) != 1 || desired[0] != fieldPersonalNumber) {
+				t.Errorf("documentScan = %v, want no requireBothSides and the personal number desired %v", scan, redact)
 			}
 			// The BSN is printed as the personal number, and on an older
 			// Dutch document in the MRZ too. The signature goes with it.

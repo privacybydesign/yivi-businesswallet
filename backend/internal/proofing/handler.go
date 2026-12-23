@@ -330,6 +330,9 @@ type flowCheckResponse struct {
 	BrowserOnly bool `json:"browserOnly"`
 	YiviApp     bool `json:"yiviApp"`
 	IdemApp     bool `json:"idemApp"`
+	// DocumentProviders are the document scan services this deployment has
+	// for the document photo, its default first: the editor offers those.
+	DocumentProviders []string `json:"documentProviders"`
 }
 
 // checkFlow answers what saving the body as a new flow, or as the next
@@ -346,6 +349,7 @@ func (h *Handler) checkFlow(w http.ResponseWriter, r *http.Request) error {
 	}
 	respond.JSON(w, r, http.StatusOK, flowCheckResponse{
 		BrowserOnly: check.Flow.BrowserOnly, YiviApp: check.YiviApp, IdemApp: check.IdemApp,
+		DocumentProviders: append([]string{}, h.service.DocumentProviders()...),
 	})
 	return nil
 }
@@ -1262,7 +1266,7 @@ var errorResponses = []struct {
 	{diploma.ErrTrustUnavailable, sealCheckUnavailable},
 	{diploma.ErrRevocationUnavailable, sealCheckUnavailable},
 	{ErrDocumentScanNeedsPage, respond.APIError{Status: http.StatusUnprocessableEntity, Code: "document_scan_needs_page", Message: "this flow photographs the document, which is done on a page: show the session on screen or send a hosted link"}},
-	{ErrNoDocumentScanner, respond.APIError{Status: http.StatusConflict, Code: "no_document_scanner", Message: "this deployment takes no document photo; set ID_SCAN_KEY_ID and ID_SCAN_SECRET on the server"}},
+	{ErrNoDocumentScanner, respond.APIError{Status: http.StatusConflict, Code: "no_document_scanner", Message: "this deployment lacks the document scan service of this flow; set ID_SCAN_KEY_ID and ID_SCAN_SECRET (CM.com ID Scan) or REGULA_DOCREADER_URL (Regula DocReader) on the server"}},
 	{ErrDocumentScanNotAsked, respond.APIError{Status: http.StatusConflict, Code: "document_scan_not_asked", Message: "this session takes no document photo"}},
 	{ErrDocumentScanDone, respond.APIError{Status: http.StatusConflict, Code: "document_scan_done", Message: "the document photo is in already"}},
 	{ErrDocumentScanMismatch, respond.APIError{Status: http.StatusConflict, Code: "document_scan_mismatch", Message: "this is not the document scan the session started last"}},

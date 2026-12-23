@@ -70,11 +70,15 @@ export type SignerKind = (typeof SIGNER_KIND)[keyof typeof SIGNER_KIND];
 // Where a signer's visible marks land. A signature placement becomes the visible
 // appearance of that signer's own PAdES signature (so there is at most one); a paraph
 // is their initials on one page, and "on every page" is sent as one placement per
-// page. The rectangle is in PDF user-space points with the origin at the page's
+// page. A date placement has the day the signer signed written into it, and a
+// datetime one the day and the time; a signer has at most one of those two. The
+// rectangle is in PDF user-space points with the origin at the page's
 // bottom-left — the space the backend stores and stamps in.
 export const PLACEMENT_KIND = {
   signature: "signature",
   paraph: "paraph",
+  date: "date",
+  datetime: "datetime",
 } as const;
 export type PlacementKind =
   (typeof PLACEMENT_KIND)[keyof typeof PLACEMENT_KIND];
@@ -110,6 +114,8 @@ export const signerSchema = z.object({
   signedAt: z.string().optional(),
   declinedAt: z.string().optional(),
   declineReason: z.string().optional(),
+  // When the requester or an admin last reminded this signer.
+  lastRemindedAt: z.string().optional(),
 });
 export type Signer = z.infer<typeof signerSchema>;
 
@@ -133,6 +139,9 @@ export const signingRequestSchema = z.object({
   signers: z.array(signerSchema).nullable().default([]),
   createdAt: z.string(),
   completedAt: z.string().optional(),
+  // Whether the member reading this may send the signers a reminder: they made
+  // the request or are an admin, and a signer is being waited on.
+  canRemind: z.boolean().default(false),
 });
 export type SigningRequest = z.infer<typeof signingRequestSchema>;
 
@@ -191,11 +200,17 @@ function base(slug: string): string {
   return `/api/v1/orgs/${encodeURIComponent(slug)}/signing`;
 }
 
-export const signingAvailabilitySchema = z.object({ available: z.boolean() });
+export const signingAvailabilitySchema = z.object({
+  available: z.boolean(),
+  // Whether the org can send mail. Signers are asked to sign by e-mail, so a new
+  // request needs it.
+  mailConfigured: z.boolean().default(true),
+});
 export type SigningAvailability = z.infer<typeof signingAvailabilitySchema>;
 
 // getSigningAvailability reports whether a signing provider is configured for the
-// org. It is member-safe (unlike the admin-only CSC settings), so it gates the
+// org, and whether the org can send the mail a new request depends on. It is
+// member-safe (unlike the admin-only CSC and e-mail settings), so it gates the
 // signing nav item for every member who can actually use the feature.
 export function getSigningAvailability(
   slug: string,
@@ -306,7 +321,27 @@ export async function getPendingSigningRequests(
   return page.requests ?? [];
 }
 
-// listSigningRequests returns the org-wide signing-request history, cursor-paginated.
+export const signingRemindedSchema = z.object({
+  sent: z.number(),
+  failed: z.number(),
+});
+export type SigningReminded = z.infer<typeof signingRemindedSchema>;
+
+// remindSigners mails the signers a request is still waiting on once more. Only
+// the member who made the request or an admin may; the answer counts the signers
+// mailed and the ones that could not be reached.
+export function remindSigners(
+  slug: string,
+  id: string,
+): Promise<SigningReminded> {
+  return request(`${base(slug)}/requests/${encodeURIComponent(id)}/remind`, {
+    schema: signingRemindedSchema,
+    method: "POST",
+  });
+}
+
+// listSigningRequests returns the signing requests the caller may read, cursor-
+// paginated: all of the org's for an admin, their own (made or to sign) otherwise.
 export function listSigningRequests(
   slug: string,
   cursor?: string,

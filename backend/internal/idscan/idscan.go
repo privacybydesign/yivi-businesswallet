@@ -262,11 +262,10 @@ type createSettings struct {
 }
 
 type documentScanSettings struct {
-	CaptureSources   []string `json:"captureSources"`
-	RequireBothSides bool     `json:"requireBothSides"`
-	DesiredFields    []string `json:"desiredFields,omitempty"`
-	RedactFields     []string `json:"redactFields,omitempty"`
-	MinimumAge       *int     `json:"minimumAge,omitempty"`
+	CaptureSources []string `json:"captureSources"`
+	DesiredFields  []string `json:"desiredFields,omitempty"`
+	RedactFields   []string `json:"redactFields,omitempty"`
+	MinimumAge     *int     `json:"minimumAge,omitempty"`
 }
 
 type createResponse struct {
@@ -277,16 +276,16 @@ type createResponse struct {
 // CreateTransaction starts a document scan in locale, whose page the wallet
 // embeds: it posts the parent page the transaction's id, state and result id
 // when done. Only the camera counts, so no stored picture stands in for the
-// document; both sides are asked of a document that has two, and with
-// opts.PersonalNumber the page holding the personal number of one whose data
-// page lacks it (a Dutch passport's BSN is on the back). With
-// opts.MinimumAge ID Scan refuses a holder too young. allowedExpiration and
-// validateFields are left out: with them ID Scan stopped recognising a
-// document it otherwise reads (unknown_type_front), so the engine refuses an
-// expired document or an invalid field from the result instead.
+// document. requireBothSides is left out: ID Scan then asks both sides of a
+// card and a passport's front, and with opts.PersonalNumber the page holding
+// the personal number of one whose data page lacks it (a Dutch passport's BSN
+// is on the back). With opts.MinimumAge ID Scan refuses a holder too young.
+// allowedExpiration and validateFields are left out: with them ID Scan stopped
+// recognising a document it otherwise reads (unknown_type_front), so the engine
+// refuses an expired document or an invalid field from the result instead.
 func (c *Client) CreateTransaction(ctx context.Context, locale string, opts ScanOptions) (Transaction, error) {
 	settings := documentScanSettings{
-		CaptureSources: []string{captureCamera}, RequireBothSides: true,
+		CaptureSources: []string{captureCamera},
 	}
 	if opts.PersonalNumber {
 		settings.DesiredFields = []string{fieldPersonalNumber}

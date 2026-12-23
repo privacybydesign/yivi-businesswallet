@@ -881,6 +881,20 @@ const (
 	faceProviderIDScan = "idscan"
 )
 
+// The document scan services a flow's document photo is taken through.
+const (
+	// DocumentProviderIDScan is CM.com's ID Scan, on its own page.
+	DocumentProviderIDScan = "idscan"
+	// DocumentProviderRegula is a self-hosted Regula DocReader, on the
+	// wallet's own scan page. It runs no face check.
+	DocumentProviderRegula = "regula"
+)
+
+// documentProviders are the values a flow's document provider takes, the
+// deployment's default for a flow that names none first: ID Scan when it has
+// it, as before a flow could choose.
+var documentProviders = []string{DocumentProviderIDScan, DocumentProviderRegula}
+
 // faceProviders are the values the wallet sets on a flow's face provider. It
 // always names one, so a flow never depends on the engine's default: Regula
 // in the Idem app, or ID Scan with the document photo.

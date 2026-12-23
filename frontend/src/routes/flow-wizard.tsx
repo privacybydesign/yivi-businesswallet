@@ -10,6 +10,7 @@ import type { ProofingFlow, ProofingFlowSpec } from "../api/identity-proofing";
 import {
   askedStepReasons,
   draftFromFlow,
+  draftSteps,
   flowDraftError,
   flowSpecFromDraft,
   identityRequired,
@@ -25,18 +26,19 @@ import {
   wizardDraft,
   wizardModes,
   wizardStateFromDraft,
+  withBuiltDraft,
   withCheck,
   WIZARD_STEPS,
 } from "../lib/flow-wizard";
 import type {
   ErrorTarget,
-  ReviewSection,
   WizardChoices,
   WizardState,
   WizardStep,
 } from "../lib/flow-wizard";
 import { useOrganizationQuery } from "../api/organization.queries";
 import { SUPPORTED_LANGUAGES } from "../i18n";
+import { ConfirmDialog } from "../ui";
 import { ERROR } from "./flow-editor-parts";
 import {
   ChangesBox,
@@ -63,12 +65,16 @@ import {
 import { savedModesOf, useFlowSave } from "./flow-wizard-save";
 import {
   ExplainStep,
-  LevelStep,
+  HowStep,
+  LevelPart,
   NameField,
   NeedsStep,
+  PrivacyPart,
+  STEP_HEADING_ID,
   StartStep,
 } from "./flow-wizard-steps";
 import type { StepProps } from "./flow-wizard-steps";
+import { UnsavedChanges } from "./unsaved-changes";
 
 export type EditorMode = { kind: "new" } | { kind: "edit"; flow: EditableFlow };
 
@@ -76,11 +82,21 @@ export type EditorMode = { kind: "new" } | { kind: "edit"; flow: EditableFlow };
 const CHECK_DELAY_MS = 300;
 
 // Scrolls to an element once React has drawn it, and focuses a field.
-function revealLater(id: string, focus: boolean): void {
+function revealLater(id: string): void {
   requestAnimationFrame(() => {
     const element = document.getElementById(id);
     element?.scrollIntoView({ behavior: "smooth", block: "center" });
-    if (focus) element?.focus({ preventScroll: true });
+    element?.focus({ preventScroll: true });
+  });
+}
+
+// Shows a step from its top, its heading focused for a screen reader.
+function revealStep(): void {
+  requestAnimationFrame(() => {
+    // The wizard opens the page, under a top bar that sticks: only the
+    // page's top shows the wizard's top.
+    window.scrollTo({ top: 0 });
+    document.getElementById(STEP_HEADING_ID)?.focus({ preventScroll: true });
   });
 }
 
@@ -129,11 +145,19 @@ export function FlowWizard({
       : newWizardState(),
   );
   const [state, setState] = useState<WizardState>(original);
+  const [opened] = useState(() =>
+    editing ? original : withBuiltDraft(original),
+  );
+  const [saved, setSaved] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
   // Editing opens on the review; Change opens one step from there.
   const [step, setStep] = useState<WizardStep>(
     editing ? "review" : WIZARD_STEPS[0],
   );
-  const [openSection, setOpenSection] = useState<ReviewSection | null>(null);
+  const last = WIZARD_STEPS.length - 1;
+  const [furthest, setFurthest] = useState(editing ? last : 0);
+  // The step Continue was refused on, which then lists what is missing.
+  const [refusedOn, setRefusedOn] = useState<WizardStep | null>(null);
   const stepLabel = useStepLabel(editing !== null);
   const local = resolveFlow(state);
   const modes = wizardModes(state, local);
@@ -142,16 +166,27 @@ export function FlowWizard({
   // alone: its answer on the apps, and its refusal, win.
   // Debounced as text: a new object each render would re-arm the timer, and
   // its update re-render the wizard, for ever.
+  // Not while a question is open or nothing is ticked: the service would
+  // refuse the flow with the wizard's own problem, in raw text.
+  const open =
+    local.methodOpen ||
+    local.faceWhereOpen ||
+    local.countriesOpen ||
+    local.appsOpen ||
+    draftSteps(draft).length === 0;
   const specJson = useDebouncedValue(
-    JSON.stringify(flowSpecFromDraft(draft, askedStepReasons(modes))),
+    open
+      ? ""
+      : JSON.stringify(flowSpecFromDraft(draft, askedStepReasons(modes))),
     CHECK_DELAY_MS,
   );
   const spec = useMemo(
-    () => JSON.parse(specJson) as ProofingFlowSpec,
+    () => (specJson === "" ? null : (JSON.parse(specJson) as ProofingFlowSpec)),
     [specJson],
   );
   const check = useProofingFlowCheckQuery(slug, saving.flowId, spec);
-  const resolved = withCheck(local, check.data);
+  // The answer kept while a question is open is an earlier flow's.
+  const resolved = open ? local : withCheck(local, check.data);
   const refusal = isRefusal(check.error)
     ? proofingErrorMessage(check.error, t)
     : null;
@@ -165,17 +200,19 @@ export function FlowWizard({
   const journey = useJourney(state, resolved, draft, keep);
   const onReview = step === "review";
 
-  // Opens where a problem is fixed: its step, its section of the review, or
-  // the field itself.
-  function fix(target: ErrorTarget, field?: string): void {
-    setStep(target.step);
-    setOpenSection(target.section ?? null);
-    const section = target.section && `flow-section-${target.section}`;
-    const id = field ?? section;
-    if (id) revealLater(id, field !== undefined);
+  // Opens a step from its top, or at one of its parts.
+  function goTo(next: WizardStep, part?: string): void {
+    setStep(next);
+    if (part === undefined) revealStep();
+    else revealLater(part);
   }
 
-  const { conflicts, problems } = flowProblems({
+  // Opens where a problem is fixed: its step, or the field itself.
+  function fix(target: ErrorTarget, field?: string): void {
+    goTo(target.step, field);
+  }
+
+  const { problems } = flowProblems({
     resolved,
     draft,
     invalid,
@@ -185,11 +222,24 @@ export function FlowWizard({
     t,
     fix,
   });
-  // Reasons count in the aside only from Explain on: before that they are
-  // not written yet.
-  const counted = step === "explain" || onReview ? problems : conflicts;
+  // The aside names only what a step opened so far can fix.
+  const counted = problems.filter(
+    (problem) => WIZARD_STEPS.indexOf(problem.step) <= furthest,
+  );
+  const missing = problems.filter((problem) => problem.step === step);
+
+  function next(): void {
+    if (missing.length > 0) {
+      setRefusedOn(step);
+      return;
+    }
+    const index = WIZARD_STEPS.indexOf(step) + 1;
+    setFurthest(Math.max(furthest, index));
+    goTo(WIZARD_STEPS[index]);
+  }
 
   const changed = editing !== null && wizardChanged(original, state);
+  const dirty = !saving.pending && !saved && wizardChanged(opened, state);
   const changes = editing
     ? flowChanges(
         flowFacts(original, settings.data, t, i18n.language),
@@ -220,7 +270,7 @@ export function FlowWizard({
     updateDraft,
     settings: settings.data,
     locales,
-    goTo: setStep,
+    goTo,
   };
   const nameError =
     invalid === "name" ? t("identityProofingFlows.wizard.errors.name") : null;
@@ -235,30 +285,38 @@ export function FlowWizard({
           t,
         );
 
+  function cancel(): void {
+    if (dirty) setCancelling(true);
+    else onDone();
+  }
+
   function submit(): void {
     if (problems.length > 0) {
       problems[0].fix();
       return;
     }
     saving.save(draft, modes, requiresIdentity, (flow) => {
+      setSaved(true);
       onSaved?.(flow);
       onDone();
     });
   }
 
-  const countKey = editing
-    ? "identityProofingFlows.wizard.review.problemCountEdit"
-    : "identityProofingFlows.wizard.review.problemCount";
-  const sideProblem =
-    counted.length === 0
-      ? null
-      : {
-          text: t(countKey, { count: counted.length }),
-          fix: counted[0].fix,
-        };
-
   return (
-    <div className="flex flex-wrap items-start gap-6">
+    <div className="@container flex flex-wrap items-start gap-6">
+      <UnsavedChanges
+        dirty={dirty}
+        message={t("identityProofingFlows.wizard.unsaved")}
+      />
+      {cancelling && (
+        <ConfirmDialog
+          title={t("settings.unsaved.title")}
+          message={t("identityProofingFlows.wizard.unsaved")}
+          confirmLabel={t("settings.unsaved.leave")}
+          onClose={() => setCancelling(false)}
+          onConfirm={onDone}
+        />
+      )}
       <section
         aria-label={stepLabel(step)}
         className="bg-surface border-line rounded-card flex min-w-0 flex-[999_1_560px] flex-col border"
@@ -266,19 +324,22 @@ export function FlowWizard({
         <WizardTop
           editing={editing}
           step={step}
-          goTo={setStep}
+          furthest={furthest}
+          goTo={goTo}
           stepLabel={stepLabel}
         />
         <div className="flex flex-col gap-5.5 p-5 sm:p-7">
           <Notices notices={notices} />
-          {step === "start" && (
+          {step === "start" && editing === null && (
             <StartStep {...stepProps} nameError={nameError} />
           )}
-          {step === "level" && <LevelStep {...stepProps} />}
+          {step === "start" && <LevelPart {...stepProps} />}
           {step === "needs" && <NeedsStep {...stepProps} />}
+          {step === "how" && <HowStep {...stepProps} />}
           {step === "explain" && (
             <ExplainStep {...stepProps} orgName={org.data?.name ?? ""} />
           )}
+          {step === "explain" && <PrivacyPart {...stepProps} />}
           {onReview && editing && (
             <NameField
               draft={state.draft}
@@ -288,7 +349,11 @@ export function FlowWizard({
           )}
           {onReview && (
             <div className="flex items-center gap-2">
-              <h2 className="font-display text-[20px] font-bold">
+              <h2
+                id={STEP_HEADING_ID}
+                tabIndex={-1}
+                className="font-display text-[20px] font-bold outline-none"
+              >
                 {headingText(resolved, editing !== null, t)}
               </h2>
               <InfoTip
@@ -306,14 +371,9 @@ export function FlowWizard({
             <ChangesBox changes={changes} version={editing.version} />
           )}
           {onReview && <ProblemList problems={problems} />}
-          {onReview && (
-            <Review
-              {...stepProps}
-              journey={journey}
-              keep={keep}
-              openSection={openSection}
-              setOpenSection={setOpenSection}
-            />
+          {onReview && <Review {...stepProps} journey={journey} keep={keep} />}
+          {!onReview && refusedOn === step && (
+            <ProblemList problems={missing} />
           )}
         </div>
         {saving.errors.map((message) => (
@@ -328,11 +388,13 @@ export function FlowWizard({
         <WizardFooter
           editing={editing}
           step={step}
-          goTo={setStep}
-          onCancel={onDone}
+          returning={furthest === last}
+          goTo={goTo}
+          onNext={next}
+          onCancel={cancel}
           onSave={submit}
           pending={saving.pending}
-          blocked={problems.length > 0 || (editing !== null && !changed)}
+          blocked={editing !== null && !changed}
         />
       </section>
 
@@ -342,7 +404,7 @@ export function FlowWizard({
           resolved={resolved}
           journey={journey}
           keep={keep}
-          problem={sideProblem}
+          problems={counted}
         />
       )}
     </div>

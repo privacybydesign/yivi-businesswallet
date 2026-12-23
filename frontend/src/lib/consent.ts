@@ -6,7 +6,8 @@ import {
   STEP_DOCUMENT_PHOTO,
   documentKindOf,
 } from "./identity-proofing";
-import type { DocumentKind } from "./identity-proofing";
+import type { DocumentKind, RequestedAttribute } from "./identity-proofing";
+import type { IconName } from "../ui/icon";
 
 // What a person may confirm their identity with: the registered personal data
 // (BRP), which the Yivi app shares, or a document.
@@ -252,3 +253,25 @@ export function joinSources(
 ): string {
   return new Intl.ListFormat(language, { type: "disjunction" }).format(names);
 }
+
+// The steps after the identity check that the consent screen lists as data.
+export type ConsentExtra = "address" | "diplomas" | "employment";
+
+// The icon beside each item the consent screen can list. No two share one, so
+// a person tells the items apart at a glance.
+export const CONSENT_ICONS: Record<
+  RequestedAttribute | ConsentExtra,
+  IconName
+> = {
+  dg1: "personal",
+  age_over: "birthdate",
+  dg11: "number",
+  dg2: "portrait",
+  chip_checks: "lock",
+  document_image: "id_card",
+  selfie: "camera",
+  biometrics: "valid",
+  address: "home",
+  diplomas: "flag",
+  employment: "briefcase",
+};

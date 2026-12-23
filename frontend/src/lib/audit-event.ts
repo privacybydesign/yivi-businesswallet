@@ -94,6 +94,7 @@ const ACTION_VISUAL: Record<string, { icon: IconName; tone: AuditTone }> = {
   "signing.delivered": { icon: "email", tone: "green" },
   "signing.failed": { icon: "warning", tone: "red" },
   "signing.declined": { icon: "close", tone: "slate" },
+  "signing.reminded": { icon: "email", tone: "blue" },
   "presentation.requested": { icon: "scan_qrcode", tone: "amber" },
   "presentation.org_selected": { icon: "personal", tone: "blue" },
   "presentation.completed": { icon: "valid", tone: "green" },
@@ -464,6 +465,8 @@ export function auditActionLabel(action: string, t: TFunction): string {
       return t("auditLog.actions.signingFailed");
     case "signing.declined":
       return t("auditLog.actions.signingDeclined");
+    case "signing.reminded":
+      return t("auditLog.actions.signingReminded");
     case "presentation.requested":
       return t("auditLog.actions.presentationRequested");
     case "presentation.org_selected":

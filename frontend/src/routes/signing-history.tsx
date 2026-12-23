@@ -1,7 +1,11 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import type { TFunction } from "i18next";
 import * as React from "react";
-import { useSigningRequestsQuery } from "../api/signing.queries";
+import {
+  useRemindSignersMutation,
+  useSigningRequestsQuery,
+} from "../api/signing.queries";
 import {
   DELIVERY_STATUS,
   RECIPIENT_CHANNEL,
@@ -17,24 +21,28 @@ import {
   requestStatusLabel,
   requestedByLabel,
 } from "../lib/signing-labels";
+import { errorCode } from "../lib/api-error";
+import { lastReminded } from "../lib/signing-reminder";
 import { useWhenFormatter } from "../lib/format-when";
 import { toast } from "../lib/toast";
 import { Button, Card, Table, Tag } from "../ui";
 
 const COLUMN_COUNT = 6;
 
-// SigningHistoryPanel is the admin-only "History" tab of the signing page: the
-// org's signing requests newest-first, cursor-paginated. It renders no TopBar — the
-// signing page owns that; the tab is only mounted for admins (enabled below).
+// SigningHistoryPanel is the "History" tab of the signing page: signing requests
+// newest-first, cursor-paginated. An admin reads the org's; any other member the
+// ones they made or sign, which is where a requester who does not sign follows
+// their request and reminds its signers. It renders no TopBar — the signing page
+// owns that.
 export function SigningHistoryPanel({
   slug,
-  enabled,
+  isAdmin,
 }: Readonly<{
   slug: string;
-  enabled: boolean;
+  isAdmin: boolean;
 }>): React.JSX.Element {
   const { t } = useTranslation();
-  const history = useSigningRequestsQuery(slug, enabled);
+  const history = useSigningRequestsQuery(slug, true);
   const requests = history.data?.pages.flatMap((p) => p.requests ?? []) ?? [];
   const formatWhen = useWhenFormatter();
 
@@ -68,7 +76,9 @@ export function SigningHistoryPanel({
             <Table.HeaderCell>
               {t("signedDocuments.columns.status")}
             </Table.HeaderCell>
-            <Table.HeaderCell>{t("signedDocuments.download")}</Table.HeaderCell>
+            <Table.HeaderCell>
+              {t("signedDocuments.columns.actions")}
+            </Table.HeaderCell>
           </Table.Head>
           <Table.Body>
             {history.isPending ? (
@@ -77,7 +87,9 @@ export function SigningHistoryPanel({
               </Table.State>
             ) : requests.length === 0 ? (
               <Table.State colSpan={COLUMN_COUNT}>
-                {t("signedDocuments.empty")}
+                {isAdmin
+                  ? t("signedDocuments.empty")
+                  : t("signedDocuments.emptyOwn")}
               </Table.State>
             ) : (
               requests.map((req) => (
@@ -132,6 +144,8 @@ export function SigningHistoryPanel({
                   <Table.Cell>
                     {req.status === SIGNING_STATUS.completed ? (
                       <DownloadButton slug={slug} req={req} />
+                    ) : req.canRemind ? (
+                      <RemindButton slug={slug} req={req} />
                     ) : (
                       <span className="text-ink-soft text-[12.5px]">—</span>
                     )}
@@ -182,6 +196,61 @@ function DownloadButton({
     <Button variant="secondary" onClick={onDownload} loading={downloading}>
       {t("signedDocuments.download")}
     </Button>
+  );
+}
+
+// Why a reminder was refused, in the reader's words. Anything else is a failure
+// to send, which is all that is left to say.
+function remindError(error: unknown, t: TFunction): string {
+  switch (errorCode(error)) {
+    case "reminded_recently":
+      return t("signedDocuments.remind.tooSoon");
+    case "mail_not_configured":
+      return t("signing.mailNotConfigured");
+    case "sign_in_progress":
+      return t("signing.signInProgress");
+    case "nothing_to_remind":
+      return t("signedDocuments.remind.nobody");
+    default:
+      return t("signedDocuments.remind.error");
+  }
+}
+
+// RemindButton mails the signers the request is still waiting on once more, and
+// says when that was last done. Each row owns its state, like the download.
+function RemindButton({
+  slug,
+  req,
+}: Readonly<{ slug: string; req: SigningRequest }>): React.JSX.Element {
+  const { t } = useTranslation();
+  const formatWhen = useWhenFormatter();
+  const remind = useRemindSignersMutation(slug);
+  const last = lastReminded(req);
+
+  const onRemind = (): void =>
+    remind.mutate(req.id, {
+      onSuccess: (result) =>
+        result.failed > 0
+          ? toast.error(
+              t("signedDocuments.remind.partial", { count: result.failed }),
+            )
+          : toast.success(
+              t("signedDocuments.remind.sent", { count: result.sent }),
+            ),
+      onError: (error) => toast.error(remindError(error, t)),
+    });
+
+  return (
+    <div className="flex flex-col items-start gap-1">
+      <Button variant="secondary" onClick={onRemind} loading={remind.isPending}>
+        {t("signedDocuments.remind.button")}
+      </Button>
+      {last && (
+        <span className="text-ink-soft text-[12px]">
+          {t("signedDocuments.remind.last", { when: formatWhen(last) })}
+        </span>
+      )}
+    </div>
   );
 }
 

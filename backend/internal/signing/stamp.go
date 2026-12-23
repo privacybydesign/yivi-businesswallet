@@ -71,12 +71,23 @@ type incrObject struct {
 	offset int64 // filled in while writing
 }
 
+// textMark is a mark drawn as lines of text in its rectangle: a signer's
+// signature block, or the date they signed.
+type textMark struct {
+	at    Placement
+	lines []string
+}
+
 // stampMarks appends one incremental revision to input and returns the new
-// document. The revision draws each paraph's initials and, when the signer placed
-// one, their signature block, each as a printable, locked stamp annotation. Marks
-// must already be validated against the document's geometry. With nothing to draw the
-// input is returned untouched, so a signer with no placements adds no revision at all.
-func stampMarks(input []byte, rdr *pdf.Reader, paraphs []Placement, paraphMark string, block *Placement, blockLines []string) ([]byte, error) {
+// document. The revision draws each paraph's initials and each text mark (the
+// signer's signature block, their signing date), each as a printable, locked stamp
+// annotation. Marks must already be validated against the document's geometry. With
+// nothing to draw the input is returned untouched, so a signer with no placements
+// adds no revision at all.
+func stampMarks(input []byte, rdr *pdf.Reader, paraphs []Placement, paraphMark string, texts []textMark) ([]byte, error) {
+	if len(paraphs) == 0 && len(texts) == 0 {
+		return input, nil
+	}
 	nextID := lastObjectID(rdr) + 1
 	take := func() uint32 {
 		id := nextID
@@ -84,11 +95,11 @@ func stampMarks(input []byte, rdr *pdf.Reader, paraphs []Placement, paraphMark s
 		return id
 	}
 
-	var objects []incrObject
 	// One appearance + one annotation per mark, collected per page so each page
 	// object is rewritten once however many marks land on it.
-	annotsByPage := make(map[int][]uint32, len(paraphs)+1)
-	pageOrder := make([]int, 0, len(paraphs)+1)
+	marks := len(paraphs) + len(texts)
+	annotsByPage := make(map[int][]uint32, marks)
+	pageOrder := make([]int, 0, marks)
 	queue := func(page int, annotID uint32) {
 		if _, seen := annotsByPage[page]; !seen {
 			pageOrder = append(pageOrder, page)
@@ -96,39 +107,33 @@ func stampMarks(input []byte, rdr *pdf.Reader, paraphs []Placement, paraphMark s
 		annotsByPage[page] = append(annotsByPage[page], annotID)
 	}
 
-	if len(paraphs) > 0 || block != nil {
-		fontID := take()
-		objects = append(objects, incrObject{id: fontID, body: paraphFont()})
+	fontID := take()
+	objects := []incrObject{{id: fontID, body: paraphFont()}}
 
-		for _, m := range paraphs {
-			appearanceID, annotID := take(), take()
-			pageRef, err := pageReference(rdr, m.Page)
-			if err != nil {
-				return nil, err
-			}
-			objects = append(objects,
-				incrObject{id: appearanceID, body: paraphAppearance(m, paraphMark, fontID)},
-				incrObject{id: annotID, body: stampAnnotation(m, paraphMark, appearanceID, pageRef)},
-			)
-			queue(m.Page, annotID)
+	for _, m := range paraphs {
+		appearanceID, annotID := take(), take()
+		pageRef, err := pageReference(rdr, m.Page)
+		if err != nil {
+			return nil, err
 		}
-
-		if block != nil {
-			appearanceID, annotID := take(), take()
-			pageRef, err := pageReference(rdr, block.Page)
-			if err != nil {
-				return nil, err
-			}
-			objects = append(objects,
-				incrObject{id: appearanceID, body: signatureBlockAppearance(*block, blockLines, fontID)},
-				incrObject{id: annotID, body: stampAnnotation(*block, strings.Join(blockLines, " "), appearanceID, pageRef)},
-			)
-			queue(block.Page, annotID)
-		}
+		objects = append(objects,
+			incrObject{id: appearanceID, body: paraphAppearance(m, paraphMark, fontID)},
+			incrObject{id: annotID, body: stampAnnotation(m, paraphMark, appearanceID, pageRef)},
+		)
+		queue(m.Page, annotID)
 	}
 
-	if len(objects) == 0 {
-		return input, nil
+	for _, mark := range texts {
+		appearanceID, annotID := take(), take()
+		pageRef, err := pageReference(rdr, mark.at.Page)
+		if err != nil {
+			return nil, err
+		}
+		objects = append(objects,
+			incrObject{id: appearanceID, body: signatureBlockAppearance(mark.at, mark.lines, fontID)},
+			incrObject{id: annotID, body: stampAnnotation(mark.at, strings.Join(mark.lines, " "), appearanceID, pageRef)},
+		)
+		queue(mark.at.Page, annotID)
 	}
 
 	for _, page := range pageOrder {
@@ -254,8 +259,8 @@ const signatureBlockPadding = 3
 // size, giving the stacked lines a little air.
 const signatureLinePitch = 1.25
 
-// signatureBlockAppearance is the Form XObject drawn inside a signer's signature
-// block: their lines top-to-bottom, left-aligned, in the same font and ink the
+// signatureBlockAppearance is the Form XObject drawn inside a text mark (a signer's
+// signature block, or their signing date): its lines top-to-bottom, left-aligned, in the same font and ink the
 // paraphs use so the two marks read as one hand. Its coordinate space is the
 // rectangle itself (origin at the lower-left corner), so the text is positioned
 // without reference to where on the page the box sits.
@@ -325,7 +330,7 @@ func signatureTextLayout(lineCount, widestGlyphs int, width, height float64) (fo
 const stampAnnotationFlags = 4 | 64 | 128
 
 // stampAnnotation is the annotation that puts a mark's appearance on the page. It
-// serves both a paraph and a signer's signature block: the two differ only in what
+// serves a paraph and a text mark alike: they differ only in what
 // their appearance stream draws, not in how the annotation is attached or locked.
 func stampAnnotation(m Placement, text string, appearanceID uint32, pageRef string) []byte {
 	r := m.rect()

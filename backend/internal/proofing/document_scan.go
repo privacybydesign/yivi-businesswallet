@@ -24,7 +24,8 @@ var (
 	// link.
 	ErrDocumentScanNeedsPage = errors.New("proofing: a flow that photographs the document runs on a page: show it on screen or send a hosted link")
 	// ErrNoDocumentScanner is a flow that photographs the document on a
-	// deployment without the document scan service (ID_SCAN_KEY_ID unset).
+	// deployment without its document scan service: ID Scan (ID_SCAN_KEY_ID
+	// unset) or Regula DocReader (REGULA_DOCREADER_URL unset).
 	ErrNoDocumentScanner = errors.New("proofing: no document scan service configured")
 	// ErrDocumentScanNotAsked is a scan on a request whose flow takes no
 	// document photo.
@@ -48,17 +49,75 @@ var (
 	ErrSessionNotStarted = errors.New("proofing: the session is not started yet")
 )
 
-// documentScanner is the document scan service the browser takes a document
-// photo through (implemented by *idscan.Client).
+// documentScanner is a document scan service the browser takes a document
+// photo through (implemented by *idscan.Client and *regulascan.Scanner, which
+// answers in ID Scan's terms).
 type documentScanner interface {
 	CreateTransaction(ctx context.Context, locale string, opts idscan.ScanOptions) (idscan.Transaction, error)
 	Result(ctx context.Context, transactionID, resultID string) (idscan.Result, error)
 	TransactionStatus(ctx context.Context, transactionID string) (idscan.Status, error)
 }
 
-// SetDocumentScanner gives the service its document scan service.
-func (s *Service) SetDocumentScanner(scanner documentScanner) {
-	s.documentScanner = scanner
+// transactionOwner is a document scanner that knows its own transactions by
+// their id. One that does not is ID Scan, whose ids are CM.com's.
+type transactionOwner interface {
+	Owns(transactionID string) bool
+}
+
+// SetDocumentScanner gives the service the document scan service of provider
+// (DocumentProviderIDScan or DocumentProviderRegula); nil takes it away.
+func (s *Service) SetDocumentScanner(provider string, scanner documentScanner) {
+	if scanner == nil {
+		delete(s.documentScanners, provider)
+		return
+	}
+	if s.documentScanners == nil {
+		s.documentScanners = map[string]documentScanner{}
+	}
+	s.documentScanners[provider] = scanner
+}
+
+// DocumentProviders are the document scan services this deployment has, the
+// one a flow that names none is scanned through first.
+func (s *Service) DocumentProviders() []string {
+	var out []string
+	for _, provider := range documentProviders {
+		if s.documentScanners[provider] != nil {
+			out = append(out, provider)
+		}
+	}
+	return out
+}
+
+// flowScanner is the document scan service flow f's photo is taken through:
+// the one it names, else the deployment's first. ErrNoDocumentScanner when
+// the deployment lacks it.
+func (s *Service) flowScanner(f proofingprovider.Flow) (documentScanner, error) {
+	provider := f.DocumentProvider
+	if provider == "" {
+		if providers := s.DocumentProviders(); len(providers) > 0 {
+			provider = providers[0]
+		}
+	}
+	scanner := s.documentScanners[provider]
+	if scanner == nil {
+		return nil, ErrNoDocumentScanner
+	}
+	return scanner, nil
+}
+
+// transactionScanner is the document scan service that started
+// transactionID: the one that owns it, else ID Scan.
+func (s *Service) transactionScanner(transactionID string) (documentScanner, error) {
+	for _, scanner := range s.documentScanners {
+		if owner, ok := scanner.(transactionOwner); ok && owner.Owns(transactionID) {
+			return scanner, nil
+		}
+	}
+	if scanner := s.documentScanners[DocumentProviderIDScan]; scanner != nil {
+		return scanner, nil
+	}
+	return nil, ErrNoDocumentScanner
 }
 
 // documentScanLanguageDutch is the page language the scan service speaks
@@ -134,7 +193,11 @@ func (s *Service) startDocumentScan(ctx context.Context, req Request, language s
 	if err != nil {
 		return "", err
 	}
-	trx, err := s.documentScanner.CreateTransaction(ctx, documentScanLocale(language), documentScanOptions(f))
+	scanner, err := s.flowScanner(f)
+	if err != nil {
+		return "", err
+	}
+	trx, err := scanner.CreateTransaction(ctx, documentScanLocale(language), documentScanOptions(f))
 	if err != nil {
 		return "", fmt.Errorf("proofing: start document scan request %s: %w", req.ID, err)
 	}
@@ -179,7 +242,11 @@ func (s *Service) APIFinishDocumentScan(ctx context.Context, orgID, id uuid.UUID
 // did not complete, or has no document image, is ErrDocumentScanFailed, and a
 // result the service refuses to hand over is ErrDocumentScanUnavailable.
 func (s *Service) completedScan(ctx context.Context, req Request, transactionID, resultID string) (idscan.Result, error) {
-	res, err := s.documentScanner.Result(ctx, transactionID, resultID)
+	scanner, err := s.transactionScanner(transactionID)
+	if err != nil {
+		return idscan.Result{}, err
+	}
+	res, err := scanner.Result(ctx, transactionID, resultID)
 	if errors.Is(err, idscan.ErrNoDocumentImage) {
 		return idscan.Result{}, fmt.Errorf("%w: %w", ErrDocumentScanFailed, err)
 	}
@@ -204,7 +271,8 @@ func documentPhotoOf(res idscan.Result, f proofingprovider.Flow) proofingprovide
 	photo := proofingprovider.DocumentPhoto{
 		Front: providerImage(res.Front), BSNRedacted: redactsDocumentBSN(f), Check: documentCheck(res, f),
 	}
-	if res.Back != nil {
+	// ID Scan may still send the facing page of a passport photographed open.
+	if res.Back != nil && (keepsBSN(f) || !isPassport(res.Document.Type)) {
 		back := providerImage(*res.Back)
 		photo.Back = &back
 	}
@@ -274,7 +342,11 @@ func (s *Service) decideAfterDocumentScan(ctx context.Context, req Request, sess
 // but its API leaves a face check out of attempts pending. Any other the
 // person may try again (ErrDocumentScanFailed).
 func (s *Service) documentScanUnfinished(ctx context.Context, req Request, sess *ipsSession, transactionID string, reported bool) error {
-	status, err := s.documentScanner.TransactionStatus(ctx, transactionID)
+	scanner, err := s.transactionScanner(transactionID)
+	if err != nil {
+		return err
+	}
+	status, err := scanner.TransactionStatus(ctx, transactionID)
 	if err != nil {
 		return fmt.Errorf("proofing: document scan status request %s: %w", req.ID, err)
 	}
@@ -327,6 +399,10 @@ func (s *Service) withSpentDocumentScan(ctx context.Context, req Request) Reques
 
 // faceScanTasks are the scan service's face checks.
 var faceScanTasks = []string{idscan.TaskFaceLiveness, idscan.TaskFaceMatch}
+
+func isPassport(documentType string) bool {
+	return strings.EqualFold(documentType, proofingprovider.DocumentKindPassport)
+}
 
 // documentScanOptions are the rules of flow f the scan service enforces: the
 // BSN blacked out when f says so, the portrait unless f keeps face photos, the
@@ -406,7 +482,7 @@ func (s *Service) documentScanSession(req Request) (*ipsSession, error) {
 	if !req.DocumentScan {
 		return nil, ErrDocumentScanNotAsked
 	}
-	if s.documentScanner == nil {
+	if len(s.documentScanners) == 0 {
 		return nil, ErrNoDocumentScanner
 	}
 	sess := req.liveSession(s.now())

@@ -580,7 +580,7 @@ export const en = {
       webhookNotFound:
         "The webhook endpoint no longer exists: someone may have removed it. Reload the page.",
       linkStarted:
-        "This link was already opened somewhere else. Carry on there.",
+        "This check was already opened somewhere else. Carry on there.",
       sessionOver: "This session has ended. Start a new one.",
       deviceActive:
         "The Idem app still has this session open: carry on there, or close it first.",
@@ -617,7 +617,7 @@ export const en = {
       documentScanPending:
         "Photograph the document first, then share your data from the Yivi app.",
       noDocumentScanner:
-        "This server photographs no documents. Ask your administrator to set ID_SCAN_KEY_ID and ID_SCAN_SECRET.",
+        "This server lacks the document scan service of this flow. Ask your administrator to set up CM.com ID Scan (ID_SCAN_KEY_ID and ID_SCAN_SECRET) or Regula DocReader (REGULA_DOCREADER_URL).",
       employmentNeedsPage:
         "This flow asks for the UWV Verzekeringsbericht, which is uploaded on the page that runs the check. Show it on this screen or send a hosted link.",
       employmentClosed:
@@ -901,10 +901,13 @@ export const en = {
         intro: "You check your identity with {{sources}}. {{name}} receives:",
         noData: "Only the outcome: whether your identity was verified.",
         why: "Why:",
+        whyButton: "Why this is asked: {{item}}",
+        moreInfo: "More information",
+        yiviPrivacy: "Privacy statement of the Yivi Business Wallet",
         retention_one:
-          "This data is deleted at most {{count}} day after the check ends.",
+          "Yivi deletes this data at most {{count}} day after the check ends. The organisation that asks for the check keeps what it needs.",
         retention_other:
-          "This data is deleted at most {{count}} days after the check ends.",
+          "Yivi deletes this data at most {{count}} days after the check ends. The organisation that asks for the check keeps what it needs.",
         support: "Questions? {{contact}}",
         privacy: "Privacy statement",
         cancel: "Cancel",
@@ -986,7 +989,7 @@ export const en = {
       },
       method: {
         heading: "How do you want to verify?",
-        only: "You verify with the {{app}}: this check works with no other app. Make sure it is on your phone.",
+        only: "You need the {{app}} on your phone for this.",
         yivi: {
           title: "Yivi app",
           detail:
@@ -2107,6 +2110,8 @@ export const en = {
       title: "New flow",
     },
     wizard: {
+      unsaved:
+        "Your choices in this flow are not saved yet. If you leave, they are lost.",
       title: {
         new: "New flow",
         edit: "Edit flow",
@@ -2116,11 +2121,12 @@ export const en = {
         hint: "Saving makes version {{next}}, used for every new request. Requests already sent keep version {{version}}.",
       },
       stepsLabel: "Steps",
+      stepOf: "Step {{n}} of {{total}}: {{name}}",
       stepNames: {
-        start: "Start",
-        level: "Strength",
+        start: "Start and strength",
         needs: "What you need",
-        explain: "Explain to the person",
+        how: "How the person does it",
+        explain: "Explain and privacy",
         create: "Check and create",
         save: "Check and save",
       },
@@ -2135,6 +2141,12 @@ export const en = {
       start: {
         title: "What is this flow for?",
         hint: "Pick the example closest to what your customer asked for. It only fills in the next steps: you can change every choice there.",
+        replace: {
+          title: "Pick another example?",
+          message:
+            "This replaces your choices under Strength, What you need and How the person does it. The name, your reasons and Privacy and sending stay.",
+          confirm: "Replace",
+        },
         templates: {
           age: {
             title: "Age check",
@@ -2187,7 +2199,7 @@ export const en = {
       },
       needs: {
         title: "What do you need to know about the person?",
-        hint: "Tick only what you need. You explain each item to the person in the next step.",
+        hint: "Tick only what you need. You explain each item to the person later on.",
         outcome: {
           title: "The outcome",
           hint: "Passed or failed, and which checks passed. Always included.",
@@ -2219,7 +2231,7 @@ export const en = {
           },
           bsn: {
             title: "BSN",
-            hint: "Only when the chip stores it; many do not.",
+            hint: "Only when the document carries it, and many do not. By default you keep only the last 3 digits.",
             example: "To register you with the tax office.",
           },
           address: {
@@ -2259,7 +2271,7 @@ export const en = {
           },
           selfie: {
             title: "The selfie",
-            hint: "The photo taken during the face check. Only this option keeps the selfie; without it the selfie is removed after the face match.",
+            hint: "The photo taken during the face check. Only this option keeps the selfie. Without it the selfie is removed after the face match.",
             example: "To compare it at the desk.",
           },
           docImages: {
@@ -2279,10 +2291,20 @@ export const en = {
           browserStep:
             "Done in the browser after the identity check: the flow can be shown on screen or sent as a link, not by e-mail.",
         },
+        levelSettles: {
+          some: "Your strength already covers: {{list}}. Below you choose what you want on top.",
+          none: "No eIDAS level: nothing is fixed. What you tick decides the steps.",
+          items: {
+            passiveAuth: "the chip data is genuine",
+            chipAuth: "the chip is not a copy",
+            faceMatch: "the face matches the document photo",
+            liveness: "a live person",
+          },
+        },
         changeStrength: "Change strength",
         records: {
           title: "Also keep proof for your records",
-          none: "Chip check results, face scores, the chip photo, the selfie, document photos. Off unless you need them.",
+          hint: "Off unless you need it.",
         },
         decides: {
           legend: "Who decides if the check passes?",
@@ -2304,7 +2326,12 @@ export const en = {
       },
       level: {
         title: "Strength: how sure must you be that it is really this person?",
-        hint: "Each option is an eIDAS level. Your example already picked the usual one. Click ⓘ for what eIDAS asks and what we check.",
+        hint: "Each option is an eIDAS level. Click ⓘ for what eIDAS asks and what we check.",
+        hintExample:
+          "Each option is an eIDAS level. Your example already picked the usual one. Click ⓘ for what eIDAS asks and what we check.",
+        brings: "This comes with this strength",
+        bringsNothing:
+          "Nothing is fixed. An eIDAS level only covers the identity. You choose age, address, diplomas and proof yourself under What you need.",
         asks: "eIDAS asks:",
         does: "We check:",
         whyNot: "Why not yet:",
@@ -2401,31 +2428,57 @@ export const en = {
         },
       },
       how: {
+        title: "How the person does it",
+        hint: "Every choice here decides which app the person needs. The result is at the bottom.",
+        documents: "Which documents do you accept?",
         docFork: {
+          open: "Not chosen yet.",
           legend: "How does the person show their document?",
           chip: {
             title: "Read the chip with their phone",
-            hint: "Scan the document, then hold it to the phone. The strongest proof; needs an app.",
+            app: "Needs an app",
+            hint: "Scan the document, then hold it to the phone. The strongest proof. It needs an app.",
           },
           photo: {
             title: "Photograph it in the browser",
+            app: "No app needed",
             hint: "Front and back, no app needed. Also for documents without a chip.",
           },
           both: {
             title: "Both",
+            app: "Needs an app",
             hint: "Chip read in the app, plus photos of the document in the browser.",
           },
           none: {
             title: "Not at all: compare a selfie with a photo you send",
-            hint: "For people whose photo you already have. You send it with each request through the API; only the Idem app; no document data.",
+            app: "Idem app only",
+            hint: "For people whose photo you already have. You send it with each request through the API. Only the Idem app. No document data.",
           },
           notPossible: "Not possible here: {{reason}}",
           reasons: {
             level: "Needed for the strength you chose.",
             items: "Needed for what you ticked from the chip.",
             chosen: "You chose to read the chip.",
+            example: "Set by the example.",
             photos: "You asked for photos of the document.",
             data: "You asked for data from the document.",
+          },
+        },
+        documentProvider: {
+          legend: "Which service takes the photos?",
+          idscan: {
+            title: "CM.com ID Scan",
+            hint: "CM.com’s hosted scan page. Can also take the selfie in the same scan.",
+          },
+          regula: {
+            title: "Regula DocReader",
+            hint: "A Regula Document Reader this server hosts itself, on the business wallet’s own scan page. Reads the document only.",
+          },
+          notPossible: "Not possible here: {{reason}}",
+          reasons: {
+            selfie:
+              "The selfie is taken in the scan, which only CM.com ID Scan does.",
+            notSetUp: "Not set up on this server.",
           },
         },
         faceFork: {
@@ -2466,14 +2519,23 @@ export const en = {
           },
         },
         worksIn: {
+          appsOpen: "Both apps can do this flow. Choose at least one.",
           both: "People choose the Yivi app or the Idem app.",
+          methodOpen:
+            "Depends on how the person shows the document. Choose that first.",
+          faceWhereOpen:
+            "Depends on where the selfie is taken. Choose that first.",
           browser: "In the browser. No app needed.",
           idemReference:
             "People need the Idem app: only it compares a selfie with your photo.",
           idemAge:
             "People need the Idem app. To allow the Yivi app too, pick 12, 16, 18, 21 or 65 as the age.",
-          idemOff: "People need the Idem app. You turned the Yivi app off.",
-          yiviOff: "People need the Yivi app. You turned the Idem app off.",
+          idemOff: "People need the Idem app. You left the Yivi app off.",
+          idemOffExample:
+            "People need the Idem app. The example turned the Yivi app off.",
+          yiviOff: "People need the Yivi app. You left the Idem app off.",
+          yiviOffExample:
+            "People need the Yivi app. The example turned the Idem app off.",
           yiviOnly:
             "People need the Yivi app: no step of this flow uses the Idem app.",
           yiviPersonalData:
@@ -2483,13 +2545,11 @@ export const en = {
           costLabel: "Then:",
           photoToo: {
             title: "Also photograph the document",
-            hint: "Front and back in the browser, next to the chip read.",
-            cost: "the flow can no longer be sent by e-mail.",
           },
           chipAuth: {
             title: "Check that the chip is not a copy",
             hint: "Active Authentication: refuses a copied chip. Optional in the chip standard, so not every document has it.",
-            cost: "a chip without it still passes; it is only skipped.",
+            cost: "a chip without it still passes. The check is only skipped.",
           },
           review: {
             title: "A colleague approves every identity check",
@@ -2518,7 +2578,12 @@ export const en = {
         lifetimeHint: "After this the request expires and you send a new one.",
         lifetimeDefault: "Organisation default ({{minutes}} minutes)",
       },
+      privacy: {
+        title: "Privacy and sending",
+        hint: "Filled in with the defaults. Check them before you go on.",
+      },
       documents: {
+        noCountry: "no country chosen yet",
         hints: {
           passport: "Any country.",
           identity_card: "Any country.",
@@ -2561,7 +2626,7 @@ export const en = {
             title: "Reviews",
             text: "In the wallet: the result and what you asked for.",
             textReview:
-              "In the wallet: the result and what you asked for; every check waits for a colleague.",
+              "In the wallet: the result and what you asked for. Every check waits for a colleague.",
           },
           api: {
             title: "API",
@@ -2612,12 +2677,15 @@ export const en = {
           short: "Photograph the document",
           chosen: "You chose to photograph the document.",
           asked: "You asked for photos of the document.",
-          service: "CM.com ID Scan",
+          services: {
+            idscan: "CM.com ID Scan",
+            regula: "Regula DocReader",
+          },
           serviceInfo: "Checks photos of a document for signs of forgery.",
           gets: "The document photos.",
           returns: "The fields it read and a genuineness score.",
           returnsBlurred:
-            "The fields it read and a genuineness score; photos with the BSN blurred.",
+            "The fields it read and a genuineness score. Photos with the BSN blurred.",
           checks: "Checks the result.",
           keepsPhotos: "Keeps the photos for you.",
         },
@@ -2724,11 +2792,6 @@ export const en = {
         },
         problems: "Fix this first",
         problemReason: "Give the person a reason for: {{item}}.",
-        problemCount_one: "1 thing to fix before you can create this flow.",
-        problemCount_other:
-          "{{count}} things to fix before you can create this flow.",
-        problemCountEdit_one: "1 thing to fix before you can save.",
-        problemCountEdit_other: "{{count}} things to fix before you can save.",
         change: "Change",
         done: "Done",
         changeLabel: "Change {{part}}",
@@ -2807,12 +2870,13 @@ export const en = {
         apps: {
           title: "Apps",
           yiviNoFaceCheck:
-            "The Yivi app runs no face check during the session. Below Substantial a document added to the app before 24 Aug 2026 passes without any face check; choose Substantial or turn the Yivi app off to rule that out.",
+            "The Yivi app runs no face check during the session. Without the Substantial level a document added to the app before 24 Aug 2026 passes without any face check. Choose Substantial or turn the Yivi app off to rule that out.",
           yiviCannot: "The Yivi app does not give you: {{items}}.",
           idemCannot: "The Idem app does not read BRP data.",
         },
         strength: {
           title: "Strength",
+          noneRequired: "A flow without a level forces nothing.",
           required: "Required by the strength",
           passiveAuth: "The chip’s data is genuine and unaltered",
           expired: "Expired documents are refused",
@@ -2873,6 +2937,12 @@ export const en = {
           qrDefault:
             "The QR code and link stay valid for the organisation default ({{time}}).",
         },
+        default: "Default",
+        bands: {
+          required: "Required by your strength",
+          choices: "Your choices",
+          settings: "Settings",
+        },
         explain: {
           title: "Explain to the person",
           none: "Nothing to explain: you only receive the outcome.",
@@ -2899,8 +2969,13 @@ export const en = {
       orgDefaultTime: "the organisation default",
       errors: {
         name: "Give the flow a name.",
-        steps:
-          "The flow has no step: tick something under What you need, or pick how the person shows their document.",
+        steps: "Tick what you need.",
+        methodOpen: "Pick how the person shows the document.",
+        faceWhereOpen: "Pick where the selfie is taken.",
+        appsOpen: "Choose which apps the person may use.",
+        countriesOpen: "Choose which countries may issue the document.",
+        refused:
+          "The checking service refuses this flow as it is. The service's reason: {{reason}}",
         identity:
           "A diploma or employment statement needs the name and date of birth: tick Their name and document details.",
         assuranceLevel:
@@ -2909,7 +2984,7 @@ export const en = {
         issuingCountries: "Add at least one country, or accept any country.",
         faceMatchThreshold: "Pick a face match threshold the strength allows.",
         ageOver: "Enter a whole number of years from 1 to 120.",
-        apps: "The Idem app has nothing to do in this flow: untick it under What the person does.",
+        apps: "The Idem app has nothing to do in this flow: untick it under How the person does it.",
         appsNeeded:
           "Reading the chip and a selfie in the app need an app: tick the Yivi app, the Idem app or both.",
         personalDataYivi:
@@ -2991,20 +3066,17 @@ export const en = {
     error: "The review could not be loaded. Try again in a moment.",
   },
   proofLink: {
-    notFound: "This link does not exist, or it was removed.",
+    notFound: "This page does not exist, or it was removed.",
     decline: "Decline",
     declineConfirm: {
-      title: "Decline this request?",
-      message:
-        "{{organization}} does not get your data, and this link stops working. To verify later, ask {{organization}} for a new link.",
+      title: "Do you want to stop?",
+      message: "Your data is not shared. You can try again later.",
       confirm: "Decline",
       back: "Go back",
     },
     errors: {
-      unavailable:
-        "This link can't be used right now. Contact the organisation that sent it to you.",
-      sessionOver:
-        "This session has ended. Ask the organisation that sent you this link for a new one.",
+      unavailable: "This does not work right now. Try again later.",
+      sessionOver: "This session has ended. You can try again later.",
     },
     redirecting: "Taking you back…",
     poweredBy: "Powered by Yivi",
@@ -3018,20 +3090,20 @@ export const en = {
       notStarted:
         "It was not started in time, so nothing was shared with {{name}}.",
       retryTitle: "Want to try again?",
-      retryHint: "Ask {{name}} for a new link.",
+      retryHint: "You can try again later.",
     },
     dataRequest: {
       data_access: {
         intro:
           "You are asking {{organization}} what data is held about you. First confirm who you are.",
         inReview:
-          "Your request was sent to {{organization}} for review. Open this link again later to see the outcome.",
+          "Your request was sent to {{organization}} for review. Come back to this page later to see the outcome.",
       },
       data_erasure: {
         intro:
           "You are asking {{organization}} to delete your data. First confirm who you are.",
         inReview:
-          "Your request was sent to {{organization}} for review. Open this link again later to see the outcome.",
+          "Your request was sent to {{organization}} for review. Come back to this page later to see the outcome.",
       },
       erased: "Your data was deleted.",
       erasedPartly_one:
@@ -3046,9 +3118,9 @@ export const en = {
         reviewer:
           "{{organization}} refused your request. Contact them if you want to know why.",
         lapsed:
-          "{{organization}} did not answer your request within a month. Ask them for a new link.",
+          "{{organization}} did not answer your request within a month. You can make a new request.",
         paused:
-          "{{organization}} could not handle your request just now. Ask them for a new link later.",
+          "{{organization}} could not handle your request just now. Try again later.",
         law: "{{organization}} is required by law to keep your data, so it was not deleted.",
       },
       download: "Download my data",
@@ -3158,6 +3230,33 @@ export const en = {
   access: {
     notMember: "You are not a member of this organization.",
     notExist: "This organization does not exist.",
+  },
+  privacy: {
+    loadError:
+      "The privacy statement could not be loaded. Try again in a moment.",
+    link: "Privacy statement",
+  },
+  ownDocumentScan: {
+    title: "Photograph your document",
+    front:
+      "Hold the front of your document inside the frame. For a passport, that is the page with your photo.",
+    back: "Now turn the document over and photograph the other side. For a Dutch passport, that is the page with your BSN.",
+    take: "Take photo",
+    upload: "Upload a photo instead",
+    uploadOnly: "Choose a photo",
+    noCamera:
+      "The camera cannot be used here. Allow the camera, or choose a photo of the document.",
+    reading: "Reading the document…",
+    loading: "Loading…",
+    done: "The photos are taken. You can go on.",
+    noDocument:
+      "No document was found in the photo. Make sure the whole document is in view, sharp and without glare, and try again.",
+    failed: "The document could not be read. This scan has ended.",
+    notFound: "This scan does not exist or has expired. Start the scan again.",
+    error: "The photo could not be read right now. Try again.",
+    video: "Camera view",
+    stepFront: "Front",
+    stepBack: "Other side",
   },
   notFound: {
     title: "Page not found",
@@ -3547,6 +3646,7 @@ export const en = {
       signingDelivered: "Delivered a signed document",
       signingFailed: "Document signature failed",
       signingDeclined: "Declined a document signature",
+      signingReminded: "Reminded the signers of a document",
       presentationRequested: "Received a presentation request",
       presentationOrgSelected: "Selected the organization for a presentation",
       presentationCompleted: "Sent a presentation",
@@ -3808,6 +3908,14 @@ export const en = {
     downloadedToast: "Signed document downloaded.",
     downloadError: "Could not download the signed document.",
     notConfigured: "Configure a CSC signing provider in settings first.",
+    mailNotConfigured:
+      "Set up and switch on e-mail delivery in settings first: signers are asked to sign by e-mail.",
+    mailRequiredTitle: "Set up e-mail delivery first",
+    mailRequiredAdmin:
+      "Signers are asked to sign by e-mail, and this organization has no e-mail delivery (SMTP) set up and switched on yet. A request made now would reach nobody.",
+    mailRequiredMember:
+      "Signers are asked to sign by e-mail, and this organization has no e-mail delivery set up yet. Ask an administrator to set it up in the settings.",
+    mailRequiredAction: "Open the e-mail settings",
     noCredentialError: "Link a signing credential before signing.",
     startError: "Could not start signing: {{message}}",
     tabToSign: "To sign",
@@ -3874,7 +3982,7 @@ export const en = {
     placement: {
       railTitle: "Where does each signee sign?",
       railHint:
-        "Pick a signee, choose signature or initials, then click the page. A signee without a mark still signs, just without a visible block.",
+        "Pick a signee, choose signature, initials or date, then click the page. A signee without a mark still signs, just without a visible block.",
       applyInitials: "Apply initials to",
       thisPageOnly: "This page only",
       everyPageCount: "Every page ({{count}})",
@@ -3888,6 +3996,12 @@ export const en = {
       markCount_other: "{{count}} marks",
       kindSignature: "Signature block",
       kindParaph: "Initials",
+      kindDate: "Date",
+      dateMark: "Date · {{name}}",
+      dateHint:
+        "The date this signee signs is written here when they sign, for example 2026-08-11.",
+      dateWithTime: "Include the time (2026-08-11 14:32 CET)",
+      removeDate: "Remove the date",
       firstPage: "First page",
       previousPage: "Previous page",
       nextPage: "Next page",
@@ -4041,6 +4155,7 @@ export const en = {
     adminOnly: "Only administrators can view the signed-documents history.",
     loadError: "Could not load the signed documents: {{message}}",
     empty: "No signing requests yet.",
+    emptyOwn: "You have not made or signed any signing requests yet.",
     loadMore: "Load more",
     download: "Download",
     columns: {
@@ -4049,6 +4164,20 @@ export const en = {
       signers: "Signers",
       recipient: "Recipient",
       status: "Status",
+      actions: "Actions",
+    },
+    remind: {
+      button: "Send reminder",
+      last: "Last reminded {{when}}",
+      sent_one: "Reminder sent to {{count}} signer.",
+      sent_other: "Reminder sent to {{count}} signers.",
+      partial_one:
+        "The reminder was sent, but {{count}} signer could not be reached.",
+      partial_other:
+        "The reminder was sent, but {{count}} signers could not be reached.",
+      tooSoon: "The signers were reminded only just now. Try again later.",
+      nobody: "Nobody is being waited on for this request any more.",
+      error: "The reminder could not be sent.",
     },
   },
   settings: {

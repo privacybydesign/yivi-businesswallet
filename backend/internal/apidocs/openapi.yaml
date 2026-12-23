@@ -6926,7 +6926,7 @@ paths:
         '403':
           $ref: '#/components/responses/ProofingForbidden'
         '409':
-          description: The deployment has no identity proofing encryption key (`no_encryption_key`), a link is asked on a flow whose hosted page is off (`hosted_disabled`), the flow requires the Verzekeringsbericht on a deployment that checks none (`no_employment_checker`), so its subject could never give it, or photographs the document on a deployment without ID Scan (`no_document_scanner`).
+          description: The deployment has no identity proofing encryption key (`no_encryption_key`), a link is asked on a flow whose hosted page is off (`hosted_disabled`), the flow requires the Verzekeringsbericht on a deployment that checks none (`no_employment_checker`), so its subject could never give it, or photographs the document on a deployment without its scan service (`no_document_scanner`).
           content:
             application/json:
               schema:
@@ -7300,12 +7300,15 @@ paths:
       summary: Start an on-screen request's document photo
       description: >-
         Requires organisation membership, and a request whose flow photographs the document
-        (`documentScan` is `pending`). Starts (or, after a failed one, restarts) a scan at CM.com
-        ID Scan, where the person photographs both sides of the document in the browser, and
+        (`documentScan` is `pending`). Starts (or, after a failed one, restarts) a scan at the
+        flow's scan service (its `documentProvider`: CM.com ID Scan, or a Regula Document Reader
+        the deployment hosts, read on the wallet's own scan page), where the person photographs
+        the document in the browser (both sides of a card, a
+        passport's front, and its page with the BSN when the flow keeps the BSN), and
         answers its page's `url`, which the wallet's page embeds in an iframe. When done the
         embedded page posts its parent the transaction's id, state and result id; `locale` is
-        the page's language (`nl` or `en`). Only under the flow's BlurBSN does ID Scan cover the
-        printed BSN in the photos; a BSN policy (retrieve, mask, omit) leaves them as taken. The
+        the page's language (`nl` or `en`). Only under the flow's BlurBSN is the
+        printed BSN covered in the photos; a BSN policy (retrieve, mask, omit) leaves them as taken. The
         transaction id stays on the server.
       requestBody:
         required: true
@@ -7329,7 +7332,7 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          description: The flow takes no document photo (`document_scan_not_asked`), the photos are in already (`document_scan_done`), the deployment has no ID Scan (`no_document_scanner`), or the session has ended (`session_over`).
+          description: The flow takes no document photo (`document_scan_not_asked`), the photos are in already (`document_scan_done`), the deployment has no scan service, or not the one the flow names (`no_document_scanner`), or the session has ended (`session_over`).
           content:
             application/json:
               schema:
@@ -7354,8 +7357,8 @@ paths:
       description: >-
         Requires organisation membership. Hands the photos of the scan the page started last
         to the session as its `document_photo` step: `transactionId` and `resultId` are what the
-        embedded ID Scan page posted its parent when done. Finishing it again changes nothing.
-        Without `resultId` it reports a scan that ended unfinished: one that used up ID Scan's own
+        embedded scan page posted its parent when done. Finishing it again changes nothing.
+        Without `resultId` it reports a scan that ended unfinished: one that used up the scan service's own
         attempts rejects the session (`LIVENESS_FAILED` or `FACE_NO_MATCH` for the face checks,
         `DOC_EXPIRED` for an expired document, else `DOCUMENT_SCAN_FAILED`), as a new scan would
         give the person new attempts. So does one that ended at a face check, which ID Scan reports
@@ -7378,7 +7381,7 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          description: Not the scan the page started last (`document_scan_mismatch`), the flow takes no document photo (`document_scan_not_asked`), the deployment has no ID Scan (`no_document_scanner`), or the session has ended (`session_over`).
+          description: Not the scan the page started last (`document_scan_mismatch`), the flow takes no document photo (`document_scan_not_asked`), the deployment has no scan service, or not the one the flow names (`no_document_scanner`), or the session has ended (`session_over`).
           content:
             application/json:
               schema:
@@ -12936,6 +12939,97 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+  /api/v1/document-scans/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+        description: The scan's id (`rds_…`), the last part of the scan page's `url`. Unguessable; it is the page's only credential.
+    get:
+      tags: [identity-proofing-internal]
+      summary: Read a scan on the wallet's own scan page
+      security: []
+      description: >-
+        For the wallet's own scan page (`/document-scan/{id}`), which a flow with
+        `documentProvider: regula` embeds: nobody is signed in there. Answers how far the scan
+        is, and the language its session asked for. A scan lasts 30 minutes.
+      responses:
+        '200':
+          description: The scan.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OwnDocumentScan'
+        '404':
+          description: No such scan, or it has expired (`document_scan_not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: More than 60 calls a minute from one client address (`rate_limited`); `Retry-After` says in how many seconds to try again.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/document-scans/{id}/photos:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+        description: The scan's id (`rds_…`).
+    post:
+      tags: [identity-proofing-internal]
+      summary: Hand a scan the photos its page took
+      security: []
+      description: >-
+        For the wallet's own scan page. The photos go to the Regula Document Reader the
+        deployment hosts, which reads them and keeps nothing. The answer is `completed` with
+        the `resultId` the page posts its parent, or `pending` with what is still missing:
+        `needsOtherSide` asks for the same call again with the document's other side as
+        `back`, and `problem` (`no_document`) says no document could be read from the photo, so
+        the person takes another. After 8 uploads without a result the scan is `failed`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OwnDocumentScanPhotos'
+      responses:
+        '200':
+          description: The scan after these photos.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OwnDocumentScan'
+        '400':
+          description: The body is not JSON (`invalid_body`), or a photo is not a JPEG or PNG in Base64 of at most 8 MB (`invalid_photo`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No such scan, or it has expired (`document_scan_not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: The scan is completed or failed already (`document_scan_over`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: More than 60 calls a minute from one client address (`rate_limited`); `Retry-After` says in how many seconds to try again.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /api/v1/proof/{token}/data-export:
     parameters:
       - name: token
@@ -13602,7 +13696,7 @@ paths:
             The flow's hosted page is off (`hosted_disabled`),
             the deployment has no encryption key (`no_encryption_key`), the flow requires the
             Verzekeringsbericht on a deployment that checks none (`no_employment_checker`), the flow
-            photographs the document on a deployment without ID Scan (`no_document_scanner`), or a call with this
+            photographs the document on a deployment without its scan service (`no_document_scanner`), or a call with this
             `Idempotency-Key` is still running or its outcome is unknown
             (`idempotency_in_flight`).
           content:
@@ -15014,10 +15108,12 @@ paths:
       tags: [signing]
       summary: Whether a signing provider is configured for the org
       description: >-
-        Requires organisation membership. Member-safe signal (no secret) reporting
-        whether the org has a CSC signing provider configured and enabled; used to
-        gate the signing feature in the UI for members (who cannot read the
-        admin-only CSC settings).
+        Requires organisation membership. Member-safe signal (no secret):
+        `{available, mailConfigured}`. `available` reports whether the org has a CSC
+        signing provider configured and enabled; `mailConfigured` whether it has
+        enabled e-mail settings, which a new request needs because its signers are
+        asked to sign by e-mail. Used to gate the signing feature in the UI for
+        members (who cannot read the admin-only CSC and e-mail settings).
       responses:
         '2XX':
           description: Successful response.
@@ -15068,11 +15164,13 @@ paths:
         description: Organisation slug.
     get:
       tags: [signing]
-      summary: List the organisation's signing requests (history)
+      summary: List the signing requests the caller may read (history)
       description: >-
-        Requires organisation admin. Returns the org's signing requests newest
-        first, cursor-paginated (`{requests, nextCursor}`), for the signed-documents
-        history.
+        Requires organisation membership. Returns signing requests newest first,
+        cursor-paginated (`{requests, nextCursor}`): every request of the org for an
+        admin, and for any other member the ones they made or are a signer of. Each
+        request carries `canRemind`: whether the caller may send its signers a
+        reminder (`POST …/requests/{id}/remind`).
       parameters:
         - name: cursor
           in: query
@@ -15112,9 +15210,13 @@ paths:
         the signing order for sequential mode. Each signer object may carry
         `placements`: where their visible marks land, in PDF user-space points with the
         origin at the page's bottom-left; at most one `{"kind":"signature",...}` (it
-        becomes the visible appearance of their own PAdES signature) and at most one
-        `{"kind":"paraph",...}` per page. "A paraph on every page" is sent as one
-        placement per page. A signer with no placements signs invisibly. Stores the
+        becomes the visible appearance of their own PAdES signature), at most one
+        `{"kind":"paraph",...}` per page, and at most one `{"kind":"date",...}` or
+        `{"kind":"datetime",...}`, where the day (or the day and time) they signed is
+        written. "A paraph on every page" is sent as one
+        placement per page. A signer with no placements signs invisibly. Answers 409
+        `mail_not_configured` while the organisation has no enabled e-mail settings:
+        its signers are asked to sign by e-mail. Stores the
         request awaiting signatures and returns `{id}`. A member signs via
         `.../requests/{id}/sign`; an external signee is mailed a one-time link and signs
         under `/api/v1/signing/external/{token}`.
@@ -15140,7 +15242,7 @@ paths:
                     One JSON object per signer, in signing order (1–50): either
                     `{"kind":"internal","userId":"<uuid>"}` for an org member or
                     `{"kind":"external","email":"...","name":"..."}` for an external signee.
-                    Either may carry `"placements":[{"kind":"signature"|"paraph","page":1,
+                    Either may carry `"placements":[{"kind":"signature"|"paraph"|"date"|"datetime","page":1,
                     "x":0,"y":0,"width":0,"height":0}]`: rectangles in PDF points on that
                     page, refused (400) when they fall outside it or past the last page.
                 mode:
@@ -15169,7 +15271,7 @@ paths:
         '403':
           $ref: '#/components/responses/Forbidden'
         '409':
-          description: No CSC provider configured.
+          description: No CSC provider configured (`not_configured`), or no enabled e-mail settings (`mail_not_configured`).
         '413':
           description: The uploaded document is larger than the accepted maximum.
           content:
@@ -15290,6 +15392,62 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           description: Already signed, or a signature is in progress.
+  /api/v1/orgs/{slug}/signing/requests/{id}/remind:
+    parameters:
+      - name: slug
+        in: path
+        required: true
+        schema:
+          type: string
+        description: Organisation slug.
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: Signing request id.
+    post:
+      tags: [signing]
+      summary: Remind the signers a request is waiting on
+      description: >-
+        Requires organisation membership and that the caller made the request or is
+        an org admin. Mails every signer the request is waiting on that a document
+        awaits their signature: everyone who has not signed in `parallel` mode, the
+        one whose turn it is in `sequential` mode. A signer reminded in the last 15
+        minutes is skipped. An external signee's reminder carries a new signing
+        link, which replaces the one in their earlier mail. Answers
+        `{sent, failed}`: how many signers were mailed, and how many could not be
+        reached.
+      responses:
+        '200':
+          description: The reminders were sent.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [sent, failed]
+                properties:
+                  sent:
+                    type: integer
+                  failed:
+                    type: integer
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: >-
+            Nobody is being waited on (`nothing_to_remind`), they were reminded only
+            recently (`reminded_recently`), the organisation has no enabled e-mail
+            settings (`mail_not_configured`), or a signature is in progress
+            (`sign_in_progress`).
+        '502':
+          description: No reminder could be sent (`reminder_failed`).
   /api/v1/orgs/{slug}/signing/requests/{id}:
     parameters:
       - name: slug
@@ -15311,7 +15469,8 @@ paths:
       description: >-
         Requires organisation membership; the caller must be the request's creator or
         a signer (org admins may read any). Returns the request with its signers and
-        their per-signer status, the recipient, and the delivery status.
+        their per-signer status (and `lastRemindedAt`, once reminded), the recipient,
+        the delivery status, and `canRemind`.
       responses:
         '2XX':
           description: Successful response.
@@ -16641,7 +16800,9 @@ paths:
         come. `returnUrl` is a page of yours the signing page offers the signee to go back
         to when they are done, opened with `request_id` and `status` (`signed` or
         `declined`) in its query. 409 `not_configured` when the organisation has switched
-        signing off.
+        signing off, and 409 `mail_not_configured` when the request depends on mail
+        (`sendMail` is on, or the finished PDF is mailed) and the organisation has no
+        enabled e-mail settings.
       security:
         - apiKey: []
       x-codeSamples:
@@ -16713,7 +16874,7 @@ paths:
         '403':
           $ref: '#/components/responses/ApiForbidden'
         '409':
-          description: The organisation has no signing provider (`not_configured`), or a selected member must re-identify first (`signer_identity_blocked`).
+          description: The organisation has no signing provider (`not_configured`) or no e-mail settings the request needs (`mail_not_configured`), or a selected member must re-identify first (`signer_identity_blocked`).
           content:
             application/json:
               schema:
@@ -17415,7 +17576,7 @@ components:
           enum: [pending, signed, failed, declined]
         placements:
           type: array
-          description: Where the signee's visible signature and initials go; empty for an invisible signature.
+          description: Where the signee's visible signature, initials and signing date go; empty for an invisible signature.
           items:
             type: object
         signedAt:
@@ -18519,7 +18680,7 @@ components:
       required: [file]
     ProofingFlowCheck:
       type: object
-      required: [browserOnly, yiviApp, idemApp]
+      required: [browserOnly, yiviApp, idemApp, documentProviders]
       properties:
         browserOnly:
           type: boolean
@@ -18532,6 +18693,14 @@ components:
         idemApp:
           type: boolean
           description: The Idem app can run the flow.
+        documentProviders:
+          type: array
+          items:
+            type: string
+            enum: [idscan, regula]
+          description: >-
+            The scan services this deployment has set up for the `document_photo` step, the
+            one a flow without a `documentProvider` uses first.
     ProofingFlowSpec:
       type: object
       description: >-
@@ -18592,6 +18761,17 @@ components:
           description: >-
             Optional. What checks the face. `regula` runs in the Idem app; `idscan` runs in the
             browser right after the document photo, and needs the `document_photo` step.
+        documentProvider:
+          type: string
+          enum: [idscan, regula]
+          description: >-
+            Optional, and only with the `document_photo` step. What reads the document photos:
+            `idscan` is CM.com ID Scan, on its hosted page; `regula` is a Regula Document Reader
+            the deployment hosts, on the wallet's own scan page. Left out, the deployment's
+            scan service is used (ID Scan when it has both). `regula` reads the document only,
+            so it does not go with `faceProvider: idscan`. A flow may name a service the
+            deployment has not set up; starting a session of it is then refused (409
+            `no_document_scanner`).
         apps:
           type: array
           items:
@@ -19509,24 +19689,54 @@ components:
       properties:
         locale:
           type: string
-          description: The page's language; `nl` gets ID Scan's Dutch, anything else its English.
+          description: The page's language; `nl` gets the scan page's Dutch, anything else its English.
     ProofingDocumentScanStart:
       type: object
       properties:
         url:
           type: string
-          description: The ID Scan page the person photographs the document on.
+          description: The scan page the person photographs the document on, at CM.com ID Scan or the wallet itself (`/document-scan/{id}`, for a Regula Document Reader).
       required: [url]
     ProofingDocumentScanFinishRequest:
       type: object
       properties:
         transactionId:
           type: string
-          description: The transaction id the embedded ID Scan page posted when done.
+          description: The transaction id the embedded scan page posted when done.
         resultId:
           type: string
-          description: The result id the embedded ID Scan page posted when done; absent for a scan that did not complete.
+          description: The result id the embedded scan page posted when done; absent for a scan that did not complete.
       required: [transactionId]
+    OwnDocumentScan:
+      type: object
+      properties:
+        state:
+          type: string
+          enum: [pending, completed, failed]
+        locale:
+          type: string
+          description: The language the session asked the page in. Only on a read.
+        resultId:
+          type: string
+          description: Of a completed scan. The page posts it to its parent with the scan's id.
+        needsOtherSide:
+          type: boolean
+          description: The document's other side is needed too; send both photos.
+        problem:
+          type: string
+          enum: [no_document]
+          description: Why these photos gave no result; the person takes another.
+      required: [state]
+    OwnDocumentScanPhotos:
+      type: object
+      properties:
+        front:
+          type: string
+          description: The document's front (a passport's page with the photo), a JPEG or PNG in Base64.
+        back:
+          type: string
+          description: The document's other side, once `needsOtherSide` asked for it.
+      required: [front]
     ProofingYiviStart:
       type: object
       properties:

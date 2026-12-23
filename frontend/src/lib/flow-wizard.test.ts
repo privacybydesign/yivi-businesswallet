@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   FLOW_TEMPLATES,
+  choicesEdited,
   flowAddons,
   wizardChanged,
+  withBuiltDraft,
+  withTemplate,
   errorTarget,
   flowChecks,
   flowNotices,
@@ -12,6 +15,7 @@ import {
   newWizardState,
   resolveFlow,
   templateChoices,
+  untouchedSettings,
   wizardDraft,
   wizardError,
   wizardModes,
@@ -20,6 +24,7 @@ import {
   yiviCheckNotes,
   yiviCannotGive,
   yiviDifferences,
+  requiredByLevel,
   yiviSkipsFaceCheck,
 } from "./flow-wizard";
 import type { Need, WizardState } from "./flow-wizard";
@@ -32,6 +37,10 @@ import {
 } from "./identity-proofing";
 
 const LOCALES = ["en", "nl"];
+// Starting from scratch with nothing ticked gives no step to save.
+const SAVABLE_TEMPLATES = FLOW_TEMPLATES.filter(
+  (template) => template !== "empty",
+);
 
 // state with a reason in every language for every item it collects.
 function explained(state: WizardState): WizardState {
@@ -52,11 +61,14 @@ function withNeeds(state: WizardState, needs: Need[]): WizardState {
 }
 
 describe("templates", () => {
-  it.each(FLOW_TEMPLATES)("%s builds a flow the editor saves", (template) => {
-    expect(
-      wizardError(explained(newWizardState(template)), LOCALES),
-    ).toBeNull();
-  });
+  it.each(SAVABLE_TEMPLATES)(
+    "%s builds a flow the editor saves",
+    (template) => {
+      expect(
+        wizardError(explained(newWizardState(template)), LOCALES),
+      ).toBeNull();
+    },
+  );
 
   it("Know your customer reads the chip and matches a live selfie, in the Idem app or the Yivi app", () => {
     const draft = wizardDraft(newWizardState("kyc"));
@@ -90,6 +102,55 @@ describe("templates", () => {
   });
 });
 
+describe("picking another example", () => {
+  const kyc = newWizardState("kyc");
+
+  it("counts no edit while the choices are the example's", () => {
+    expect(choicesEdited(kyc)).toBe(false);
+    expect(choicesEdited(withTemplate(kyc, "age"))).toBe(false);
+  });
+
+  it("counts another level or need as an edit", () => {
+    const low: WizardState = {
+      ...kyc,
+      choices: { ...kyc.choices, level: "low" },
+    };
+    expect(choicesEdited(low)).toBe(true);
+    expect(choicesEdited(withNeeds(kyc, ["details"]))).toBe(true);
+    expect(choicesEdited(withNeeds(kyc, ["holder", "details"]))).toBe(false);
+  });
+
+  it("leaves the name and reasons out", () => {
+    const named: WizardState = { ...kyc, draft: { ...kyc.draft, name: "X" } };
+    expect(choicesEdited(named)).toBe(false);
+  });
+
+  it("compares a flow without an example with an empty start", () => {
+    const none: WizardState = { ...newWizardState("empty"), template: null };
+    expect(choicesEdited(none)).toBe(false);
+    expect(choicesEdited(withNeeds(none, ["age"]))).toBe(true);
+  });
+});
+
+describe("unsaved work in a new flow", () => {
+  it.each(FLOW_TEMPLATES)("%s untouched holds nothing to lose", (template) => {
+    const fresh = newWizardState(template);
+    expect(wizardChanged(withBuiltDraft(fresh), fresh)).toBe(false);
+  });
+
+  it("a typed name or another need is work to lose", () => {
+    const fresh = newWizardState();
+    const named: WizardState = {
+      ...fresh,
+      draft: { ...fresh.draft, name: "Flow" },
+    };
+    expect(wizardChanged(withBuiltDraft(fresh), named)).toBe(true);
+    expect(
+      wizardChanged(withBuiltDraft(fresh), withNeeds(fresh, ["age"])),
+    ).toBe(true);
+  });
+});
+
 describe("what the needs force", () => {
   const empty = newWizardState("empty");
 
@@ -102,7 +163,7 @@ describe("what the needs force", () => {
   });
 
   it("document photos next to a chip item photograph and read the chip", () => {
-    const resolved = resolveFlow(withNeeds(empty, ["docImages", "bsn"]));
+    const resolved = resolveFlow(withNeeds(empty, ["docImages", "chipPhoto"]));
     expect(resolved.docFork).toBe("both");
   });
 
@@ -166,9 +227,11 @@ describe("what the needs force", () => {
   });
 
   it("the steps after the identity check follow the chip read", () => {
-    const resolved = resolveFlow(
-      withNeeds(empty, ["details", "address", "employment"]),
-    );
+    const state = withNeeds(empty, ["details", "address", "employment"]);
+    const resolved = resolveFlow({
+      ...state,
+      choices: { ...state.choices, docFork: "chip" },
+    });
     expect(flowJourney(resolved).map((step) => step.kind)).toEqual([
       "document",
       "address",
@@ -177,8 +240,97 @@ describe("what the needs force", () => {
   });
 });
 
+describe("a flow without a level follows the ticks", () => {
+  const empty = newWizardState("empty");
+  const choose = (
+    state: WizardState,
+    patch: Partial<WizardState["choices"]>,
+  ): WizardState => ({ ...state, choices: { ...state.choices, ...patch } });
+
+  it("photographs the document and takes the selfie in the browser when document photos are ticked", () => {
+    const resolved = resolveFlow(
+      withNeeds(empty, ["details", "holder", "selfie", "docImages"]),
+    );
+    expect(resolved.docFork).toBe("photo");
+    expect(resolved.faceWhere).toBe("browser");
+    expect([resolved.browserOnly, resolved.yivi, resolved.idem]).toEqual([
+      true,
+      false,
+      false,
+    ]);
+  });
+
+  it("leaves how the document is shown open until it is picked", () => {
+    const details = withNeeds(empty, ["details"]);
+    expect(resolveFlow(details).methodOpen).toBe(true);
+    const chip = resolveFlow(choose(details, { docFork: "chip" }));
+    expect(chip.methodOpen).toBe(false);
+    expect(chip.docFork).toBe("chip");
+  });
+
+  it("reads the chip when a level is set", () => {
+    const resolved = resolveFlow(
+      choose(withNeeds(empty, ["details"]), { level: "low" }),
+    );
+    expect(resolved.docFork).toBe("chip");
+    expect(resolved.methodOpen).toBe(false);
+  });
+
+  it("reads the BSN off the document photo when document photos are ticked, else from the chip", () => {
+    expect(resolveFlow(withNeeds(empty, ["bsn", "docImages"])).docFork).toBe(
+      "photo",
+    );
+    expect(resolveFlow(withNeeds(empty, ["bsn"])).docFork).toBe("chip");
+  });
+
+  it("leaves where the selfie is taken open next to the chip and the photo until it is picked", () => {
+    const both = choose(withNeeds(empty, ["details", "holder"]), {
+      docFork: "both",
+    });
+    expect(resolveFlow(both).faceWhereOpen).toBe(true);
+    expect(
+      resolveFlow(choose(both, { faceWhere: "browser" })).faceWhereOpen,
+    ).toBe(false);
+  });
+
+  it("leaves the selfie place open at a level that does not decide it, until it is picked", () => {
+    const low = choose(withNeeds(empty, ["details", "holder", "docImages"]), {
+      level: "low",
+    });
+    expect(resolveFlow(low).faceWhereOpen).toBe(true);
+    expect(
+      resolveFlow(choose(low, { faceWhere: "browser" })).faceWhereOpen,
+    ).toBe(false);
+    expect(
+      resolveFlow(choose(low, { level: "substantial" })).faceWhereOpen,
+    ).toBe(false);
+  });
+
+  it("shows no document or selfie step while how the document is shown is open", () => {
+    const holder = withNeeds(empty, ["details", "holder"]);
+    const brp = { ...holder, draft: { ...holder.draft, personalData: true } };
+    expect(flowJourney(resolveFlow(brp)).map((step) => step.kind)).toEqual([]);
+  });
+
+  it("shows no selfie step while where it is taken is open", () => {
+    const both = choose(withNeeds(empty, ["details", "holder"]), {
+      docFork: "both",
+    });
+    expect(flowJourney(resolveFlow(both)).map((step) => step.kind)).toEqual([
+      "document",
+      "photo",
+    ]);
+  });
+
+  it("has no step with nothing ticked", () => {
+    const resolved = resolveFlow(empty);
+    expect(flowJourney(resolved)).toEqual([]);
+    expect(resolved.refOnly).toBe(false);
+  });
+});
+
 describe("editing", () => {
-  it.each(FLOW_TEMPLATES)("reads %s back as the same flow", (template) => {
+  it.each(SAVABLE_TEMPLATES)("reads %s back as the same flow", (template) => {
     const state = explained(newWizardState(template));
     const draft = wizardDraft(state);
     const modes = wizardModes(state);
@@ -193,10 +345,84 @@ describe("editing", () => {
     expect(errorTarget("name", true)).toEqual({ step: "review" });
     expect(errorTarget("name", false)).toEqual({ step: "start" });
     expect(errorTarget("reasons", true)).toEqual({ step: "explain" });
-    expect(errorTarget("documentTypes", false)).toEqual({
-      step: "review",
-      section: "documents",
-    });
+    expect(errorTarget("documentTypes", false)).toEqual({ step: "how" });
+    expect(errorTarget("apps", true)).toEqual({ step: "how" });
+    expect(errorTarget("assuranceLevel", true)).toEqual({ step: "start" });
+  });
+});
+
+describe("an empty flow asks what an example fills in", () => {
+  const empty = newWizardState("empty");
+  const chip = withNeeds(
+    { ...empty, choices: { ...empty.choices, docFork: "chip" } },
+    ["details"],
+  );
+  const withApp = (app: "yivi" | "idem"): WizardState => ({
+    ...chip,
+    choices: { ...chip.choices, [app]: true },
+  });
+
+  it("leaves the apps open until one is picked", () => {
+    expect(resolveFlow(chip).appsOpen).toBe(true);
+    const idem = resolveFlow(withApp("idem"));
+    expect([idem.appsOpen, idem.idem, idem.yivi]).toEqual([false, true, false]);
+  });
+
+  it("asks no app of a flow the browser runs alone", () => {
+    const photo: WizardState = {
+      ...chip,
+      choices: { ...chip.choices, docFork: "photo" },
+    };
+    expect(resolveFlow(photo).appsOpen).toBe(false);
+  });
+
+  it("accepts no document or country until picked", () => {
+    expect(empty.draft.documentKinds.size).toBe(0);
+    expect(resolveFlow(chip).countriesOpen).toBe(true);
+    const answered: WizardState = {
+      ...chip,
+      choices: { ...chip.choices, countriesChosen: true },
+    };
+    expect(resolveFlow(answered).countriesOpen).toBe(false);
+  });
+
+  it("asks no document of a flow that only compares a selfie", () => {
+    const selfie = withNeeds(
+      {
+        ...empty,
+        choices: { ...empty.choices, docFork: "none" },
+        draft: { ...empty.draft, name: "x" },
+      },
+      ["holder"],
+    );
+    expect(resolveFlow(selfie).countriesOpen).toBe(false);
+    expect(wizardError(selfie, LOCALES)).toBeNull();
+  });
+
+  it("leaves nothing open in an example or a stored flow", () => {
+    const kyc = resolveFlow(newWizardState("kyc"));
+    expect([kyc.appsOpen, kyc.countriesOpen]).toEqual([false, false]);
+    const stored = resolveFlow(
+      wizardStateFromDraft(wizardDraft(newWizardState("browser")), {
+        address: "off",
+        diplomas: "off",
+        employment: "off",
+        vog: "off",
+      }),
+    );
+    expect([stored.appsOpen, stored.countriesOpen]).toEqual([false, false]);
+  });
+
+  it("sets the documents of the example picked, and counts them as edits", () => {
+    const kyc = withTemplate(empty, "kyc");
+    expect(kyc.draft.documentKinds.size).toBeGreaterThan(0);
+    expect(choicesEdited(kyc)).toBe(false);
+    const passport: WizardState = {
+      ...kyc,
+      draft: { ...kyc.draft, documentKinds: new Set(["passport"]) },
+    };
+    expect(choicesEdited(passport)).toBe(true);
+    expect(withTemplate(passport, "empty").draft.documentKinds.size).toBe(0);
   });
 });
 
@@ -290,6 +516,24 @@ describe("a stored flow keeps its steps when opened", () => {
     };
     const resolved = resolveFlow(wizardStateFromDraft(draft, modes));
     expect([resolved.chip, resolved.photo]).toEqual([true, false]);
+  });
+
+  it("leaves no question open in a flow without a level, and no change", () => {
+    const draft = {
+      ...emptyFlowDraft(),
+      name: "x",
+      documentAndChip: true,
+      documentPhoto: true,
+      faceVerification: true,
+      requestedAttributes: new Set(["dg1"]),
+    };
+    const opened = wizardStateFromDraft(draft, modes);
+    const resolved = resolveFlow(opened);
+    expect([resolved.methodOpen, resolved.faceWhereOpen]).toEqual([
+      false,
+      false,
+    ]);
+    expect(wizardChanged(opened, opened)).toBe(false);
   });
 });
 
@@ -800,5 +1044,60 @@ describe("what differs with the Yivi app", () => {
       choices: { ...kyc.choices, yivi: false },
     };
     expect(yiviCheckNotes(resolveFlow(idemOnly))).toEqual([]);
+  });
+});
+
+describe("requiredByLevel", () => {
+  it("names what each level makes the flow check", () => {
+    expect(requiredByLevel("")).toEqual([]);
+    expect(requiredByLevel("low")).toEqual(["passiveAuth"]);
+    expect(requiredByLevel("substantial")).toEqual([
+      "passiveAuth",
+      "chipAuth",
+      "faceMatch",
+      "liveness",
+    ]);
+  });
+});
+
+describe("untouchedSettings", () => {
+  it("is all three for a new draft", () => {
+    expect(untouchedSettings(emptyFlowDraft())).toEqual(
+      new Set(["documents", "privacy", "sending"]),
+    );
+  });
+
+  it("drops privacy when the retention changes", () => {
+    const draft = { ...emptyFlowDraft(), retentionSeconds: 3600 };
+    expect(untouchedSettings(draft)).toEqual(new Set(["documents", "sending"]));
+  });
+
+  it("drops documents when a country is added", () => {
+    const draft = {
+      ...emptyFlowDraft(),
+      countryScope: "only" as const,
+      issuingCountries: ["NL"],
+    };
+    expect(untouchedSettings(draft)).toEqual(new Set(["privacy", "sending"]));
+  });
+
+  it("keeps privacy when the selfie is ticked on Wat je nodig hebt", () => {
+    const draft = wizardDraft(withNeeds(newWizardState("empty"), ["selfie"]));
+    expect(untouchedSettings(draft).has("privacy")).toBe(true);
+  });
+
+  it("drops documents when BRP data is ticked", () => {
+    const draft = { ...emptyFlowDraft(), personalData: true };
+    expect(untouchedSettings(draft).has("documents")).toBe(false);
+  });
+
+  it("drops documents when another document type is added", () => {
+    const draft = { ...emptyFlowDraft(), otherDocumentTypes: ["IR"] };
+    expect(untouchedSettings(draft).has("documents")).toBe(false);
+  });
+
+  it("drops sending when the link lifetime changes", () => {
+    const draft = { ...emptyFlowDraft(), sessionTtlSeconds: 600 };
+    expect(untouchedSettings(draft)).toEqual(new Set(["documents", "privacy"]));
   });
 });

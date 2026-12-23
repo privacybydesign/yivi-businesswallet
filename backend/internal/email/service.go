@@ -29,6 +29,9 @@ type sendConfig struct {
 // config is the settings surface the service needs (implemented by *Store).
 type config interface {
 	configFor(ctx context.Context, orgID uuid.UUID) (sendConfig, bool, error)
+	// enabled reports whether the org has SMTP settings and they are switched on,
+	// without opening the secrets a send needs.
+	enabled(ctx context.Context, orgID uuid.UUID) (bool, error)
 }
 
 // tokenSource mints the OAuth2 bearer token an XOAUTH2 send authenticates with
@@ -88,6 +91,15 @@ func (s *Service) UsePlatformSMTP(cfg mailer.Config) { s.platform = &cfg }
 // source, so a tenant's edited copy is what a send renders.
 func NewService(settings *Store, sender mailer.Sender, tokens tokenSource, brand brandSource, defaultLocale Locale) *Service {
 	return &Service{settings: settings, sender: sender, tokens: tokens, brand: brand, templates: settings, defaultLocale: defaultLocale}
+}
+
+// Configured reports whether the organization can send mail: it has SMTP settings
+// and they are enabled. It is for a flow that has to know before it starts
+// something only a mail can finish. It reads no secret, so settings whose stored
+// password cannot be opened still count: that is a failing send, not an
+// organization that never set mail up.
+func (s *Service) Configured(ctx context.Context, orgID uuid.UUID) (bool, error) {
+	return s.settings.enabled(ctx, orgID)
 }
 
 // SendCredentialOffer notifies a natural-person recipient that a credential is

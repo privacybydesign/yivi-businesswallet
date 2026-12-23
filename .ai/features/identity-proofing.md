@@ -269,6 +269,31 @@ documented under the `idem-app` tag, though only the app calls them), and the de
 - **Flows live in the engine** (`proofingengine/flow`), versioned per org; the
   wallet's "Flows" pages edit them through `proofing.Service`, and it is
   `RequireOrgAdmin`. The rules are `flow.Validate`'s, mirrored in the editor:
+  - The wizard (`flow-wizard*`, `lib/flow-wizard.ts`) separates what the eIDAS
+    level requires from what the maker chooses:
+    - The level decides only what it requires: the chip read and its checks,
+      and at Substantial the face check in the app (`requiredByLevel`). The
+      strength on the first step lists them, and Wat je nodig hebt opens with them.
+    - Without a level nothing is pre-picked. How the person shows the document
+      (`methodOpen`) and where the selfie is taken (`faceWhereOpen`) stay open
+      until the maker answers or a tick decides it (document photos give the
+      photo, a chip item the chip). An open question blocks saving, and the
+      service check is not called while one is open or nothing is ticked.
+    - Every choice is made in a step, and the review only shows them:
+      - `how` holds everything that decides the app: the method, the documents
+        and countries, the place of the selfie, and the apps themselves.
+      - `start` holds the example and the strength, and `explain` the reasons
+        and the retention, blur and lifetime defaults.
+      - An empty flow also leaves the apps (`appsOpen`), the documents and the
+        countries (`countriesOpen`) to the maker. An example fills them in.
+      - Continue stops at a step with something missing, and the step bar
+        opens no step that was not reached yet.
+    - Texts say who picked the method (`MethodOrigin`: level, items, photos,
+      chosen, example), never "you chose" for something the maker did not pick.
+    - The review groups its sections into what the level requires, the
+      maker's choices, and settings tagged "Standaard" while untouched
+      (`untouchedSettings`).
+    - Every problem names what is missing and opens the field that fixes it.
   - Steps: `document_capture` (vcmrtd scans the MRZ to unlock the chip) and
     `nfc_read` (NFC chip read) toggle as a pair, shown as one step, "Scan and
     read the document"; `document_photo` (photos of the printed pages) stands
@@ -1390,7 +1415,21 @@ A link that lapses unstarted is ended by the deadline job (`LapseLinks`,
 audited `session_ended` with `reason: link_lapsed`, webhook `session.expired`).
 
 **Consent and completion.** The overview step is the consent screen (who asks,
-what is collected, why, retention, privacy link). It never shows the flow's name
+what is collected, why, retention, privacy link). "{name} receives:" is
+followed directly by the list; the sentence that the flow's one app is needed
+comes below it. Each item has an icon of its own (`CONSENT_ICONS` in
+`lib/consent.ts`; the house, number, card, portrait, camera and briefcase are
+drawn for the wallet in the IrmaIcons style, which has none). An item's "Why" is
+behind its info button and the retention sentence behind "More information",
+both buttons with `aria-expanded`, not hover. The retention sentence says the
+service deletes and the org keeps what it needs, names no org, and is left off
+a follow-up screen ("One more step"). Under it is a link to the wallet's own privacy
+statement, the public `/privacy` page (`routes/privacy.tsx`, the text in
+`src/content/privacy/<lng>.md`, read by `lib/policy-document.ts`), which the
+login page and the profile link too. The hosted page's texts (`proofLink.*`)
+name no link and tell the person to ask the org for nothing: the same page is
+framed in an org's own page, where there is no link and the org starts the next
+session itself. It never shows the flow's name
 or its assurance level, and the hosted view leaves both out of its `flow`: the
 token alone opens it. The retention it states is the
 server's `retentionDays` (hosted view `flow`, flow list):
@@ -1405,7 +1444,7 @@ no claim for is Idem-only), and tapping one is the start (no radio, no confirm b
 disabled while it runs). The on-screen page follows the same steps. The step
 headings are h1 on the hosted page (`StepRegion headingLevel`) and h2 under the
 on-screen page's title. The overview's Decline asks to confirm first (`ConfirmDialog`:
-"Go back" or Decline, saying the link stops working; it stays open while the
+"Go back" or Decline, saying the data is not shared; it stays open while the
 request is in flight), then calls
 `POST /proof/{token}/decline`, which cancels a link not yet started
 (`DeclineHosted` → `RequestStore.Cancel`, audited `session_cancelled` with the
@@ -2714,9 +2753,12 @@ with DigiD; the wallet checks UWV's seal and keeps the employment relations.
 
 ## 18. Document photo (ID scan)
 
-`document_photo` is taken in the browser, on CM.com's ID scan page, never by
+`document_photo` is taken in the browser, on a scan page, never by
 an app: the Idem app no longer photographs the document, and a flow with the
-step runs with the Idem app or the Yivi app alike.
+step runs with the Idem app or the Yivi app alike. Two services can take it,
+chosen per flow (`documentProvider`): CM.com's ID Scan on CM's hosted page
+(what this section describes), or a Regula Document Reader the deployment
+hosts (see "Regula DocReader" at the end of this section).
 
 - **A page, never a mail**: the scan runs from the on-screen page or the
   hosted page, so a flow with the step cannot be mailed or sent as a bare
@@ -2757,7 +2799,8 @@ step runs with the Idem app or the Yivi app alike.
   | Rule | CM setting |
   |---|---|
   | The flow's age check | `minimumAge` = the flow's `ageOver` |
-  | Both sides, camera only | `requireBothSides`, `captureSources` |
+  | Camera only | `captureSources` |
+  | Both sides of a card, a passport's front only. `requireBothSides` is never sent: it counts for the whole scan, whatever the document. A back ID Scan still sends of a passport is dropped when the flow keeps no BSN | ID Scan's default |
   | The page with the BSN (a Dutch passport's back) | `desiredFields: ["personal_number"]` |
   | BSN blacked out, only under BlurBSN | `redactFields: ["personal_number", "mrz_strings", "signature"]` |
   | Printed portrait blacked out, unless the flow keeps face photos | `redactFields: ["portrait", "ghost_portrait"]` |
@@ -2906,6 +2949,74 @@ step runs with the Idem app or the Yivi app alike.
   `ID_SCAN_QUALITY_CHECKS` set, the API puts exactly those on (the rest off)
   when it starts; `none` turns all off, empty leaves the account alone. A
   failed PUT is logged, and scans go on with the account's checks.
+
+- **Regula DocReader** (`documentProvider: regula`, `internal/regulascan`):
+  the second scan service, a Regula Document Reader web service the
+  deployment hosts itself (`regulaforensics/docreader`), so the photos never
+  leave it.
+  - **Choice per flow**: `FlowSpec.DocumentProvider` (`idscan`, `regula`, or
+    empty). Empty is the deployment's first set-up service, ID Scan before
+    Regula (`Service.flowScanner`), so flows from before the choice keep
+    working. The flow wizard's "How the person does it" asks "Which service
+    takes the photos?" once the flow photographs the document; the flow check
+    answers which are set up (`documentProviders`). A flow may name a service
+    the deployment lacks: its sessions are refused (`no_document_scanner`),
+    as for a deployment with none.
+  - **Reads the document only**: no selfie, liveness or face match. A flow
+    with `faceProvider: idscan` cannot name Regula (400, and the wizard
+    disables the choice). Age and expiry are left to the engine, which
+    derives them from the read data; Regula's own expiry verdict is not used.
+  - **The wallet's own scan page** (`/document-scan/{id}`, public): DocReader
+    has no hosted page, and Regula's browser component needs the licence in
+    the browser, so the wallet takes the photos itself (camera, or a file)
+    and posts them to `POST /document-scans/{id}/photos`. The page sits in
+    the same iframe and posts its parent the same message as CM's page
+    (`transactionId`, `state`, `resultId`), so the on-screen page, the hosted
+    page and finish are untouched. The transaction id (`rds_…`, 128 random
+    bits) is the page's only credential.
+  - **Which scan a transaction belongs to**: finish and status know only the
+    transaction id, so a scanner says whether it started it (`Owns`, the
+    `rds_` prefix); any other id is ID Scan's (`Service.transactionScanner`).
+  - **The wallet keeps the result, DocReader keeps nothing**: `/api/process`
+    is stateless and its answer cannot be fetched again, so the mapped result
+    (photos included) is sealed with the proofing key in
+    `identity_proofing_regula_scans` until finish reads it, for 30 minutes at
+    most, then pruned. Hence Regula needs `IDENTITY_PROOFING_ENCRYPTION_KEY`
+    (the API refuses to boot with the URL and no key).
+  - **Other side**: every document but a passport needs its back; a Dutch
+    passport needs its BSN page when the flow keeps the BSN. The page is told
+    (`needsOtherSide`) and sends both photos again. A photo no document is
+    read from (`no_document`) is retaken; 8 uploads without a result fail the
+    scan (`DOCUMENT_SCAN_FAILED`).
+  - **Mapping** (`regulascan.reading.result`):
+
+    | DocReader | Becomes |
+    | --- | --- |
+    | `Status.detailsOptical.security` failed | verdict `fake` (rejected) |
+    | `security` and `docType` passed | verdict `authentic` |
+    | anything else (not checked, unknown type) | verdict `doubtful` (review) |
+    | a text field's `validityStatus` failed | `FieldsValid` false (rejected, `DOC_FIELDS_INVALID`) |
+    | a field's MRZ-against-visual `comparisonList` failed | a zone mismatch, named without its values (review) |
+    | `OneCandidate.FDSIDList.dType` | passport, identity card, residence permit, driving licence |
+
+    A status DocReader leaves out counts as not checked, never as failed.
+    `FullAuth` with `authParams.checkLiveness: false` is the scenario: without
+    it a photo of a real document gets no security verdict at all, and
+    liveness (hologram movement) needs a video.
+  - **Blurring**: DocReader reports where each field sits on the cropped
+    page (`fieldRect`), so the wallet covers the regions itself
+    (`redact.Region`): personal number, MRZ and signature under BlurBSN, the
+    portrait and ghost portrait when the flow asks no photos. Regions get a
+    2% margin, as DocReader boxes text tightly.
+  - **A specimen is rejected**: DocReader marks a specimen's "document
+    status" field invalid, so Regula's public samples end `DOC_FIELDS_INVALID`.
+    That is the expected outcome of a test with one.
+  - **Configuration**: `REGULA_DOCREADER_URL` (empty leaves it off) and
+    `REGULA_DOCREADER_SCENARIO` (default `FullAuth`). Compose runs the service
+    under the `docreader` profile, reachable only inside the compose network,
+    with the licence mounted from `REGULA_DOCREADER_LICENSE`. The licence is a
+    secret: `*.license` is ignored by git, and it is never baked into an image.
+    The container needs about 1 GB of memory.
 
 ## 19. Apps per flow, and personal data from Yivi (DigiD onboarding)
 
