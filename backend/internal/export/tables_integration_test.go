@@ -53,7 +53,7 @@ func TestTableWritersReadTheRealSchema(t *testing.T) {
 	defer func() { _ = archive.Close() }()
 	files := readBundle(t, archive.Reader())
 
-	assertNoLeaks(t, files, "hook-secret", "cipher-secret", "smtp-password-secret", "slack-webhook-secret", "cryptify-handle-secret", "other-org-marker")
+	assertNoLeaks(t, files, "hook-secret", "cipher-secret", "smtp-password-secret", "slack-webhook-secret", "cryptify-handle-secret", "verifier-transaction-secret", "wallet-link-secret", "other-org-marker")
 	for name, data := range files {
 		if !strings.HasSuffix(name, ".json") || name == "manifest.json" {
 			continue
@@ -127,6 +127,8 @@ func seedTables(t *testing.T, pool *pgxpool.Pool, orgID uuid.UUID, marker string
 			VALUES ($1, 'bestuurder', '` + marker + `', 'Rep', '1970-01-02', 'sole', now())`,
 		`INSERT INTO postguard_sent_files (organization_id, file_name, size_bytes, recipients, cryptify_uuid)
 			VALUES ($1, 'contract-` + marker + `.pdf', 10, '{a@example.org}', 'cryptify-handle-secret')`,
+		`INSERT INTO verification_sessions (organization_id, template_name, vct, transaction_id, wallet_link, expires_at)
+			VALUES ($1, 'permit-` + marker + `', 'nl.example.permit', 'verifier-transaction-secret', 'openid4vp://wallet-link-secret', now() + interval '1 hour')`,
 	} {
 		if _, err := pool.Exec(ctx, stmt, orgID); err != nil {
 			t.Fatalf("seed %.60s: %v", stmt, err)

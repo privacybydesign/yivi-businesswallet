@@ -45,6 +45,8 @@ var tableCoverage = map[string]string{
 	"openid4vp_transactions":       SectionPresentations,
 	"openid4vp_outbound_requests":  SectionPresentations,
 	"credential_request_templates": SectionPresentations,
+	"verification_templates":       SectionPresentations,
+	"verification_sessions":        SectionPresentations,
 
 	"signing_requests":          SectionSigning,
 	"signing_request_signers":   SectionSigning,
