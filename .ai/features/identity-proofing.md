@@ -544,6 +544,9 @@ documented under the `idem-app` tag, though only the app calls them), and the de
     - "Black out the BSN on document photos" is `blurBsn` (on in a new flow),
       which fills the printed BSN region solid on a Dutch document's photos;
       another country's are released as taken.
+    - "Blur the face" is `blurPortrait` (on in a new flow), which covers the
+      printed portrait on the document photos. A stored flow without it covers
+      the portrait unless it has `keepFacePhotos`.
     - "Keep face photos after the match" is `keepFacePhotos` (off in a new
       flow): off pixelates the chip portrait and the selfie once the match
       ran.
@@ -2802,7 +2805,7 @@ hosts (see "Regula DocReader" at the end of this section).
   | Both sides of a card, a passport's front only. `requireBothSides` is never sent: it counts for the whole scan, whatever the document. A back ID Scan still sends of a passport is dropped when the flow keeps no BSN | ID Scan's default |
   | The page with the BSN (a Dutch passport's back) | `desiredFields: ["personal_number"]` |
   | BSN blacked out, only under BlurBSN | `redactFields: ["personal_number", "mrz_strings", "signature"]` |
-  | Printed portrait blacked out, unless the flow keeps face photos | `redactFields: ["portrait", "ghost_portrait"]` |
+  | Printed portrait blacked out, under BlurPortrait (left out: unless the flow keeps face photos) | `redactFields: ["portrait", "ghost_portrait"]` |
   | Image quality (screen, copy, glare, focus, bounds) | the CM account's `PUT /config` |
 
   - `allowedExpiration` and `validateFields` are left out: with them CM stopped
@@ -2905,8 +2908,9 @@ hosts (see "Regula DocReader" at the end of this section).
   - `mrz_strings`: the whole MRZ, as an older Dutch document carries the BSN
     in its optional data (`mrz` is refused).
   - `signature`: the holder's signature, under the same setting.
-- **Portrait**: unless the flow keeps face photos (`keepFacePhotos`), the
-  transaction asks CM to black out the printed portrait as well.
+- **Portrait**: under the flow's `blurPortrait` the transaction asks CM to
+  black out the printed portrait as well. A flow without it does so unless it
+  keeps face photos (`redactsDocumentPortrait`).
   - `portrait`: the main printed face.
   - `ghost_portrait`: its smaller, lighter copy. Not in CM's public docs;
     CM accepts it and blurs the ghost image.
@@ -3005,7 +3009,7 @@ hosts (see "Regula DocReader" at the end of this section).
   - **Blurring**: DocReader reports where each field sits on the cropped
     page (`fieldRect`), so the wallet covers the regions itself
     (`redact.Region`): personal number, MRZ and signature under BlurBSN, the
-    portrait and ghost portrait when the flow asks no photos. Regions get a
+    portrait and ghost portrait under BlurPortrait. Regions get a
     2% margin, as DocReader boxes text tightly.
   - **A specimen is rejected**: DocReader marks a specimen's "document
     status" field invalid, so Regula's public samples end `DOC_FIELDS_INVALID`.
@@ -3062,9 +3066,10 @@ other choice offered.
   nationality (`askedOf`).
 - **One setting per item in the wizard** (`wizardDraft`): asking for the
   selfie or the chip photo keeps the face photos (`keepFacePhotos`), asking
-  for the BSN keeps it (`askedBsnPolicy`: last 3 digits, or in full), and a
-  document photo has its BSN blurred unless the flow keeps it in full
-  (`blurBsn`). The wizard has no separate switch for these. A stored flow
+  for the BSN keeps it (`askedBsnPolicy`: last 3 digits, or in full). What
+  the document photos show has its own switches under Privacy and sending,
+  shown only with a document photo step: `blurBsn` and `blurPortrait`, with a
+  line under them saying what stays visible (`photoShowsText`). A stored flow
   that asked for an item its second switch withheld opens without that item
   (`wizardStateFromDraft`), which shows as a change.
 - **Opening a stored flow in the wizard keeps its steps**

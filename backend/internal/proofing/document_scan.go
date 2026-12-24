@@ -405,11 +405,11 @@ func isPassport(documentType string) bool {
 }
 
 // documentScanOptions are the rules of flow f the scan service enforces: the
-// BSN blacked out when f says so, the portrait unless f keeps face photos, the
-// passport's BSN page only when f keeps the BSN, and f's age check.
+// BSN and the portrait blacked out when f says so, the passport's BSN page only
+// when f keeps the BSN, and f's age check.
 func documentScanOptions(f proofingprovider.Flow) idscan.ScanOptions {
 	opts := idscan.ScanOptions{
-		RedactBSN: redactsDocumentBSN(f), RedactPortrait: !keepsFacePhotos(f), Face: scansFace(f),
+		RedactBSN: redactsDocumentBSN(f), RedactPortrait: redactsDocumentPortrait(f), Face: scansFace(f),
 		PersonalNumber: keepsBSN(f),
 	}
 	if slices.Contains(f.RequestedAttributes, attributeAgeOver) {

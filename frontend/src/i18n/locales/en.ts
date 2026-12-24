@@ -2231,7 +2231,7 @@ export const en = {
           },
           docImages: {
             title: "Photos of the document",
-            hint: "Front and back, as photographed. The BSN and signature are blurred unless you turn that off.",
+            hint: "Front and back, as photographed. The face, the BSN and the signature are blurred unless you turn that off under Privacy and sending.",
             example: "To keep a copy for the law.",
           },
         },
@@ -2526,12 +2526,22 @@ export const en = {
         },
         retention: "How long do you keep this data?",
         retentionHint: "After this the business wallet erases it.",
-        blur: "Blur the BSN and signature on document photos",
+        photos: "On the document photos",
+        blur: "Blur the BSN and signature",
         blurHint: "Also blurs the MRZ, as it sometimes holds the BSN.",
+        blurPortrait: "Blur the face",
+        blurPortraitHint: "The printed portrait and its smaller copy.",
         retentionDefault: "Organisation default ({{days}} days)",
         lifetime: "How long the QR code and link stay valid",
         lifetimeHint: "After this the request expires and you send a new one.",
         lifetimeDefault: "Organisation default ({{minutes}} minutes)",
+      },
+      photoShows: {
+        nothing:
+          "On the document photos the face, the BSN and the signature are blurred.",
+        face: "On the document photos the face is visible. The BSN and the signature are blurred.",
+        bsn: "On the document photos the BSN and the signature are visible. The face is blurred.",
+        both: "On the document photos the face, the BSN and the signature are visible.",
       },
       privacy: {
         title: "Privacy and sending",
@@ -2639,8 +2649,6 @@ export const en = {
           serviceInfo: "Checks photos of a document for signs of forgery.",
           gets: "The document photos.",
           returns: "The fields it read and a genuineness score.",
-          returnsBlurred:
-            "The fields it read and a genuineness score. Photos with the BSN blurred.",
           checks: "Checks the result.",
           keepsPhotos: "Keeps the photos for you.",
         },
@@ -2770,8 +2778,7 @@ export const en = {
             faceScores: "The face match score and the liveness result.",
             chipPhoto: "The portrait from the chip.",
             selfie: "The selfie taken during the face check.",
-            docImages:
-              "Front and back of the document, the BSN and signature blurred unless you turn that off.",
+            docImages: "Front and back of the document.",
           },
           apps: { idem: "Idem app:", yivi: "Yivi app:" },
           idem: {
@@ -2863,8 +2870,6 @@ export const en = {
             mask: "Only the last 3 digits of the BSN kept.",
             retrieve: "The full BSN kept.",
           },
-          blurOn: "BSN and signature blurred on Dutch document photos.",
-          blurOff: "Document photos kept as taken, BSN visible.",
           keepFace: "Face photos kept after the match.",
           dropFace: "Face photos removed after the match.",
         },

@@ -675,12 +675,9 @@ export function wizardDraft(
     yiviApp: resolved.yivi,
     personalData: resolved.personalData,
     requestedAttributes,
-    // The item is the one setting: asking for it keeps it. A stored flow
-    // that keeps the portrait on its document photos stays so.
+    // The item is the one setting: asking for it keeps it.
     keepFacePhotos:
-      resolved.needs.has("selfie") ||
-      resolved.needs.has("chipPhoto") ||
-      (draft.keepFacePhotos && resolved.photo),
+      resolved.needs.has("selfie") || resolved.needs.has("chipPhoto"),
     bsnPolicy,
     assuranceLevel: choices.level,
     faceMatchThreshold:
@@ -1079,7 +1076,8 @@ export function untouchedSettings(
   }
   if (
     draft.retentionSeconds === fresh.retentionSeconds &&
-    draft.blackOutBsn === fresh.blackOutBsn
+    draft.blackOutBsn === fresh.blackOutBsn &&
+    draft.blackOutPortrait === fresh.blackOutPortrait
   ) {
     untouched.add("privacy");
   }

@@ -89,6 +89,13 @@ func TestAlwaysReviewRoundTrips(t *testing.T) {
 	}
 }
 
+func TestFlowKeepsBlurPortrait(t *testing.T) {
+	spec := pp.FlowSpec{Name: "Photo", BlurPortrait: new(false)}
+	if got := toFlow(toDefinition("org", "f1", spec)).BlurPortrait; got == nil || *got {
+		t.Errorf("blur portrait = %v, want false kept", got)
+	}
+}
+
 // A session's retention changes to a positive one, never to the engine's
 // default: 0 would drop the flow's own.
 func TestSetSessionsRetention(t *testing.T) {

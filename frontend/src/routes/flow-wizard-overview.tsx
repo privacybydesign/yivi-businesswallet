@@ -19,6 +19,7 @@ import type { Need, ResolvedFlow, WizardState } from "../lib/flow-wizard";
 import {
   countriesText,
   lifetimeText,
+  photoShowsText,
   privacyLines,
   thresholdWords,
   worksInText,
@@ -284,6 +285,9 @@ function receiveDetail(
   }
   if (need === "chipChecks" && draft.chipAuthentication) {
     return t(`${key}.chipChecksCopy`);
+  }
+  if (need === "docImages") {
+    return `${t(`${key}.docImages`)} ${photoShowsText(draft, t)}`;
   }
   return t(`${key}.${need}`);
 }
