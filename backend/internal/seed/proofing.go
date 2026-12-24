@@ -51,6 +51,16 @@ type demoProofingOrg struct {
 	defaultFlow   string
 	retentionDays int
 	theme         *demoTheme
+	// screening is the org's VOG policy for its members, when it asks them
+	// for one; an org that saved its own policy keeps it.
+	screening *demoScreening
+}
+
+// demoScreening is a demo org's VOG policy: who must hand one in and after
+// how many months an employee's must be renewed. The rest is the default.
+type demoScreening struct {
+	requiredFor                   string
+	employeeRecheckIntervalMonths int
 }
 
 // demoTheme is a demo org's theme and its logo.
@@ -425,6 +435,8 @@ var demoProofingOrgs = []demoProofingOrg{
 		},
 		theme: odixusTheme,
 	},
+	caesarOverheidProofing,
+	vianovaProofing,
 }
 
 // seededFlows is o's own flows, each keeping a session's personal data for o's
@@ -465,6 +477,9 @@ func seedProofingOrg(ctx context.Context, pool *pgxpool.Pool, orgID uuid.UUID, o
 	if err := ensureDemoTheme(ctx, themesettings.NewStore(pool, recorder), orgID, o.slug, o.theme); err != nil {
 		return err
 	}
+	if err := ensureDemoScreening(ctx, organization.NewStore(pool, recorder), orgID, o.slug, o.screening); err != nil {
+		return err
+	}
 	selections := proofing.NewSettingsStore(pool, recorder)
 	sel, err := selections.FlowSelection(ctx, orgID)
 	if err != nil {
@@ -475,6 +490,35 @@ func seedProofingOrg(ctx context.Context, pool *pgxpool.Pool, orgID uuid.UUID, o
 		if err := selections.SaveFlowSelection(ctx, orgID, sel); err != nil {
 			return fmt.Errorf("seed: default flow %s: %w", o.slug, err)
 		}
+	}
+	return nil
+}
+
+// ensureDemoScreening gives orgID (slug) screening as its VOG policy unless
+// the org has one already, so a policy changed since is kept.
+func ensureDemoScreening(ctx context.Context, orgs *organization.Store, orgID uuid.UUID, slug string, screening *demoScreening) error {
+	if screening == nil {
+		return nil
+	}
+	current, err := orgs.GetScreeningSettings(ctx, orgID)
+	if err != nil {
+		return fmt.Errorf("seed: screening settings %s: %w", slug, err)
+	}
+	if current.Configured {
+		return nil
+	}
+	months := screening.employeeRecheckIntervalMonths
+	if _, err := orgs.SaveScreeningSettings(ctx, orgID, organization.ScreeningSettingsInput{
+		RequiredFor:                   screening.requiredFor,
+		RequiredCodes:                 current.RequiredCodes,
+		EmployeeRecheckIntervalMonths: &months,
+		RecheckAnchor:                 current.RecheckAnchor,
+		ReminderDaysBefore:            current.ReminderDaysBefore,
+		OverdueReminderIntervalDays:   current.OverdueReminderIntervalDays,
+		OverdueReminderMaxCount:       current.OverdueReminderMaxCount,
+		OverdueConsequence:            current.OverdueConsequence,
+	}); err != nil {
+		return fmt.Errorf("seed: screening settings %s: %w", slug, err)
 	}
 	return nil
 }
