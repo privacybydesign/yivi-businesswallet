@@ -52,6 +52,8 @@ void i18n.use(initReactI18next).init({
     escapeValue: false, // React escapes interpolated values against XSS already
   },
   returnNull: false,
+  // i18next 27 answers an empty text with its key unless this is set.
+  returnEmptyString: true,
 });
 
 // Keep the document language in sync so assistive tech announces content in the
