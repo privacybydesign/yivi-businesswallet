@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/http/cookiejar"
 	"net/http/httptest"
 	"net/url"
 	"slices"
@@ -20,6 +21,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/privacybydesign/yivi-businesswallet/backend/internal/browserbind"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/openid4vpverifier"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/signingprovider"
 )
@@ -159,14 +161,26 @@ type bench struct {
 	store    *memoryStore
 	server   *httptest.Server
 	client   *signingprovider.Client
+	browser  *http.Client
 	now      time.Time
+}
+
+// newBrowser keeps cookies and does not follow redirects.
+func newBrowser(t *testing.T) *http.Client {
+	t.Helper()
+	jar, err := cookiejar.New(nil)
+	if err != nil {
+		t.Fatalf("cookiejar: %v", err)
+	}
+	return &http.Client{Jar: jar, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 }
 
 func newBench(t *testing.T) *bench {
 	t.Helper()
 	b := &bench{t: t, verifier: &fakeVerifier{disclosed: map[string]openid4vpverifier.Presentation{}}, store: newMemoryStore(), now: time.Now()}
 	mux := http.NewServeMux()
-	b.server = httptest.NewServer(mux)
+	b.server = httptest.NewServer(browserbind.Middleware(mux))
+	b.browser = newBrowser(t)
 	t.Cleanup(b.server.Close)
 	b.svc = newService(b.store, b.verifier, []byte("subject-secret"), Config{
 		PublicURL:  b.server.URL,
@@ -187,8 +201,7 @@ func (b *bench) authorize(params signingprovider.AuthorizeParams) *url.URL {
 
 func (b *bench) get(rawURL string) *url.URL {
 	b.t.Helper()
-	noFollow := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	resp, err := noFollow.Get(rawURL)
+	resp, err := b.browser.Get(rawURL)
 	if err != nil {
 		b.t.Fatalf("GET authorize: %v", err)
 	}
@@ -215,7 +228,7 @@ func (b *bench) pageID(page *url.URL) string {
 // view reads the authorization as its page does.
 func (b *bench) view(id string) AuthorizationView {
 	b.t.Helper()
-	resp, err := http.Get(b.svc.BaseURL() + "/authorizations/" + id)
+	resp, err := b.browser.Get(b.svc.BaseURL() + "/authorizations/" + id)
 	if err != nil {
 		b.t.Fatalf("GET authorization: %v", err)
 	}
@@ -412,7 +425,7 @@ func TestAuthorizeAnswersAPageWithTheAuthorizationID(t *testing.T) {
 			t.Fatalf("new request: %v", err)
 		}
 		req.Header.Set(headerAccept, mediaTypeJSON)
-		resp, err := http.DefaultClient.Do(req)
+		resp, err := b.browser.Do(req)
 		if err != nil {
 			t.Fatalf("GET authorize: %v", err)
 		}
@@ -511,9 +524,14 @@ func TestADisclosureWithoutABirthDateIsRefused(t *testing.T) {
 func TestCancelDeniesAPendingAuthorization(t *testing.T) {
 	b := newBench(t)
 	id := b.pageID(b.authorize(serviceParams(newPKCE(t))))
-	v, err := b.svc.Cancel(id)
+	resp, err := b.browser.Post(b.svc.BaseURL()+"/authorizations/"+id+"/cancel", "", nil)
 	if err != nil {
 		t.Fatalf("cancel: %v", err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	var v AuthorizationView
+	if err := json.NewDecoder(resp.Body).Decode(&v); err != nil {
+		t.Fatalf("decode cancelled authorization: %v", err)
 	}
 	if v.Status != StatusDenied || v.Reason != ReasonCancelled || !strings.Contains(v.RedirectURL, "error="+errAccessDenied) {
 		t.Fatalf("cancelled view = %+v, want denied with an access_denied callback", v)
@@ -525,12 +543,42 @@ func TestCancelDeniesAPendingAuthorization(t *testing.T) {
 	}
 }
 
+// The id alone, from a log or a shared screen, is not enough.
+func TestAnAuthorizationWorksOnlyInTheBrowserThatStartedIt(t *testing.T) {
+	b := newBench(t)
+	id := b.pageID(b.authorize(serviceParams(newPKCE(t))))
+	b.disclose(id, passport("Jan", "Jansen", "1980-01-02"))
+
+	other, page := newBrowser(t), b.svc.BaseURL()+"/authorizations/"+id
+	read, err := other.Get(page)
+	if err != nil {
+		t.Fatalf("GET authorization: %v", err)
+	}
+	_ = read.Body.Close()
+	cancel, err := other.Post(page+"/cancel", "", nil)
+	if err != nil {
+		t.Fatalf("POST cancel: %v", err)
+	}
+	_ = cancel.Body.Close()
+	if read.StatusCode != http.StatusNotFound || cancel.StatusCode != http.StatusNotFound {
+		t.Errorf("another browser got %d and %d, want 404", read.StatusCode, cancel.StatusCode)
+	}
+	if v := b.view(id); v.Status != StatusApproved {
+		t.Errorf("status = %q, want it approved in its own browser", v.Status)
+	}
+}
+
 func TestAnAuthorizationExpires(t *testing.T) {
 	b := newBench(t)
 	id := b.pageID(b.authorize(serviceParams(newPKCE(t))))
 	b.now = b.now.Add(AuthorizationTTL + time.Second)
-	if _, err := b.svc.Authorization(context.Background(), id); !errors.Is(err, ErrAuthorizationNotFound) {
-		t.Fatalf("error = %v, want the authorization gone after its window", err)
+	resp, err := b.browser.Get(b.svc.BaseURL() + "/authorizations/" + id)
+	if err != nil {
+		t.Fatalf("GET authorization: %v", err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("status = %d, want the authorization gone after its window", resp.StatusCode)
 	}
 }
 

@@ -264,13 +264,25 @@ func chain(mws ...func(http.Handler) http.Handler) func(http.Handler) http.Handl
 
 // Order matters: requestID outermost so the ID is in context before recoverer
 // and requestLogger run. recoverer wraps requestLogger so its panic log
-// carries request_id. requestLogger is innermost so it measures only handler
-// time.
+// carries request_id. requestLogger comes next so it measures only handler time
+// and logs what refuseCrossOrigin refuses.
 func defaultMiddleware() func(http.Handler) http.Handler {
 	return chain(
 		requestID,
 		trackRoute,
 		recoverer,
 		requestLogger(AlwaysLog),
+		refuseCrossOrigin,
 	)
+}
+
+// refuseCrossOrigin refuses a state-changing browser request from another
+// origin. The session cookie's SameSite=Lax still lets a sibling subdomain send
+// it; a caller that is no browser sends neither header and passes.
+func refuseCrossOrigin(next http.Handler) http.Handler {
+	protection := http.NewCrossOriginProtection()
+	protection.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		respond.Error(w, r, http.StatusForbidden, "cross_origin_request", "requests from another origin are not allowed")
+	}))
+	return protection.Handler(next)
 }

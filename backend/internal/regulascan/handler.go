@@ -49,8 +49,8 @@ func NewHandler(scanner *Scanner) *Handler {
 
 // Register adds the scan page's endpoints to mux.
 func (h *Handler) Register(mux *http.ServeMux) {
-	mux.Handle("GET /document-scans/{id}", h.limited(h.view))
-	mux.Handle("POST /document-scans/{id}/photos", h.limited(h.upload))
+	mux.Handle("GET /document-scans/{scanToken}", h.limited(h.view))
+	mux.Handle("POST /document-scans/{scanToken}/photos", h.limited(h.upload))
 }
 
 func (h *Handler) limited(next respond.HandlerFunc) respond.HandlerFunc {
@@ -76,7 +76,7 @@ type scanResponse struct {
 }
 
 func (h *Handler) view(w http.ResponseWriter, r *http.Request) error {
-	v, err := h.scanner.View(r.Context(), r.PathValue("id"))
+	v, err := h.scanner.View(r.Context(), r.PathValue("scanToken"))
 	if err != nil {
 		return mapError(err)
 	}
@@ -113,7 +113,7 @@ func (h *Handler) upload(w http.ResponseWriter, r *http.Request) error {
 	if body.Front == "" {
 		pages = nil
 	}
-	out, err := h.scanner.Submit(r.Context(), r.PathValue("id"), pages)
+	out, err := h.scanner.Submit(r.Context(), r.PathValue("scanToken"), pages)
 	if err != nil {
 		return mapError(err)
 	}

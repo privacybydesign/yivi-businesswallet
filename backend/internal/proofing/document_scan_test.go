@@ -442,14 +442,14 @@ func TestYiviRunsDocumentPhotoFlow(t *testing.T) {
 	}
 	f, _ := newScanFixture(t)
 	sent := f.sendOnScreen(t, photoFlow.ID, proofingprovider.MethodYivi)
-	if _, err := f.svc.StartYivi(context.Background(), testOrg.ID, sent.Request.ID, nil); err != nil {
+	if _, err := f.svc.StartYivi(context.Background(), testOrg.ID, sent.Request.ID, nil, testBrowser); err != nil {
 		t.Fatal(err)
 	}
 	f.verifier.presentation = &openid4vpverifier.Presentation{ByCredential: map[string]map[string]string{
 		"idcard": {openid4vpverifier.ClaimGivenNames: "Anna"},
 	}}
 	f.ips.referenceErr = &proofingprovider.RejectedError{Status: http.StatusConflict, Code: proofingprovider.CodeDocumentPhotoMissing}
-	if _, err := f.svc.YiviDisclosure(context.Background(), testOrg.ID, sent.Request.ID, nil); !errors.Is(err, ErrDocumentScanPending) {
+	if _, err := f.svc.YiviDisclosure(context.Background(), testOrg.ID, sent.Request.ID, nil, testBrowser); !errors.Is(err, ErrDocumentScanPending) {
 		t.Errorf("YiviDisclosure: %v, want ErrDocumentScanPending", err)
 	}
 

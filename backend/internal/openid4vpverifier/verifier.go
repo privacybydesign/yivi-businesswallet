@@ -7,9 +7,11 @@
 package openid4vpverifier
 
 import (
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"maps"
 	"strconv"
 	"strings"
@@ -178,6 +180,11 @@ func (p Presentation) VogClaims() map[string]string {
 	return p.claimsOf(credIDVog)
 }
 
+// EmailClaims returns the email credential's disclosed claims; see IdentityClaims.
+func (p Presentation) EmailClaims() map[string]string {
+	return p.claimsOf(credIDEmail)
+}
+
 func (p Presentation) claimsOf(ids ...string) map[string]string {
 	if len(p.ByCredential) == 0 {
 		return p.Claims
@@ -194,61 +201,159 @@ type vpTokenResponse struct {
 	VPToken map[string][]string `json:"vp_token"`
 }
 
-// parseDisclosures flattens the SD-JWT VC disclosures across all credentials into
-// a claim map. It decodes disclosures only — signature / KB-JWT / trust-chain
-// verification is the verifier's responsibility (see the package doc).
-func parseDisclosures(vp map[string][]string) map[string]string {
-	claims := map[string]string{}
-	for _, tokens := range vp {
-		for _, tok := range tokens {
-			maps.Copy(claims, disclosuresOf(tok))
-		}
-	}
-	return claims
-}
-
-// parseDisclosuresByCredential is parseDisclosures kept per credential id
-// (Presentation.ByCredential).
-func parseDisclosuresByCredential(vp map[string][]string) map[string]map[string]string {
+// claimsByCredential returns each credential's disclosed claims, keyed by the
+// DCQL credential id. The verifier checks the signatures, the key binding and the
+// trust chain; this checks what it hands back again: that each credential is of
+// the type asked for under its id, and that its issuer signed every disclosure.
+func claimsByCredential(vp map[string][]string, v vcts) (map[string]map[string]string, error) {
 	out := make(map[string]map[string]string, len(vp))
 	for id, tokens := range vp {
 		claims := map[string]string{}
 		for _, tok := range tokens {
-			maps.Copy(claims, disclosuresOf(tok))
+			disclosed, err := verifiedClaims(tok, v.of(id))
+			if err != nil {
+				return nil, fmt.Errorf("openid4vpverifier: credential %q: %w", id, err)
+			}
+			maps.Copy(claims, disclosed)
 		}
 		out[id] = claims
 	}
-	return out
+	return out, nil
 }
 
-// disclosuresOf decodes the SD-JWT VC compact form: segments joined by '~', the
-// first being the issuer-signed JWT and the last the key-binding JWT (or an empty
-// trailer). Each middle segment is base64url(JSON [salt, claimName, claimValue]).
-func disclosuresOf(sdjwt string) map[string]string {
-	out := map[string]string{}
-	parts := strings.Split(sdjwt, "~")
-	if len(parts) <= 2 {
-		return out
+// flatten merges the claims of every credential into one map.
+func flatten(byCredential map[string]map[string]string) map[string]string {
+	claims := map[string]string{}
+	for _, c := range byCredential {
+		maps.Copy(claims, c)
 	}
-	for _, d := range parts[1 : len(parts)-1] {
+	return claims
+}
+
+// verifiedClaims decodes the SD-JWT VC compact form: segments joined by '~', the
+// first being the issuer-signed JWT and the last the key-binding JWT (or an empty
+// trailer). Each middle segment is base64url(JSON [salt, claimName, claimValue]),
+// or [salt, value] for an array element, whose digest the JWT or a disclosure it
+// commits to must hold (RFC 9901 §7.1).
+func verifiedClaims(sdjwt, vct string) (map[string]string, error) {
+	parts := strings.Split(sdjwt, "~")
+	payload, err := issuerPayload(parts[0])
+	if err != nil {
+		return nil, err
+	}
+	if got, _ := payload["vct"].(string); vct == "" || got != vct {
+		return nil, fmt.Errorf("is of type %q, want %q", got, vct)
+	}
+	if alg, ok := payload["_sd_alg"]; ok && alg != digestAlgorithm {
+		return nil, fmt.Errorf("digest algorithm %v is not supported", alg)
+	}
+
+	pending, err := disclosuresByDigest(parts[1:max(1, len(parts)-1)])
+	if err != nil {
+		return nil, err
+	}
+
+	claims := map[string]string{}
+	digests := digestsIn(payload, nil)
+	for i := 0; i < len(digests); i++ {
+		disclosure, ok := pending[digests[i]]
+		if !ok {
+			continue // a claim the holder kept back, or a decoy
+		}
+		delete(pending, digests[i])
+		value := disclosure[len(disclosure)-1]
+		if len(disclosure) == 3 {
+			name, ok := disclosure[1].(string)
+			if !ok {
+				return nil, errors.New("malformed disclosure")
+			}
+			claims[name] = stringify(value)
+		}
+		digests = digestsIn(value, digests)
+	}
+	if len(pending) > 0 {
+		return nil, errors.New("holds a disclosure its issuer did not sign")
+	}
+	return claims, nil
+}
+
+// disclosuresByDigest decodes the disclosures of an SD-JWT, keyed by their digest.
+func disclosuresByDigest(segments []string) (map[string][]any, error) {
+	disclosures := map[string][]any{}
+	for _, d := range segments {
 		if d == "" {
 			continue
 		}
 		raw, err := base64.RawURLEncoding.DecodeString(d)
 		if err != nil {
-			continue
+			return nil, fmt.Errorf("decode disclosure: %w", err)
 		}
-		var arr []any
-		if err := json.Unmarshal(raw, &arr); err != nil || len(arr) < 3 {
-			continue
+		var disclosure []any
+		if err := json.Unmarshal(raw, &disclosure); err != nil {
+			return nil, fmt.Errorf("decode disclosure: %w", err)
 		}
-		name, ok := arr[1].(string)
-		if !ok {
-			continue
+		if len(disclosure) != 2 && len(disclosure) != 3 {
+			return nil, errors.New("malformed disclosure")
 		}
-		out[name] = stringify(arr[2])
+		sum := sha256.Sum256([]byte(d))
+		disclosures[base64.RawURLEncoding.EncodeToString(sum[:])] = disclosure
 	}
-	return out
+	return disclosures, nil
+}
+
+// digestAlgorithm is SD-JWT's default, and the only one our issuers use.
+const digestAlgorithm = "sha-256"
+
+// digestsIn appends to digests those v commits to, at any depth.
+func digestsIn(v any, digests []string) []string {
+	switch t := v.(type) {
+	case map[string]any:
+		for key, value := range t {
+			digest, isString := value.(string)
+			list, isList := value.([]any)
+			switch {
+			case key == "..." && isString:
+				digests = append(digests, digest)
+			case key == "_sd" && isList:
+				digests = appendStrings(digests, list)
+			default:
+				digests = digestsIn(value, digests)
+			}
+		}
+	case []any:
+		for _, item := range t {
+			digests = digestsIn(item, digests)
+		}
+	}
+	return digests
+}
+
+// appendStrings appends the strings in list to digests.
+func appendStrings(digests []string, list []any) []string {
+	for _, item := range list {
+		if digest, ok := item.(string); ok {
+			digests = append(digests, digest)
+		}
+	}
+	return digests
+}
+
+// issuerPayload decodes the payload of an issuer-signed JWT, whose signature the
+// verifier has checked.
+func issuerPayload(jwt string) (map[string]any, error) {
+	segments := strings.Split(jwt, ".")
+	if len(segments) != 3 {
+		return nil, errors.New("has no issuer-signed JWT")
+	}
+	raw, err := base64.RawURLEncoding.DecodeString(segments[1])
+	if err != nil {
+		return nil, fmt.Errorf("decode issuer JWT: %w", err)
+	}
+	var payload map[string]any
+	if err := json.Unmarshal(raw, &payload); err != nil {
+		return nil, fmt.Errorf("decode issuer JWT: %w", err)
+	}
+	return payload, nil
 }
 
 // identityIssuedAt returns the `iat` of the identity credential (passport,

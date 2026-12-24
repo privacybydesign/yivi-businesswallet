@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/openid4vpverifier"
 	presentationstore "github.com/privacybydesign/yivi-businesswallet/backend/internal/presentation"
@@ -48,13 +49,15 @@ type fakePresentations struct {
 	lookupErr error
 }
 
-func (f *fakePresentations) Create(_ context.Context, _ string) (string, error) {
+func (f *fakePresentations) Create(_ context.Context, _ string, _ time.Duration) (string, error) {
 	return f.createID, f.createErr
 }
 
 func (f *fakePresentations) TransactionID(_ context.Context, _ string) (string, error) {
 	return f.txID, f.lookupErr
 }
+
+func (f *fakePresentations) Consume(_ context.Context, _ string) error { return nil }
 
 func newTestHandler(v verifier, p presentations) *Handler {
 	return &Handler{
@@ -143,7 +146,7 @@ func TestStatusReturnsPresentationStatus(t *testing.T) {
 
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodGet, "/auth/session/tx/status", nil)
-	req.SetPathValue("id", "tx")
+	req.SetPathValue("sessionToken", "tx")
 	if err := h.status(rec, req); err != nil {
 		t.Fatalf("status: %v", err)
 	}
@@ -165,7 +168,7 @@ func TestStatusUnknownSessionReportsPending(t *testing.T) {
 
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodGet, "/auth/session/nope/status", nil)
-	req.SetPathValue("id", "nope")
+	req.SetPathValue("sessionToken", "nope")
 	if err := h.status(rec, req); err != nil {
 		t.Fatalf("status: %v", err)
 	}
@@ -185,7 +188,7 @@ func TestClaimUnknownSessionIsNotFinished(t *testing.T) {
 	h := newTestHandler(&fakeVerifier{}, &fakePresentations{lookupErr: presentationstore.ErrNotFound})
 
 	req := httptest.NewRequest(http.MethodPost, "/auth/session/nope/claim", nil)
-	req.SetPathValue("id", "nope")
+	req.SetPathValue("sessionToken", "nope")
 	err := h.claim(httptest.NewRecorder(), req)
 
 	var apiErr *respond.APIError
@@ -203,7 +206,7 @@ func TestStatusPassesTransportErrorThrough(t *testing.T) {
 	h := newTestHandler(&fakeVerifier{statusErr: errors.New("connection refused")}, &fakePresentations{txID: "tx-abc"})
 
 	req := httptest.NewRequest(http.MethodGet, "/auth/session/tx/status", nil)
-	req.SetPathValue("id", "tx")
+	req.SetPathValue("sessionToken", "tx")
 	if err := h.status(httptest.NewRecorder(), req); err == nil {
 		t.Fatal("expected an error for a transport failure")
 	}

@@ -2,8 +2,10 @@ package openid4vpverifier
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -22,29 +24,74 @@ func disclosure(t *testing.T, name string, value any) string {
 	return base64.RawURLEncoding.EncodeToString(b)
 }
 
-// sdjwt builds a compact SD-JWT VC: issuer JWT ~ disclosures... ~ (KB trailer).
-func sdjwt(t *testing.T, disclosures ...string) string {
+// sdjwt builds a compact SD-JWT VC of type vct: an issuer JWT committing to the
+// disclosures, the disclosures, and an empty key-binding slot.
+func sdjwt(t *testing.T, vct string, disclosures ...string) string {
 	t.Helper()
-	var s strings.Builder
-	s.WriteString("issuer.jwt.sig")
-	for _, d := range disclosures {
-		s.WriteString("~" + d)
+	digests := make([]string, len(disclosures))
+	for i, d := range disclosures {
+		sum := sha256.Sum256([]byte(d))
+		digests[i] = base64.RawURLEncoding.EncodeToString(sum[:])
 	}
-	return s.String() + "~" // trailing '~' = empty key-binding slot
+	return issuerJWT(t, map[string]any{"vct": vct, "_sd_alg": "sha-256", "_sd": digests}) +
+		"~" + strings.Join(append(disclosures, ""), "~")
 }
 
-func TestParseDisclosuresFlattensAcrossCredentials(t *testing.T) {
+func TestVerifiedClaimsRefusesWhatTheIssuerDidNotSign(t *testing.T) {
+	name := disclosure(t, ClaimEmail, "alice@example.com")
+	genuine := sdjwt(t, stagingVCTs.email, name)
+	forged := disclosure(t, ClaimEmail, "admin@example.com")
+	cases := map[string]string{
+		"an added disclosure":    genuine + forged + "~",
+		"a swapped disclosure":   strings.Replace(genuine, name, forged, 1),
+		"another credential":     sdjwt(t, stagingVCTs.phone, name),
+		"no issuer JWT":          "jwt~" + name + "~",
+		"an unknown digest algo": issuerJWT(t, map[string]any{"vct": stagingVCTs.email, "_sd_alg": "md5"}) + "~",
+	}
+	for what, token := range cases {
+		t.Run(what, func(t *testing.T) {
+			if claims, err := claimsByCredential(map[string][]string{credIDEmail: {token}}, stagingVCTs); err == nil {
+				t.Errorf("accepted %v, want an error", claims)
+			}
+		})
+	}
+	if _, err := claimsByCredential(map[string][]string{"unasked": {genuine}}, stagingVCTs); err == nil {
+		t.Error("accepted a credential nobody asked for")
+	}
+}
+
+// A disclosed object can itself hold digests of further disclosures.
+func TestVerifiedClaimsFollowsNestedDigests(t *testing.T) {
+	inner := disclosure(t, "city", "Nijmegen")
+	sum := sha256.Sum256([]byte(inner))
+	outer := disclosure(t, "address", map[string]any{"_sd": []string{base64.RawURLEncoding.EncodeToString(sum[:])}})
+	outerSum := sha256.Sum256([]byte(outer))
+	token := issuerJWT(t, map[string]any{
+		"vct": registeredAddressVCT, "_sd": []string{base64.RawURLEncoding.EncodeToString(outerSum[:])},
+	}) + "~" + inner + "~" + outer + "~"
+
+	got, err := claimsByCredential(map[string][]string{credIDAddress: {token}}, stagingVCTs)
+	if err != nil || got[credIDAddress]["city"] != "Nijmegen" {
+		t.Errorf("claims = %v, err = %v, want the nested city", got, err)
+	}
+}
+
+func TestClaimsFlattenAcrossCredentials(t *testing.T) {
 	vp := map[string][]string{
-		"passport": {sdjwt(t,
+		"passport": {sdjwt(t, stagingVCTs.passport,
 			disclosure(t, ClaimGivenNames, "Alice"),
 			disclosure(t, ClaimFamilyName, "Owner"),
 			disclosure(t, ClaimDateOfBirth, "1980-01-02"),
 		)},
-		"email": {sdjwt(t, disclosure(t, ClaimEmail, "alice@example.com"))},
-		"phone": {sdjwt(t, disclosure(t, ClaimPhone, "+31600000000"))},
+		"email": {sdjwt(t, stagingVCTs.email, disclosure(t, ClaimEmail, "alice@example.com"))},
+		"phone": {sdjwt(t, stagingVCTs.phone, disclosure(t, ClaimPhone, "+31600000000"))},
 	}
 
-	claims := parseDisclosures(vp)
+	byCredential, err := claimsByCredential(vp, stagingVCTs)
+	if err != nil {
+		t.Fatalf("claimsByCredential: %v", err)
+	}
+	claims := flatten(byCredential)
 
 	want := map[string]string{
 		ClaimGivenNames:  "Alice",
@@ -60,11 +107,12 @@ func TestParseDisclosuresFlattensAcrossCredentials(t *testing.T) {
 	}
 }
 
-func TestDisclosuresOfIgnoresJWTOnlyToken(t *testing.T) {
+func TestVerifiedClaimsTakesAJWTOnlyToken(t *testing.T) {
 	// An issuer JWT with no disclosures and no trailing '~' must yield nothing,
 	// not panic or misread the JWT body as a disclosure.
-	if got := disclosuresOf("only.a.jwt"); len(got) != 0 {
-		t.Fatalf("got %v, want empty", got)
+	got, err := verifiedClaims(issuerJWT(t, map[string]any{"vct": stagingVCTs.email}), stagingVCTs.email)
+	if err != nil || len(got) != 0 {
+		t.Fatalf("got %v, %v, want empty", got, err)
 	}
 }
 
@@ -96,7 +144,7 @@ func TestClientUsesTheConfiguredScheme(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		if r.Method == http.MethodGet {
-			_, _ = w.Write([]byte(`{"vp_token":{"idcard":["jwt~~"]}}`))
+			_, _ = fmt.Fprintf(w, `{"vp_token":{"idcard":[%q]}}`, sdjwt(t, "pbdf.pbdf.idcard"))
 			return
 		}
 		_ = json.NewDecoder(r.Body).Decode(&started)
@@ -513,10 +561,10 @@ func TestStartPresentationAsksForAGetRequestURI(t *testing.T) {
 	}
 }
 
-// issuerJWT builds an SD-JWT VC issuer-signed JWT whose payload carries iat.
-func issuerJWT(t *testing.T, issuedAt int64) string {
+// issuerJWT builds an SD-JWT VC issuer-signed JWT over claims.
+func issuerJWT(t *testing.T, claims map[string]any) string {
 	t.Helper()
-	payload, err := json.Marshal(map[string]any{"vct": stagingVCTs.passport, "iat": issuedAt})
+	payload, err := json.Marshal(claims)
 	if err != nil {
 		t.Fatalf("marshal payload: %v", err)
 	}
@@ -530,7 +578,7 @@ func issuerJWT(t *testing.T, issuedAt int64) string {
 func TestIdentityIssuedAtReadsTheIssuerJWT(t *testing.T) {
 	obtained := int64(1767225600) // 2026-01-01T00:00:00Z
 
-	passport := issuerJWT(t, obtained) + "~" + disclosure(t, ClaimGivenNames, "Alice") + "~"
+	passport := issuerJWT(t, map[string]any{"iat": obtained}) + "~" + disclosure(t, ClaimGivenNames, "Alice") + "~"
 	got := identityIssuedAt(map[string][]string{"passport": {passport}})
 	if got.Unix() != obtained {
 		t.Errorf("identityIssuedAt(passport) = %v, want unix %d", got, obtained)
@@ -539,7 +587,7 @@ func TestIdentityIssuedAtReadsTheIssuerJWT(t *testing.T) {
 	// The id-card and residence permit are the other options of the identity
 	// credential set, the driving licence one of a proofing request's.
 	for _, id := range []string{credIDIDCard, credIDResidencePermit, credIDDrivingLicence} {
-		tok := issuerJWT(t, obtained) + "~" + disclosure(t, ClaimFamilyName, "Owner") + "~"
+		tok := issuerJWT(t, map[string]any{"iat": obtained}) + "~" + disclosure(t, ClaimFamilyName, "Owner") + "~"
 		if got := identityIssuedAt(map[string][]string{id: {tok}}); got.Unix() != obtained {
 			t.Errorf("identityIssuedAt(%s) = %v, want unix %d", id, got, obtained)
 		}
@@ -551,8 +599,8 @@ func TestIdentityIssuedAtReadsTheIssuerJWT(t *testing.T) {
 // then simply does not apply instead of rejecting a valid re-identification.
 func TestIdentityIssuedAtIsZeroWhenUnavailable(t *testing.T) {
 	cases := map[string]map[string][]string{
-		"no identity credential": {"email": {sdjwt(t, disclosure(t, ClaimEmail, "a@b.test"))}},
-		"undecodable issuer jwt": {"passport": {sdjwt(t, disclosure(t, ClaimGivenNames, "Alice"))}},
+		"no identity credential": {"email": {sdjwt(t, stagingVCTs.email, disclosure(t, ClaimEmail, "a@b.test"))}},
+		"undecodable issuer jwt": {"passport": {"issuer.jwt.sig~"}},
 		"empty token list":       {"passport": {}},
 		"no iat claim": {"passport": {base64.RawURLEncoding.EncodeToString([]byte(`{"alg":"ES256"}`)) + "." +
 			base64.RawURLEncoding.EncodeToString([]byte(`{"vct":"x"}`)) + ".sig~"}},

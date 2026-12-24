@@ -163,9 +163,13 @@ func (c *Client) Result(ctx context.Context, id string) (Presentation, error) {
 	if len(vt.VPToken) == 0 {
 		return Presentation{}, ErrPending
 	}
+	byCredential, err := claimsByCredential(vt.VPToken, c.vcts)
+	if err != nil {
+		return Presentation{}, err
+	}
 	return Presentation{
-		Claims:           parseDisclosures(vt.VPToken),
-		ByCredential:     parseDisclosuresByCredential(vt.VPToken),
+		Claims:           flatten(byCredential),
+		ByCredential:     byCredential,
 		IdentityIssuedAt: identityIssuedAt(vt.VPToken),
 		vcts:             c.vcts,
 	}, nil

@@ -111,6 +111,8 @@ function startError(error: Error, t: TFunction): string {
     if (code === "not_configured") return t("signing.notConfigured");
     if (code === "mail_not_configured") return t("signing.mailNotConfigured");
     if (code === "no_credential") return t("signing.noCredentialError");
+    if (code === "credential_mismatch")
+      return t("signing.credentialMismatchError");
     if (code === "already_signed") return t("signing.alreadySigned");
     if (code === "not_your_turn") return t("signing.notYourTurn");
     if (code === "sign_in_progress") return t("signing.signInProgress");
@@ -177,7 +179,7 @@ export default function Signing(): React.JSX.Element {
   // taken straight from the URL (?request=<id>, appended by the callback).
   const requestId = searchParams.get("request");
 
-  // The callback also appends ?link=ok|failed for the credential-link ceremony.
+  // The callback also appends ?link=ok|failed|mismatch for the credential-link ceremony.
   // Announce it once, then strip the flag so a refresh does not re-fire the toast.
   const linkResult = searchParams.get("link");
   useEffect(() => {
@@ -185,6 +187,8 @@ export default function Signing(): React.JSX.Element {
     if (linkResult === "ok") {
       toast.success(t("signing.linkedToast"));
       invalidateCredential();
+    } else if (linkResult === "mismatch") {
+      toast.error(t("signing.linkMismatchToast"));
     } else {
       toast.error(t("signing.linkFailedToast"));
     }

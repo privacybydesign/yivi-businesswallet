@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
+	"net/url"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -25,6 +26,7 @@ import (
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/attestation"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/audit"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/auth"
+	"github.com/privacybydesign/yivi-businesswallet/backend/internal/browserbind"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/crypto"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/devverifier"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/eudiholder"
@@ -223,7 +225,6 @@ func newTestEnv(t *testing.T, mode presenterMode, platformAdmins ...string) *tes
 
 	orgStore := organization.NewStore(pool, audit.NewDBRecorder())
 	presentationStore := presentation.NewStore(pool, sessionTTL)
-	seedPresentation(t, pool, disclosureToken)
 	authService := auth.NewService(fake, presentationStore, userStore, sessionStore, orgStore)
 	authHandler := auth.NewHandler(authService, sessionStore, userStore, cookieCfg, admins)
 	requireUser := auth.RequireUser(sessionStore)
@@ -302,7 +303,7 @@ func newTestEnv(t *testing.T, mode presenterMode, platformAdmins ...string) *tes
 		proofing.NewOrgSettingsStore(pool, proofingRecorder), proofing.NewBrandStore(pool, proofingRecorder),
 		themesettings.NewStore(pool, proofingRecorder)))
 
-	srv := httptest.NewServer(server.New(pool, "", authHandler, orgHandler, attestationHandler, eupoaHandler, presenterHandler, proofingHandler))
+	srv := httptest.NewServer(browserbind.Middleware(server.New(pool, "", authHandler, orgHandler, attestationHandler, eupoaHandler, presenterHandler, proofingHandler)))
 	t.Cleanup(srv.Close)
 
 	jar, err := cookiejar.New(nil)
@@ -310,7 +311,7 @@ func newTestEnv(t *testing.T, mode presenterMode, platformAdmins ...string) *tes
 		t.Fatalf("cookiejar: %v", err)
 	}
 
-	return &testEnv{
+	env := &testEnv{
 		t:        t,
 		server:   srv,
 		client:   &http.Client{Jar: jar},
@@ -322,6 +323,9 @@ func newTestEnv(t *testing.T, mode presenterMode, platformAdmins ...string) *tes
 		proofingService: proofingService,
 		webhooks:        proofingWebhooks,
 	}
+	env.seedPresentation(disclosureToken)
+	return env
+
 }
 
 func (e *testEnv) do(method, path string, body io.Reader) *http.Response {
@@ -359,6 +363,7 @@ func (e *testEnv) login(email string) meBody {
 	e.t.Helper()
 	e.createUser(email)
 	e.fake.email = email
+	e.seedPresentation(disclosureToken)
 
 	resp := e.do(http.MethodPost, "/api/v1/auth/session/"+disclosureToken+"/claim", nil)
 	defer func() { _ = resp.Body.Close() }()
@@ -370,6 +375,8 @@ func (e *testEnv) login(email string) meBody {
 	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
 		e.t.Fatalf("decode claim response: %v", err)
 	}
+	// The login used the shared id up; the test's next disclosure needs it.
+	e.seedPresentation(disclosureToken)
 	return body
 }
 
@@ -403,21 +410,35 @@ func (e *testEnv) createOrg(name, slug string) uuid.UUID {
 	return id
 }
 
-// seedPresentation inserts a presentation_sessions mapping so the given
-// client-facing id resolves to a verifier transaction id. It writes the row
-// directly (hashing the id as the store does) since these tests skip the live
-// POST /auth/session that would otherwise mint the id.
-func seedPresentation(t *testing.T, pool *pgxpool.Pool, id string) {
-	t.Helper()
-	hash := sha256.Sum256([]byte(id))
-	_, err := pool.Exec(context.Background(),
-		`INSERT INTO presentation_sessions (id_hash, transaction_id, expires_at)
-		 VALUES ($1, $2, now() + interval '1 hour')
-		 ON CONFLICT (id_hash) DO NOTHING`,
-		hash[:], "verifier-tx",
-	)
+// seedPresentation makes the given client-facing id resolve to a verifier
+// transaction id for this env's client, as if it had started it: it writes the
+// row directly (hashing the id as the store does) and gives the client the
+// cookie, since these tests skip the live POST /auth/session. A login uses an id
+// up, so seeding it again renews it.
+func (e *testEnv) seedPresentation(id string) {
+	e.t.Helper()
+	var browser []byte
+	rec := httptest.NewRecorder()
+	browserbind.Middleware(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		var err error
+		if browser, err = browserbind.Bind(r.Context(), id, sessionTTL); err != nil {
+			e.t.Fatalf("bind presentation %q: %v", id, err)
+		}
+	})).ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/", nil))
+	server, err := url.Parse(e.server.URL)
 	if err != nil {
-		t.Fatalf("seed presentation %q: %v", id, err)
+		e.t.Fatalf("parse server URL: %v", err)
+	}
+	e.client.Jar.SetCookies(server, rec.Result().Cookies())
+
+	hash := sha256.Sum256([]byte(id))
+	if _, err := e.pool.Exec(context.Background(),
+		`INSERT INTO presentation_sessions (id_hash, transaction_id, expires_at, browser_hash)
+		 VALUES ($1, $2, now() + interval '1 hour', $3)
+		 ON CONFLICT (id_hash) DO UPDATE SET browser_hash = EXCLUDED.browser_hash`,
+		hash[:], "verifier-tx", browser,
+	); err != nil {
+		e.t.Fatalf("seed presentation %q: %v", id, err)
 	}
 }
 

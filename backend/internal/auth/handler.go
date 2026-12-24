@@ -42,8 +42,8 @@ func NewHandler(svc *Service, sessions sessionLookuper, users avatarStore, cooki
 
 func (h *Handler) Register(mux *http.ServeMux) {
 	mux.Handle("POST /auth/session", respond.HandlerFunc(h.startSession))
-	mux.Handle("GET /auth/session/{id}/status", respond.HandlerFunc(h.status))
-	mux.Handle("POST /auth/session/{id}/claim", respond.HandlerFunc(h.claim))
+	mux.Handle("GET /auth/session/{sessionToken}/status", respond.HandlerFunc(h.status))
+	mux.Handle("POST /auth/session/{sessionToken}/claim", respond.HandlerFunc(h.claim))
 	mux.Handle("POST /auth/logout", respond.HandlerFunc(h.logout))
 
 	authed := RequireUser(h.sessions)
@@ -64,7 +64,7 @@ func (h *Handler) startSession(w http.ResponseWriter, r *http.Request) error {
 }
 
 func (h *Handler) status(w http.ResponseWriter, r *http.Request) error {
-	st, err := h.svc.Status(r.Context(), r.PathValue("id"))
+	st, err := h.svc.Status(r.Context(), r.PathValue("sessionToken"))
 	if err != nil {
 		return fmt.Errorf("auth: session status: %w", err)
 	}
@@ -74,7 +74,7 @@ func (h *Handler) status(w http.ResponseWriter, r *http.Request) error {
 }
 
 func (h *Handler) claim(w http.ResponseWriter, r *http.Request) error {
-	u, raw, err := h.svc.Authenticate(r.Context(), r.PathValue("id"))
+	u, raw, err := h.svc.Authenticate(r.Context(), r.PathValue("sessionToken"))
 	if err != nil {
 		var invited *PendingInvitesError
 		if errors.As(err, &invited) {

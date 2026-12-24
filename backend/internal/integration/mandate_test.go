@@ -21,7 +21,7 @@ func (e *testEnv) loginAs(email string) uuid.UUID {
 	e.t.Helper()
 	id := e.createUser(email)
 	token := "presentation-" + email
-	seedPresentation(e.t, e.pool, token)
+	e.seedPresentation(token)
 	e.fake.email = email
 
 	resp := e.do(http.MethodPost, "/api/v1/auth/session/"+token+"/claim", nil)
@@ -29,6 +29,8 @@ func (e *testEnv) loginAs(email string) uuid.UUID {
 	if resp.StatusCode != http.StatusOK {
 		e.t.Fatalf("claim as %s = %d, want 200", email, resp.StatusCode)
 	}
+	// As in login: renew the id the login used up.
+	e.seedPresentation(token)
 	return id
 }
 

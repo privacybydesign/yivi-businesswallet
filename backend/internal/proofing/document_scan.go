@@ -326,7 +326,7 @@ func (s *Service) finishDocumentScan(ctx context.Context, req Request, transacti
 // after the app's part: a Yivi disclosure that waited for it decides the
 // session now; the engine decides any other itself.
 func (s *Service) decideAfterDocumentScan(ctx context.Context, req Request, sess *ipsSession) error {
-	if req.Method == proofingprovider.MethodYivi && req.yiviTransactionID != "" {
+	if req.Method == proofingprovider.MethodYivi && len(req.yiviTransactions) > 0 {
 		if _, err := s.yiviDisclosure(ctx, req, sess); err != nil && !errors.Is(err, ErrDisclosurePending) {
 			return err
 		}

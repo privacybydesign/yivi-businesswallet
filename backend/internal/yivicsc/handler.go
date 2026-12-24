@@ -57,9 +57,10 @@ func (h *Handler) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /yivi-csc/csc/v2/signatures/signHash", h.signHash)
 
 	// The authorization page: called by the signer's browser, which holds
-	// nothing but the unguessable authorization id it was redirected to.
-	mux.Handle("GET /yivi-csc/authorizations/{id}", respond.HandlerFunc(h.getAuthorization))
-	mux.Handle("POST /yivi-csc/authorizations/{id}/cancel", respond.HandlerFunc(h.cancelAuthorization))
+	// the unguessable authorization id it was redirected to and the cookie that
+	// ties the authorization to it.
+	mux.Handle("GET /yivi-csc/authorizations/{authorizationToken}", respond.HandlerFunc(h.getAuthorization))
+	mux.Handle("POST /yivi-csc/authorizations/{authorizationToken}/cancel", respond.HandlerFunc(h.cancelAuthorization))
 }
 
 func (h *Handler) info(w http.ResponseWriter, r *http.Request) error {
@@ -107,6 +108,7 @@ func (h *Handler) oauthAuthorize(w http.ResponseWriter, r *http.Request) {
 		Hashes:              q.Get("hashes"),
 		HashAlgorithmOID:    q.Get("hashAlgorithmOID"),
 		Description:         q.Get("description"),
+		TravelDocument:      q.Get("travel_document") == "true",
 	})
 	if err != nil {
 		h.writeError(w, r, err)
@@ -207,7 +209,7 @@ func (h *Handler) signHash(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) getAuthorization(w http.ResponseWriter, r *http.Request) error {
-	view, err := h.svc.Authorization(r.Context(), r.PathValue("id"))
+	view, err := h.svc.Authorization(r.Context(), r.PathValue("authorizationToken"))
 	if err != nil {
 		return authorizationError(err)
 	}
@@ -217,7 +219,7 @@ func (h *Handler) getAuthorization(w http.ResponseWriter, r *http.Request) error
 }
 
 func (h *Handler) cancelAuthorization(w http.ResponseWriter, r *http.Request) error {
-	view, err := h.svc.Cancel(r.PathValue("id"))
+	view, err := h.svc.Cancel(r.Context(), r.PathValue("authorizationToken"))
 	if err != nil {
 		return authorizationError(err)
 	}

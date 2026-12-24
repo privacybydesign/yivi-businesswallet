@@ -6,10 +6,13 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
+	"net/http/cookiejar"
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -18,7 +21,9 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/privacybydesign/yivi-businesswallet/backend/internal/browserbind"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/crypto"
+	"github.com/privacybydesign/yivi-businesswallet/backend/internal/identity"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/openid4vpverifier"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/signingprovider"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/yivicsc"
@@ -90,6 +95,8 @@ type yiviBench struct {
 	svc    *Service
 	wallet *yiviWallet
 	server *httptest.Server
+	// browser is the signer's: it keeps cookies and does not follow redirects.
+	browser *http.Client
 }
 
 func newYiviBench(t *testing.T, store *Store, members []OrgMember, notifier signerNotifier) *yiviBench {
@@ -103,7 +110,7 @@ func newYiviBench(t *testing.T, store *Store, members []OrgMember, notifier sign
 		t.Fatalf("derive secrets: %v", err)
 	}
 	mux := http.NewServeMux()
-	server := httptest.NewServer(mux)
+	server := httptest.NewServer(browserbind.Middleware(mux))
 	t.Cleanup(server.Close)
 
 	wallet := &yiviWallet{}
@@ -123,7 +130,12 @@ func newYiviBench(t *testing.T, store *Store, members []OrgMember, notifier sign
 		// A remote provider's callback, which the built-in service must not get.
 		"http://localhost:8080/api/v1/signing/callback", yiviTestAppURL, "")
 	svc.UseHostedProvider(hosted.BaseURL(), yiviTestRedirectURI)
-	return &yiviBench{t: t, svc: svc, wallet: wallet, server: server}
+	jar, err := cookiejar.New(nil)
+	if err != nil {
+		t.Fatalf("cookiejar: %v", err)
+	}
+	browser := &http.Client{Jar: jar, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	return &yiviBench{t: t, svc: svc, wallet: wallet, server: server, browser: browser}
 }
 
 // authorize walks a signer through one authorization, as their browser would: to
@@ -131,8 +143,7 @@ func newYiviBench(t *testing.T, store *Store, members []OrgMember, notifier sign
 // disclosed) on to the callback, whose own redirect it returns.
 func (b *yiviBench) authorize(authorizeURL string) string {
 	b.t.Helper()
-	noFollow := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	resp, err := noFollow.Get(authorizeURL)
+	resp, err := b.browser.Get(authorizeURL)
 	if err != nil {
 		b.t.Fatalf("GET authorize: %v", err)
 	}
@@ -143,7 +154,7 @@ func (b *yiviBench) authorize(authorizeURL string) string {
 	}
 	id := strings.TrimPrefix(page, yiviTestAppURL+yivicsc.AuthorizePagePath)
 
-	viewResp, err := http.Get(b.server.URL + yivicsc.BasePath + "/authorizations/" + id)
+	viewResp, err := b.browser.Get(b.server.URL + yivicsc.BasePath + "/authorizations/" + id)
 	if err != nil {
 		b.t.Fatalf("GET authorization: %v", err)
 	}
@@ -186,6 +197,97 @@ func readSamplePDF(t *testing.T) []byte {
 		t.Fatalf("read sample pdf: %v", err)
 	}
 	return pdf
+}
+
+// A certificate is only linked to a member whose proven name it carries.
+func TestLinkRefusesSomeoneElsesCertificate(t *testing.T) {
+	store, pool := newStore(t)
+	ctx := context.Background()
+	orgID := makeOrg(t, pool, "acme")
+	alice := makeUser(t, pool, "alice@acme.example")
+	b := newYiviBench(t, store, []OrgMember{{
+		UserID: alice, Name: "Ali", Email: "alice@acme.example",
+		VerifiedName: &identity.Name{GivenNames: "Alice", LastName: "Jansen"},
+	}}, &capturingNotifier{})
+
+	for _, tc := range []struct {
+		given, family, want string
+		linked              bool
+	}{
+		{"Bob", "de Vries", "link=mismatch", false},
+		{"ALICE", "JANSEN", "link=ok", true},
+	} {
+		b.wallet.hold(passportOf(tc.given, tc.family, "1980-01-02"))
+		link, err := b.svc.StartLink(ctx, orgID, alice, "acme")
+		if err != nil {
+			t.Fatalf("StartLink: %v", err)
+		}
+		if dest := b.authorize(link.AuthorizeURL); !strings.HasSuffix(dest, tc.want) {
+			t.Errorf("%s: link returned to %q, want %s", tc.given, dest, tc.want)
+		}
+		if _, err := store.GetCredential(ctx, orgID, internalSubject(alice), b.svc.hostedBaseURL); (err == nil) != tc.linked {
+			t.Errorf("%s: GetCredential = %v, want linked %v", tc.given, err, tc.linked)
+		}
+	}
+}
+
+// The register may spell a name otherwise than the document the member proved
+// theirs with, so linking asks a verified member for a document only.
+func TestLinkAsksAVerifiedMemberForADocument(t *testing.T) {
+	store, pool := newStore(t)
+	ctx := context.Background()
+	orgID := makeOrg(t, pool, "acme")
+	alice, bob := makeUser(t, pool, "alice@acme.example"), makeUser(t, pool, "bob@acme.example")
+	b := newYiviBench(t, store, []OrgMember{
+		{UserID: alice, VerifiedName: &identity.Name{GivenNames: "Alice", LastName: "Jansen"}},
+		{UserID: bob},
+	}, &capturingNotifier{})
+	b.wallet.hold(passportOf("Alice", "Jansen", "1980-01-02"))
+
+	for user, wantRegister := range map[uuid.UUID]bool{alice: false, bob: true} {
+		link, err := b.svc.StartLink(ctx, orgID, user, "acme")
+		if err != nil {
+			t.Fatalf("StartLink: %v", err)
+		}
+		b.authorize(link.AuthorizeURL)
+		asked := b.wallet.sources[len(b.wallet.sources)-1]
+		if slices.Contains(asked, openid4vpverifier.SourcePersonalData) != wantRegister {
+			t.Errorf("asked %v, want the register offered %v", asked, wantRegister)
+		}
+	}
+}
+
+// A certificate linked before its name was checked cannot sign either.
+func TestSignRefusesSomeoneElsesCertificate(t *testing.T) {
+	store, pool := newStore(t)
+	ctx := context.Background()
+	orgID := makeOrg(t, pool, "acme")
+	alice := makeUser(t, pool, "alice@acme.example")
+	members := []OrgMember{{UserID: alice, Name: "Alice", Email: "alice@acme.example"}}
+	b := newYiviBench(t, store, members, &capturingNotifier{})
+	b.wallet.hold(passportOf("Bob", "de Vries", "1980-01-02"))
+	requestID, err := b.svc.CreateRequest(ctx, orgID, alice, "acme", "Contract.pdf", readSamplePDF(t),
+		[]SignerInput{{Kind: KindInternal, UserID: alice}}, ModeParallel, RecipientInput{Channel: ChannelNone})
+	if err != nil {
+		t.Fatalf("CreateRequest: %v", err)
+	}
+	link, err := b.svc.StartLink(ctx, orgID, alice, "acme")
+	if err != nil {
+		t.Fatalf("StartLink: %v", err)
+	}
+	b.authorize(link.AuthorizeURL)
+
+	// Twice: a refusal must not leave the request locked.
+	members[0].VerifiedName = &identity.Name{GivenNames: "Alice", LastName: "Jansen"}
+	for range 2 {
+		if _, err := b.svc.StartSign(ctx, orgID, alice, "acme", requestID); !errors.Is(err, ErrCredentialMismatch) {
+			t.Errorf("StartSign = %v, want ErrCredentialMismatch", err)
+		}
+	}
+	members[0].VerifiedName = &identity.Name{GivenNames: "Bob", LastName: "de Vries"}
+	if _, err := b.svc.StartSign(ctx, orgID, alice, "acme", requestID); err != nil {
+		t.Errorf("StartSign with their own certificate: %v", err)
+	}
 }
 
 func TestMemberSignsWithTheBuiltInSigningService(t *testing.T) {

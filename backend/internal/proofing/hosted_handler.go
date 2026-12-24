@@ -536,7 +536,7 @@ func (h *Handler) hostedLogoOf(r *http.Request) (Logo, error) {
 }
 
 func (h *Handler) hostedStartYivi(w http.ResponseWriter, r *http.Request) error {
-	started, err := h.service.HostedStartYivi(r.Context(), r.PathValue("token"))
+	started, err := h.service.HostedStartYivi(r.Context(), r.PathValue("token"), r.Header.Get(yiviBrowserHeader))
 	if err != nil {
 		return mapError(err)
 	}
@@ -554,6 +554,6 @@ func (h *Handler) hostedClaimLink(w http.ResponseWriter, r *http.Request) error 
 }
 
 func (h *Handler) hostedYiviDisclosure(w http.ResponseWriter, r *http.Request) error {
-	disclosure, err := h.service.HostedYiviDisclosure(r.Context(), r.PathValue("token"))
+	disclosure, err := h.service.HostedYiviDisclosure(r.Context(), r.PathValue("token"), r.Header.Get(yiviBrowserHeader))
 	return writeYiviDisclosure(w, r, disclosure, err)
 }

@@ -22,22 +22,17 @@ var particles = []string{
 	"del", "della", "di", "da", "dos", "das", "la", "le", "los", "las", "du", "y",
 }
 
-var (
-	foldTransform = transform.Chain(norm.NFD, runes.Remove(runes.In(unicode.Mn)), norm.NFC)
-	titleCaser    = cases.Title(language.Und)
-	foldCaser     = cases.Fold()
-)
-
 func (n Name) Key() string {
 	return fold(n.GivenNames) + "\x00" + fold(n.LastName)
 }
 
 func fold(s string) string {
-	stripped, _, err := transform.String(foldTransform, s)
+	// Made per call: a transformer keeps state, so requests cannot share one.
+	stripped, _, err := transform.String(transform.Chain(norm.NFD, runes.Remove(runes.In(unicode.Mn)), norm.NFC), s)
 	if err != nil {
 		stripped = s
 	}
-	return strings.Join(strings.Fields(foldCaser.String(stripped)), " ")
+	return strings.Join(strings.Fields(cases.Fold().String(stripped)), " ")
 }
 
 func (n Name) Clean() Name {
@@ -54,7 +49,7 @@ func cleanField(s string) string {
 		if slices.Contains(particles, lower) {
 			tokens[i] = lower
 		} else {
-			tokens[i] = titleCaser.String(lower)
+			tokens[i] = cases.Title(language.Und).String(lower)
 		}
 	}
 	return strings.Join(tokens, " ")
