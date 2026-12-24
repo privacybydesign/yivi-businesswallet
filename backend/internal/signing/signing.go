@@ -20,6 +20,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/privacybydesign/yivi-businesswallet/backend/internal/identity"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/signingprovider"
 )
 
@@ -103,6 +104,9 @@ var (
 	ErrNotConfigured = errors.New("signing: no CSC signing provider configured for organization")
 	// ErrNoCredential means the acting user has not linked a signing credential.
 	ErrNoCredential = errors.New("signing: no signing credential linked; link one first")
+	// ErrCredentialMismatch means the linked credential names someone other than
+	// the acting member.
+	ErrCredentialMismatch = errors.New("signing: the linked credential names someone else")
 	// ErrNotFound means a signing request does not exist (or is not the caller's).
 	ErrNotFound = errors.New("signing: signing request not found")
 	// ErrNotCompleted means the signed document is not ready yet.
@@ -185,6 +189,9 @@ type OrgMember struct {
 	// re-identification is overdue and the org has opted into "block" rather
 	// than "flag only". Checked by validateSigners.
 	IdentityBlocked bool
+	// VerifiedName is the name the member proved with an identity document; nil
+	// when they never did.
+	VerifiedName *identity.Name
 }
 
 // memberDirectory lists an org's active members, so a create-request call can

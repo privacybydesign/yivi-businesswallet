@@ -2593,6 +2593,96 @@ func countAction(t *testing.T, pool *pgxpool.Pool, action string) int {
 	return n
 }
 
+// A request keeps its latest Yivi transactions, newest first, until it is decided.
+func TestYiviTransactions(t *testing.T) {
+	pool, _ := testdb.Fresh(t)
+	requests := NewRequestStore(pool, audit.NopRecorder{}, newTestCipher(t))
+	orgID := makeOrg(t, pool, "acme")
+	sam := makeUser(t, pool, "sam@example.org")
+	ctx := context.Background()
+	req := createStarted(t, requests, newStoredRequest(orgID, sam, externalSubject("a@example.org")), "s1")
+	start := func(from, to int) Request {
+		t.Helper()
+		for i := from; i <= to; i++ {
+			if err := requests.SetYiviTransaction(ctx, req, "s1", "tx-"+strconv.Itoa(i), []byte("browser")); err != nil {
+				t.Fatalf("SetYiviTransaction: %v", err)
+			}
+		}
+		got, err := requests.Get(ctx, orgID, req.ID)
+		if err != nil {
+			t.Fatalf("Get: %v", err)
+		}
+		return got
+	}
+
+	got := start(1, maxYiviTransactions+1)
+	if n := len(got.yiviTransactions); n != maxYiviTransactions || got.yiviTransactions[0] != "tx-"+strconv.Itoa(n+1) || got.yiviTransactions[n-1] != "tx-2" {
+		t.Fatalf("transactions = %q, want the latest %d, newest first", got.yiviTransactions, maxYiviTransactions)
+	}
+
+	// One started since the caller read the request is not cleared with the rest.
+	latest := start(20, 20)
+	if err := requests.ClearYiviTransactions(ctx, got); err != nil {
+		t.Fatalf("ClearYiviTransactions: %v", err)
+	}
+	if now := start(0, -1); len(now.yiviTransactions) == 0 {
+		t.Error("a stale clear dropped a new transaction")
+	}
+	if err := requests.ClearYiviTransactions(ctx, latest); err != nil {
+		t.Fatalf("ClearYiviTransactions: %v", err)
+	}
+	if now := start(0, -1); len(now.yiviTransactions) != 0 {
+		t.Errorf("transactions = %q, want none", now.yiviTransactions)
+	}
+
+	start(21, 21)
+	if err := requests.RecordOutcome(ctx, req, "s1", StatusApproved, proofingprovider.Result{Status: proofingprovider.StatusApproved}); err != nil {
+		t.Fatalf("RecordOutcome: %v", err)
+	}
+	if now := start(0, -1); len(now.yiviTransactions) != 0 {
+		t.Errorf("decided request keeps %q, want none", now.yiviTransactions)
+	}
+}
+
+// The browser that starts a disclosure keeps it, however long it is quiet, until
+// it is handed on: no other browser can start one in the meantime.
+func TestYiviTransactionBelongsToOneBrowser(t *testing.T) {
+	pool, _ := testdb.Fresh(t)
+	requests := NewRequestStore(pool, audit.NopRecorder{}, newTestCipher(t))
+	orgID := makeOrg(t, pool, "acme")
+	sam := makeUser(t, pool, "sam@example.org")
+	ctx := context.Background()
+	req := createStarted(t, requests, newStoredRequest(orgID, sam, externalSubject("a@example.org")), "s1")
+	laptop, phone := []byte("laptop"), []byte("phone")
+
+	if err := requests.SetYiviTransaction(ctx, req, "s1", "tx-1", laptop); err != nil {
+		t.Fatalf("laptop starts: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE identity_proofing_requests SET updated_at = now() - interval '1 hour'`); err != nil {
+		t.Fatal(err)
+	}
+	if err := requests.SetYiviTransaction(ctx, req, "s1", "tx-2", phone); !errors.Is(err, ErrYiviElsewhere) {
+		t.Errorf("phone starts while the laptop's runs: %v, want ErrYiviElsewhere", err)
+	}
+
+	running, err := requests.Get(ctx, orgID, req.ID)
+	if err != nil {
+		t.Fatalf("Get: %v", err)
+	}
+	if !slices.Equal(running.yiviTransactions, []string{"tx-1"}) || string(running.yiviBrowser) != "laptop" {
+		t.Errorf("transactions = %q of %q, want only the laptop's", running.yiviTransactions, running.yiviBrowser)
+	}
+	if err := requests.ClearYiviTransactions(ctx, running); err != nil {
+		t.Fatalf("ClearYiviTransactions: %v", err)
+	}
+	if err := requests.SetYiviTransaction(ctx, req, "s1", "tx-2", phone); err != nil {
+		t.Errorf("phone starts once the laptop's is handed on: %v", err)
+	}
+	if err := requests.SetYiviTransaction(ctx, req, "s2", "tx-3", phone); !errors.Is(err, ErrSessionOver) {
+		t.Errorf("another session: %v, want ErrSessionOver", err)
+	}
+}
+
 // Purging a request clears the redirect and the Yivi transaction, which point
 // at its subject, as well as the subject's own details.
 func TestPurgeClearsPointers(t *testing.T) {
@@ -2604,7 +2694,7 @@ func TestPurgeClearsPointers(t *testing.T) {
 	ctx := context.Background()
 	req := createStarted(t, requests, newStoredRequest(orgID, sam, externalSubject("a@example.org")), "s1")
 	if _, err := pool.Exec(ctx, `UPDATE identity_proofing_requests
-		SET redirect_url = 'https://shop.example.org/back?user=anna', yivi_transaction_id = 'tx-1' WHERE id = $1`, req.ID); err != nil {
+		SET redirect_url = 'https://shop.example.org/back?user=anna', yivi_transaction_id = 'tx-1', yivi_browser_hash = 'browser' WHERE id = $1`, req.ID); err != nil {
 		t.Fatal(err)
 	}
 	if err := requests.Purge(ctx, req, nil); err != nil {
@@ -2612,11 +2702,12 @@ func TestPurgeClearsPointers(t *testing.T) {
 	}
 
 	var redirect, transaction *string
-	if err := pool.QueryRow(ctx, `SELECT redirect_url, yivi_transaction_id FROM identity_proofing_requests WHERE id = $1`,
-		req.ID).Scan(&redirect, &transaction); err != nil {
+	var browser []byte
+	if err := pool.QueryRow(ctx, `SELECT redirect_url, yivi_transaction_id, yivi_browser_hash FROM identity_proofing_requests WHERE id = $1`,
+		req.ID).Scan(&redirect, &transaction, &browser); err != nil {
 		t.Fatal(err)
 	}
-	if redirect != nil || transaction != nil {
-		t.Errorf("after purge: redirect %v, yivi transaction %v; want both cleared", redirect, transaction)
+	if redirect != nil || transaction != nil || browser != nil {
+		t.Errorf("after purge: redirect %v, yivi transaction %v, browser %q; want all cleared", redirect, transaction, browser)
 	}
 }

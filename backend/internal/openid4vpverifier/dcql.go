@@ -74,6 +74,21 @@ const (
 	credIDPersonalData    = "personaldata"
 )
 
+// of returns the type asked for under a credential id, empty for an unknown id.
+func (v vcts) of(id string) string {
+	return map[string]string{
+		credIDPassport:        v.passport,
+		credIDIDCard:          v.idCard,
+		credIDResidencePermit: v.residencePermit,
+		credIDDrivingLicence:  v.drivingLicence,
+		credIDEmail:           v.email,
+		credIDPhone:           v.phone,
+		credIDVog:             v.vog,
+		credIDAddress:         v.registeredAddress,
+		credIDPersonalData:    v.personalData,
+	}[id]
+}
+
 // DCQL types (OpenID4VP Digital Credentials Query Language).
 type dcqlQuery struct {
 	Credentials    []dcqlCredential    `json:"credentials"`

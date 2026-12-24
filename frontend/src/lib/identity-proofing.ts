@@ -2031,6 +2031,7 @@ const PROOFING_ERROR_KEYS = {
   webhook_not_found: "identityProofing.errors.webhookNotFound",
   link_started: "identityProofing.errors.linkStarted",
   session_over: "identityProofing.errors.sessionOver",
+  yivi_elsewhere: "identityProofing.errors.yiviElsewhere",
   device_active: "identityProofing.errors.deviceActive",
   app_finished: "identityProofing.errors.appFinished",
   diplomas_need_page: "identityProofing.errors.diplomasNeedPage",
@@ -2100,6 +2101,7 @@ export function hostedErrorMessage(error: unknown, t: TFunction): string {
       return t("identityProofing.errors.generic");
     case "link_started":
     case "device_active":
+    case "yivi_elsewhere":
     case "app_finished":
     case "diplomas_closed":
     case "employment_closed":

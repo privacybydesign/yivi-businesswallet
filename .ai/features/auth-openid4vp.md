@@ -235,6 +235,8 @@ IRMA imports and now simply receives the name from the passport/id-card claims.
 - **Verification is the verifier's job**, not client-side disclosure decoding. Keep the
   trusted-issuer CA in config.
 - Session cookie posture unchanged (`ybw_session`, HttpOnly, SameSite=Lax, host-scoped).
+- State-changing `/api/v1` requests from another origin, sibling subdomains included, get
+  403 `cross_origin_request` (`refuseCrossOrigin` in `internal/server/middleware.go`).
 
 ## 8. Open questions
 

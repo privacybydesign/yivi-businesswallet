@@ -21,6 +21,7 @@ import (
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/attestation"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/audit"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/auth"
+	"github.com/privacybydesign/yivi-businesswallet/backend/internal/browserbind"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/clientip"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/config"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/crypto"
@@ -1690,7 +1691,7 @@ func (w *wiring) httpServer() *http.Server {
 		features = append(features, w.issuerStatusHandler)
 	}
 	features = append(features, w.ebwoidStatusHandler)
-	handler := server.New(w.pool, w.cfg.StaticDir, features...)
+	handler := browserbind.Middleware(server.New(w.pool, w.cfg.StaticDir, features...))
 	// Outermost, so every route and the SPA's page headers see the client
 	// address the trusted proxies report.
 	handler = clientip.Middleware(clientip.NewResolver(w.cfg.TrustedProxies))(handler)

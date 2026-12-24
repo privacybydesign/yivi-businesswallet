@@ -22,6 +22,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/privacybydesign/yivi-businesswallet/backend/internal/browserbind"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/crypto"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/openid4vpverifier"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/signingprovider"
@@ -174,6 +175,8 @@ type authorization struct {
 	codeChallenge string
 	scope         string
 	description   string
+	// source is the family to disclose from; empty for any.
+	source string
 	// The signing leg only: the credential and the digests it may sign.
 	credential    *credential
 	hashes        [][]byte
@@ -182,6 +185,8 @@ type authorization struct {
 	transactionID string
 	walletLink    string
 	expiresAt     time.Time
+	// browser ties the authorization to the browser that started it.
+	browser []byte
 
 	status      string
 	reason      string
@@ -306,6 +311,8 @@ type AuthorizeRequest struct {
 	Hashes              string
 	HashAlgorithmOID    string
 	Description         string
+	// TravelDocument leaves the registered personal data out when linking.
+	TravelDocument bool
 }
 
 // Authorize starts an authorization and returns where to send the browser: the
@@ -329,13 +336,16 @@ func (s *Service) Authorize(ctx context.Context, req AuthorizeRequest) (string, 
 		return "", err
 	}
 
-	// Linking offers every source; signing only the family the certificate was
-	// issued on, which is the one a matching disclosure can come from.
-	family := ""
-	if a.credential != nil {
-		family = a.credential.source
+	// Linking offers every source, unless the client wants a travel document;
+	// signing only the family the certificate was issued on, which is the one a
+	// matching disclosure can come from.
+	switch {
+	case a.credential != nil:
+		a.source = a.credential.source
+	case req.TravelDocument:
+		a.source = SourceMRTD
 	}
-	session, err := s.verifier.StartSigning(ctx, openid4vpverifier.SigningRequest{Sources: sourcesOf(family)})
+	session, err := s.verifier.StartSigning(ctx, openid4vpverifier.SigningRequest{Sources: sourcesOf(a.source)})
 	if err != nil {
 		slog.ErrorContext(ctx, "yivicsc: start presentation", slog.Any("error", err))
 		return callbackURL(client.RedirectURI, req.State, errServerError, "the Yivi disclosure could not be started"), nil
@@ -348,6 +358,9 @@ func (s *Service) Authorize(ctx context.Context, req AuthorizeRequest) (string, 
 	}
 	a.id = id
 	a.expiresAt = s.now().Add(AuthorizationTTL)
+	if a.browser, err = browserbind.Bind(ctx, id, AuthorizationTTL); err != nil {
+		return "", err
+	}
 
 	s.mu.Lock()
 	s.pruneLocked()
@@ -467,8 +480,7 @@ type AuthorizationView struct {
 	Purpose string `json:"purpose"`
 	// Description is the client's own name for what is being signed.
 	Description string `json:"description,omitempty"`
-	// Source is the family the signer must disclose from on the signing leg;
-	// empty when any will do.
+	// Source is the family the signer must disclose from; empty when any will do.
 	Source string `json:"source,omitempty"`
 	// WalletLink is the OpenID4VP request for the Yivi app, while pending.
 	WalletLink string    `json:"walletLink,omitempty"`
@@ -485,7 +497,7 @@ func (s *Service) Authorization(ctx context.Context, id string) (AuthorizationVi
 	s.mu.Lock()
 	s.pruneLocked()
 	a, ok := s.authorizations[id]
-	if !ok {
+	if !ok || !browserbind.Matches(ctx, id, a.browser) {
 		s.mu.Unlock()
 		return AuthorizationView{}, ErrAuthorizationNotFound
 	}
@@ -563,12 +575,12 @@ func (s *Service) evaluate(a *authorization, p openid4vpverifier.Presentation) (
 }
 
 // Cancel denies a pending authorization at the signer's own request.
-func (s *Service) Cancel(id string) (AuthorizationView, error) {
+func (s *Service) Cancel(ctx context.Context, id string) (AuthorizationView, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.pruneLocked()
 	a, ok := s.authorizations[id]
-	if !ok {
+	if !ok || !browserbind.Matches(ctx, id, a.browser) {
 		return AuthorizationView{}, ErrAuthorizationNotFound
 	}
 	if a.status == StatusPending {
@@ -585,10 +597,10 @@ func (s *Service) denyLocked(a *authorization, reason string) {
 func (a *authorization) view() AuthorizationView {
 	v := AuthorizationView{
 		Status: a.status, Purpose: PurposeLink, Description: a.description,
-		ExpiresAt: a.expiresAt, Reason: a.reason, RedirectURL: a.redirectURL,
+		Source: a.source, ExpiresAt: a.expiresAt, Reason: a.reason, RedirectURL: a.redirectURL,
 	}
 	if a.credential != nil {
-		v.Purpose, v.Source = PurposeSign, a.credential.source
+		v.Purpose = PurposeSign
 	}
 	if a.status == StatusPending {
 		v.WalletLink = a.walletLink

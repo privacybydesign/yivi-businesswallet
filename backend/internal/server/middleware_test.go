@@ -283,3 +283,49 @@ func TestLoggedPathRedactsRouteTokens(t *testing.T) {
 		}
 	}
 }
+
+type stubFeature struct{}
+
+func (stubFeature) Register(mux *http.ServeMux) {
+	mux.HandleFunc("/orgs/{slug}/members", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
+}
+
+func TestCrossOriginRequests(t *testing.T) {
+	handler := New(stubPinger{}, "", stubFeature{})
+
+	const refused = http.StatusForbidden
+	const served = http.StatusNoContent
+	cases := []struct {
+		name, method, fetchSite, origin string
+		want                            int
+	}{
+		{"own page", http.MethodPost, "same-origin", "https://wallet.example", served},
+		{"sibling subdomain", http.MethodPost, "same-site", "https://staging.example", refused},
+		{"other site", http.MethodPost, "cross-site", "https://evil.test", refused},
+		{"other site deletes", http.MethodDelete, "cross-site", "https://evil.test", refused},
+		{"other site reads", http.MethodGet, "cross-site", "", served},
+		{"plain http page, own origin only", http.MethodPost, "", "http://wallet.example", served},
+		{"plain http page, other origin only", http.MethodPost, "", "http://evil.test", refused},
+		{"server caller", http.MethodPost, "", "", served},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			req := httptest.NewRequest(tc.method, "https://wallet.example/api/v1/orgs/acme/members", nil)
+			if tc.fetchSite != "" {
+				req.Header.Set("Sec-Fetch-Site", tc.fetchSite)
+			}
+			if tc.origin != "" {
+				req.Header.Set("Origin", tc.origin)
+			}
+			rec := httptest.NewRecorder()
+			handler.ServeHTTP(rec, req)
+
+			if rec.Code != tc.want {
+				t.Fatalf("status = %d, want %d", rec.Code, tc.want)
+			}
+			if tc.want == refused && !strings.Contains(rec.Body.String(), `"cross_origin_request"`) {
+				t.Errorf("body = %s, want code cross_origin_request", rec.Body)
+			}
+		})
+	}
+}

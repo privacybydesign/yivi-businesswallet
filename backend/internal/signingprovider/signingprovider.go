@@ -67,6 +67,9 @@ type AuthorizeParams struct {
 	// being signed, which a provider may show the signer. Credential scope only;
 	// empty sends none.
 	Description string
+	// TravelDocument asks the wallet's own signing service to identify the signer
+	// from a passport, identity card or residence permit only. Service scope only.
+	TravelDocument bool
 }
 
 // Token is the OAuth2 token response. The access token is a JWT that (for the

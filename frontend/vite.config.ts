@@ -1,5 +1,5 @@
 import { defineConfig } from "vite";
-import type { Plugin } from "vite";
+import type { Plugin, ProxyOptions } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { DEFAULT_LANGUAGE, LANGUAGE_STORAGE_KEY } from "./src/i18n/language";
@@ -50,13 +50,25 @@ function preloadLocale(): Plugin {
   };
 }
 
+// A browser drops a Secure cookie on http://<LAN address>, where a phone opens
+// the dev server. Development only: a deployment does not run this server.
+const allowHttpCookies: ProxyOptions["configure"] = (proxy) => {
+  proxy.on("proxyRes", ({ headers }) => {
+    headers["set-cookie"] = headers["set-cookie"]?.map((cookie) =>
+      cookie.replace(/; Secure/i, ""),
+    );
+  });
+};
+
 export default defineConfig({
   plugins: [react(), tailwindcss(), preloadLocale()],
   server: {
     host: true,
+    // The Host stays the page's own: the backend compares it with the Origin of
+    // a page opened over plain http.
     proxy: {
-      "/healthz": { target: "http://backend:8080", changeOrigin: true },
-      "/api": { target: "http://backend:8080", changeOrigin: true },
+      "/healthz": { target: "http://backend:8080" },
+      "/api": { target: "http://backend:8080", configure: allowHttpCookies },
     },
   },
 });

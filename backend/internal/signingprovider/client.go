@@ -57,6 +57,9 @@ func (c *Client) AuthorizeURL(issuer string, p AuthorizeParams) string {
 	q.Set("state", p.State)
 	q.Set("code_challenge", p.CodeChallenge)
 	q.Set("code_challenge_method", "S256")
+	if p.TravelDocument {
+		q.Set("travel_document", "true")
+	}
 	if p.Scope == ScopeCredential {
 		q.Set("credentialID", p.CredentialID)
 		q.Set("numSignatures", strconv.Itoa(p.NumSignatures))

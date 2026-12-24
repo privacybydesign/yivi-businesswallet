@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { Language } from "../i18n/language";
 import { absoluteApiUrl, request } from "./http";
+import { browserKey } from "../lib/browser-key";
 import { auditEventSchema } from "./organization";
 import type { AuditEvent } from "./organization";
 
@@ -1683,6 +1684,7 @@ export function startProofingYivi(
 ): Promise<ProofingYiviStart> {
   return request(`${verifyPath(target)}/yivi/start`, {
     schema: proofingYiviStartSchema,
+    headers: { "X-Yivi-Browser": browserKey() },
     method: "POST",
     signal,
   });
@@ -1770,6 +1772,7 @@ export function getProofingYiviDisclosure(
 ): Promise<ProofingYiviDisclosure> {
   return request(`${verifyPath(target)}/yivi/disclosure`, {
     schema: proofingYiviDisclosureSchema,
+    headers: { "X-Yivi-Browser": browserKey() },
     signal,
   });
 }

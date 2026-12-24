@@ -572,6 +572,8 @@ func mapStartError(err error) error {
 		return &respond.APIError{Status: http.StatusConflict, Code: "not_configured", Message: "configure a CSC signing provider in settings first"}
 	case errors.Is(err, ErrNoCredential):
 		return &respond.APIError{Status: http.StatusConflict, Code: "no_credential", Message: "link a signing credential before signing"}
+	case errors.Is(err, ErrCredentialMismatch):
+		return &respond.APIError{Status: http.StatusConflict, Code: "credential_mismatch", Message: "the linked signing credential does not carry your name; link it again"}
 	case errors.Is(err, ErrInvalidPDF):
 		return &respond.APIError{Status: http.StatusBadRequest, Code: "invalid_pdf", Message: "the uploaded file is not a valid PDF"}
 	case errors.Is(err, ErrInvalidRequest):

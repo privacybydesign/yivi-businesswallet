@@ -17,6 +17,41 @@ type pendingInvitesBody struct {
 	} `json:"pendingInvitations"`
 }
 
+// A login id is for the browser that started it, and logs in once.
+func TestLoginIDIsForOneBrowserAndOneLogin(t *testing.T) {
+	env := setup(t)
+	env.createUser("alice@example.test")
+	env.fake.email = "alice@example.test"
+	started := env.do(http.MethodPost, "/api/v1/auth/session", nil)
+	defer func() { _ = started.Body.Close() }()
+	var session struct {
+		ID string `json:"id"`
+	}
+	if err := json.NewDecoder(started.Body).Decode(&session); err != nil {
+		t.Fatalf("decode session: %v", err)
+	}
+	path := env.server.URL + "/api/v1/auth/session/" + session.ID + "/claim"
+
+	for _, step := range []struct {
+		name   string
+		client *http.Client
+		want   int
+	}{
+		{"another browser", http.DefaultClient, http.StatusConflict},
+		{"its own browser", env.client, http.StatusOK},
+		{"a replay", env.client, http.StatusConflict},
+	} {
+		resp, err := step.client.Post(path, "", nil)
+		if err != nil {
+			t.Fatalf("%s: %v", step.name, err)
+		}
+		_ = resp.Body.Close()
+		if resp.StatusCode != step.want {
+			t.Errorf("%s: claim = %d, want %d", step.name, resp.StatusCode, step.want)
+		}
+	}
+}
+
 // A brand-new invitee (no account) who logs in is routed to their pending
 // invitations instead of the dead-end "not invited" error, then accepts by id.
 func TestLoginRoutesInvitedNewcomer(t *testing.T) {
