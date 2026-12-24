@@ -40,7 +40,7 @@ func toDefinition(tenantID, flowID string, in pp.FlowSpec) flow.FlowDefinition {
 		DocumentProvider:      flow.DocumentProvider(in.DocumentProvider),
 		AcceptedDocumentTypes: in.AcceptedDocumentTypes, AcceptedIssuingCountries: in.AcceptedIssuingCountries,
 		RequiredAssuranceLevel: flow.AssuranceLevel(in.RequiredAssuranceLevel),
-		BSNPolicy:              privacyBSN(in.BSNPolicy), KeepFacePhotos: in.KeepFacePhotos, BlurBSN: in.BlurBSN,
+		BSNPolicy:              privacyBSN(in.BSNPolicy), KeepFacePhotos: in.KeepFacePhotos, BlurBSN: in.BlurBSN, BlurPortrait: in.BlurPortrait,
 		RetentionOverride: time.Duration(in.RetentionOverrideSeconds) * time.Second,
 		SessionTTL:        time.Duration(in.SessionTTLSeconds) * time.Second,
 		LegalBasis:        privacyBasis(in.LegalBasis), ProcessingPurpose: in.ProcessingPurpose,
@@ -81,7 +81,7 @@ func toFlow(fd flow.FlowDefinition) pp.Flow {
 		DocumentProvider:      string(fd.DocumentProvider),
 		AcceptedDocumentTypes: fd.AcceptedDocumentTypes, AcceptedIssuingCountries: fd.AcceptedIssuingCountries,
 		RequiredAssuranceLevel: string(fd.RequiredAssuranceLevel), BSNPolicy: string(fd.BSNPolicy),
-		KeepFacePhotos: fd.KeepFacePhotos, BlurBSN: fd.BlurBSN, RetentionOverrideSeconds: int(fd.RetentionOverride / time.Second),
+		KeepFacePhotos: fd.KeepFacePhotos, BlurBSN: fd.BlurBSN, BlurPortrait: fd.BlurPortrait, RetentionOverrideSeconds: int(fd.RetentionOverride / time.Second),
 		SessionTTLSeconds: int(fd.SessionTTL / time.Second), LegalBasis: string(fd.LegalBasis), ProcessingPurpose: fd.ProcessingPurpose,
 		AgeOver: fd.AgeOver, AlwaysReview: fd.AlwaysReview,
 	}

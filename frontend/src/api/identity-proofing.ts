@@ -268,6 +268,7 @@ const proofingFlowSchema = z.object({
   bsnPolicy: z.string().optional(),
   keepFacePhotos: z.boolean().optional(),
   blurBsn: z.boolean().optional(),
+  blurPortrait: z.boolean().optional(),
   retentionOverrideSeconds: z.number().optional(),
   sessionTtlSeconds: z.number().optional(),
   assuranceTiers: z.array(assuranceTierSchema).optional(),
@@ -465,6 +466,7 @@ export interface ProofingFlowSpec {
   bsnPolicy?: string;
   keepFacePhotos?: boolean;
   blurBsn?: boolean;
+  blurPortrait?: boolean;
   retentionOverrideSeconds?: number;
   sessionTtlSeconds?: number;
   assuranceTiers?: ProofingAssuranceTier[];

@@ -62,6 +62,7 @@ import { ERROR, OptionRow } from "./flow-editor-parts";
 import { FaceMatchThreshold } from "./flow-editor-threshold";
 import {
   countriesText,
+  photoShowsText,
   thresholdWords,
   useExtraChecks,
   worksInText,
@@ -1393,6 +1394,42 @@ export function PrivacyPart(props: Readonly<StepProps>): React.JSX.Element {
   );
 }
 
+// Whether one thing on the document photos is blurred.
+function BlurChoice({
+  id,
+  label,
+  hint,
+  checked,
+  onChange,
+}: Readonly<{
+  id: string;
+  label: string;
+  hint: string;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+}>): React.JSX.Element {
+  return (
+    <div className="flex items-start gap-3 text-[13px]">
+      <input
+        id={id}
+        type="checkbox"
+        className={CHECKBOX}
+        checked={checked}
+        aria-describedby={`${id}-hint`}
+        onChange={(event) => onChange(event.target.checked)}
+      />
+      <div className="flex flex-col gap-0.5">
+        <label htmlFor={id} className="cursor-pointer font-semibold">
+          {label}
+        </label>
+        <span id={`${id}-hint`} className={SMALL_HINT}>
+          {hint}
+        </span>
+      </div>
+    </div>
+  );
+}
+
 function PrivacyEditor({
   draft,
   resolved,
@@ -1438,27 +1475,28 @@ function PrivacyEditor({
         </span>
       </label>
       {resolved.photo && (
-        <div className="flex items-start gap-3 text-[13px]">
-          <input
+        <fieldset className="flex flex-col gap-3">
+          <legend className="mb-2 text-[13px] font-semibold">
+            {t(`${key}.photos`)}
+          </legend>
+          <BlurChoice
             id="flow-blur-bsn"
-            type="checkbox"
-            className={CHECKBOX}
+            label={t(`${key}.blur`)}
+            hint={t(`${key}.blurHint`)}
             checked={draft.blackOutBsn}
-            aria-describedby="flow-blur-bsn-hint"
-            onChange={() => updateDraft({ blackOutBsn: !draft.blackOutBsn })}
+            onChange={(blackOutBsn) => updateDraft({ blackOutBsn })}
           />
-          <div className="flex flex-col gap-0.5">
-            <label
-              htmlFor="flow-blur-bsn"
-              className="cursor-pointer font-semibold"
-            >
-              {t(`${key}.blur`)}
-            </label>
-            <span id="flow-blur-bsn-hint" className={SMALL_HINT}>
-              {t(`${key}.blurHint`)}
-            </span>
-          </div>
-        </div>
+          <BlurChoice
+            id="flow-blur-portrait"
+            label={t(`${key}.blurPortrait`)}
+            hint={t(`${key}.blurPortraitHint`)}
+            checked={draft.blackOutPortrait}
+            onChange={(blackOutPortrait) => updateDraft({ blackOutPortrait })}
+          />
+          <output className="border-line bg-surface-2 rounded-yivi border px-3 py-2 text-[13px] leading-[19px]">
+            {photoShowsText(draft, t)}
+          </output>
+        </fieldset>
       )}
     </div>
   );

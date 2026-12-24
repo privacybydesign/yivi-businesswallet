@@ -192,11 +192,7 @@ function photoView(ctx: JourneyContext): Omit<JourneyView, "n"> {
       ),
       info: t(`${key}.photo.serviceInfo`),
       gets: t(`${key}.photo.gets`),
-      returns: t(
-        draft.blackOutBsn
-          ? `${key}.photo.returnsBlurred`
-          : `${key}.photo.returns`,
-      ),
+      returns: sentences(t(`${key}.photo.returns`), photoShowsText(draft, t)),
     },
     server: sentences(
       t(`${key}.photo.checks`),
@@ -359,6 +355,15 @@ export function lifetimeText(
     : t(`${key}.qrDefault`, { time: minutes(org) });
 }
 
+// Whether the face and the BSN can be seen on the flow's document photos.
+export function photoShowsText(draft: ProofingFlowDraft, t: TFunction): string {
+  const key = "identityProofingFlows.wizard.photoShows" as const;
+  if (draft.blackOutPortrait) {
+    return t(draft.blackOutBsn ? `${key}.nothing` : `${key}.bsn`);
+  }
+  return t(draft.blackOutBsn ? `${key}.face` : `${key}.both`);
+}
+
 // What the flow keeps and hides, a line each.
 export function privacyLines(
   resolved: ResolvedFlow,
@@ -370,7 +375,7 @@ export function privacyLines(
   const lines: (string | false)[] = [
     t(`${key}.retention`, { keep }),
     resolved.needs.has("bsn") && t(`${key}.bsn.${draft.bsnPolicy}`),
-    resolved.photo && t(draft.blackOutBsn ? `${key}.blurOn` : `${key}.blurOff`),
+    resolved.photo && photoShowsText(draft, t),
     resolved.face &&
       t(draft.keepFacePhotos ? `${key}.keepFace` : `${key}.dropFace`),
   ];

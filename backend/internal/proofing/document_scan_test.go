@@ -306,7 +306,11 @@ func TestDocumentScanFollowsTheFlow(t *testing.T) {
 		"BSN left out":        {func(f *proofingprovider.Flow) { f.BSNPolicy = "omit" }, idscan.ScanOptions{RedactPortrait: true}},
 		"face photos kept":    {func(f *proofingprovider.Flow) { f.KeepFacePhotos = new(true) }, idscan.ScanOptions{}},
 		"face photos dropped": {func(f *proofingprovider.Flow) { f.KeepFacePhotos = new(false) }, idscan.ScanOptions{RedactPortrait: true}},
-		"age check, 18":       {func(f *proofingprovider.Flow) { f.RequestedAttributes, f.AgeOver = []string{attributeAgeOver}, 18 }, idscan.ScanOptions{RedactPortrait: true, MinimumAge: 18}},
+		"portrait shown":      {func(f *proofingprovider.Flow) { f.BlurPortrait = new(false) }, idscan.ScanOptions{}},
+		"portrait blacked, face photos kept": {func(f *proofingprovider.Flow) {
+			f.KeepFacePhotos, f.BlurPortrait = new(true), new(true)
+		}, idscan.ScanOptions{RedactPortrait: true}},
+		"age check, 18": {func(f *proofingprovider.Flow) { f.RequestedAttributes, f.AgeOver = []string{attributeAgeOver}, 18 }, idscan.ScanOptions{RedactPortrait: true, MinimumAge: 18}},
 		"face in the scan": {func(f *proofingprovider.Flow) {
 			f.Steps, f.FaceProvider = append(slices.Clone(f.Steps), "face_verification"), faceProviderIDScan
 		}, idscan.ScanOptions{RedactPortrait: true, Face: true}},

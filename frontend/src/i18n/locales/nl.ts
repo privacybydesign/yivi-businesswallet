@@ -2275,7 +2275,7 @@ export const nl: Translation<typeof en> = {
           },
           docImages: {
             title: "Foto's van het document",
-            hint: "Voor- en achterkant, zoals gefotografeerd. Het BSN en de handtekening zijn vervaagd, tenzij je dat uitzet.",
+            hint: "Voor- en achterkant, zoals gefotografeerd. Het gezicht, het BSN en de handtekening zijn vervaagd, tenzij je dat uitzet onder Privacy en versturen.",
             example: "Om een kopie te bewaren voor de wet.",
           },
         },
@@ -2572,12 +2572,22 @@ export const nl: Translation<typeof en> = {
         },
         retention: "Hoe lang bewaar je deze gegevens?",
         retentionHint: "Daarna wist de business wallet ze.",
-        blur: "Het BSN en de handtekening op documentfoto's vervagen",
+        photos: "Op de foto's van het document",
+        blur: "Het BSN en de handtekening vervagen",
         blurHint: "Vervaagt ook de MRZ, omdat daar soms het BSN in staat.",
+        blurPortrait: "Het gezicht vervagen",
+        blurPortraitHint: "De gedrukte pasfoto en de kleinere kopie ervan.",
         retentionDefault: "Standaard van de organisatie ({{days}} dagen)",
         lifetime: "Hoe lang de QR-code en link geldig blijven",
         lifetimeHint: "Daarna verloopt het verzoek en stuur je een nieuw.",
         lifetimeDefault: "Standaard van de organisatie ({{minutes}} minuten)",
+      },
+      photoShows: {
+        nothing:
+          "Op de foto's van het document zijn het gezicht, het BSN en de handtekening vervaagd.",
+        face: "Op de foto's van het document is het gezicht zichtbaar. Het BSN en de handtekening zijn vervaagd.",
+        bsn: "Op de foto's van het document zijn het BSN en de handtekening zichtbaar. Het gezicht is vervaagd.",
+        both: "Op de foto's van het document zijn het gezicht, het BSN en de handtekening zichtbaar.",
       },
       privacy: {
         title: "Privacy en versturen",
@@ -2689,8 +2699,6 @@ export const nl: Translation<typeof en> = {
             "Controleert foto's van een document op tekenen van vervalsing.",
           gets: "De foto's van het document.",
           returns: "De gelezen velden en een score voor echtheid.",
-          returnsBlurred:
-            "De gelezen velden en een score voor echtheid. Foto's met het BSN vervaagd.",
           checks: "Controleert de uitkomst.",
           keepsPhotos: "Bewaart de foto's voor jou.",
         },
@@ -2822,8 +2830,7 @@ export const nl: Translation<typeof en> = {
               "De score van de gezichtsvergelijking en de uitkomst van de levendheidscontrole.",
             chipPhoto: "De foto uit de chip.",
             selfie: "De selfie die tijdens de gezichtscontrole is gemaakt.",
-            docImages:
-              "Voor- en achterkant van het document, het BSN en de handtekening vervaagd, tenzij je dat uitzet.",
+            docImages: "Voor- en achterkant van het document.",
           },
           apps: { idem: "Idem-app:", yivi: "Yivi-app:" },
           idem: {
@@ -2916,10 +2923,6 @@ export const nl: Translation<typeof en> = {
             mask: "Alleen de laatste 3 cijfers van het BSN bewaard.",
             retrieve: "Het volledige BSN bewaard.",
           },
-          blurOn:
-            "BSN en handtekening vervaagd op foto's van Nederlandse documenten.",
-          blurOff:
-            "Foto's van het document bewaard zoals gemaakt, BSN zichtbaar.",
           keepFace: "Gezichtsfoto's bewaard na de vergelijking.",
           dropFace: "Gezichtsfoto's verwijderd na de vergelijking.",
         },

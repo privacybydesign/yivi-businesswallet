@@ -433,6 +433,8 @@ type FlowDefinition struct {
 	BSNPolicy      privacy.BSNPolicy `json:"BSNPolicy"`
 	KeepFacePhotos *bool             `json:"KeepFacePhotos"`
 	BlurBSN        *bool             `json:"BlurBSN"`
+	// BlurPortrait is applied by the document scan service, not the engine.
+	BlurPortrait *bool `json:"BlurPortrait"`
 	// RetentionOverride, when set, is how long the flow's finished sessions are
 	// kept, replacing the customer's retention and the engine default. A session
 	// stamps it at creation, so a later edit does not change it.

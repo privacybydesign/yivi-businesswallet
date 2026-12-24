@@ -8,6 +8,7 @@ import {
   flowFacts,
   journeyViews,
   lowerFirst,
+  photoShowsText,
   worksInText,
 } from "./flow-wizard-journey";
 
@@ -114,6 +115,22 @@ describe("the steps, per app", () => {
       draft: { ...kyc.draft, personalData: true, documentKinds: new Set() },
     };
     expect(worksInText(state, resolveFlow(state), t)).toContain("BRP data");
+  });
+});
+
+describe("what the document photos show", () => {
+  it.each([
+    [true, true, "the face, the BSN and the signature are blurred"],
+    [true, false, "the face is visible"],
+    [false, true, "the BSN and the signature are visible"],
+    [false, false, "the face, the BSN and the signature are visible"],
+  ])("BSN blurred %s, face blurred %s", (bsn, portrait, says) => {
+    const draft = {
+      ...wizardDraft(newWizardState("kyc")),
+      blackOutBsn: bsn,
+      blackOutPortrait: portrait,
+    };
+    expect(photoShowsText(draft, t)).toContain(says);
   });
 });
 

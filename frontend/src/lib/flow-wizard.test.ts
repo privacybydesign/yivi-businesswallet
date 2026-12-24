@@ -763,6 +763,46 @@ describe("one setting per item", () => {
     expect(wizardDraft(shown).blackOutBsn).toBe(false);
   });
 
+  it("blurs the portrait on document photos as set, whatever face photos it keeps", () => {
+    const selfie = withNeeds(newWizardState("kyc"), [
+      "details",
+      "holder",
+      "docImages",
+      "selfie",
+    ]);
+    expect(wizardDraft(selfie)).toMatchObject({
+      keepFacePhotos: true,
+      blackOutPortrait: true,
+    });
+    const photos = withNeeds(newWizardState("kyc"), ["details", "docImages"]);
+    const shown: WizardState = {
+      ...photos,
+      draft: { ...photos.draft, blackOutPortrait: false },
+    };
+    expect(wizardDraft(shown)).toMatchObject({
+      keepFacePhotos: false,
+      blackOutPortrait: false,
+    });
+  });
+
+  it("keeps the portrait of a stored photo flow visible without keeping face photos", () => {
+    const opened = wizardStateFromDraft(
+      {
+        ...wizardDraft(newWizardState("kyc")),
+        documentAndChip: false,
+        faceVerification: false,
+        documentPhoto: true,
+        keepFacePhotos: true,
+        blackOutPortrait: false,
+      },
+      { address: "off", diplomas: "off", employment: "off" },
+    );
+    expect(wizardDraft(opened)).toMatchObject({
+      keepFacePhotos: false,
+      blackOutPortrait: false,
+    });
+  });
+
   it("keeps the blur of a stored photo flow", () => {
     const opened = (bsnPolicy: "mask" | "retrieve", blackOutBsn: boolean) =>
       wizardDraft(
@@ -1041,6 +1081,11 @@ describe("untouchedSettings", () => {
 
   it("drops privacy when the retention changes", () => {
     const draft = { ...emptyFlowDraft(), retentionSeconds: 3600 };
+    expect(untouchedSettings(draft)).toEqual(new Set(["documents", "sending"]));
+  });
+
+  it("drops privacy when the portrait is shown", () => {
+    const draft = { ...emptyFlowDraft(), blackOutPortrait: false };
     expect(untouchedSettings(draft)).toEqual(new Set(["documents", "sending"]));
   });
 

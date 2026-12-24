@@ -470,6 +470,8 @@ export interface ProofingFlowDraft {
   assuranceLevel: Inherit<AssuranceLevel>;
   bsnPolicy: BsnPolicy;
   blackOutBsn: boolean;
+  // The printed portrait on the document photos.
+  blackOutPortrait: boolean;
   keepFacePhotos: boolean;
   // A session the checks would approve waits for a reviewer instead.
   alwaysReview: boolean;
@@ -718,6 +720,7 @@ export function emptyFlowDraft(): ProofingFlowDraft {
     assuranceLevel: "",
     bsnPolicy: NEW_FLOW_BSN_POLICY,
     blackOutBsn: true,
+    blackOutPortrait: true,
     keepFacePhotos: false,
     alwaysReview: false,
     retentionSeconds: FOLLOW_ORG,
@@ -786,6 +789,8 @@ export function draftFromFlow(flow: EditableFlow): ProofingFlowDraft {
     assuranceLevel: oneOf(ASSURANCE_LEVELS, flow.requiredAssuranceLevel),
     bsnPolicy: oneOf(BSN_POLICIES, flow.bsnPolicy) || UNSET_BSN_POLICY,
     blackOutBsn: flow.blurBsn ?? false,
+    // As the backend reads a flow that does not say.
+    blackOutPortrait: flow.blurPortrait ?? !flow.keepFacePhotos,
     keepFacePhotos: flow.keepFacePhotos ?? false,
     alwaysReview: flow.alwaysReview ?? false,
     retentionSeconds: flow.retentionOverrideSeconds ?? FOLLOW_ORG,
@@ -982,6 +987,7 @@ export function flowSpecFromDraft(
         : [],
     bsnPolicy: draft.bsnPolicy,
     blurBsn: draft.blackOutBsn,
+    blurPortrait: draft.blackOutPortrait,
     keepFacePhotos: draft.keepFacePhotos,
     alwaysReview: draft.alwaysReview,
   };

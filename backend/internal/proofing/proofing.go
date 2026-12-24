@@ -1147,10 +1147,14 @@ func scansFace(f proofingprovider.Flow) bool {
 	return f.FaceProvider == faceProviderIDScan && takesDocumentPhoto(f)
 }
 
-// keepsFacePhotos reports whether f keeps the face photos, so the printed
-// portrait stays visible on its document photos.
-func keepsFacePhotos(f proofingprovider.Flow) bool {
-	return f.KeepFacePhotos != nil && *f.KeepFacePhotos
+// redactsDocumentPortrait reports whether f's document photos have the printed
+// portrait covered. A flow that does not say covers it unless it keeps the
+// face photos.
+func redactsDocumentPortrait(f proofingprovider.Flow) bool {
+	if f.BlurPortrait != nil {
+		return *f.BlurPortrait
+	}
+	return f.KeepFacePhotos == nil || !*f.KeepFacePhotos
 }
 
 // redactsDocumentBSN reports whether f's document photo has its BSN covered:

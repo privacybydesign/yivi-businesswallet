@@ -64,8 +64,11 @@ type FlowSpec struct {
 	// KeepFacePhotos keeps the face photos (portrait, selfie, the customer's
 	// photo) in the result and the evidence; nil is off, so none are kept.
 	// BlurBSN covers the BSN region of a document photo; nil is off.
+	// BlurPortrait covers the printed portrait on one; nil covers it unless
+	// KeepFacePhotos is on.
 	KeepFacePhotos           *bool           `json:"keepFacePhotos,omitempty"`
 	BlurBSN                  *bool           `json:"blurBsn,omitempty"`
+	BlurPortrait             *bool           `json:"blurPortrait,omitempty"`
 	RetentionOverrideSeconds int             `json:"retentionOverrideSeconds,omitempty"`
 	AssuranceTiers           []AssuranceTier `json:"assuranceTiers,omitempty"`
 	LegalBasis               string          `json:"legalBasis,omitempty"`

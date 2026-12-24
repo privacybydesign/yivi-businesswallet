@@ -8,6 +8,7 @@ import type {
   ProofingDataMatch,
   ProofingFlow,
   ProofingFlowHosted,
+  ProofingFlowSpec,
   WebhookDelivery,
 } from "../api/identity-proofing";
 import {
@@ -404,6 +405,7 @@ describe("flowSpecFromDraft", () => {
         assuranceLevel: "substantial",
         bsnPolicy: "mask",
         blackOutBsn: false,
+        blackOutPortrait: true,
         keepFacePhotos: true,
         alwaysReview: true,
         retentionSeconds: 3600,
@@ -416,6 +418,7 @@ describe("flowSpecFromDraft", () => {
       requiredAssuranceLevel: "substantial",
       bsnPolicy: "mask",
       blurBsn: false,
+      blurPortrait: true,
       keepFacePhotos: true,
       alwaysReview: true,
       retentionOverrideSeconds: 3600,
@@ -642,6 +645,15 @@ describe("what a stored flow without a setting shows", () => {
       retentionSeconds: 0,
       sessionTtlSeconds: 0,
     });
+  });
+
+  it("shows the portrait on its photos as it is now, whether or not it sets that", () => {
+    const portrait = (set: Partial<ProofingFlowSpec>): boolean =>
+      draftFromFlow({ ...flow, ...set }).blackOutPortrait;
+    expect(portrait({})).toBe(true);
+    expect(portrait({ keepFacePhotos: true })).toBe(false);
+    expect(portrait({ keepFacePhotos: true, blurPortrait: true })).toBe(true);
+    expect(portrait({ blurPortrait: false })).toBe(false);
   });
 
   it("shows what it sets", () => {
