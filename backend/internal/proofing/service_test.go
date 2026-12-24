@@ -22,6 +22,7 @@ import (
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/organization"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/proofingprovider"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/user"
+	"github.com/privacybydesign/yivi-businesswallet/backend/internal/vog"
 )
 
 type fakeSettings struct {
@@ -71,8 +72,10 @@ type fakeRequests struct {
 	handovers int
 	// scanFailures are the document scans audited as out of attempts.
 	scanFailures []proofingprovider.DocumentScanFailure
-	// employmentRejections are the reasons of the statements refused.
+	// employmentRejections are the reasons of the statements refused, and
+	// vogRejections of the VOGs.
 	employmentRejections []string
+	vogRejections        []string
 	// actors is the audit actor label of each start and outcome recorded, ""
 	// for the system.
 	actors []string
@@ -109,6 +112,7 @@ func (f *fakeRequests) Create(_ context.Context, in NewStoredRequest) (Request, 
 		Hosted:                 in.LinkTokenHash != nil,
 		RequiredAssuranceLevel: in.Flow.RequiredAssuranceLevel,
 		RedirectURL:            in.RedirectURL, Language: in.Language, Diplomas: in.Diplomas, Address: in.Address, Employment: in.Employment,
+		VOG:            in.VOG,
 		ExpectsSubject: in.Subject.BirthDate != "", expectedBirthDate: in.Subject.BirthDate,
 		FlowKind: in.FlowKind, DocumentScan: takesDocumentPhoto(in.Flow), BrandID: in.BrandID,
 	}
@@ -315,6 +319,21 @@ func (f *fakeRequests) ReviewCounts(context.Context, uuid.UUID) (ReviewTally, er
 
 func (f *fakeRequests) RecordEmploymentRejected(_ context.Context, _ Request, reason, _ string) error {
 	f.employmentRejections = append(f.employmentRejections, reason)
+	return nil
+}
+
+func (f *fakeRequests) AddVOG(_ context.Context, req Request, v VOG) (bool, error) {
+	if f.stored == nil || f.stored.ID != req.ID || f.stored.SubjectVOG != nil ||
+		(f.stored.Status != StatusApproved && f.stored.Status != StatusNeedsReview) {
+		return false, nil
+	}
+	now := time.Now()
+	f.stored.SubjectVOG, f.stored.VOGAddedAt = &v, &now
+	return true, nil
+}
+
+func (f *fakeRequests) RecordVOGRejected(_ context.Context, _ Request, reason string, _ *vog.ResponseCode) error {
+	f.vogRejections = append(f.vogRejections, reason)
 	return nil
 }
 

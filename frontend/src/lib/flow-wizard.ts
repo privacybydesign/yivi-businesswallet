@@ -2,6 +2,7 @@ import type {
   AddressMode,
   DiplomaMode,
   EmploymentMode,
+  VogMode,
   ProofingFlowCheck,
 } from "../api/identity-proofing";
 import {
@@ -50,6 +51,7 @@ export const NEEDS = [
   "address",
   "diploma",
   "employment",
+  "vog",
   "chipChecks",
   "faceScores",
   "chipPhoto",
@@ -80,6 +82,7 @@ const NEED_STEPS: Partial<Record<Need, StepReason>> = {
   address: "address",
   diploma: "diplomas",
   employment: "employment",
+  vog: "vog",
 };
 
 // Where a need's reason is kept in attributeReasons; none for holder.
@@ -266,6 +269,7 @@ export interface FlowModes {
   address: AddressMode;
   diplomas: DiplomaMode;
   employment: EmploymentMode;
+  vog: VogMode;
 }
 
 // The wizard for a stored flow: what it needs, read back from its steps and
@@ -303,6 +307,7 @@ export function wizardStateFromDraft(
   if (stepAsked(modes.address)) needs.add("address");
   if (stepAsked(modes.diplomas)) needs.add("diploma");
   if (stepAsked(modes.employment)) needs.add("employment");
+  if (stepAsked(modes.vog)) needs.add("vog");
   const hasDocument = draft.documentAndChip || draft.documentPhoto;
   if (draft.faceVerification && hasDocument) needs.add("holder");
   let docFork: DocFork = "none";
@@ -471,7 +476,9 @@ export function matchesTemplate(
 export function resolveFlow(state: WizardState): ResolvedFlow {
   const { choices, draft } = state;
   const uploads =
-    choices.needs.has("diploma") || choices.needs.has("employment");
+    choices.needs.has("diploma") ||
+    choices.needs.has("employment") ||
+    choices.needs.has("vog");
   const needs = new Set(choices.needs);
   if (uploads) {
     needs.add("details");
@@ -692,7 +699,8 @@ function stepMode(on: boolean, review: boolean): AddressMode {
   return review ? "always_review" : "required";
 }
 
-// The address, diploma and employment settings the wizard saves.
+// The address, diploma, employment and VOG settings the wizard saves. A VOG
+// is kept only once validatie.nl confirmed it: no reviewer decides it.
 export function wizardModes(
   state: WizardState,
   resolved: ResolvedFlow = resolveFlow(state),
@@ -705,7 +713,12 @@ export function wizardModes(
       resolved.needs.has("employment"),
       choices.reviewEmployment,
     ),
+    vog: vogMode(resolved.needs.has("vog")),
   };
+}
+
+function vogMode(on: boolean): VogMode {
+  return on ? "required" : "off";
 }
 
 // What keeps the wizard from saving, or null. locales are the languages the
@@ -718,7 +731,7 @@ export function wizardError(
   const modes = wizardModes(state, resolved);
   return flowDraftError(
     wizardDraft(state, resolved),
-    identityRequired(modes.diplomas, modes.employment),
+    identityRequired(modes.diplomas, modes.employment, modes.vog),
     locales,
   );
 }
@@ -773,7 +786,7 @@ export type JourneyStep =
   | { kind: "photo" }
   | { kind: "face"; inApp: boolean }
   | { kind: "address"; yivi: boolean; yiviOnly: boolean }
-  | { kind: "upload"; document: "diploma" | "employment" };
+  | { kind: "upload"; document: "diploma" | "employment" | "vog" };
 
 export function flowJourney(resolved: ResolvedFlow): JourneyStep[] {
   const steps: JourneyStep[] = [];
@@ -808,6 +821,9 @@ export function flowJourney(resolved: ResolvedFlow): JourneyStep[] {
   }
   if (resolved.needs.has("employment")) {
     steps.push({ kind: "upload", document: "employment" });
+  }
+  if (resolved.needs.has("vog")) {
+    steps.push({ kind: "upload", document: "vog" });
   }
   return steps;
 }
@@ -852,6 +868,7 @@ export function wizardChanged(
         choices.needs.has("employment"),
         choices.reviewEmployment,
       ),
+      vog: vogMode(choices.needs.has("vog")),
     }) !== saved(wizardDraft(after, resolved), wizardModes(after, resolved))
   );
 }
@@ -998,7 +1015,7 @@ export function flowNotices(
 // What the flow checks, for its heading: built from the needs, as a saved
 // flow has no example.
 export type FlowCheck =
-  "identity" | "age" | "selfie" | "address" | "diploma" | "employment";
+  "identity" | "age" | "selfie" | "address" | "diploma" | "employment" | "vog";
 
 export function flowChecks(resolved: ResolvedFlow): FlowCheck[] {
   const { needs } = resolved;
@@ -1009,6 +1026,7 @@ export function flowChecks(resolved: ResolvedFlow): FlowCheck[] {
     [needs.has("address"), "address"],
     [needs.has("diploma"), "diploma"],
     [needs.has("employment"), "employment"],
+    [needs.has("vog"), "vog"],
   ];
   return checks.filter(([shown]) => shown).map(([, check]) => check);
 }

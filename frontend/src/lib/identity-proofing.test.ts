@@ -1255,6 +1255,11 @@ describe("identity for diplomas", () => {
     expect(identityRequired("off", "required")).toBe(true);
   });
 
+  it("is needed by a required VOG, matched against the chip's name", () => {
+    expect(identityRequired("off", "off", "off")).toBe(false);
+    expect(identityRequired("off", "off", "required")).toBe(true);
+  });
+
   it("refuses a draft that drops the name and date of birth when needed", () => {
     const noDocumentData = draft({ requestedAttributes: new Set(["dg2"]) });
     expect(flowDraftError(noDocumentData)).toBeNull();
@@ -2513,6 +2518,15 @@ describe("sessionView", () => {
         employmentUntil: until,
       }),
     ).toBe("documents");
+    expect(
+      sessionView({
+        ...settled,
+        vogMode: "required",
+        vogUntil: until,
+      }),
+    ).toBe("documents");
+    // The VOG's deadline alone, on a flow that does not ask it, asks nothing.
+    expect(sessionView({ ...settled, vogUntil: until })).toBe("outcome");
   });
 
   it("shows the outcome once the documents are done", () => {
@@ -2703,6 +2717,11 @@ describe("address step", () => {
     ).toBe(false);
   });
 
+  it("mails only a flow that asks for no VOG", () => {
+    expect(sendableByMail({ vogMode: "off" })).toBe(true);
+    expect(sendableByMail({ vogMode: "required" })).toBe(false);
+  });
+
   it("mails only a flow that asks for no address", () => {
     expect(sendableByMail({ addressMode: "off" })).toBe(true);
     expect(sendableByMail({ addressMode: "required" })).toBe(false);
@@ -2819,6 +2838,24 @@ describe("document step", () => {
     ).toBe(true);
   });
 
+  it("waits for an asked VOG beside the other documents", () => {
+    const vog = {
+      diplomasAsked: false,
+      diplomasHeld: 0,
+      statementAsked: true,
+      statementKept: true,
+      vogAsked: true,
+      vogKept: false,
+      secondsLeft: 60,
+    };
+    expect(documentStepDone(vog)).toBe(false);
+    expect(documentStepDone({ ...vog, vogKept: true })).toBe(true);
+    expect(documentStepDone({ ...vog, secondsLeft: 0 })).toBe(true);
+    expect(
+      documentStepDone({ ...vog, statementAsked: false, vogKept: true }),
+    ).toBe(true);
+  });
+
   it("counts a file whose seal waits as given, not refused", () => {
     const split = splitVerdicts([
       { fileName: "a.pdf", kind: "diploma", accepted: true },
@@ -2881,6 +2918,26 @@ describe("document step", () => {
     expect(
       documentRejectionReason({ kind: "employment", reason: "stale" }, t),
     ).toBe(employmentRejectionReason("stale", t));
+  });
+
+  it("explains each refusal of a VOG in its own words", () => {
+    const t = i18n.getFixedT("en");
+    expect(
+      documentRejectionReason({ kind: "vog", reason: "duplicate" }, t),
+    ).toBe("A VOG was added already.");
+    expect(
+      documentRejectionReason({ kind: "vog", reason: "holder_mismatch" }, t),
+    ).toBe("This VOG is in another person's name.");
+    const said = new Set(
+      ["unreadable", "not_authentic", "holder_mismatch", "duplicate"].map(
+        (reason) => documentRejectionReason({ kind: "vog", reason }, t),
+      ),
+    );
+    expect(said.size).toBe(4);
+    // A refusal the VOG has no words for falls back to the shared ones.
+    expect(
+      documentRejectionReason({ kind: "vog", reason: "too_many" }, t),
+    ).toBe(documentRejectionReason({ reason: "too_many" }, t));
   });
 });
 
@@ -3495,6 +3552,7 @@ describe("step reasons", () => {
         address: "required",
         diplomas: "off",
         employment: "off",
+        vog: "off",
       }),
     );
     expect(spec.attributeReasons?.address).toEqual(reasons.address);
@@ -3507,6 +3565,7 @@ describe("step reasons", () => {
         address: "off",
         diplomas: "required",
         employment: "always_review",
+        vog: "off",
       }),
     ).toEqual(["diplomas", "employment"]);
   });

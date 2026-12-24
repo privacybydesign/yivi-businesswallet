@@ -188,7 +188,10 @@ function VerifyFlow({
     document: flow.steps.includes(STEP_DOCUMENT_PHOTO),
     // The Yivi app shares the registered address: the person enters none.
     address: stepAsked(flow.addressMode) && method !== "yivi_app",
-    documents: stepAsked(flow.diplomaMode) || stepAsked(flow.employmentMode),
+    documents:
+      stepAsked(flow.diplomaMode) ||
+      stepAsked(flow.employmentMode) ||
+      stepAsked(flow.vogMode),
   });
   const [sessionStage, setSessionStage] = useState<
     "document" | "method" | "session" | "done"
@@ -290,6 +293,7 @@ function VerifyFlow({
           addressMode={sent.addressMode}
           onAddressStep={setInAddress}
           employmentMode={sent.employmentMode}
+          vogMode={sent.vogMode}
           onDocumentStep={setInDocuments}
           onRestart={restart}
           renderEnded={() => (

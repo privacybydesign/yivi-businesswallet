@@ -16,6 +16,7 @@ import type {
   DataRequestKind,
   DiplomaMode,
   EmploymentMode,
+  VogMode,
   FlowKind,
   ProofingChannel,
   ProofingDataMatch,
@@ -1515,6 +1516,8 @@ export function sessionView({
   diplomasUntil,
   employmentMode,
   employmentUntil,
+  vogMode = "off",
+  vogUntil,
   documentsDone,
   employmentOwed = false,
   secondsLeft,
@@ -1527,6 +1530,8 @@ export function sessionView({
   diplomasUntil: string | undefined;
   employmentMode: EmploymentMode;
   employmentUntil: string | undefined;
+  vogMode?: VogMode;
+  vogUntil?: string;
   documentsDone: boolean;
   employmentOwed?: boolean;
   secondsLeft: number;
@@ -1538,7 +1543,8 @@ export function sessionView({
     const diplomasOpen = diplomaMode !== "off" && diplomasUntil !== undefined;
     const statementOpen =
       employmentMode !== "off" && employmentUntil !== undefined;
-    const open = diplomasOpen || statementOpen;
+    const vogOpen = vogMode !== "off" && vogUntil !== undefined;
+    const open = diplomasOpen || statementOpen || vogOpen;
     return open && (!documentsDone || (statementOpen && employmentOwed))
       ? "documents"
       : "outcome";
@@ -1666,6 +1672,7 @@ export function sendableByMail(
         diplomaMode?: DiplomaMode;
         addressMode?: AddressMode;
         employmentMode?: EmploymentMode;
+        vogMode?: VogMode;
       }
     | undefined,
 ): boolean {
@@ -1673,7 +1680,8 @@ export function sendableByMail(
     !(flow?.steps ?? []).includes(STEP_DOCUMENT_PHOTO) &&
     (flow?.diplomaMode ?? "off") === "off" &&
     (flow?.addressMode ?? "off") === "off" &&
-    (flow?.employmentMode ?? "off") === "off"
+    (flow?.employmentMode ?? "off") === "off" &&
+    (flow?.vogMode ?? "off") === "off"
   );
 }
 
@@ -1781,14 +1789,15 @@ export function readsIdentity(
   );
 }
 
-// Whether a flow with diplomas or employment must read the name and date of
-// birth (proofing.identityRequired): a required diploma's or
-// Verzekeringsbericht's holder is checked against them.
+// Whether a flow with diplomas, employment or a VOG must read the name and
+// date of birth (proofing.identityRequired): a required diploma's,
+// Verzekeringsbericht's or VOG's holder is checked against them.
 export function identityRequired(
   diplomas: DiplomaMode,
   employment: EmploymentMode = "off",
+  vog: VogMode = "off",
 ): boolean {
-  return diplomas !== "off" || employment !== "off";
+  return diplomas !== "off" || employment !== "off" || vog !== "off";
 }
 
 // What the Verify a person form sends: an identity check on a flow, or one of
@@ -1910,17 +1919,23 @@ export function documentStepDone({
   diplomasHeld,
   statementAsked,
   statementKept,
+  vogAsked = false,
+  vogKept = false,
   secondsLeft,
 }: {
   diplomasAsked: boolean;
   diplomasHeld: number;
   statementAsked: boolean;
   statementKept: boolean;
+  vogAsked?: boolean;
+  vogKept?: boolean;
   secondsLeft: number;
 }): boolean {
   if (secondsLeft === 0) return true;
   return (
-    (!diplomasAsked || diplomasHeld > 0) && (!statementAsked || statementKept)
+    (!diplomasAsked || diplomasHeld > 0) &&
+    (!statementAsked || statementKept) &&
+    (!vogAsked || vogKept)
   );
 }
 
@@ -1945,6 +1960,9 @@ export function documentRejectionReason(
     return reason === "duplicate"
       ? t("identityProofing.employment.reasons.duplicate")
       : employmentRejectionReason(reason, t);
+  }
+  if (verdict.kind === "vog") {
+    return vogRejectionReason(reason, t);
   }
   return diplomaRejectionReason(reason, t);
 }
@@ -1991,6 +2009,23 @@ export function employmentRejectionReason(
       return t("identityProofing.employment.reasons.holderMismatch");
     case "stale":
       return t("identityProofing.employment.reasons.stale");
+    default:
+      return reason;
+  }
+}
+
+// Why an uploaded VOG was not kept, from its verdict's reason. An unknown
+// reason is shown as is.
+export function vogRejectionReason(reason: string, t: TFunction): string {
+  switch (reason) {
+    case "unreadable":
+      return t("identityProofing.vog.reasons.unreadable");
+    case "not_authentic":
+      return t("identityProofing.vog.reasons.notAuthentic");
+    case "holder_mismatch":
+      return t("identityProofing.vog.reasons.holderMismatch");
+    case "duplicate":
+      return t("identityProofing.vog.reasons.duplicate");
     default:
       return reason;
   }
@@ -2055,6 +2090,10 @@ const PROOFING_ERROR_KEYS = {
   employment_closed: "identityProofing.errors.employmentClosed",
   employment_not_asked: "identityProofing.errors.employmentNotAsked",
   no_employment_checker: "identityProofing.errors.noEmploymentChecker",
+  vog_needs_page: "identityProofing.errors.vogNeedsPage",
+  vog_closed: "identityProofing.errors.vogClosed",
+  vog_not_asked: "identityProofing.errors.vogNotAsked",
+  no_vog_checker: "identityProofing.errors.noVogChecker",
   no_diploma_checker: "identityProofing.errors.noDiplomaChecker",
   seal_check_unavailable: "identityProofing.errors.sealCheckUnavailable",
   seal_unchecked: "identityProofing.errors.sealUnchecked",
@@ -2103,6 +2142,7 @@ export function hostedErrorMessage(error: unknown, t: TFunction): string {
     case "app_finished":
     case "diplomas_closed":
     case "employment_closed":
+    case "vog_closed":
     case "document_scan_failed":
     case "document_scan_mismatch":
     case "document_scan_unavailable":
@@ -2236,7 +2276,12 @@ export function stepAsked(mode: AddressMode | undefined): boolean {
 
 // The steps after the identity check whose reason, optional, a flow keeps in
 // attributeReasons beside the requested items.
-export const STEP_REASONS = ["address", "diplomas", "employment"] as const;
+export const STEP_REASONS = [
+  "address",
+  "diplomas",
+  "employment",
+  "vog",
+] as const;
 export type StepReason = (typeof STEP_REASONS)[number];
 
 // The steps of STEP_REASONS a flow asks.
@@ -2244,6 +2289,7 @@ export function askedStepReasons(modes: {
   address: AddressMode;
   diplomas: DiplomaMode;
   employment: EmploymentMode;
+  vog: VogMode;
 }): StepReason[] {
   return STEP_REASONS.filter((step) => modes[step] !== "off");
 }
@@ -2256,6 +2302,7 @@ export function flowStepLabels(
     diplomaMode?: DiplomaMode;
     addressMode?: AddressMode;
     employmentMode?: EmploymentMode;
+    vogMode?: VogMode;
   },
   t: TFunction,
 ): string[] {
@@ -2272,6 +2319,9 @@ export function flowStepLabels(
       : []),
     ...(stepAsked(flow.employmentMode)
       ? [t("identityProofingFlows.documents.employment")]
+      : []),
+    ...(stepAsked(flow.vogMode)
+      ? [t("identityProofingFlows.documents.vog")]
       : []),
   ];
   if (documents.length > 0) {
@@ -2805,7 +2855,7 @@ function decisionEventDetail(
 
 // What the send form does with the flow and channel it is given: the flow it
 // sends (a pick no longer sendable falls back to the default), how (a flow that
-// asks for diplomas, the address or employment cannot be mailed, so it runs on
+// asks for diplomas, the address, employment or a VOG cannot be mailed, so it runs on
 // screen; one whose "Allow sending this flow as a link" switch is off is
 // neither mailed nor a link, so it runs on screen too) and whether it can
 // check for one person (a
@@ -2817,6 +2867,7 @@ export function sendFormDecision<
     diplomaMode?: DiplomaMode;
     addressMode?: AddressMode;
     employmentMode?: EmploymentMode;
+    vogMode?: VogMode;
     requestedAttributes?: string[];
     hostedEnabled?: boolean;
   },

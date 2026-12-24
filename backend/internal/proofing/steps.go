@@ -28,6 +28,7 @@ const (
 	StepAddress    StepKind = "address"
 	StepDiplomas   StepKind = "diplomas"
 	StepEmployment StepKind = "employment"
+	StepVOG        StepKind = "vog"
 )
 
 // StepOutcome is one extra step of a session: its state, until when it takes
@@ -85,6 +86,14 @@ var extraSteps = []extraStep{
 		asked:       func(r Request) bool { return r.Employment.asked() },
 		given:       func(r Request) bool { return r.EmploymentAddedAt != nil },
 		notProvided: ErrorEmploymentNotProvided, rejected: ErrorEmploymentRejected,
+	},
+	// A VOG is kept only once validatie.nl confirmed it and its holder
+	// matched: no reviewer decides it, so it is never rejected.
+	{
+		kind: StepVOG, window: VOGWindow,
+		asked:       func(r Request) bool { return r.VOG.asked() },
+		given:       func(r Request) bool { return r.VOGAddedAt != nil },
+		notProvided: ErrorVOGNotProvided,
 	},
 }
 

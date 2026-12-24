@@ -166,6 +166,10 @@ type hostedProgressResponse struct {
 	// or waits for a reviewer to check its seal (EmploymentGiven).
 	EmploymentUntil *time.Time `json:"employmentUntil,omitempty"`
 	EmploymentGiven bool       `json:"employmentGiven"`
+	// VOGUntil is when the subject can last upload their VOG; absent while
+	// they cannot, and once one was kept (VOGGiven).
+	VOGUntil *time.Time `json:"vogUntil,omitempty"`
+	VOGGiven bool       `json:"vogGiven"`
 	// DataExportUntil is until when an approved "see my data" request's data
 	// downloads (GET /proof/{token}/data-export); absent otherwise.
 	DataExportUntil *time.Time `json:"dataExportUntil,omitempty"`
@@ -229,6 +233,7 @@ func newHostedProgress(req Request, now time.Time) hostedProgressResponse {
 		AddressUntil: addressUntil(req), AddressGiven: req.SubjectAddress != nil,
 		LegalRetention: newHostedLegalRetention(req.LegalNotice), SessionTTLSeconds: ttlSeconds,
 		EmploymentUntil: employmentUntil(req), EmploymentGiven: req.SubjectEmployment != nil || req.UncheckedEmployment,
+		VOGUntil: vogUntil(req), VOGGiven: req.SubjectVOG != nil,
 		UncheckedDiplomas: req.UncheckedDiplomas,
 		DocumentScan:      documentScanState(req), AppDone: req.appDone, Steps: req.Steps(now),
 	}
@@ -301,6 +306,8 @@ type hostedViewResponse struct {
 		// EmploymentMode is whether the session asks for the UWV
 		// Verzekeringsbericht.
 		EmploymentMode EmploymentMode `json:"employmentMode"`
+		// VOGMode is whether the session asks for a VOG.
+		VOGMode VOGMode `json:"vogMode"`
 		// Kind is what the session is for: an identity check, or the person
 		// asking for their data or its erasure.
 		Kind FlowKind `json:"kind"`
@@ -428,6 +435,7 @@ func (h *Handler) hostedView(w http.ResponseWriter, r *http.Request) error {
 	out.Flow.DiplomaMode = diplomaModeOf(hosted.Request).forSubject()
 	out.Flow.AddressMode = addressModeOf(hosted.Request).forSubject()
 	out.Flow.EmploymentMode = employmentModeOf(hosted.Request).forSubject()
+	out.Flow.VOGMode = vogModeOf(hosted.Request)
 	out.Flow.Kind = hosted.Request.FlowKind
 	out.Flow.RetentionDays = subjectRetentionDays(st, hosted.Request.FlowKind, hosted.Request.RetentionOverride, time.Now())
 

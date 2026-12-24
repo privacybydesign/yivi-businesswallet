@@ -470,7 +470,10 @@ function needNote(
     return "ageWithDetails";
   }
   if (
-    (need === "address" || need === "diploma" || need === "employment") &&
+    (need === "address" ||
+      need === "diploma" ||
+      need === "employment" ||
+      need === "vog") &&
     on
   ) {
     return "browserStep";
@@ -482,6 +485,7 @@ const NEED_TAGS: Partial<Record<Need, "browser" | "chip" | "selfie">> = {
   address: "browser",
   diploma: "browser",
   employment: "browser",
+  vog: "browser",
   docImages: "browser",
   bsn: "chip",
   chipChecks: "chip",

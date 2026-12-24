@@ -73,6 +73,7 @@ import {
   saveProofingFlowDiplomas,
   saveProofingFlowAddress,
   saveProofingFlowEmployment,
+  saveProofingFlowVog,
   getProofingPause,
   listProofingPauses,
   setPlatformProofingPause,
@@ -133,6 +134,7 @@ import {
   type RegisterAddress,
   type ProofingAddressInput,
   type EmploymentMode,
+  type VogMode,
   type DocumentVerdict,
   type ProofingDataMatch,
   type ProofingOverview,
@@ -390,6 +392,18 @@ export function useSaveFlowEmploymentMutation(
   return useMutation({
     mutationFn: ({ flowId, mode }) =>
       saveProofingFlowEmployment(slug, flowId, mode),
+    meta: { suppressErrorToast: true },
+    onSuccess: () => invalidateFlow(queryClient, slug),
+  });
+}
+
+// The flow lists carry each flow's VOG mode, so they are refetched.
+export function useSaveFlowVogMutation(
+  slug: string,
+): UseMutationResult<VogMode, Error, { flowId: string; mode: VogMode }> {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ flowId, mode }) => saveProofingFlowVog(slug, flowId, mode),
     meta: { suppressErrorToast: true },
     onSuccess: () => invalidateFlow(queryClient, slug),
   });
