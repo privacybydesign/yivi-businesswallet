@@ -287,7 +287,7 @@ function receiveDetail(
     return t(`${key}.chipChecksCopy`);
   }
   if (need === "docImages") {
-    return `${t(`${key}.docImages`)} ${photoShowsText(draft, t)}`;
+    return [t(`${key}.docImages`), photoShowsText(draft, t)].join(" ");
   }
   return t(`${key}.${need}`);
 }
