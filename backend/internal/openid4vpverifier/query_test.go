@@ -2,10 +2,12 @@ package openid4vpverifier
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 )
@@ -71,30 +73,34 @@ func TestStartQueryRefusesEmptyQuery(t *testing.T) {
 	}
 }
 
-// issuerJWTWithExp is issuerJWT with an `exp` claim beside `iat`.
-func issuerJWTWithExp(t *testing.T, issuedAt, expiresAt int64) string {
+const permitVCT = "nl.nijmegen.apv.standplaatsvergunning"
+
+// sdjwtWithExp is sdjwt with an `exp` claim.
+func sdjwtWithExp(t *testing.T, vct string, expiresAt int64, disclosures ...string) string {
 	t.Helper()
-	raw, err := json.Marshal(map[string]any{"iat": issuedAt, "exp": expiresAt})
-	if err != nil {
-		t.Fatalf("marshal payload: %v", err)
+	digests := make([]string, len(disclosures))
+	for i, d := range disclosures {
+		sum := sha256.Sum256([]byte(d))
+		digests[i] = base64.RawURLEncoding.EncodeToString(sum[:])
 	}
-	return "eyJhbGciOiJFUzI1NiJ9." + base64.RawURLEncoding.EncodeToString(raw) + ".sig"
+	return issuerJWT(t, map[string]any{"vct": vct, "exp": expiresAt, "_sd": digests}) +
+		"~" + strings.Join(append(disclosures, ""), "~")
 }
 
 func TestResultReadsQueryClaimsAndExpiry(t *testing.T) {
 	exp := time.Date(2027, 3, 1, 12, 0, 0, 0, time.UTC)
-	token := issuerJWTWithExp(t, 1_700_000_000, exp.Unix()) +
-		"~" + disclosure(t, "vergunningnummer", "APV-2026-01834") +
-		"~" + disclosure(t, "markt", "Grote Markt Nijmegen") + "~"
+	token := sdjwtWithExp(t, permitVCT, exp.Unix(),
+		disclosure(t, "vergunningnummer", "APV-2026-01834"),
+		disclosure(t, "markt", "Grote Markt Nijmegen"))
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		_ = json.NewEncoder(w).Encode(map[string]any{"vp_token": map[string][]string{QueryCredentialID: {token}}})
 	}))
 	defer srv.Close()
 
 	c := New(srv.URL, "", "", "", "", srv.Client())
-	p, err := c.Result(context.Background(), "tx-1")
+	p, err := c.QueryResult(context.Background(), "tx-1", permitVCT)
 	if err != nil {
-		t.Fatalf("Result: %v", err)
+		t.Fatalf("QueryResult: %v", err)
 	}
 	claims := p.QueryClaims()
 	if claims["vergunningnummer"] != "APV-2026-01834" || claims["markt"] != "Grote Markt Nijmegen" {
@@ -105,8 +111,21 @@ func TestResultReadsQueryClaimsAndExpiry(t *testing.T) {
 	}
 }
 
+func TestQueryResultRefusesAnotherType(t *testing.T) {
+	token := sdjwtWithExp(t, "nl.other.permit", 1_800_000_000, disclosure(t, "a", "b"))
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]any{"vp_token": map[string][]string{QueryCredentialID: {token}}})
+	}))
+	defer srv.Close()
+
+	c := New(srv.URL, "", "", "", "", srv.Client())
+	if p, err := c.QueryResult(context.Background(), "tx-1", permitVCT); err == nil {
+		t.Errorf("accepted %v, want an error", p.Claims)
+	}
+}
+
 func TestQueryExpiresAtIsZeroWithoutExp(t *testing.T) {
-	token := issuerJWT(t, 1_700_000_000) + "~" + disclosure(t, "a", "b") + "~"
+	token := issuerJWT(t, map[string]any{"iat": 1_700_000_000}) + "~" + disclosure(t, "a", "b") + "~"
 	p := Presentation{ExpiresAt: expiresAtByCredential(map[string][]string{QueryCredentialID: {token}})}
 	if !p.QueryExpiresAt().IsZero() {
 		t.Errorf("expiry = %v, want zero", p.QueryExpiresAt())

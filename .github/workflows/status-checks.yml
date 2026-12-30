@@ -36,7 +36,7 @@ jobs:
       contents: read
     with:
       working-directory: postguard-sidecar
-      node-version: "22" # the image runs node:22-slim
+      node-version: "26" # the image runs node:26-slim
       scripts: build # `tsc --build` type-checks and compiles
       ignore-scripts: true
 

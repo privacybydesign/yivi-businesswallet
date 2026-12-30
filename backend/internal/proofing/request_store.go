@@ -51,7 +51,7 @@ const requestColumns = `r.id, r.organization_id, r.requested_by,
 	r.ips_session_id, r.ips_session_token_ciphertext, r.ips_session_expires_at, r.ips_session_ended_at,
 	COALESCE(r.ips_session_ttl_seconds, 0), r.subject_user_id, COALESCE(r.flow_version, 0),
 	r.subject_kind, r.proofed_name_ciphertext, st.data_retention_days, st.legal_retention_months,
-	r.api_key_id, COALESCE(k.name, ''), COALESCE(r.method, ''), COALESCE(r.yivi_transaction_id, ''),
+	r.api_key_id, COALESCE(k.name, ''), COALESCE(r.method, ''), string_to_array(COALESCE(r.yivi_transaction_id, ''), ' '), r.yivi_browser_hash,
 	COALESCE(r.required_assurance_level, ''), r.link_token_hash IS NOT NULL,
 	r.cancelled_at, COALESCE(r.cancelled_by, ''), r.purged_at, COALESCE(r.redirect_url, ''), COALESCE(r.language, ''), r.diplomas,
 	(SELECT min(d.created_at) FROM identity_proofing_request_diplomas d WHERE d.request_id = r.id),
@@ -256,7 +256,7 @@ func (s *RequestStore) scanRequest(row pgx.Row) (Request, error) {
 		&r.SubjectName, &r.SubjectEmail, &r.FlowID, &r.FlowName, &r.Status, &r.LinkExpiresAt,
 		&r.AssuranceLevel, &r.EIDASLevel, &r.ErrorCode, &r.CreatedAt, &r.UpdatedAt, &r.CompletedAt, &r.CheckedAt,
 		&sessionID, &tokenCT, &sessionExpiresAt, &sessionEndedAt, &sessionTTLSeconds, &r.SubjectUserID, &r.FlowVersion,
-		&r.SubjectKind, &nameCT, &retentionDays, &legalMonths, &r.APIKeyID, &r.APIKeyName, &r.Method, &r.yiviTransactionID,
+		&r.SubjectKind, &nameCT, &retentionDays, &legalMonths, &r.APIKeyID, &r.APIKeyName, &r.Method, &r.yiviTransactions, &r.yiviBrowser,
 		&r.RequiredAssuranceLevel, &r.Hosted, &r.CancelledAt, &r.CancelledBy, &r.PurgedAt, &r.RedirectURL, &r.Language,
 		&r.Diplomas, &r.DiplomasAddedAt, &r.ExpectsSubject, &birthDateCT, &r.FlowKind, &r.DataExportUntil, &r.DataMatchesKept,
 		&heldSessions, &heldUntil, &overrideSeconds,
@@ -1065,18 +1065,47 @@ func (s *RequestStore) AttachSession(ctx context.Context, req Request, sess proo
 	return attached, err
 }
 
+// maxYiviTransactions bounds how many disclosures of one request stay valid.
+const maxYiviTransactions = 10
+
 // SetYiviTransaction keeps the verifier transaction of a Yivi request's
-// disclosure, replacing a previous one (a restart). ErrSessionOver once the
-// request moved to another session or settled.
-func (s *RequestStore) SetYiviTransaction(ctx context.Context, req Request, sessionID, transactionID string) error {
-	const update = `UPDATE identity_proofing_requests SET yivi_transaction_id = $3, updated_at = now()
-		WHERE id = $1 AND ips_session_id = $2 AND status IN ('pending', 'in_progress') AND purged_at IS NULL`
-	tag, err := s.db.Exec(ctx, update, req.ID, sessionID, transactionID)
+// disclosure beside the same browser's previous ones: a page refresh must not
+// undo what the subject is doing in their app. The column holds them
+// space-separated, newest first. ErrYiviElsewhere while another browser's runs;
+// ErrSessionOver once the request moved to another session or settled.
+func (s *RequestStore) SetYiviTransaction(ctx context.Context, req Request, sessionID, transactionID string, browser []byte) error {
+	const update = `UPDATE identity_proofing_requests SET
+			yivi_transaction_id = array_to_string((string_to_array(concat_ws(' ', $3::text,
+				CASE WHEN yivi_browser_hash IS NOT DISTINCT FROM $5 THEN yivi_transaction_id END), ' '))[1:$4::int], ' '),
+			yivi_browser_hash = $5, updated_at = now()
+		WHERE id = $1 AND ips_session_id = $2 AND status IN ('pending', 'in_progress') AND purged_at IS NULL
+			AND (yivi_transaction_id IS NULL OR yivi_browser_hash IS NOT DISTINCT FROM $5)`
+	tag, err := s.db.Exec(ctx, update, req.ID, sessionID, transactionID, maxYiviTransactions, browser)
 	if err != nil {
 		return fmt.Errorf("proofing: set yivi transaction request %s: %w", req.ID, err)
 	}
-	if tag.RowsAffected() == 0 {
-		return ErrSessionOver
+	if tag.RowsAffected() > 0 {
+		return nil
+	}
+	const running = `SELECT EXISTS (SELECT 1 FROM identity_proofing_requests
+		WHERE id = $1 AND ips_session_id = $2 AND status IN ('pending', 'in_progress') AND purged_at IS NULL)`
+	var elsewhere bool
+	if err := s.db.QueryRow(ctx, running, req.ID, sessionID).Scan(&elsewhere); err != nil {
+		return fmt.Errorf("proofing: read yivi session request %s: %w", req.ID, err)
+	}
+	if elsewhere {
+		return ErrYiviElsewhere
+	}
+	return ErrSessionOver
+}
+
+// ClearYiviTransactions forgets the transactions req was read with, unless a
+// new one was started since.
+func (s *RequestStore) ClearYiviTransactions(ctx context.Context, req Request) error {
+	const update = `UPDATE identity_proofing_requests SET yivi_transaction_id = NULL, updated_at = now()
+		WHERE id = $1 AND yivi_transaction_id = $2`
+	if _, err := s.db.Exec(ctx, update, req.ID, strings.Join(req.yiviTransactions, " ")); err != nil {
+		return fmt.Errorf("proofing: clear yivi transactions request %s: %w", req.ID, err)
 	}
 	return nil
 }
@@ -1363,7 +1392,7 @@ func (s *RequestStore) Purge(ctx context.Context, req Request, endSession func(c
 			SET purged_at = now(), subject_name = '', subject_email = '',
 				proofed_name_ciphertext = NULL, proofed_name_purge_after = NULL, expected_birth_date_ciphertext = NULL,
 				reference_photo_ciphertext = NULL, reference_photo_mime = NULL, data_export_until = NULL,
-				redirect_url = NULL, yivi_transaction_id = NULL, document_scan_transaction_id = NULL,
+				redirect_url = NULL, yivi_transaction_id = NULL, yivi_browser_hash = NULL, document_scan_transaction_id = NULL,
 				identity_match_key = NULL, address_ciphertext = NULL,
 				employment_ciphertext = NULL,
 				registered_address_ciphertext = NULL,
@@ -1512,7 +1541,7 @@ func (s *RequestStore) RecordOutcome(ctx context.Context, req Request, sessionID
 				error_code = NULLIF($6, ''), completed_at = COALESCE($7, now()), updated_at = now(),
 				checked_at = COALESCE(checked_at, CASE WHEN $3 IN ('approved', 'needs_review') THEN COALESCE($7, now()) END),
 				proofed_name_ciphertext = $8, proofed_name_purge_after = now() + make_interval(secs => $9),
-				method = COALESCE(NULLIF($10, ''), method),
+				method = COALESCE(NULLIF($10, ''), method), yivi_transaction_id = NULL,
 				expected_birth_date_ciphertext = CASE WHEN $3 IN ('approved', 'rejected') THEN NULL
 					ELSE expected_birth_date_ciphertext END
 			WHERE id = $1 AND ips_session_id = $2 AND purged_at IS NULL

@@ -3,6 +3,8 @@ package signing
 import (
 	"errors"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -167,5 +169,27 @@ func TestExternalSubjectNormalisesTheAddress(t *testing.T) {
 	}
 	if got := internalSubject(uuid.New()); got.isExternal() {
 		t.Error("a member subject should not report itself external")
+	}
+}
+
+// The signing API hands out this page's link to show in a frame.
+func TestOnlyTheExternalSigningPageMayBeFramedAnywhere(t *testing.T) {
+	h := NewHandler(nil, nil, nil)
+	token := strings.Repeat("a", 43)
+	for path, want := range map[string]string{
+		ExternalSignPath(token): "frame-ancestors *",
+		"/sign/":                "",
+		"/sign/" + token + "/x": "",
+		"/acme/signing":         "",
+		// Pages of an organization whose slug is "sign".
+		"/sign":                   "",
+		"/sign/members":           "",
+		"/sign/identity-proofing": "",
+	} {
+		header := http.Header{}
+		h.PageHeaders(httptest.NewRequest(http.MethodGet, path, nil), header)
+		if got := header.Get("Content-Security-Policy"); got != want {
+			t.Errorf("%s: CSP = %q, want %q", path, got, want)
+		}
 	}
 }

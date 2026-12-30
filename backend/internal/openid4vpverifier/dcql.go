@@ -32,6 +32,8 @@ type vcts struct {
 	// personalData is the registered (BRP) personal data, issued by Gemeente
 	// Nijmegen after a DigiD login, like registeredAddress.
 	personalData string
+	// query is what a StartQuery presentation asked for; only QueryResult sets it.
+	query string
 }
 
 // registeredAddressVCT is registeredAddress's vct in every scheme.
@@ -85,6 +87,22 @@ const (
 type Query struct {
 	VCT    string
 	Claims []string
+}
+
+// of returns the type asked for under a credential id, empty for an unknown id.
+func (v vcts) of(id string) string {
+	return map[string]string{
+		credIDPassport:        v.passport,
+		credIDIDCard:          v.idCard,
+		credIDResidencePermit: v.residencePermit,
+		credIDDrivingLicence:  v.drivingLicence,
+		credIDEmail:           v.email,
+		credIDPhone:           v.phone,
+		credIDVog:             v.vog,
+		credIDAddress:         v.registeredAddress,
+		credIDPersonalData:    v.personalData,
+		QueryCredentialID:     v.query,
+	}[id]
 }
 
 // DCQL types (OpenID4VP Digital Credentials Query Language).

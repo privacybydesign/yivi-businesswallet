@@ -86,6 +86,7 @@ type fakeVerifier struct {
 	startErr error
 	result   openid4vpverifier.Presentation
 	pending  bool
+	askedVCT string
 }
 
 func (f *fakeVerifier) StartQuery(_ context.Context, q openid4vpverifier.Query) (openid4vpverifier.Session, error) {
@@ -96,7 +97,8 @@ func (f *fakeVerifier) StartQuery(_ context.Context, q openid4vpverifier.Query) 
 	return openid4vpverifier.Session{TransactionID: "tx-1", WalletLink: "openid4vp://?client_id=x509_san_dns%3Averifier.test&request_uri=https%3A%2F%2Fverifier.test%2Freq%2F1"}, nil
 }
 
-func (f *fakeVerifier) Result(_ context.Context, _ string) (openid4vpverifier.Presentation, error) {
+func (f *fakeVerifier) QueryResult(_ context.Context, _, vct string) (openid4vpverifier.Presentation, error) {
+	f.askedVCT = vct
 	if f.pending {
 		return openid4vpverifier.Presentation{}, openid4vpverifier.ErrPending
 	}
@@ -241,6 +243,9 @@ func TestGetGradesAValidPermit(t *testing.T) {
 	}
 	if v.Status != StatusCompleted || v.Valid == nil || !*v.Valid {
 		t.Fatalf("view = %+v, want completed and valid", v.Session)
+	}
+	if h.verifier.askedVCT != testVCT {
+		t.Errorf("result read for vct %q, want %q", h.verifier.askedVCT, testVCT)
 	}
 	if v.Claims["vergunningnummer"] != "APV-2026-01834" {
 		t.Errorf("claims = %v", v.Claims)

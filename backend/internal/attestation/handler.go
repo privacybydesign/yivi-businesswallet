@@ -57,6 +57,11 @@ type handlerStore interface {
 	templateStore
 	keyStore
 	onboardingStore
+	recipientStore
+}
+
+type recipientStore interface {
+	RulebookRecipient(ctx context.Context, orgID uuid.UUID, address string) (rulebook.Recipient, error)
 }
 
 type issuanceService interface {
@@ -106,6 +111,7 @@ type Handler struct {
 	service        issuanceService
 	issuerSettings issuerSettingsReader
 	onboarding     onboardingStore
+	recipients     recipientStore
 	identity       identityGate
 	issuerURL      string
 	requireUser    func(http.Handler) http.Handler
@@ -123,6 +129,7 @@ func NewHandler(store handlerStore, service issuanceService, issuerSettings issu
 		schemas:        store,
 		templates:      store,
 		keys:           store,
+		recipients:     store,
 		service:        service,
 		issuerSettings: issuerSettings,
 		onboarding:     store,
@@ -154,6 +161,7 @@ func (h *Handler) Register(mux *http.ServeMux) {
 	// WE BUILD rulebook catalogue and import (admin).
 	mux.Handle("GET /orgs/{slug}/attestations/rulebooks", admin(respond.HandlerFunc(h.listRulebooks)))
 	mux.Handle("POST /orgs/{slug}/attestations/rulebooks/{id}/import", admin(respond.HandlerFunc(h.importRulebook)))
+	mux.Handle("GET /orgs/{slug}/attestations/rulebooks/{id}/recipient", admin(respond.HandlerFunc(h.rulebookRecipient)))
 
 	// Per-org issuer GitOps bundle generator (admin).
 	mux.Handle("GET /orgs/{slug}/attestations/issuer-bundle", admin(respond.HandlerFunc(h.issuerBundle)))

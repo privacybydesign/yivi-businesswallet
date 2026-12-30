@@ -348,7 +348,6 @@ function HostedFlow({
           )}
           {confirmDecline && (
             <DeclineConfirm
-              organization={organization.name}
               decline={decline}
               onClose={() => setConfirmDecline(false)}
               onDeclined={() => {
@@ -396,15 +395,14 @@ function HostedFlow({
 
 type DataKind = Exclude<FlowKind, "identity">;
 
-// Asks the person to confirm declining, which cancels the link. It cannot be
-// closed while the decline runs.
+// Asks the person to confirm declining, which cancels the link. Its words fit
+// a framed page as well as a mailed link: they name no link and no one to ask.
+// It cannot be closed while the decline runs.
 function DeclineConfirm({
-  organization,
   decline,
   onClose,
   onDeclined,
 }: Readonly<{
-  organization: string;
   decline: ReturnType<typeof useDeclineHostedMutation>;
   onClose: () => void;
   onDeclined: () => void;
@@ -413,7 +411,7 @@ function DeclineConfirm({
   return (
     <ConfirmDialog
       title={t("proofLink.declineConfirm.title")}
-      message={t("proofLink.declineConfirm.message", { organization })}
+      message={t("proofLink.declineConfirm.message")}
       confirmLabel={t("proofLink.declineConfirm.confirm")}
       cancelLabel={t("proofLink.declineConfirm.back")}
       busy={decline.isPending}
@@ -434,7 +432,7 @@ function DeclineConfirm({
 }
 
 // What the person sees once the check ran out (VF5): nothing was shared, and
-// who to ask for a new link. It stays on screen: a check that ran out is not
+// the org's contact. It stays on screen: a check that ran out is not
 // handed back by redirect (hostedHandBack).
 function HostedCheckEnded({
   name,
@@ -464,7 +462,7 @@ function HostedCheckEnded({
           {t("proofLink.ended.retryTitle")}
         </span>
         <span className={`${HINT} text-[14px]`}>
-          {t("proofLink.ended.retryHint", { name })}
+          {t("proofLink.ended.retryHint")}
         </span>
         {link !== undefined ? (
           <a

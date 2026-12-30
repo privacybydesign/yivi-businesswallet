@@ -52,6 +52,39 @@ func TestValidatePlacementsAcceptsASignatureAndAParaphPerPage(t *testing.T) {
 	}
 }
 
+// The signing date is one mark per signer: the day, or the day and the time, but
+// not both — they would state the same moment twice.
+func TestValidatePlacementsAcceptsOneSigningDate(t *testing.T) {
+	for _, kind := range []string{PlacementDate, PlacementDateTime} {
+		in := []Placement{
+			{Kind: PlacementSignature, Page: 1, X: 60, Y: 80, Width: 180, Height: 60},
+			{Kind: kind, Page: 1, X: 300, Y: 80, Width: 120, Height: 20},
+		}
+		got, err := validatePlacements(in, a4Geometry(1))
+		if err != nil {
+			t.Fatalf("validatePlacements(%s): %v", kind, err)
+		}
+		if date := datePlacement(got); date == nil || date.Kind != kind {
+			t.Fatalf("datePlacement = %+v, want the %s mark", date, kind)
+		}
+	}
+
+	// A date with no signature block is fine too: the two are independent.
+	if _, err := validatePlacements([]Placement{
+		{Kind: PlacementDate, Page: 1, X: 300, Y: 80, Width: 120, Height: 20},
+	}, a4Geometry(1)); err != nil {
+		t.Fatalf("a signing date on its own was refused: %v", err)
+	}
+
+	_, err := validatePlacements([]Placement{
+		{Kind: PlacementDate, Page: 1, X: 300, Y: 80, Width: 120, Height: 20},
+		{Kind: PlacementDateTime, Page: 1, X: 300, Y: 120, Width: 120, Height: 20},
+	}, a4Geometry(1))
+	if !errors.Is(err, ErrInvalidRequest) {
+		t.Fatalf("two signing dates: err = %v, want ErrInvalidRequest", err)
+	}
+}
+
 // No placements is a signer whose signature stays invisible — how every signature
 // was applied before placement existed, so it must not become an error.
 func TestValidatePlacementsAcceptsNone(t *testing.T) {

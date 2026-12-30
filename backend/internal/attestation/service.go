@@ -252,6 +252,9 @@ func (s *Service) Issue(ctx context.Context, orgID uuid.UUID, issuedBy *uuid.UUI
 	if err := checkRecipientKind(detail.SubjectType, in.Recipient.Kind); err != nil {
 		return IssueResult{}, err
 	}
+	if rb, ok := rulebook.Get(detail.SchemaRulebook); ok {
+		in.Attributes = rb.Complete(in.Attributes, rulebook.IssuerOrg{Name: orgName, EUID: detail.IssuerEUID}, s.now())
+	}
 	if err := validateAttributes(detail, in.Attributes); err != nil {
 		return IssueResult{}, err
 	}

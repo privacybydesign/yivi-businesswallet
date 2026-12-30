@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import {
   keepPreviousData,
+  skipToken,
   useMutation,
   useQuery,
   useQueryClient,
@@ -83,6 +84,8 @@ import {
   startProofingYivi,
   startProofingDocumentScan,
   finishProofingDocumentScan,
+  getOwnDocumentScan,
+  uploadOwnDocumentScan,
   submitProofingAddress,
   lookUpAddress,
   uploadProofingDocuments,
@@ -95,6 +98,7 @@ import {
   type ProofingSettingsUpdate,
   type ProofingFlow,
   type ProofingFlowSelection,
+  type OwnDocumentScan,
   type ProofingFlowCheck,
   type ProofingFlowSpec,
   type ProofingRequest,
@@ -251,14 +255,18 @@ function proofingFlowHostedQueryKey(
 
 // The service's answer on what saving spec would do. The last answer stays
 // while the next one loads, so the wizard does not flicker.
+// A null spec is not checked.
 export function useProofingFlowCheckQuery(
   slug: string,
   flowId: string,
-  spec: ProofingFlowSpec,
+  spec: ProofingFlowSpec | null,
 ): UseQueryResult<ProofingFlowCheck, Error> {
   return useQuery({
     queryKey: [...proofingSettingsQueryKey(slug), "flowCheck", flowId, spec],
-    queryFn: ({ signal }) => checkProofingFlow(slug, flowId, spec, signal),
+    queryFn:
+      spec === null
+        ? skipToken
+        : ({ signal }) => checkProofingFlow(slug, flowId, spec, signal),
     enabled: slug !== "",
     placeholderData: keepPreviousData,
   });
@@ -1072,6 +1080,28 @@ export function useStartProofingYiviMutation(
 ): UseMutationResult<ProofingYiviStart, Error, void> {
   return useMutation({
     mutationFn: () => startProofingYivi(target),
+    meta: { suppressErrorToast: true },
+  });
+}
+
+// A scan on the wallet's own scan page, read once as the page opens.
+export function useOwnDocumentScanQuery(
+  id: string,
+): UseQueryResult<OwnDocumentScan, Error> {
+  return useQuery({
+    queryKey: ["own-document-scan", id],
+    queryFn: ({ signal }) => getOwnDocumentScan(id, signal),
+    enabled: id !== "",
+    retry: false,
+    staleTime: Infinity,
+  });
+}
+
+export function useUploadOwnDocumentScanMutation(
+  id: string,
+): UseMutationResult<OwnDocumentScan, Error, { front: string; back?: string }> {
+  return useMutation({
+    mutationFn: (photos) => uploadOwnDocumentScan(id, photos),
     meta: { suppressErrorToast: true },
   });
 }

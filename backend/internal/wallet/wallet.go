@@ -32,8 +32,12 @@ var (
 	ErrEBWOIDMismatch = errors.New("wallet: owner identification data does not match the register")
 
 	ErrRepresentationNotFound = errors.New("wallet: representation not found")
-	// ErrNotImplemented marks scaffold seams not yet wired. Handlers map it to 501.
-	ErrNotImplemented = errors.New("wallet: not implemented")
+	// ErrRepresentationClaimed means the row is taken, or the claimant already holds one here.
+	ErrRepresentationClaimed = errors.New("wallet: representation already claimed")
+	// ErrIdentityNotVerified means the claimant's membership has no verified identity.
+	ErrIdentityNotVerified = errors.New("wallet: claimant identity not verified")
+	// ErrRepresentationMismatch means the claimant's verified name or birth date is not the row's.
+	ErrRepresentationMismatch = errors.New("wallet: claimant does not match the representation")
 )
 
 // Requester is the natural person opening a wallet, identified by their disclosed

@@ -48,3 +48,35 @@ export function registerWallet(
     signal,
   });
 }
+
+// One authorised representative from the KVK registration. `claimed` says a member
+// already proved they are this person.
+export const representationSchema = z.object({
+  id: z.string(),
+  kind: z.string(),
+  givenNames: z.string(),
+  familyName: z.string(),
+  authority: z.string(),
+  claimed: z.boolean(),
+  claimedAt: z.string().optional(),
+  createdAt: z.string(),
+});
+export type Representation = z.infer<typeof representationSchema>;
+
+export function getRepresentations(
+  slug: string,
+  signal?: AbortSignal,
+): Promise<Representation[]> {
+  return request(
+    `/api/v1/orgs/${encodeURIComponent(slug)}/wallet/representations`,
+    { schema: z.array(representationSchema), signal },
+  );
+}
+
+// The backend checks the caller's verified name and birth date against the row.
+export function claimRepresentation(slug: string, id: string): Promise<void> {
+  return request(
+    `/api/v1/orgs/${encodeURIComponent(slug)}/wallet/representations/${encodeURIComponent(id)}/claim`,
+    { schema: z.void(), method: "POST" },
+  );
+}

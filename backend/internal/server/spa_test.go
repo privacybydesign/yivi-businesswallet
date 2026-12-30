@@ -3,11 +3,14 @@ package server
 import (
 	"compress/gzip"
 	"context"
+	"crypto/sha256"
+	"encoding/base64"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -178,13 +181,50 @@ func TestSPAFeatureHeadersScoped(t *testing.T) {
 
 	for path, want := range map[string]string{
 		"/framed":        "frame-ancestors https://portal.example",
-		"/elsewhere":     "",
+		"/elsewhere":     "frame-ancestors 'self'",
 		"/assets/app.js": "",
 	} {
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
 		if got := rec.Header().Get("Content-Security-Policy"); got != want {
 			t.Errorf("%s: CSP = %q, want %q", path, got, want)
+		}
+	}
+}
+
+// A build adds its own inline script to the one in index.html, so the policy has
+// to allow whatever the served document holds.
+func TestSPA_PolicyAllowsOnlyTheIndexScripts(t *testing.T) {
+	dir := writeStaticSite(t)
+	index := `<!doctype html><script>one()</script><script type="module" src="/assets/app.js"></script><script>
+two()
+</script>`
+	if err := os.WriteFile(filepath.Join(dir, "index.html"), []byte(index), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	h := New(stubPinger{}, dir)
+
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/orgs/acme", nil))
+
+	hash := func(script string) string {
+		sum := sha256.Sum256([]byte(script))
+		return "'sha256-" + base64.StdEncoding.EncodeToString(sum[:]) + "'"
+	}
+	want := "script-src 'self' " + hash("one()") + " " + hash("\ntwo()\n") + ";"
+	if got := strings.Join(rec.Header().Values("Content-Security-Policy"), ", "); !strings.Contains(got, want) {
+		t.Errorf("CSP = %q, want it to hold %q", got, want)
+	}
+}
+
+func TestSPA_SendsNoReferrer(t *testing.T) {
+	h := New(stubPinger{}, writeStaticSite(t))
+
+	for _, path := range []string{"/", "/p/token", "/assets/app.js"} {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		if got := rec.Header().Get("Referrer-Policy"); got != "no-referrer" {
+			t.Errorf("%s: Referrer-Policy = %q, want no-referrer", path, got)
 		}
 	}
 }

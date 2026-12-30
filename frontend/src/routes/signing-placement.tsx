@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import type { TFunction } from "i18next";
 import * as React from "react";
 import * as pdfjs from "pdfjs-dist";
 import type {
@@ -20,12 +21,14 @@ import {
   countParaphs,
   defaultSize,
   findPlacement,
+  isDateKind,
   moveBy,
   paraphOnEveryPage,
   placeAt,
   placementsOnPage,
   resizeTo,
   signerAccent,
+  withDateKind,
   withPlacement,
   withoutParaphs,
   withoutPlacement,
@@ -54,6 +57,21 @@ const LABEL = "text-ink-soft text-[12px] font-semibold";
 const FOCUS_RING =
   "outline-none focus-visible:border-ink focus-visible:ring-ink/20 focus-visible:ring-3";
 
+// The kinds of mark the editor offers. The signing date is one choice here: whether
+// it carries the time is a detail of that mark, set once it is the kind in hand.
+const KIND_OPTIONS = [
+  PLACEMENT_KIND.signature,
+  PLACEMENT_KIND.paraph,
+  PLACEMENT_KIND.date,
+] as const;
+
+function kindLabel(t: TFunction, kind: PlacementKind): string {
+  if (isDateKind(kind)) return t("signing.placement.kindDate");
+  return kind === PLACEMENT_KIND.signature
+    ? t("signing.placement.kindSignature")
+    : t("signing.placement.kindParaph");
+}
+
 // SignerLabel is one signee in the placement editor. Their position in the list is
 // what the accent colour is derived from, so the editor and the form's own signer
 // list colour the same person the same way.
@@ -69,7 +87,7 @@ interface PlacementEditorProps {
 }
 
 // PlacementEditor renders the uploaded PDF and lets the requester put each signee's
-// signature block and paraphs on it. Coordinates leave here in PDF points, which is
+// signature block, paraphs and signing date on it. Coordinates leave here in PDF points, which is
 // what the backend validates and what pdfsign draws with — the viewport is the only
 // thing that knows the zoom and the page rotation, and it does not outlive this
 // component.
@@ -238,6 +256,24 @@ export function PlacementEditor({
   );
 
   const update = (next: Placement[]): void => onChange(activeSigner, next);
+
+  // The date option stands for both date kinds, so it is the one in hand whichever
+  // of the two is; picking it takes up the kind of the date this signee already has.
+  const kindActive = (option: PlacementKind): boolean =>
+    isDateKind(option) ? isDateKind(kind) : kind === option;
+  const pickKind = (option: PlacementKind): void => {
+    if (!isDateKind(option)) {
+      setKind(option);
+      return;
+    }
+    const placed = findPlacement(activePlacements, option, page);
+    setKind(placed?.kind ?? (isDateKind(kind) ? kind : option));
+  };
+  const setDateWithTime = (withTime: boolean): void => {
+    const next = withTime ? PLACEMENT_KIND.datetime : PLACEMENT_KIND.date;
+    setKind(next);
+    if (box != null) update(withDateKind(activePlacements, next, box));
+  };
 
   // Committing a moved or resized mark. A signature stands alone, but a paraph is one
   // of the signer's initials, which sit in the same spot on every page — so moving or
@@ -410,27 +446,23 @@ export function PlacementEditor({
                 <span className="max-w-[16ch] truncate">{activeName}</span>
               </span>
               <span className="bg-line h-4 w-px" aria-hidden="true" />
-              {[PLACEMENT_KIND.signature, PLACEMENT_KIND.paraph].map(
-                (option) => (
-                  <button
-                    key={option}
-                    type="button"
-                    aria-pressed={kind === option}
-                    onClick={() => setKind(option)}
-                    className={[
-                      "pointer-events-auto rounded-full px-2.5 py-1 text-[12px] transition-colors",
-                      FOCUS_RING,
-                      kind === option
-                        ? "bg-ink font-semibold text-white"
-                        : "text-ink-soft hover:bg-surface-3 font-medium",
-                    ].join(" ")}
-                  >
-                    {option === PLACEMENT_KIND.signature
-                      ? t("signing.placement.kindSignature")
-                      : t("signing.placement.kindParaph")}
-                  </button>
-                ),
-              )}
+              {KIND_OPTIONS.map((option) => (
+                <button
+                  key={option}
+                  type="button"
+                  aria-pressed={kindActive(option)}
+                  onClick={() => pickKind(option)}
+                  className={[
+                    "pointer-events-auto rounded-full px-2.5 py-1 text-[12px] transition-colors",
+                    FOCUS_RING,
+                    kindActive(option)
+                      ? "bg-ink font-semibold text-white"
+                      : "text-ink-soft hover:bg-surface-3 font-medium",
+                  ].join(" ")}
+                >
+                  {kindLabel(t, option)}
+                </button>
+              ))}
             </div>
           )}
 
@@ -478,10 +510,7 @@ export function PlacementEditor({
                           }
                           aria-label={t("signing.placement.markLabel", {
                             name: signer.name,
-                            kind:
-                              placement.kind === PLACEMENT_KIND.signature
-                                ? t("signing.placement.kindSignature")
-                                : t("signing.placement.kindParaph"),
+                            kind: kindLabel(t, placement.kind),
                             page: placement.page,
                             x: Math.round(placement.x),
                             y: Math.round(placement.y),
@@ -502,7 +531,13 @@ export function PlacementEditor({
                             height: css.height,
                           }}
                         >
-                          <span className="truncate px-1">{signer.name}</span>
+                          <span className="truncate px-1">
+                            {isDateKind(placement.kind)
+                              ? t("signing.placement.dateMark", {
+                                  name: signer.name,
+                                })
+                              : signer.name}
+                          </span>
                         </button>
                       );
                     },
@@ -579,30 +614,45 @@ export function PlacementEditor({
 
                   {active && (
                     <div className="border-line border-t p-3">
-                      {/* Signature / initials segmented control */}
+                      {/* Signature / initials / date segmented control */}
                       <div className="bg-surface-3 rounded-yivi flex gap-0.5 p-0.5">
-                        {[PLACEMENT_KIND.signature, PLACEMENT_KIND.paraph].map(
-                          (option) => (
-                            <button
-                              key={option}
-                              type="button"
-                              aria-pressed={kind === option}
-                              onClick={() => setKind(option)}
-                              className={[
-                                "h-[30px] flex-1 rounded-[6px] text-[12.5px] transition-colors",
-                                FOCUS_RING,
-                                kind === option
-                                  ? "bg-surface text-ink shadow-card font-semibold"
-                                  : "text-ink-soft font-medium",
-                              ].join(" ")}
-                            >
-                              {option === PLACEMENT_KIND.signature
-                                ? t("signing.placement.kindSignature")
-                                : t("signing.placement.kindParaph")}
-                            </button>
-                          ),
-                        )}
+                        {KIND_OPTIONS.map((option) => (
+                          <button
+                            key={option}
+                            type="button"
+                            aria-pressed={kindActive(option)}
+                            onClick={() => pickKind(option)}
+                            className={[
+                              "h-[30px] flex-1 rounded-[6px] text-[12.5px] transition-colors",
+                              FOCUS_RING,
+                              kindActive(option)
+                                ? "bg-surface text-ink shadow-card font-semibold"
+                                : "text-ink-soft font-medium",
+                            ].join(" ")}
+                          >
+                            {kindLabel(t, option)}
+                          </button>
+                        ))}
                       </div>
+
+                      {/* What the signing date says */}
+                      {isDateKind(kind) && (
+                        <div className="mt-3">
+                          <p className="text-ink-soft text-[12px] text-pretty">
+                            {t("signing.placement.dateHint")}
+                          </p>
+                          <label className="text-ink mt-2 flex items-center gap-2 text-[12.5px]">
+                            <input
+                              type="checkbox"
+                              checked={kind === PLACEMENT_KIND.datetime}
+                              onChange={(e) =>
+                                setDateWithTime(e.target.checked)
+                              }
+                            />
+                            {t("signing.placement.dateWithTime")}
+                          </label>
+                        </div>
+                      )}
 
                       <div className="mt-3 flex flex-wrap items-center gap-2">
                         <Button
@@ -619,9 +669,10 @@ export function PlacementEditor({
                         >
                           {t("signing.placement.placeOnPage")}
                         </Button>
-                        {/* A signature removes from here; a paraph's per-page and
-                            all-pages removal live in the initials box below. */}
-                        {selected && kind === PLACEMENT_KIND.signature && (
+                        {/* A signature or a date removes from here; a paraph's
+                            per-page and all-pages removal live in the initials box
+                            below. */}
+                        {selected && kind !== PLACEMENT_KIND.paraph && (
                           <Button
                             variant="ghost"
                             size="sm"
@@ -631,7 +682,9 @@ export function PlacementEditor({
                               )
                             }
                           >
-                            {t("signing.placement.removeMark")}
+                            {kind === PLACEMENT_KIND.signature
+                              ? t("signing.placement.removeMark")
+                              : t("signing.placement.removeDate")}
                           </Button>
                         )}
                       </div>

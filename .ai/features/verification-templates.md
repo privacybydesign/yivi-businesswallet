@@ -19,7 +19,7 @@ used for a natural person's login disclosure.
 |---|---|
 | Domain slice (handler → service → store, ledger seam) | `backend/internal/verification/` |
 | Tables | `verification_templates`, `verification_sessions` (migrations `20260929200000`, `20260929200100`) |
-| Runtime-built single-credential query at the hosted verifier | `openid4vpverifier.Client.StartQuery`, `openid4vpverifier.Query`, `Presentation.QueryClaims` / `QueryExpiresAt` |
+| Runtime-built single-credential query at the hosted verifier | `openid4vpverifier.Client.StartQuery` / `QueryResult`, `openid4vpverifier.Query`, `Presentation.QueryClaims` / `QueryExpiresAt` |
 | Ledger lookup by disclosed claims | `attestation.Store.FindIssuedByClaims` (`attributes @> claims`, newest row) |
 | Audit vocabulary | `audit.VerificationTemplateCreated/Deleted`, `audit.VerificationStarted/Completed`, targets `verification_template`, `verification_session` |
 | Seed | `seedNijmegenVerification` (dev seed and `seed -partners`): one template over `nl.nijmegen.apv.standplaatsvergunning` |

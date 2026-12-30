@@ -21,6 +21,7 @@ import type {
   MailTemplateRef,
   TestEmailInput,
 } from "./email";
+import { signingAvailabilityQueryKey } from "./signing.queries";
 import { toast } from "../lib/toast";
 
 export function emailSettingsQueryKey(slug: string): readonly string[] {
@@ -50,6 +51,10 @@ export function useUpdateEmailSettingsMutation(
       toast.success(t("toasts.emailSettingsSaved"));
       void queryClient.invalidateQueries({
         queryKey: emailSettingsQueryKey(slug),
+      });
+      // A new signing request needs the org to be able to send mail.
+      void queryClient.invalidateQueries({
+        queryKey: signingAvailabilityQueryKey(slug),
       });
     },
   });

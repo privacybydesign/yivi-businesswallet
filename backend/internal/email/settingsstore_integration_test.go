@@ -195,3 +195,33 @@ func TestGetSettingsDefaultsTheMechanismForAnUnconfiguredOrg(t *testing.T) {
 		t.Errorf("AuthMechanism = %q, want %q", got.AuthMechanism, mailer.AuthPlain)
 	}
 }
+
+// enabled is the question a flow asks before it starts something only a mail can
+// finish: no settings is no, switched off is no, and it opens no secret to answer.
+func TestEnabledFollowsTheSettingsSwitch(t *testing.T) {
+	pool, _ := testdb.Fresh(t)
+	store := newSettingsStore(t, pool)
+	orgID := newOrg(t, pool, "acme")
+	ctx := context.Background()
+
+	if on, err := store.enabled(ctx, orgID); err != nil || on {
+		t.Fatalf("enabled with no settings = %t, %v; want false", on, err)
+	}
+
+	in := xoauth2Input()
+	in.Enabled = true
+	if _, err := store.Upsert(ctx, orgID, in); err != nil {
+		t.Fatalf("Upsert: %v", err)
+	}
+	if on, err := store.enabled(ctx, orgID); err != nil || !on {
+		t.Fatalf("enabled with settings switched on = %t, %v; want true", on, err)
+	}
+
+	in.Enabled = false
+	if _, err := store.Upsert(ctx, orgID, in); err != nil {
+		t.Fatalf("Upsert: %v", err)
+	}
+	if on, err := store.enabled(ctx, orgID); err != nil || on {
+		t.Fatalf("enabled with settings switched off = %t, %v; want false", on, err)
+	}
+}

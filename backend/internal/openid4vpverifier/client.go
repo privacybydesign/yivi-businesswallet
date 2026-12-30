@@ -74,7 +74,7 @@ func (c *Client) StartPresentation(ctx context.Context, scope Scope, claims ...s
 
 // StartQuery creates a presentation request for a runtime-built single-credential
 // query (an organisation's verification template, issue #245) instead of one of
-// the fixed scopes. The disclosure comes back under QueryCredentialID.
+// the fixed scopes. Read the disclosure with QueryResult.
 func (c *Client) StartQuery(ctx context.Context, q Query) (Session, error) {
 	if q.VCT == "" || len(q.Claims) == 0 {
 		return Session{}, fmt.Errorf("openid4vpverifier: query needs a vct and at least one claim")
@@ -151,6 +151,18 @@ func (c *Client) start(ctx context.Context, query dcqlQuery) (Session, error) {
 // Result fetches and decodes the disclosed claims for a transaction. It returns
 // ErrPending until the holder has completed the presentation.
 func (c *Client) Result(ctx context.Context, id string) (Presentation, error) {
+	return c.result(ctx, id, c.vcts)
+}
+
+// QueryResult is Result for a StartQuery transaction whose query asked for vct.
+func (c *Client) QueryResult(ctx context.Context, id, vct string) (Presentation, error) {
+	asked := c.vcts
+	asked.query = vct
+	return c.result(ctx, id, asked)
+}
+
+// result is Result, holding each credential to the type asked names for its id.
+func (c *Client) result(ctx context.Context, id string, asked vcts) (Presentation, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.baseURL+presentationsPath+"/"+url.PathEscape(id), nil)
 	if err != nil {
 		return Presentation{}, fmt.Errorf("openid4vpverifier: build result request: %w", err)
@@ -173,9 +185,13 @@ func (c *Client) Result(ctx context.Context, id string) (Presentation, error) {
 	if len(vt.VPToken) == 0 {
 		return Presentation{}, ErrPending
 	}
+	byCredential, err := claimsByCredential(vt.VPToken, asked)
+	if err != nil {
+		return Presentation{}, err
+	}
 	return Presentation{
-		Claims:           parseDisclosures(vt.VPToken),
-		ByCredential:     parseDisclosuresByCredential(vt.VPToken),
+		Claims:           flatten(byCredential),
+		ByCredential:     byCredential,
 		IdentityIssuedAt: identityIssuedAt(vt.VPToken),
 		ExpiresAt:        expiresAtByCredential(vt.VPToken),
 		vcts:             c.vcts,

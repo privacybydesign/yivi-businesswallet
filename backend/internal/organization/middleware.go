@@ -138,3 +138,15 @@ func RequireMandateAuthority(next http.Handler) http.Handler {
 		next.ServeHTTP(w, r)
 	})
 }
+
+// RequireMandateReader lets the register and the member list through to an admin,
+// on RequireOrgAdmin's terms, and to anyone who may grant mandates.
+func RequireMandateReader(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if AuthorityFromContext(r.Context()).MayGrantMandate() {
+			next.ServeHTTP(w, r)
+			return
+		}
+		RequireOrgAdmin(next).ServeHTTP(w, r)
+	})
+}

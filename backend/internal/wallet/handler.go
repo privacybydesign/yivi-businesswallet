@@ -237,8 +237,12 @@ func mapError(err error) error {
 		return &respond.APIError{Status: http.StatusConflict, Code: "status_transition_not_allowed", Message: "the wallet cannot move to that status from its current one"}
 	case errors.Is(err, ErrRepresentationNotFound):
 		return &respond.APIError{Status: http.StatusNotFound, Code: "representation_not_found", Message: "representation not found"}
-	case errors.Is(err, ErrNotImplemented):
-		return &respond.APIError{Status: http.StatusNotImplemented, Code: "not_implemented", Message: "not implemented yet"}
+	case errors.Is(err, ErrRepresentationClaimed):
+		return &respond.APIError{Status: http.StatusConflict, Code: "representation_claimed", Message: "this representation is already claimed, or you already hold one here"}
+	case errors.Is(err, ErrIdentityNotVerified):
+		return &respond.APIError{Status: http.StatusConflict, Code: "identity_not_verified", Message: "verify your identity before claiming a representation"}
+	case errors.Is(err, ErrRepresentationMismatch):
+		return &respond.APIError{Status: http.StatusForbidden, Code: "representation_mismatch", Message: "your verified identity does not match this representation"}
 	default:
 		return fmt.Errorf("wallet: %w", err)
 	}

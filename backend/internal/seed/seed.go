@@ -12,6 +12,7 @@ import (
 
 	"github.com/brianvoe/gofakeit/v7"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/attestation"
@@ -119,6 +120,13 @@ var yiviTeam = []demoUser{
 type partnerOrganization struct {
 	org  demoOrganization
 	team []demoUser
+}
+
+// partnerOldAddresses are pre-ebcore QERDS addresses ver.iD still sends to, by
+// org slug; kept beside the org's ebcore id, which stays the default.
+var partnerOldAddresses = map[string]string{
+	"ver-id":   "ver-id@qerds.staging.yivi.app",
+	"nijmegen": "nijmegen@qerds.staging.yivi.app",
 }
 
 // partnerOrganizations are the staging pilot partners. Every listed team member
@@ -522,11 +530,12 @@ func ensureOrg(ctx context.Context, pool *pgxpool.Pool, o demoOrganization) (org
 	if err != nil {
 		return organization.Organization{}, fmt.Errorf("seed: ensure org %q: %w", o.slug, err)
 	}
-	if _, err := pool.Exec(ctx, `
-		INSERT INTO qerds_addresses (organization_id, address, is_default) VALUES ($1, $2, true)
-		ON CONFLICT (address) DO NOTHING`, org.ID, address); err != nil {
+	if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+		return moveToEbcoreAddress(ctx, tx, org.ID, address)
+	}); err != nil {
 		return organization.Organization{}, fmt.Errorf("seed: qerds address %q: %w", o.slug, err)
 	}
+	org.DigitalAddress = address
 	// Orgs without a register identity (repKind == "") get no representative:
 	// the KVK register org is the authentic source, not a consultable company,
 	// and the community organisations are provisioned directly.
@@ -540,6 +549,35 @@ func ensureOrg(ctx context.Context, pool *pgxpool.Pool, o demoOrganization) (org
 		}
 	}
 	return org, nil
+}
+
+// moveToEbcoreAddress gives an org its ebcore address. An org that still has a
+// slug address (seeded before the ebcore migration, or put back by an older
+// build) has that row renamed in place, and one contact per address book that
+// named it follows, so nothing is deleted and no second default is added.
+func moveToEbcoreAddress(ctx context.Context, tx pgx.Tx, orgID uuid.UUID, address string) error {
+	statements := []string{
+		`UPDATE qerds_contacts c SET address = $2, updated_at = now()
+		FROM (SELECT DISTINCT ON (organization_id) id FROM qerds_contacts
+		      WHERE lower(address) IN (
+		          SELECT lower(a.address) FROM qerds_addresses a WHERE a.organization_id = $1 AND a.address <> $2
+		          UNION SELECT lower(o.digital_address) FROM organizations o WHERE o.id = $1 AND o.digital_address <> $2)
+		      ORDER BY organization_id, created_at, id) first
+		WHERE c.id = first.id
+		  AND NOT EXISTS (SELECT 1 FROM qerds_contacts d WHERE d.organization_id = c.organization_id AND d.address = $2)`,
+		`UPDATE qerds_addresses SET address = $2
+		WHERE organization_id = $1 AND is_default AND address <> $2
+		  AND NOT EXISTS (SELECT 1 FROM qerds_addresses WHERE lower(address) = lower($2))`,
+		`INSERT INTO qerds_addresses (organization_id, address, is_default) VALUES ($1, $2, true)
+		ON CONFLICT DO NOTHING`,
+		`UPDATE organizations SET digital_address = $2 WHERE id = $1 AND digital_address <> $2`,
+	}
+	for _, q := range statements {
+		if _, err := tx.Exec(ctx, q, orgID, address); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // Placeholder identity for bootstrap platform-admin accounts. Platform admins
@@ -663,6 +701,13 @@ func EnsurePartnerOrganizations(ctx context.Context, dsn string) error {
 		for _, m := range p.team {
 			if err := ensureTeamMember(ctx, users, orgs, org.ID, m); err != nil {
 				return err
+			}
+		}
+		if old, ok := partnerOldAddresses[p.org.slug]; ok {
+			if _, err := pool.Exec(ctx, `
+				INSERT INTO qerds_addresses (organization_id, address, is_default) VALUES ($1, $2, false)
+				ON CONFLICT (address) DO NOTHING`, org.ID, old); err != nil {
+				return fmt.Errorf("seed: old qerds address %q: %w", p.org.slug, err)
 			}
 		}
 		if p.org.slug == "nijmegen" {

@@ -303,6 +303,24 @@ export const FACE_PROVIDERS = ["regula", "idscan"] as const;
 export type FaceProvider = (typeof FACE_PROVIDERS)[number];
 export const FACE_PROVIDER_ID_SCAN: FaceProvider = "idscan";
 
+// The services that take the document photo. "" on a draft is the
+// deployment's default: the first one it has.
+export const DOCUMENT_PROVIDERS = ["idscan", "regula"] as const;
+export type DocumentProvider = (typeof DOCUMENT_PROVIDERS)[number];
+// Regula DocReader reads the document only: the face is checked in the scan
+// by ID Scan alone.
+export const DOCUMENT_PROVIDER_REGULA: DocumentProvider = "regula";
+
+// The service a draft's document photo is taken through, among the ones the
+// deployment has (its default first; every one while it is not known).
+export function draftDocumentProvider(
+  draft: Pick<ProofingFlowDraft, "documentProvider">,
+  available: readonly string[] | undefined,
+): DocumentProvider {
+  if (draft.documentProvider !== "") return draft.documentProvider;
+  return oneOf(DOCUMENT_PROVIDERS, available?.[0]) || DOCUMENT_PROVIDERS[0];
+}
+
 // Whether the draft checks the face in the document scan: ID Scan's liveness
 // check and match, which only run with the document photo.
 export function scansFace(draft: ProofingFlowDraft): boolean {
@@ -402,7 +420,9 @@ export function scanDocuments(flow: {
 export function scanDocumentKinds(
   documents: readonly string[],
 ): DocumentKind[] {
-  const kinds = DOCUMENT_KINDS.filter((kind) => documents.includes(kind));
+  const kinds = DOCUMENT_KINDS.filter((kind) =>
+    documents.some((type) => documentKindOf(type) === kind),
+  );
   return kinds.length === 0 ? [...DOCUMENT_KINDS] : kinds;
 }
 
@@ -421,6 +441,8 @@ export interface ProofingFlowDraft {
   chipAuthentication: boolean;
   liveness: boolean;
   faceProvider: FaceProvider;
+  // The service the document photo is taken through; "" the deployment's.
+  documentProvider: Inherit<DocumentProvider>;
   // The apps a session may run in. Neither is a flow the browser runs alone;
   // the Idem app's steps (the chip read, the face in the app) need it ticked.
   idemApp: boolean;
@@ -448,6 +470,8 @@ export interface ProofingFlowDraft {
   assuranceLevel: Inherit<AssuranceLevel>;
   bsnPolicy: BsnPolicy;
   blackOutBsn: boolean;
+  // The printed portrait on the document photos.
+  blackOutPortrait: boolean;
   keepFacePhotos: boolean;
   // A session the checks would approve waits for a reviewer instead.
   alwaysReview: boolean;
@@ -680,6 +704,7 @@ export function emptyFlowDraft(): ProofingFlowDraft {
     chipAuthentication: false,
     liveness: false,
     faceProvider: FACE_PROVIDERS[0],
+    documentProvider: "",
     idemApp: true,
     yiviApp: true,
     personalData: false,
@@ -695,6 +720,7 @@ export function emptyFlowDraft(): ProofingFlowDraft {
     assuranceLevel: "",
     bsnPolicy: NEW_FLOW_BSN_POLICY,
     blackOutBsn: true,
+    blackOutPortrait: true,
     keepFacePhotos: false,
     alwaysReview: false,
     retentionSeconds: FOLLOW_ORG,
@@ -735,6 +761,7 @@ export function draftFromFlow(flow: EditableFlow): ProofingFlowDraft {
     chipAuthentication: checks.has(CHECK_CHIP_AUTH),
     liveness: checks.has(CHECK_LIVENESS),
     faceProvider: oneOf(FACE_PROVIDERS, flow.faceProvider) || FACE_PROVIDERS[0],
+    documentProvider: oneOf(DOCUMENT_PROVIDERS, flow.documentProvider),
     // A flow naming no app runs in either, or in none when the browser runs
     // it alone.
     idemApp: flow.apps?.length
@@ -762,6 +789,8 @@ export function draftFromFlow(flow: EditableFlow): ProofingFlowDraft {
     assuranceLevel: oneOf(ASSURANCE_LEVELS, flow.requiredAssuranceLevel),
     bsnPolicy: oneOf(BSN_POLICIES, flow.bsnPolicy) || UNSET_BSN_POLICY,
     blackOutBsn: flow.blurBsn ?? false,
+    // As the backend reads a flow that does not say.
+    blackOutPortrait: flow.blurPortrait ?? !flow.keepFacePhotos,
     keepFacePhotos: flow.keepFacePhotos ?? false,
     alwaysReview: flow.alwaysReview ?? false,
     retentionSeconds: flow.retentionOverrideSeconds ?? FOLLOW_ORG,
@@ -958,6 +987,7 @@ export function flowSpecFromDraft(
         : [],
     bsnPolicy: draft.bsnPolicy,
     blurBsn: draft.blackOutBsn,
+    blurPortrait: draft.blackOutPortrait,
     keepFacePhotos: draft.keepFacePhotos,
     alwaysReview: draft.alwaysReview,
   };
@@ -976,6 +1006,9 @@ function applyDraftOverrides(
     spec.faceProvider = scansFace(draft)
       ? FACE_PROVIDER_ID_SCAN
       : FACE_PROVIDERS[0];
+  }
+  if (draft.documentPhoto && draft.documentProvider !== "") {
+    spec.documentProvider = draft.documentProvider;
   }
   // Both apps, or none for a flow the browser runs alone, name no app.
   if (draft.idemApp !== draft.yiviApp) {
@@ -1998,6 +2031,7 @@ const PROOFING_ERROR_KEYS = {
   webhook_not_found: "identityProofing.errors.webhookNotFound",
   link_started: "identityProofing.errors.linkStarted",
   session_over: "identityProofing.errors.sessionOver",
+  yivi_elsewhere: "identityProofing.errors.yiviElsewhere",
   device_active: "identityProofing.errors.deviceActive",
   app_finished: "identityProofing.errors.appFinished",
   diplomas_need_page: "identityProofing.errors.diplomasNeedPage",
@@ -2067,6 +2101,7 @@ export function hostedErrorMessage(error: unknown, t: TFunction): string {
       return t("identityProofing.errors.generic");
     case "link_started":
     case "device_active":
+    case "yivi_elsewhere":
     case "app_finished":
     case "diplomas_closed":
     case "employment_closed":

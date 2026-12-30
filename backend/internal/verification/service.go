@@ -29,10 +29,10 @@ type (
 		CompleteSession(ctx context.Context, orgID, id uuid.UUID, res Result) (Session, error)
 	}
 	// verifier is the slice of openid4vpverifier.Client the flow needs; the id
-	// handed to Result is the verifier's transaction_id, never the session id.
+	// handed to QueryResult is the verifier's transaction_id, never the session id.
 	verifier interface {
 		StartQuery(ctx context.Context, q openid4vpverifier.Query) (openid4vpverifier.Session, error)
-		Result(ctx context.Context, transactionID string) (openid4vpverifier.Presentation, error)
+		QueryResult(ctx context.Context, transactionID, vct string) (openid4vpverifier.Presentation, error)
 	}
 	// ledger resolves a disclosed credential back to the organisation's own
 	// issuance ledger. Implemented by attestation.Store.
@@ -118,7 +118,7 @@ func (s *Service) Get(ctx context.Context, orgID, id uuid.UUID) (View, error) {
 		return s.view(row), nil
 	}
 
-	res, err := s.verifier.Result(ctx, row.TransactionID)
+	res, err := s.verifier.QueryResult(ctx, row.TransactionID, row.VCT)
 	if errors.Is(err, openid4vpverifier.ErrPending) {
 		return s.view(row), nil
 	}

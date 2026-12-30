@@ -5,6 +5,7 @@ import { useOrganizationQuery } from "../api/organization.queries";
 import { useProofingPauseQuery } from "../api/identity-proofing.queries";
 import { DashboardTodo, DashboardWaiting } from "./dashboard-todo";
 import { IdentityBanner } from "./identity-banner";
+import { MyAuthorityCard } from "./my-authority-card";
 import { VerifyPerson } from "./proofing-send";
 import { VogBanner } from "./vog-banner";
 import { accessMessage } from "../lib/access-message";
@@ -78,6 +79,7 @@ export default function Dashboard(): React.JSX.Element {
               canReview={shows.decisions}
             />
             <DashboardWaiting slug={slug} />
+            <MyAuthorityCard slug={slug} />
           </>
         )}
         {shows.orgDetails && (

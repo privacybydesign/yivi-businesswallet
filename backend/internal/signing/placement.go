@@ -11,9 +11,15 @@ import (
 // have at most one (a signature dictionary carries exactly one appearance). A
 // paraph placement is their initials on one page; "on every page" is expanded by
 // the requester into one placement per page, so every placement is one rectangle.
+//
+// A date placement has the moment the signer signed written into it: the day
+// (PlacementDate) or the day and the time (PlacementDateTime). It is the same
+// moment their signature records, so a signer has at most one of the two.
 const (
 	PlacementSignature = "signature"
 	PlacementParaph    = "paraph"
+	PlacementDate      = "date"
+	PlacementDateTime  = "datetime"
 )
 
 // minPlacementSize is the smallest side, in PDF points, a placement may have (a
@@ -157,7 +163,7 @@ func validatePlacements(in []Placement, geometry documentGeometry) ([]Placement,
 		return nil, nil
 	}
 	out := make([]Placement, 0, len(in))
-	signatures := 0
+	signatures, dates := 0, 0
 	paraphPages := make(map[int]bool, len(in))
 	for _, p := range in {
 		if p.Page < 1 || p.Page > len(geometry.pages) {
@@ -180,6 +186,11 @@ func validatePlacements(in []Placement, geometry documentGeometry) ([]Placement,
 				return nil, ErrInvalidRequest
 			}
 			paraphPages[p.Page] = true
+		case PlacementDate, PlacementDateTime:
+			dates++
+			if dates > 1 {
+				return nil, ErrInvalidRequest
+			}
 		default:
 			return nil, ErrInvalidRequest
 		}
@@ -209,4 +220,15 @@ func paraphPlacements(placements []Placement) []Placement {
 		}
 	}
 	return out
+}
+
+// datePlacement returns where the signer's signing date is written, or nil when
+// the requester placed none.
+func datePlacement(placements []Placement) *Placement {
+	for i := range placements {
+		if placements[i].Kind == PlacementDate || placements[i].Kind == PlacementDateTime {
+			return &placements[i]
+		}
+	}
+	return nil
 }

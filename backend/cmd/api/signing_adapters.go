@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/email"
+	"github.com/privacybydesign/yivi-businesswallet/backend/internal/identity"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/organization"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/proofing"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/qerds"
@@ -67,11 +68,16 @@ func (m signingMembers) ListMembers(ctx context.Context, orgID uuid.UUID) ([]sig
 	}
 	out := make([]signing.OrgMember, 0, len(members))
 	for _, mem := range members {
+		var verified *identity.Name
+		if mem.Verified {
+			verified = &identity.Name{GivenNames: mem.GivenNames, LastName: mem.LastName}
+		}
 		out = append(out, signing.OrgMember{
 			UserID:          mem.UserID,
 			Name:            memberDisplayName(mem),
 			Email:           mem.Email,
 			IdentityBlocked: blocked[mem.UserID],
+			VerifiedName:    verified,
 		})
 	}
 	return out, nil
@@ -144,7 +150,24 @@ func (n signingNotifier) NotifySignatureRequested(ctx context.Context, orgID uui
 		return err
 	}
 	signingURL := strings.TrimRight(n.appBaseURL, "/") + "/" + url.PathEscape(slug) + "/signing"
-	return n.email.SendSignatureRequested(ctx, orgID, signerEmail, org.Name, documentName, signingURL)
+	return signingMailError(n.email.SendSignatureRequested(ctx, orgID, signerEmail, org.Name, documentName, signingURL))
+}
+
+// signingMailError maps the e-mail package's not-configured sentinel onto the
+// signing slice's, so a reminder that cannot be sent says why.
+func signingMailError(err error) error {
+	if errors.Is(err, email.ErrNotConfigured) {
+		return signing.ErrMailNotConfigured
+	}
+	return err
+}
+
+// signingMail adapts email.Service to signing's view of whether the organisation
+// can send mail at all.
+type signingMail struct{ email *email.Service }
+
+func (m signingMail) MailConfigured(ctx context.Context, orgID uuid.UUID) (bool, error) {
+	return m.email.Configured(ctx, orgID)
 }
 
 // NotifyExternalSignatureRequested mails an external signee the same "a document is
@@ -157,7 +180,7 @@ func (n signingNotifier) NotifyExternalSignatureRequested(ctx context.Context, o
 		return err
 	}
 	signingURL := strings.TrimRight(n.appBaseURL, "/") + signing.ExternalSignPath(token)
-	return n.email.SendSignatureRequested(ctx, orgID, signeeEmail, org.Name, documentName, signingURL)
+	return signingMailError(n.email.SendSignatureRequested(ctx, orgID, signeeEmail, org.Name, documentName, signingURL))
 }
 
 // NotifyRequesterDeclined mails the request's creator that a selected signer

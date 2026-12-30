@@ -290,6 +290,40 @@ func (s *Store) IssueExternalToken(ctx context.Context, requestID, signerID uuid
 	return raw, nil
 }
 
+// externalInvite is an external signee's stored invitation: the hash of their
+// link's token and when it expires. Both are nil before the first link is issued.
+type externalInvite struct {
+	hash    []byte
+	expires *time.Time
+}
+
+// externalInviteOf reads the signee's current invitation, so a link that was
+// replaced for a mail that then could not be sent can be put back.
+func (s *Store) externalInviteOf(ctx context.Context, requestID, signerID uuid.UUID) (externalInvite, error) {
+	const query = `SELECT invite_token_hash, invite_expires_at FROM signing_request_signers
+		WHERE request_id=$1 AND id=$2 AND user_id IS NULL`
+	var inv externalInvite
+	err := s.db.QueryRow(ctx, query, requestID, signerID).Scan(&inv.hash, &inv.expires)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return externalInvite{}, ErrNotSigner
+	}
+	if err != nil {
+		return externalInvite{}, fmt.Errorf("signing: read external invite %s: %w", signerID, err)
+	}
+	return inv, nil
+}
+
+// restoreExternalInvite puts a signee's earlier invitation back.
+func (s *Store) restoreExternalInvite(ctx context.Context, requestID, signerID uuid.UUID, inv externalInvite) error {
+	const update = `UPDATE signing_request_signers
+		SET invite_token_hash=$3, invite_expires_at=$4
+		WHERE request_id=$1 AND id=$2 AND user_id IS NULL`
+	if _, err := s.db.Exec(ctx, update, requestID, signerID, inv.hash, inv.expires); err != nil {
+		return fmt.Errorf("signing: restore external invite %s: %w", signerID, err)
+	}
+	return nil
+}
+
 // externalSigner is an external signee resolved from their invitation token: which
 // org and request they were invited to, and which signer row they are.
 type externalSigner struct {
@@ -459,6 +493,25 @@ func (s *Store) DeclineSigner(ctx context.Context, orgID, id, signerID uuid.UUID
 	})
 }
 
+// MarkReminded records that the signers were just sent a reminder and audits it
+// once for the request. The audit entry carries how many were reminded, not who:
+// an external signee's address is not the organisation's to publish.
+func (s *Store) MarkReminded(ctx context.Context, orgID, id uuid.UUID, signerIDs []uuid.UUID) error {
+	if len(signerIDs) == 0 {
+		return nil
+	}
+	return database.InTx(ctx, s.db, func(q database.Querier) error {
+		const update = `UPDATE signing_request_signers SET last_reminded_at=now()
+			WHERE request_id=$1 AND id = ANY($2)`
+		if _, err := q.Exec(ctx, update, id, signerIDs); err != nil {
+			return fmt.Errorf("signing: mark signers reminded %s: %w", id, err)
+		}
+		return s.audit.Record(ctx, q, audit.SigningReminded,
+			audit.Target{Type: audit.TargetSigningRequest, ID: id.String(), OrgID: &orgID},
+			audit.Created(map[string]any{"signers": len(signerIDs)}))
+	})
+}
+
 // GetRequest returns a request's metadata (no document bytes) plus its signer rows
 // (without names — the service enriches those from the member directory). Scoped by
 // org; caller-level authorization (creator/signer/admin) is enforced above.
@@ -554,18 +607,31 @@ const (
 // An empty cursor starts at the newest; the returned cursor is empty when there is
 // no further page.
 func (s *Store) ListRequests(ctx context.Context, orgID uuid.UUID, cursor string, limit int) ([]Request, string, error) {
-	return s.listRequests(ctx, orgID, "", cursor, limit)
+	return s.listRequests(ctx, orgID, requestFilter{}, cursor, limit)
+}
+
+// ListRequestsInvolving is ListRequests narrowed to the requests a member made or
+// is a signer of: what a member who is not an admin may read.
+func (s *Store) ListRequestsInvolving(ctx context.Context, orgID, userID uuid.UUID, cursor string, limit int) ([]Request, string, error) {
+	return s.listRequests(ctx, orgID, requestFilter{involving: &userID}, cursor, limit)
 }
 
 // ListAPIRequests is ListRequests narrowed to the requests the organisation's own
 // software made with an API key, which are the ones a key may read.
 func (s *Store) ListAPIRequests(ctx context.Context, orgID uuid.UUID, cursor string, limit int) ([]Request, string, error) {
-	return s.listRequests(ctx, orgID, CreatedViaAPI, cursor, limit)
+	return s.listRequests(ctx, orgID, requestFilter{createdVia: CreatedViaAPI}, cursor, limit)
 }
 
-// listRequests pages the org's requests; a non-empty createdVia keeps only the
-// requests made that way.
-func (s *Store) listRequests(ctx context.Context, orgID uuid.UUID, createdVia, cursor string, limit int) ([]Request, string, error) {
+// requestFilter narrows a page of the org's requests. The zero value keeps all.
+type requestFilter struct {
+	// createdVia keeps only the requests made that way.
+	createdVia string
+	// involving keeps only the requests this member made or is a signer of.
+	involving *uuid.UUID
+}
+
+// listRequests pages the org's requests that pass filter.
+func (s *Store) listRequests(ctx context.Context, orgID uuid.UUID, filter requestFilter, cursor string, limit int) ([]Request, string, error) {
 	if limit <= 0 || limit > maxPageLimit {
 		limit = defaultPageLimit
 	}
@@ -573,22 +639,22 @@ func (s *Store) listRequests(ctx context.Context, orgID uuid.UUID, createdVia, c
 	if err != nil {
 		return nil, "", err
 	}
-	var rows pgx.Rows
-	const cols = requestColumns
+	// The first page starts above every row, so one query serves both.
+	var afterTime *time.Time
+	var afterID *uuid.UUID
 	if hasCursor {
-		//nolint:gosec // limit is clamped to [1,100] above.
-		query := `SELECT ` + cols + ` FROM signing_requests r
-			WHERE r.organization_id=$1 AND (r.created_at, r.id) < ($2, $3)
-				AND ($4 = '' OR r.created_via = $4)
-			ORDER BY r.created_at DESC, r.id DESC LIMIT ` + strconv.Itoa(limit+1)
-		rows, err = s.db.Query(ctx, query, orgID, curTime, curID, createdVia)
-	} else {
-		//nolint:gosec // limit is clamped to [1,100] above.
-		query := `SELECT ` + cols + ` FROM signing_requests r
-			WHERE r.organization_id=$1 AND ($2 = '' OR r.created_via = $2)
-			ORDER BY r.created_at DESC, r.id DESC LIMIT ` + strconv.Itoa(limit+1)
-		rows, err = s.db.Query(ctx, query, orgID, createdVia)
+		afterTime, afterID = &curTime, &curID
 	}
+	//nolint:gosec // limit is clamped to [1,100] above.
+	query := `SELECT ` + requestColumns + ` FROM signing_requests r
+		WHERE r.organization_id=$1
+			AND ($2::timestamptz IS NULL OR (r.created_at, r.id) < ($2, $3))
+			AND ($4 = '' OR r.created_via = $4)
+			AND ($5::uuid IS NULL OR r.created_by = $5 OR EXISTS (
+				SELECT 1 FROM signing_request_signers sg
+				WHERE sg.request_id = r.id AND sg.user_id = $5))
+		ORDER BY r.created_at DESC, r.id DESC LIMIT ` + strconv.Itoa(limit+1)
+	rows, err := s.db.Query(ctx, query, orgID, afterTime, afterID, filter.createdVia, filter.involving)
 	if err != nil {
 		return nil, "", fmt.Errorf("signing: list requests org %s: %w", orgID, err)
 	}
@@ -650,7 +716,7 @@ func (s *Store) scanRequestList(ctx context.Context, rows pgx.Rows) ([]Request, 
 // their own, since there is no directory to look them up in.
 func (s *Store) signersFor(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID][]Signer, error) {
 	const query = `SELECT request_id, id, user_id, external_email, external_name, sign_order, status,
-			signed_at, declined_at, decline_reason
+			signed_at, declined_at, decline_reason, last_reminded_at
 		FROM signing_request_signers WHERE request_id = ANY($1) ORDER BY request_id, sign_order, id`
 	rows, err := s.db.Query(ctx, query, ids)
 	if err != nil {
@@ -664,7 +730,7 @@ func (s *Store) signersFor(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]
 		var sg Signer
 		var email, name string
 		if err := rows.Scan(&requestID, &sg.ID, &sg.UserID, &email, &name,
-			&sg.Order, &sg.Status, &sg.SignedAt, &sg.DeclinedAt, &sg.DeclineReason); err != nil {
+			&sg.Order, &sg.Status, &sg.SignedAt, &sg.DeclinedAt, &sg.DeclineReason, &sg.LastRemindedAt); err != nil {
 			return nil, fmt.Errorf("signing: scan signer: %w", err)
 		}
 		sg.Kind = KindInternal

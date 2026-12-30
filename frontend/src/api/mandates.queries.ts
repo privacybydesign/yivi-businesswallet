@@ -10,6 +10,7 @@ import type {
 import {
   getMandateAuthority,
   getMandates,
+  getMyMandates,
   grantMandate,
   revokeMandate,
 } from "./mandates";
@@ -33,6 +34,17 @@ export function useMandatesQuery(
     queryKey: mandatesQueryKey(slug),
     queryFn: ({ signal }) => getMandates(slug, signal),
     enabled: enabled && slug !== "",
+  });
+}
+
+// Under mandatesQueryKey, so every register write refetches it too.
+export function useMyMandatesQuery(
+  slug: string,
+): UseQueryResult<Mandate[], Error> {
+  return useQuery({
+    queryKey: [...mandatesQueryKey(slug), "mine"],
+    queryFn: ({ signal }) => getMyMandates(slug, signal),
+    enabled: slug !== "",
   });
 }
 

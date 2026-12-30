@@ -283,7 +283,7 @@ func discloseYiviAddress(t *testing.T, mode AddressMode, registered map[string]s
 	f := newAddressFixture(mode)
 	ctx := context.Background()
 	sent := f.sendYivi(t)
-	if _, err := f.svc.StartYivi(ctx, testOrg.ID, sent.Request.ID, nil); err != nil {
+	if _, err := f.svc.StartYivi(ctx, testOrg.ID, sent.Request.ID, nil, testBrowser); err != nil {
 		t.Fatalf("StartYivi: %v", err)
 	}
 	byCredential := map[string]map[string]string{"idcard": {openid4vpverifier.ClaimGivenNames: "Anna"}}
@@ -291,7 +291,7 @@ func discloseYiviAddress(t *testing.T, mode AddressMode, registered map[string]s
 		byCredential["address"] = registered
 	}
 	f.verifier.presentation = &openid4vpverifier.Presentation{ByCredential: byCredential}
-	if _, err := f.svc.YiviDisclosure(ctx, testOrg.ID, sent.Request.ID, nil); err != nil {
+	if _, err := f.svc.YiviDisclosure(ctx, testOrg.ID, sent.Request.ID, nil, testBrowser); err != nil {
 		t.Fatalf("YiviDisclosure: %v", err)
 	}
 	completed := time.Now()
@@ -317,13 +317,13 @@ func TestYiviDisclosureWithoutRegisteredAddressRefused(t *testing.T) {
 	f := newAddressFixture(AddressRequired)
 	ctx := context.Background()
 	sent := f.sendYivi(t)
-	if _, err := f.svc.StartYivi(ctx, testOrg.ID, sent.Request.ID, nil); err != nil {
+	if _, err := f.svc.StartYivi(ctx, testOrg.ID, sent.Request.ID, nil, testBrowser); err != nil {
 		t.Fatalf("StartYivi: %v", err)
 	}
 	f.verifier.presentation = &openid4vpverifier.Presentation{ByCredential: map[string]map[string]string{
 		"idcard": {openid4vpverifier.ClaimGivenNames: "Anna"},
 	}}
-	if _, err := f.svc.YiviDisclosure(ctx, testOrg.ID, sent.Request.ID, nil); err == nil {
+	if _, err := f.svc.YiviDisclosure(ctx, testOrg.ID, sent.Request.ID, nil, testBrowser); err == nil {
 		t.Fatal("YiviDisclosure accepted a disclosure without the registered address")
 	}
 	if f.requests.registeredAddress != nil {
@@ -336,6 +336,23 @@ func withClaim(claim, value string) map[string]string {
 	claims := maps.Clone(brpClaims)
 	claims[claim] = value
 	return claims
+}
+
+// verifiedAddress is address as entered and looked up; a nil lookup is off.
+func verifiedAddress(t *testing.T, lookup *fakeAddressLookup, address Address) Address {
+	t.Helper()
+	f := newAddressFixture(AddressRequired)
+	if lookup != nil {
+		f.svc.addressLookup = lookup
+	}
+	entered, err := address.normalized()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if entered, err = f.svc.verifyAddress(context.Background(), entered); err != nil {
+		t.Fatalf("verifyAddress: %v", err)
+	}
+	return entered
 }
 
 func TestAddAddressComparedWithRegistered(t *testing.T) {
@@ -401,18 +418,7 @@ func TestAddAddressComparedWithRegistered(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			f := newAddressFixture(AddressRequired)
-			if tc.lookup != nil {
-				f.svc.addressLookup = tc.lookup
-			}
-			entered, err := tc.address.normalized()
-			if err != nil {
-				t.Fatal(err)
-			}
-			if entered, err = f.svc.verifyAddress(context.Background(), entered); err != nil {
-				t.Fatalf("verifyAddress: %v", err)
-			}
-			got := compareRegistered(entered, registeredAddress(tc.registered))
+			got := compareRegistered(verifiedAddress(t, tc.lookup, tc.address), registeredAddress(tc.registered))
 			if !reflect.DeepEqual(got, tc.want) {
 				t.Errorf("address = %+v, want %+v", got, tc.want)
 			}

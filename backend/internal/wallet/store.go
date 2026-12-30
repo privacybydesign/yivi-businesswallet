@@ -13,6 +13,7 @@ import (
 
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/audit"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/database"
+	"github.com/privacybydesign/yivi-businesswallet/backend/internal/identity"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/lifecycle"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/organization"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/registryprovider"
@@ -472,11 +473,63 @@ func (s *Store) ListRepresentations(ctx context.Context, orgID uuid.UUID) ([]Rep
 	return reps, nil
 }
 
-// ClaimRepresentation binds a person to an unclaimed representation and grants the
-// corresponding membership. See §6.3.
-//
-// TODO(wallet-bootstrap): match the claimant's OpenID4VP identity (name+DOB) to
-// the representation, then create the membership in one tx.
-func (s *Store) ClaimRepresentation(_ context.Context, _, _, _ uuid.UUID) error {
-	return ErrNotImplemented
+// ClaimRepresentation binds a member to an unclaimed representation when their
+// verified identity is the register's: the same name, and the same birth date
+// whenever the register states one. A person holds at most one row per org.
+func (s *Store) ClaimRepresentation(ctx context.Context, orgID, repID, userID uuid.UUID) error {
+	return database.InTx(ctx, s.db, func(q database.Querier) error {
+		var (
+			rep       identity.Name
+			repDOB    *time.Time
+			claimedBy *uuid.UUID
+		)
+		err := q.QueryRow(ctx, `SELECT given_names, family_name, date_of_birth, claimed_by_user_id
+			FROM wallet_representations WHERE organization_id = $1 AND id = $2 AND revoked_at IS NULL FOR UPDATE`,
+			orgID, repID).Scan(&rep.GivenNames, &rep.LastName, &repDOB, &claimedBy)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrRepresentationNotFound
+		}
+		if err != nil {
+			return fmt.Errorf("wallet: read representation: %w", err)
+		}
+		if claimedBy != nil {
+			return ErrRepresentationClaimed
+		}
+
+		var (
+			claimant    identity.Name
+			holdsOne    bool
+			verified    bool
+			claimantDOB *time.Time
+		)
+		err = q.QueryRow(ctx, `SELECT u.given_names, u.last_name, m.identity_verified_at IS NOT NULL, m.date_of_birth,
+			       EXISTS (SELECT 1 FROM wallet_representations r WHERE r.organization_id = $1 AND r.claimed_by_user_id = $2)
+			FROM memberships m JOIN users u ON u.id = m.user_id
+			WHERE m.organization_id = $1 AND m.user_id = $2`,
+			orgID, userID).Scan(&claimant.GivenNames, &claimant.LastName, &verified, &claimantDOB, &holdsOne)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrIdentityNotVerified
+		}
+		if err != nil {
+			return fmt.Errorf("wallet: read claimant: %w", err)
+		}
+		switch {
+		case holdsOne:
+			return ErrRepresentationClaimed
+		case !verified:
+			return ErrIdentityNotVerified
+		case claimant.Key() != rep.Key():
+			return ErrRepresentationMismatch
+		case repDOB != nil && (claimantDOB == nil || !claimantDOB.Equal(*repDOB)):
+			return ErrRepresentationMismatch
+		}
+
+		if _, err := q.Exec(ctx, `UPDATE wallet_representations SET claimed_by_user_id = $3, claimed_at = now(), updated_at = now()
+			WHERE organization_id = $1 AND id = $2`, orgID, repID, userID); err != nil {
+			return fmt.Errorf("wallet: claim representation: %w", err)
+		}
+		return s.audit.Record(ctx, q, audit.RepresentationClaimed,
+			audit.Target{Type: audit.TargetRepresentation, ID: repID.String(), OrgID: &orgID},
+			audit.Updated(map[string]any{"claimedByUserId": nil}, map[string]any{"claimedByUserId": userID.String()}))
+	})
 }

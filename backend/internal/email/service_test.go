@@ -26,6 +26,10 @@ func (s stubSettings) configFor(context.Context, uuid.UUID) (sendConfig, bool, e
 	return s.cfg, s.ok, s.err
 }
 
+func (s stubSettings) enabled(context.Context, uuid.UUID) (bool, error) {
+	return s.ok, s.err
+}
+
 // stubTokens stands in for the OAuth token source an XOAUTH2 org sends through.
 type stubTokens struct {
 	token string
@@ -660,5 +664,39 @@ func TestProviderNoticeReportsAPartialDelivery(t *testing.T) {
 	err = svc.SendProviderDelisted(context.Background(), uuid.New(), []string{"gone@acme.example"}, notice)
 	if err == nil || errors.As(err, &partial) {
 		t.Fatalf("err = %v, want a plain failure", err)
+	}
+}
+
+func TestSendMandateGrantedLinksToTheWallet(t *testing.T) {
+	sender := &recordingSender{}
+	svc := newTestService(sender, nil, LocaleEN)
+
+	if err := svc.SendMandateGranted(context.Background(), uuid.New(),
+		"deputy@example.org", "Acme BV", "https://wallet.example.org/acme"); err != nil {
+		t.Fatalf("SendMandateGranted: %v", err)
+	}
+	msg := sender.sent[0]
+	if msg.To != "deputy@example.org" || msg.Subject != "Acme BV has given you a mandate" {
+		t.Errorf("to %q, subject %q", msg.To, msg.Subject)
+	}
+	if !strings.Contains(msg.TextBody, "https://wallet.example.org/acme") {
+		t.Errorf("the wallet link is missing:\n%s", msg.TextBody)
+	}
+}
+
+func TestSendMandateRevokedCarriesTheReason(t *testing.T) {
+	sender := &recordingSender{}
+	svc := newTestService(sender, nil, LocaleNL)
+
+	if err := svc.SendMandateRevoked(context.Background(), uuid.New(),
+		"deputy@example.org", "Acme BV", "Je rol is veranderd.", "https://wallet.example.org/acme"); err != nil {
+		t.Fatalf("SendMandateRevoked: %v", err)
+	}
+	msg := sender.sent[0]
+	if msg.Subject != "Acme BV heeft je mandaat beëindigd" {
+		t.Errorf("subject = %q, want the Dutch default", msg.Subject)
+	}
+	if !strings.Contains(msg.TextBody, "Je rol is veranderd.") {
+		t.Errorf("the reason is missing:\n%s", msg.TextBody)
 	}
 }

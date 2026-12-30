@@ -9,10 +9,12 @@ import type { Problem } from "./flow-wizard-problems";
 
 function StepBar({
   step,
+  furthest,
   goTo,
   stepLabel,
 }: Readonly<{
   step: WizardStep;
+  furthest: number;
   goTo: (step: WizardStep) => void;
   stepLabel: (id: WizardStep) => string;
 }>): React.JSX.Element {
@@ -21,7 +23,7 @@ function StepBar({
   return (
     <ol
       aria-label={t("identityProofingFlows.wizard.stepsLabel")}
-      className="border-line flex flex-wrap gap-x-4.5 gap-y-2 border-b px-6 py-4.5"
+      className="border-line hidden flex-wrap gap-x-4.5 gap-y-2 border-b px-6 py-4.5 sm:flex"
     >
       {WIZARD_STEPS.map((id, index) => {
         const current = id === step;
@@ -31,7 +33,8 @@ function StepBar({
             <button
               type="button"
               aria-current={current ? "step" : undefined}
-              className={`inline-flex min-h-9 cursor-pointer items-center gap-2 text-[13.5px] ${
+              disabled={index > furthest}
+              className={`inline-flex min-h-9 items-center gap-2 text-[13.5px] not-disabled:cursor-pointer ${
                 current ? "font-bold" : "font-medium"
               } ${reached ? "text-ink" : "text-ink-soft"}`}
               onClick={() => goTo(id)}
@@ -58,17 +61,37 @@ function StepBar({
 export function WizardTop({
   editing,
   step,
+  furthest,
   goTo,
   stepLabel,
 }: Readonly<{
   editing: EditableFlow | null;
   step: WizardStep;
+  // The last step opened so far: no step can be skipped on the way there.
+  furthest: number;
   goTo: (step: WizardStep) => void;
   stepLabel: (id: WizardStep) => string;
 }>): React.JSX.Element {
   const { t } = useTranslation();
   if (editing === null) {
-    return <StepBar step={step} goTo={goTo} stepLabel={stepLabel} />;
+    return (
+      <>
+        {/* On phones one line: the full bar takes five rows before the step. */}
+        <p className="border-line border-b px-6 py-3.5 text-[13.5px] font-semibold sm:hidden">
+          {t("identityProofingFlows.wizard.stepOf", {
+            n: WIZARD_STEPS.indexOf(step) + 1,
+            total: WIZARD_STEPS.length,
+            name: stepLabel(step),
+          })}
+        </p>
+        <StepBar
+          step={step}
+          furthest={furthest}
+          goTo={goTo}
+          stepLabel={stepLabel}
+        />
+      </>
+    );
   }
   return (
     <>
@@ -161,7 +184,7 @@ export function ProblemList({
           <li key={problem.text}>
             <button
               type="button"
-              className="cursor-pointer text-left underline"
+              className="inline cursor-pointer text-left underline"
               onClick={problem.fix}
             >
               {problem.text}
@@ -177,15 +200,20 @@ export function ProblemList({
 export function WizardFooter({
   editing,
   step,
+  returning,
   goTo,
+  onNext,
   onCancel,
   onSave,
   pending,
   blocked,
 }: Readonly<{
   editing: EditableFlow | null;
+  // The step was opened from the review, and leads back to it.
+  returning: boolean;
   step: WizardStep;
   goTo: (step: WizardStep) => void;
+  onNext: () => void;
   onCancel: () => void;
   onSave: () => void;
   pending: boolean;
@@ -195,7 +223,7 @@ export function WizardFooter({
   const key = "identityProofingFlows.wizard" as const;
   const position = WIZARD_STEPS.indexOf(step);
   let next: React.ReactNode = (
-    <Button type="button" onClick={() => goTo(WIZARD_STEPS[position + 1])}>
+    <Button type="button" onClick={onNext}>
       {t(`${key}.continue`)}
     </Button>
   );
@@ -212,7 +240,7 @@ export function WizardFooter({
           : t(`${key}.create`)}
       </Button>
     );
-  } else if (editing) {
+  } else if (returning) {
     next = (
       <Button type="button" onClick={() => goTo("review")}>
         {t(`${key}.edit.done`)}
@@ -225,7 +253,7 @@ export function WizardFooter({
         {t("common.cancel")}
       </Button>
       <div className="flex gap-2.5">
-        {!editing && position > 0 && (
+        {position > 0 && (step === "review" ? !editing : !returning) && (
           <Button
             type="button"
             variant="secondary"

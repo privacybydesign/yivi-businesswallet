@@ -110,33 +110,26 @@ export function Notices({
   );
 }
 
-// One part of the review: a title, the button that changes it, its summary
-// and, when it opens in place, its settings.
+// One part of the review: a title, the button that changes it and its summary.
 export function ReviewSection({
-  id,
   title,
   onChange,
-  open,
   strong = false,
   hint,
-  editor,
+  tag,
   children,
 }: Readonly<{
-  id?: string;
   title: string;
   onChange?: () => void;
-  // Set when the section opens in place: whether it is open.
-  open?: boolean;
   strong?: boolean;
   hint?: string;
-  editor?: React.ReactNode;
+  tag?: string;
   children: React.ReactNode;
 }>): React.JSX.Element {
   const { t } = useTranslation();
   const key = "identityProofingFlows.wizard.review" as const;
   return (
     <section
-      id={id}
       aria-label={title}
       className={`rounded-yivi flex scroll-mt-4 flex-col ${
         strong ? "border-ink border-[1.5px]" : "border-line border"
@@ -144,27 +137,28 @@ export function ReviewSection({
     >
       <div className="bg-surface-2 rounded-t-yivi flex flex-wrap items-start justify-between gap-2.5 px-4 py-3.5">
         <span className="flex flex-col gap-0.5">
-          <h3 className="text-[16px] font-bold">{title}</h3>
+          <h3 className="text-[16px] font-bold">
+            {title}
+            {tag && (
+              <span className="bg-surface-3 text-ink-soft ml-2 rounded-full px-2 py-0.5 align-middle text-[12px] font-semibold">
+                {tag}
+              </span>
+            )}
+          </h3>
           {hint && <span className="text-ink-soft text-[13px]">{hint}</span>}
         </span>
         {onChange && (
           <button
             type="button"
             aria-label={t(`${key}.changeLabel`, { part: title })}
-            aria-expanded={open}
             className="border-line-strong bg-surface text-ink hover:bg-surface-3 h-9 cursor-pointer rounded-lg border px-3.5 font-semibold"
             onClick={onChange}
           >
-            {open ? t(`${key}.done`) : t(`${key}.change`)}
+            {t(`${key}.change`)}
           </button>
         )}
       </div>
       {children}
-      {open && editor && (
-        <div className="border-line bg-surface rounded-b-yivi flex flex-col gap-3.5 border-t p-4">
-          {editor}
-        </div>
-      )}
     </section>
   );
 }

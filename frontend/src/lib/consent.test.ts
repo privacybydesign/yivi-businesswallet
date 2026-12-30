@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import i18n, { SUPPORTED_LANGUAGES } from "../i18n";
 import {
+  CONSENT_ICONS,
   consentDetailKey,
   consentDocuments,
   consentItems,
@@ -216,5 +217,16 @@ describe("the consent texts", () => {
   it("joins the sources with or, in the page's language", () => {
     expect(joinSources(["a", "b", "c"], "nl")).toBe("a, b of c");
     expect(joinSources(["a", "b"], "en")).toBe("a or b");
+  });
+});
+
+describe("CONSENT_ICONS", () => {
+  it("gives every item an icon of its own", () => {
+    const icons = Object.values(CONSENT_ICONS);
+    expect(new Set(icons).size).toBe(icons.length);
+  });
+
+  it("keeps the info icon for the button that shows why", () => {
+    expect(Object.values(CONSENT_ICONS)).not.toContain("info");
   });
 });
