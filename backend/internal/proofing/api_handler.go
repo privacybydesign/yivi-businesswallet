@@ -686,6 +686,8 @@ type apiDocumentCheck struct {
 	Fields        string   `json:"fields"`
 	Zones         string   `json:"zones"`
 	ZonesMismatch []string `json:"zonesMismatch,omitempty"`
+	// FieldsInvalid names the fields that were not valid.
+	FieldsInvalid []string `json:"fieldsInvalid,omitempty"`
 }
 
 func (h *Handler) apiSessionResult(w http.ResponseWriter, r *http.Request) error {
@@ -750,24 +752,40 @@ func (h *Handler) requestResult(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return mapError(err)
 	}
-	out := adminResultResponse{apiResultResponse: newAPIResultResponse(req, identity, time.Now())}
+	out := newAdminResultResponse(req, identity, time.Now())
 	if out.Diplomas, err = h.diplomaResponses(r, req); err != nil {
 		return err
 	}
+	respond.JSON(w, r, http.StatusOK, out)
+	return nil
+}
+
+// newAdminResultResponse is req's result as the wallet shows it, without its
+// diplomas.
+func newAdminResultResponse(req Request, identity proofingprovider.Identity, now time.Time) adminResultResponse {
+	out := adminResultResponse{apiResultResponse: newAPIResultResponse(req, identity, now)}
 	// A check in review holds its identity and photos until it is decided,
 	// whether or not its flow keeps the photos after (the engine drops them
 	// then): what the reviewer compares. The API shows neither before an approval.
 	if identity.Status == proofingprovider.StatusNeedsReview {
 		out.Identity = newAPIIdentity(identity)
 		out.withDocumentImages(identity)
+		if out.DocumentImage == nil {
+			out.DocumentImage = newAdminImage(identity.ReviewImage)
+		}
+		if out.DocumentImageBack == nil {
+			out.DocumentImageBack = newAdminImage(identity.ReviewImageBack)
+		}
+		for _, d := range identity.HolderDiffs {
+			out.HolderDiffs = append(out.HolderDiffs, adminHolderDiff(d))
+		}
 	}
 	if identity.Status == proofingprovider.StatusApproved || identity.Status == proofingprovider.StatusNeedsReview {
 		out.Selfie = newAdminImage(identity.Selfie)
 		out.ReferencePhoto = newAdminImage(identity.ReferencePhoto)
 		out.ZoneDiffs = identity.ZoneDiffs
 	}
-	respond.JSON(w, r, http.StatusOK, out)
-	return nil
+	return out
 }
 
 // adminResultResponse is the API's result as an admin reads it in the
@@ -782,6 +800,16 @@ type adminResultResponse struct {
 	// ZoneDiffs is what the document scan's zones read of the fields that
 	// differ: for the wallet only, never the API.
 	ZoneDiffs []proofingprovider.ZoneDiff `json:"zoneDiffs,omitempty"`
+	// HolderDiffs are the document's fields that could not be matched to the
+	// shared data: for the wallet only, never the API.
+	HolderDiffs []adminHolderDiff `json:"holderDiffs,omitempty"`
+}
+
+type adminHolderDiff struct {
+	Field        string `json:"field"`
+	Document     string `json:"document"`
+	Compared     string `json:"compared"`
+	ComparedWith string `json:"comparedWith"`
 }
 
 // withDocumentImages sets the document's portrait and the photos of its
@@ -854,7 +882,7 @@ func newAPIResultResponse(req Request, identity proofingprovider.Identity, now t
 			entry.PassiveAuth, entry.ActiveAuth = askedString(want.ChipChecks, ev.PassiveAuth), askedString(want.ChipChecks, ev.ActiveAuth)
 		}
 		if ev.DocumentVerdict != "" {
-			entry.DocumentCheck = askedField(want.DocumentCheck, &apiDocumentCheck{Verdict: ev.DocumentVerdict, Score: ev.DocumentScore, Fields: ev.DocumentFields, Zones: ev.DocumentZones, ZonesMismatch: ev.DocumentZonesMismatch})
+			entry.DocumentCheck = askedField(want.DocumentCheck, &apiDocumentCheck{Verdict: ev.DocumentVerdict, Score: ev.DocumentScore, Fields: ev.DocumentFields, Zones: ev.DocumentZones, ZonesMismatch: ev.DocumentZonesMismatch, FieldsInvalid: ev.DocumentFieldsInvalid})
 		}
 		out.Evidence = append(out.Evidence, entry)
 	}

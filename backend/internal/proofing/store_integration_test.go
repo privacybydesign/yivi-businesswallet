@@ -2711,3 +2711,45 @@ func TestPurgeClearsPointers(t *testing.T) {
 		t.Errorf("after purge: redirect %v, yivi transaction %v, browser %q; want all cleared", redirect, transaction, browser)
 	}
 }
+
+// Only a check that waits without its reasons is listed for them, until they
+// are filled in, be it with none.
+func TestFillReviewReasons(t *testing.T) {
+	pool, _ := testdb.Fresh(t)
+	store := NewRequestStore(pool, audit.NopRecorder{}, newTestCipher(t))
+	sam := makeUser(t, pool, "sam@example.org")
+	ctx := context.Background()
+	reasons := []proofingprovider.ReviewReason{{Code: "document_zones_mismatch", Fields: []string{"surname"}}}
+	review := func(session string, kept []proofingprovider.ReviewReason) Request {
+		t.Helper()
+		req := createStarted(t, store, newStoredRequest(makeOrg(t, pool, session), sam, externalSubject(session+"@example.org")), session)
+		if err := store.RecordOutcome(ctx, req, session, StatusNeedsReview,
+			proofingprovider.Result{Status: proofingprovider.StatusNeedsReview, ReviewReasons: kept}); err != nil {
+			t.Fatalf("RecordOutcome: %v", err)
+		}
+		return req
+	}
+	old, none, known := review("s1", nil), review("s2", nil), review("s3", reasons)
+	createStarted(t, store, newStoredRequest(makeOrg(t, pool, "s4"), sam, externalSubject("open@example.org")), "s4")
+
+	if got, err := store.ListWithoutReviewReasons(ctx, 10); err != nil || len(got) != 2 {
+		t.Fatalf("listed %d, %v; want the 2 without reasons", len(got), err)
+	}
+	for _, fill := range []struct {
+		req     Request
+		reasons []proofingprovider.ReviewReason
+	}{{old, reasons}, {none, nil}, {known, nil}} {
+		if err := store.FillReviewReasons(ctx, fill.req, fill.reasons); err != nil {
+			t.Fatalf("FillReviewReasons: %v", err)
+		}
+	}
+	if got, err := store.ListWithoutReviewReasons(ctx, 10); err != nil || len(got) != 0 {
+		t.Errorf("listed %d after filling, %v; want none", len(got), err)
+	}
+	for _, req := range []Request{old, known} {
+		got, err := store.Get(ctx, req.OrganizationID, req.ID)
+		if err != nil || len(got.CheckReviewReasons) != 1 || got.CheckReviewReasons[0].Code != reasons[0].Code {
+			t.Errorf("reasons = %+v, %v; want %+v", got.CheckReviewReasons, err, reasons)
+		}
+	}
+}

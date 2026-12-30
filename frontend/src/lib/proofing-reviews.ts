@@ -1,4 +1,4 @@
-import { isDataRequest } from "../api/identity-proofing";
+import { EMPLOYMENT_KIND, isDataRequest } from "../api/identity-proofing";
 import type { Me } from "../api/auth";
 import type {
   AddressReviewState,
@@ -13,6 +13,7 @@ import {
   REVIEW_REASON_MAX_CHARS,
   documentKindOf,
   requestSubject,
+  zoneFieldName,
 } from "./identity-proofing";
 import { issuingCountryName } from "./issuing-countries";
 
@@ -359,22 +360,43 @@ export function walletReviewReason(
   );
 }
 
-// Why an address waits: it differs from the registered address (BRP), it is
-// the registered one on a flow that reviews every address, or no register
-// confirms it.
-export type AddressReviewWhy = "addressMismatch" | "addressAlways" | "address";
+// Every reason an address waits: it differs from the registered address (BRP),
+// or no register confirms it, then its flow reviewing every address.
+export function addressReviewWhys(
+  request: Pick<ProofingRequest, "address"> &
+    Partial<Pick<ProofingRequest, "addressMode">>,
+): ("addressMismatch" | "address" | "addressAlways")[] {
+  const verification = request.address?.verification;
+  if (verification === "registered") return ["addressAlways"];
+  const why =
+    verification === "registered_mismatch" ? "addressMismatch" : "address";
+  return request.addressMode === "always_review"
+    ? [why, "addressAlways"]
+    : [why];
+}
 
-export function addressReviewWhy(
-  request: Pick<ProofingRequest, "address">,
-): AddressReviewWhy {
-  switch (request.address?.verification) {
-    case "registered_mismatch":
-      return "addressMismatch";
-    case "registered":
-      return "addressAlways";
-    default:
-      return "address";
-  }
+// Every reason diplomas wait: a seal that could not be checked at upload, then
+// their flow reviewing them all.
+export function diplomasReviewWhys(
+  request: Pick<ProofingRequest, "uncheckedDiplomas" | "sealChecks"> &
+    Partial<Pick<ProofingRequest, "diplomaMode">>,
+): ("sealUnchecked" | "diplomasAlways")[] {
+  if (!sealWasUnchecked(request, "diplomas")) return ["diplomasAlways"];
+  return request.diplomaMode === "always_review"
+    ? ["sealUnchecked", "diplomasAlways"]
+    : ["sealUnchecked"];
+}
+
+function sealWasUnchecked(
+  request: Pick<
+    ProofingRequest,
+    "uncheckedDiplomas" | "uncheckedEmployment" | "sealChecks"
+  >,
+  kind: "diplomas" | "employment",
+): boolean {
+  return (
+    uncheckedSeals(request, kind) > 0 || sealChecksOf(request, kind).length > 0
+  );
 }
 
 // How many of a step's files wait for a reviewer to check their seal again:
@@ -417,28 +439,223 @@ export function sealCheckState(
   }
 }
 
-// Why a Verzekeringsbericht waits: what it lists, else its flow reviewing
-// every statement.
-export function employmentReviewWhy(
-  request: Pick<ProofingRequest, "reviewReason" | "employmentMode">,
-): WalletReviewReason | "employmentAlways" {
-  const reason = walletReviewReason(request);
-  if (reason !== undefined) {
-    return reason;
-  }
-  return request.employmentMode === "always_review"
-    ? "employmentAlways"
-    : "no_current_employment";
+export type EmploymentReviewWhy =
+  WalletReviewReason | "sealUnchecked" | "employmentAlways";
+
+// Every reason a Verzekeringsbericht waits: a seal that could not be checked at
+// upload, what it lists, then its flow reviewing every statement.
+export function employmentReviewWhys(
+  request: Pick<
+    ProofingRequest,
+    | "reviewReason"
+    | "employmentMode"
+    | "employment"
+    | "uncheckedEmployment"
+    | "sealChecks"
+  >,
+): EmploymentReviewWhy[] {
+  const { employment } = request;
+  const lists = (kind: string): boolean =>
+    employment?.relations.some((r) => r.kind === kind) ?? false;
+  const listed: Record<WalletReviewReason, boolean> = {
+    no_current_employment: employment?.employed === false,
+    current_benefit: lists(EMPLOYMENT_KIND.benefit),
+    current_other_income: lists(EMPLOYMENT_KIND.otherIncome),
+  };
+  const told = walletReviewReason(request);
+  const whys: EmploymentReviewWhy[] = WALLET_REVIEW_REASONS.filter(
+    (reason) => reason === told || listed[reason],
+  );
+  if (sealWasUnchecked(request, "employment")) whys.unshift("sealUnchecked");
+  if (request.employmentMode === "always_review") whys.push("employmentAlways");
+  return whys.length > 0 ? whys : ["no_current_employment"];
 }
 
-// Why an identity check waits: its flow sending every session to review;
-// undefined is the engine's doubt.
-export type CheckReviewReason = "alwaysReview";
+// Why an identity check waits, by the engine's codes.
+export const CHECK_REVIEW_CODES = [
+  "document_doubtful",
+  "document_unchecked",
+  "document_fields_invalid",
+  "document_zones_mismatch",
+  "document_holder_unread",
+  "personal_data_mismatch",
+  "flow_always_review",
+] as const;
+type CheckReviewCode = (typeof CHECK_REVIEW_CODES)[number];
 
-export function checkReviewReason(
-  request: Pick<ProofingRequest, "flowAlwaysReview">,
-): CheckReviewReason | undefined {
-  return request.flowAlwaysReview === true ? "alwaysReview" : undefined;
+export type CheckReviewReason = NonNullable<
+  ProofingRequest["checkReviewReasons"]
+>[number] & { code: CheckReviewCode };
+
+function isKnownReason(
+  reason: NonNullable<ProofingRequest["checkReviewReasons"]>[number],
+): reason is CheckReviewReason {
+  return (CHECK_REVIEW_CODES as readonly string[]).includes(reason.code);
+}
+
+type DocumentCheck = Evidence["documentCheck"];
+
+// Every reason an identity check waits, the check's doubts before its flow's
+// rule. One that went to review before they were kept has them read off its
+// scan (check); none when neither says.
+export function checkReviewReasons(
+  request: Pick<ProofingRequest, "flowAlwaysReview" | "checkReviewReasons">,
+  check?: DocumentCheck,
+): CheckReviewReason[] {
+  const reasons =
+    request.checkReviewReasons?.filter(isKnownReason) ?? scanReasons(check);
+  const told = reasons.some((reason) => reason.code === "flow_always_review");
+  return request.flowAlwaysReview === true && !told
+    ? [...reasons, { code: "flow_always_review" }]
+    : reasons;
+}
+
+// What the engine doubts about a scan (documentPhotoOutcome).
+function scanReasons(check: DocumentCheck): CheckReviewReason[] {
+  if (!check) return [];
+  const reasons: CheckReviewReason[] = [];
+  if (check.verdict !== "authentic") {
+    reasons.push(
+      check.verdict === "" || check.score === undefined || check.score < 0
+        ? { code: "document_unchecked" }
+        : { code: "document_doubtful", score: check.score },
+    );
+  }
+  if (check.fields === "invalid") {
+    reasons.push({
+      code: "document_fields_invalid",
+      fields: check.fieldsInvalid ?? [],
+    });
+  }
+  if (check.zones === "invalid") {
+    reasons.push({
+      code: "document_zones_mismatch",
+      fields: check.zonesMismatch ?? [],
+    });
+  }
+  return reasons;
+}
+
+// The score from which ID Scan finds a document authentic
+// (idscan.scoreAuthentic).
+const SCAN_SCORE_AUTHENTIC = 0.9;
+
+function percent(value: number, locale: string): string {
+  return new Intl.NumberFormat(locale, {
+    style: "percent",
+    maximumFractionDigits: 1,
+  }).format(value);
+}
+
+// A reason in words, with the score, fields and comparison it is about.
+export function checkReviewText(
+  reason: CheckReviewReason,
+  locale: string,
+  t: TFunction,
+): string {
+  const fields = new Intl.ListFormat(locale, { type: "conjunction" }).format(
+    (reason.fields ?? []).map((field) => zoneFieldName(field, t)),
+  );
+  switch (reason.code) {
+    case "document_doubtful":
+      return reason.score === undefined
+        ? t("identityProofing.reviews.why.document_unchecked")
+        : t("identityProofing.reviews.why.document_doubtful", {
+            score: percent(reason.score, locale),
+            needed: percent(SCAN_SCORE_AUTHENTIC, locale),
+          });
+    case "document_fields_invalid":
+      return t("identityProofing.reviews.why.document_fields_invalid", {
+        fields,
+      });
+    case "document_zones_mismatch":
+      return fields === ""
+        ? t("identityProofing.reviews.why.zonesDiffer")
+        : t("identityProofing.reviews.why.document_zones_mismatch", { fields });
+    case "document_holder_unread":
+      return reason.comparedWith === "personal_data"
+        ? t("identityProofing.reviews.why.unreadRegistered", { fields })
+        : t("identityProofing.reviews.why.unreadShared", { fields });
+    case "personal_data_mismatch":
+    case "document_unchecked":
+      return t(`identityProofing.reviews.why.${reason.code}`);
+    case "flow_always_review":
+      return t("identityProofing.reviews.why.alwaysReview");
+  }
+}
+
+type ZoneReading = NonNullable<ProofingResult["zoneDiffs"]>[number];
+
+// What the scan read of each field its reasons name, once each; read is
+// undefined for one whose values the wallet does not get, such as the BSN.
+export function reviewReadings(
+  reasons: CheckReviewReason[],
+  diffs: ProofingResult["zoneDiffs"] = [],
+): { field: string; read: ZoneReading | undefined }[] {
+  return namedFields(reasons, false).map((field) => ({
+    field,
+    read: diffs.find((diff) => diff.field === field),
+  }));
+}
+
+// How the MRZ's reading of a value relates to the printed one, case, accents
+// and punctuation aside, and the words the shorter of the two misses.
+export function compareReadings(
+  mrz: string,
+  printed: string,
+): {
+  relation: "same" | "mrzShorter" | "printedShorter" | "different";
+  missing: string;
+} {
+  const [a, b] = [plainText(mrz), plainText(printed)];
+  if (a === "" || b === "") return { relation: "different", missing: "" };
+  if (a === b) return { relation: "same", missing: "" };
+  if (b.includes(a)) {
+    return { relation: "mrzShorter", missing: wordsMissing(printed, mrz) };
+  }
+  if (a.includes(b)) {
+    return { relation: "printedShorter", missing: wordsMissing(mrz, printed) };
+  }
+  return { relation: "different", missing: "" };
+}
+
+function plainText(value: string): string {
+  return value
+    .normalize("NFD")
+    .toUpperCase()
+    .replaceAll(/[^A-Z0-9]/g, "");
+}
+
+// The words of longer that shorter does not have, or has only a part of.
+function wordsMissing(longer: string, shorter: string): string {
+  const known = plainText(shorter);
+  return longer
+    .split(/[\s,<]+/)
+    .filter((word) => !known.includes(plainText(word)))
+    .join(" ");
+}
+
+type HolderReading = NonNullable<ProofingResult["holderDiffs"]>[number];
+
+// The document's and the shared value of each field its reasons hold against
+// the BRP or the Yivi app; read is undefined for one the wallet does not get.
+export function reviewComparisons(
+  reasons: CheckReviewReason[],
+  diffs: ProofingResult["holderDiffs"] = [],
+): { field: string; read: HolderReading | undefined }[] {
+  return namedFields(reasons, true).map((field) => ({
+    field,
+    read: diffs.find((diff) => diff.field === field),
+  }));
+}
+
+// The fields reasons name, once each: those held against shared data, or
+// those read on the document alone.
+function namedFields(reasons: CheckReviewReason[], shared: boolean): string[] {
+  const fields = reasons
+    .filter((reason) => (reason.comparedWith !== undefined) === shared)
+    .flatMap((reason) => reason.fields ?? []);
+  return [...new Set(fields)];
 }
 
 // Why the reader may not decide an identity check: they sent it, or it is
@@ -510,10 +727,17 @@ export function checkDecisionInput(
 }
 
 // The result of one automatic check, as the review page lists it.
-type AutomaticOutcome = "passed" | "failed" | "notPerformed";
+type AutomaticOutcome = "passed" | "doubtful" | "failed" | "notPerformed";
 
 export interface AutomaticCheck {
-  key: "chipGenuine" | "chipNotCopy" | "livePerson" | "faceMatch";
+  key:
+    | "documentGenuine"
+    | "documentFields"
+    | "documentZones"
+    | "chipGenuine"
+    | "chipNotCopy"
+    | "livePerson"
+    | "faceMatch";
   outcome: AutomaticOutcome | undefined;
   // The face match's score, 0 to 1.
   score?: number;
@@ -542,6 +766,27 @@ function automaticOutcome(
   }
 }
 
+// The document scan's checks; none for a flow without one.
+function documentChecks(check: Evidence["documentCheck"]): AutomaticCheck[] {
+  if (check === undefined) return [];
+  if (check === null) {
+    return [{ key: "documentGenuine", outcome: "notPerformed" }];
+  }
+  const verdicts: Partial<Record<string, AutomaticOutcome>> = {
+    authentic: "passed",
+    doubtful: "doubtful",
+    fake: "failed",
+  };
+  return [
+    {
+      key: "documentGenuine",
+      outcome: verdicts[check.verdict] ?? "notPerformed",
+    },
+    { key: "documentFields", outcome: automaticOutcome(check.fields) },
+    { key: "documentZones", outcome: automaticOutcome(check.zones) },
+  ];
+}
+
 // The checks the engine ran on the document and the face, those it reported.
 // The face match carries its score, not an outcome.
 export function automaticChecks(
@@ -549,6 +794,7 @@ export function automaticChecks(
 ): AutomaticCheck[] {
   if (!evidence) return [];
   const reported: AutomaticCheck[] = [
+    ...documentChecks(evidence.documentCheck),
     { key: "chipGenuine", outcome: automaticOutcome(evidence.passiveAuth) },
     { key: "chipNotCopy", outcome: automaticOutcome(evidence.activeAuth) },
     { key: "livePerson", outcome: automaticOutcome(evidence.liveness) },

@@ -4,6 +4,7 @@ package proofing
 
 import (
 	"context"
+	"slices"
 	"testing"
 	"time"
 
@@ -252,12 +253,18 @@ func TestEmploymentKeptDuringEngineReview(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := f.requests.RecordOutcome(ctx, req, "s1", StatusNeedsReview,
-		proofingprovider.Result{Status: proofingprovider.StatusNeedsReview}); err != nil {
+		proofingprovider.Result{Status: proofingprovider.StatusNeedsReview, ReviewReasons: []proofingprovider.ReviewReason{
+			{Code: "document_doubtful", Score: new(0.62)}, {Code: "document_zones_mismatch", Fields: []string{"surname"}},
+		}}); err != nil {
 		t.Fatalf("RecordOutcome review: %v", err)
 	}
 	inReview, err := f.requests.Get(ctx, f.orgID, req.ID)
 	if err != nil || inReview.CheckedAt == nil {
 		t.Fatalf("in review: checked at %v, %v; want set", inReview.CheckedAt, err)
+	}
+	if got := inReview.CheckReviewReasons; len(got) != 2 || got[0].Score == nil || *got[0].Score != 0.62 ||
+		!slices.Equal(got[1].Fields, []string{"surname"}) || inReview.ReviewReason != "" {
+		t.Errorf("review reasons = %+v, %q; want the check's, none for the statement", got, inReview.ReviewReason)
 	}
 
 	noJob := Employment{StatementDate: "2026-10-15", Relations: []EmploymentRelation{{

@@ -61,6 +61,43 @@ func TestReconcileDueWakesAtTheCap(t *testing.T) {
 	}
 }
 
+// A check sent to review before its reasons were kept gets them from the
+// engine, asked once; a failed read is tried again.
+func TestReconcileDueFillsReviewReasons(t *testing.T) {
+	for name, reasons := range map[string][]proofingprovider.ReviewReason{
+		"reasons": {{Code: "document_zones_mismatch", Fields: []string{"surname"}}},
+		"none":    nil,
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFixture()
+			f.send(t)
+			f.requests.stored.Status = StatusNeedsReview
+			f.ips.result = proofingprovider.Result{Status: proofingprovider.StatusNeedsReview, ReviewReasons: reasons}
+			f.ips.resultErr = errors.New("engine down")
+			due := func() {
+				t.Helper()
+				if _, err := f.svc.ReconcileDue(context.Background()); err != nil {
+					t.Fatalf("ReconcileDue: %v", err)
+				}
+			}
+			due()
+			if got := f.requests.stored.CheckReviewReasons; got != nil {
+				t.Fatalf("after a failed read: reasons %+v, want still unknown", got)
+			}
+			f.ips.resultErr = nil
+			due()
+			if got := f.requests.stored.CheckReviewReasons; got == nil || len(got) != len(reasons) {
+				t.Errorf("reasons = %+v, want %+v kept", got, reasons)
+			}
+			reads := f.ips.statusReads
+			due()
+			if f.ips.statusReads != reads {
+				t.Error("the engine was asked again")
+			}
+		})
+	}
+}
+
 func TestRequestFollowsSenderLang(t *testing.T) {
 	f := newFixture()
 	if _, err := f.svc.CreateRequest(context.Background(), testOrg, Requester{UserID: uuid.New(), Name: "Sam"},

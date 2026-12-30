@@ -387,7 +387,7 @@ func (f *fakeRequests) recordOutcome(ctx context.Context, status Status, res pro
 		checked := time.Now()
 		f.stored.CheckedAt = &checked
 	}
-	f.stored.ProofedName = res.Name
+	f.stored.ProofedName, f.stored.CheckReviewReasons = res.Name, res.ReviewReasons
 	f.stored.AssuranceLevel, f.stored.EIDASLevel, f.stored.ErrorCode = res.AssuranceLevel, res.EIDASLevel, res.ErrorCode
 	if status == StatusApproved || status == StatusRejected {
 		f.stored.expectedBirthDate = ""
@@ -418,6 +418,18 @@ func (f *fakeRequests) ListDue(_ context.Context, now time.Time, _ int) ([]Reque
 		return []Request{}, nil
 	}
 	return []Request{*f.stored}, nil
+}
+
+func (f *fakeRequests) ListWithoutReviewReasons(context.Context, int) ([]Request, error) {
+	if f.stored == nil || f.stored.Status != StatusNeedsReview || f.stored.CheckReviewReasons != nil {
+		return nil, nil
+	}
+	return []Request{*f.stored}, nil
+}
+
+func (f *fakeRequests) FillReviewReasons(_ context.Context, _ Request, reasons []proofingprovider.ReviewReason) error {
+	f.stored.CheckReviewReasons = append([]proofingprovider.ReviewReason{}, reasons...)
+	return nil
 }
 
 func (f *fakeRequests) NextDeadline(_ context.Context, now time.Time) (time.Time, error) {
@@ -1069,6 +1081,21 @@ func TestUndecidedEndExpiresRequest(t *testing.T) {
 				t.Errorf("ended = %d, sessions = %d; want the end recorded once and no new session", f.requests.ended, len(f.ips.sessions))
 			}
 		})
+	}
+}
+
+// Why the engine sent a check to review shows while it waits, not after.
+func TestCheckReviewReasonsShownWhileInReview(t *testing.T) {
+	f := newFixture()
+	f.send(t)
+	f.ips.result = proofingprovider.Result{Status: proofingprovider.StatusNeedsReview, ReviewReasons: []proofingprovider.ReviewReason{{Code: "document_zones_mismatch", Fields: []string{"surname"}}}}
+	req := f.reconcile(t)
+	if got := newRequestResponse(req, time.Now()).CheckReviewReasons; len(got) != 1 || got[0].Code != "document_zones_mismatch" || !slices.Equal(got[0].Fields, []string{"surname"}) {
+		t.Errorf("in review: reasons %+v, want the engine's", got)
+	}
+	req.Status = StatusApproved
+	if got := newRequestResponse(req, time.Now()).CheckReviewReasons; got != nil {
+		t.Errorf("approved: reasons %+v, want none", got)
 	}
 }
 

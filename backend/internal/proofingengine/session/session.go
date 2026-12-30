@@ -78,6 +78,18 @@ func CanTransition(from, to Status) bool {
 	return slices.Contains(transitions[from], to)
 }
 
+// ReviewReason is one reason a session waits for review: the engine's reason*
+// code and what it is about, never the values read.
+type ReviewReason struct {
+	Code string `json:"code"`
+	// Fields are the fields it is about, as the document scan names them.
+	Fields []string `json:"fields,omitempty"`
+	// ComparedWith is what they were compared with (the engine's compared*).
+	ComparedWith string `json:"comparedWith,omitempty"`
+	// Score is the document scan's, 0 to 1.
+	Score *float64 `json:"score,omitempty"`
+}
+
 // Session is one proofing attempt of one tenant, moved through Status with
 // Store.Update.
 type Session struct {
@@ -121,6 +133,10 @@ type Session struct {
 	// ErrorCode is set on rejection/expiry to a machine-readable reason
 	// (e.g. FACE_NO_MATCH, DOC_EXPIRED). Empty while not in a failed state.
 	ErrorCode string `json:"errorCode,omitempty"`
+
+	// ReviewReasons is every reason the session waits for review. Empty for one
+	// that never did.
+	ReviewReasons []ReviewReason `json:"reviewReasons,omitempty"`
 
 	// Result is the released result, built once when the session finishes.
 	Result map[string]any `json:"result,omitempty"`
@@ -234,8 +250,10 @@ type DocumentCheck struct {
 	Score       *float64 `json:"score,omitempty"`
 	FieldsValid *bool    `json:"fieldsValid,omitempty"`
 	ZonesMatch  *bool    `json:"zonesMatch,omitempty"`
+	// FieldsInvalid names the fields that were not valid.
+	FieldsInvalid []string `json:"fieldsInvalid,omitempty"`
 	// ZonesMismatch names the fields whose zones read differently, and
-	// ZoneDiffs what each zone read of them.
+	// ZoneDiffs what each zone read of them and of the invalid fields.
 	ZonesMismatch []string        `json:"zonesMismatch,omitempty"`
 	ZoneDiffs     []ZoneDiff      `json:"zoneDiffs,omitempty"`
 	Document      ScannedDocument `json:"document"`

@@ -2879,6 +2879,7 @@ export function isDocumentVerdict(
 export const ZONE_FIELDS = [
   "surname",
   "given_names",
+  "surname_and_given_names",
   "document_number",
   "date_of_birth",
   "date_of_expiry",
@@ -2892,6 +2893,13 @@ export function isZoneField(
   value: string,
 ): value is (typeof ZONE_FIELDS)[number] {
   return (ZONE_FIELDS as readonly string[]).includes(value);
+}
+
+// A compared field in words; an unknown one shows its name.
+export function zoneFieldName(field: string, t: TFunction): string {
+  return isZoneField(field)
+    ? t(`identityProofing.sessions.identity.zoneFields.${field}`)
+    : field.replaceAll("_", " ");
 }
 
 export const CHECK_OUTCOMES = [

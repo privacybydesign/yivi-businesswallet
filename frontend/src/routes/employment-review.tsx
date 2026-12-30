@@ -5,7 +5,7 @@ import type { ProofingRequest, ReviewTarget } from "../api/identity-proofing";
 import { useWhenFormatter } from "../lib/format-when";
 import { proofingMethodLabel, requestSubject } from "../lib/identity-proofing";
 import {
-  employmentReviewWhy,
+  employmentReviewWhys,
   ownReview,
   reviewPath,
   STEP_DECIDED_KEYS,
@@ -20,6 +20,7 @@ import {
   ReviewSection,
   ReviewProgress,
   SessionDecisions,
+  StepWhys,
 } from "./proofing-review-parts";
 import { SessionEmployment } from "./proofing-people";
 
@@ -41,7 +42,7 @@ export function EmploymentReview({
   const own = ownReview(request, me.data);
   const review = request.employmentReview;
   const unchecked = uncheckedSeals(request, "employment") > 0;
-  const why = employmentReviewWhy(request);
+  const whys = employmentReviewWhys(request);
   const subtitle = [
     requestSubject(request).name,
     request.flowName,
@@ -62,8 +63,9 @@ export function EmploymentReview({
         <ReviewSection
           id="employment-review-why"
           title={t("identityProofing.reviews.employment.whyTitle")}
-          hint={t(employmentWhyKey(unchecked, why))}
+          hint={t(employmentWhyKey(unchecked, whys[0]))}
         >
+          <StepWhys whys={whys} />
           <UncheckedSeals
             target={target}
             request={request}
@@ -109,11 +111,14 @@ export function EmploymentReview({
 
 function employmentWhyKey(
   unchecked: boolean,
-  why: ReturnType<typeof employmentReviewWhy>,
+  why: ReturnType<typeof employmentReviewWhys>[number] | undefined,
 ) {
   if (unchecked) return "identityProofing.reviews.seal.why" as const;
-  if (why === "employmentAlways") {
+  if (why === undefined || why === "employmentAlways") {
     return "identityProofing.reviews.employment.whyAlways" as const;
+  }
+  if (why === "sealUnchecked") {
+    return "identityProofing.reviews.why.sealUnchecked" as const;
   }
   return `identityProofing.reviews.check.why.${why}` as const;
 }

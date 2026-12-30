@@ -34,6 +34,8 @@ import {
   answerBy,
   askedAt,
   askedLine,
+  checkReviewReasons,
+  checkReviewText,
   evidenceDocumentLabel,
   provenWithParts,
   reviewPath,
@@ -51,7 +53,9 @@ import {
   REVIEW_TEXTAREA,
   ReviewFacts,
   ReviewSection,
+  WhyItWaits,
 } from "./proofing-review-parts";
+import { FindingsSection, PhotosSection } from "./document-evidence";
 
 const HINT = "text-ink-soft text-[12px]";
 const LINK_BUTTON =
@@ -145,12 +149,16 @@ function ReviewBody({
   request: ProofingRequest;
   matches: ProofingDataMatch[];
 }>): React.JSX.Element {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const waiting = request.status === "needs_review";
   const readable =
     request.purgedAt === undefined &&
     (waiting || request.status === "approved" || request.status === "rejected");
   const result = useProofingRequestResultQuery(slug, request.id, readable);
+  const doubts = checkReviewReasons(
+    request,
+    result.data?.evidence.at(0)?.documentCheck,
+  ).filter((reason) => reason.code !== "flow_always_review");
   // The matches taken without a tick start ticked (matchTickedByDefault); the
   // reviewer unticks what must be kept and ticks any other of the person's. One
   // an automatic erasure deleted already stays ticked: it is gone.
@@ -178,7 +186,19 @@ function ReviewBody({
     <div className="flex flex-wrap items-start gap-6 p-4 sm:p-8">
       <div className="flex min-w-0 flex-[1_1_34rem] flex-col gap-6">
         {!waiting && <ClosedNote request={request} />}
+        {waiting && (
+          <WhyItWaits
+            reasons={[
+              ...doubts.map((d) => checkReviewText(d, i18n.language, t)),
+              t(`identityProofing.reviews.why.${kind}`),
+            ]}
+          />
+        )}
         <WhoAsks request={request} result={result} />
+        {waiting && result.data && (
+          <FindingsSection reasons={doubts} result={result.data} />
+        )}
+        {waiting && result.data && <PhotosSection result={result.data} />}
         <ReviewSection
           id="review-found"
           title={t("identityProofing.reviews.dataRequest.found.title")}

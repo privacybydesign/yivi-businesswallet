@@ -434,6 +434,15 @@ func (s *Server) SessionStatus(ctx context.Context, t pp.Tenant, id, token strin
 		return pp.Result{}, err
 	}
 	res := pp.Result{Status: out.Status, ErrorCode: out.ErrorCode, CompletedAt: out.CompletedAt, ExpiresAt: sess.ExpiresAt}
+	if sess.Status == session.StatusNeedsReview {
+		reasons := sess.ReviewReasons
+		if len(reasons) == 0 { // Sent to review before they were kept.
+			_, reasons = documentPhotoOutcome(sess, "")
+		}
+		for _, r := range reasons {
+			res.ReviewReasons = append(res.ReviewReasons, pp.ReviewReason(r))
+		}
+	}
 	fd, err := s.idemFlow(ctx, sess)
 	if err != nil {
 		return pp.Result{}, fmt.Errorf("proofingengine: session status: %w", err)
@@ -731,10 +740,15 @@ func (s *Server) SessionIdentity(ctx context.Context, t pp.Tenant, id, token str
 	out.AgeOver = res.AgeOver
 	if d := res.Disclosure; d != nil {
 		out.DutchNationality = yesNo(d.Attributes[pp.AttributeDutchNationality])
+		info := disclosureInfo{Credential: d.Credential, Attributes: d.Attributes}
+		if sess.Status == session.StatusNeedsReview {
+			out.HolderDiffs = holderDiffs(sess, info)
+		}
 	}
 	out.Photo, out.Selfie, out.ReferencePhoto = res.Photo.image(), res.Selfie.image(), res.ReferencePhoto.image()
 	out.DocumentImage, out.DocumentImageBack = res.DocumentImage.image(), res.DocumentImageBack.image()
 	out.ZoneDiffs = res.ZoneDiffs
+	addReviewEvidence(&out, sess)
 	return out, nil
 }
 
@@ -770,7 +784,7 @@ func addDocumentCheckEvidence(ev *pp.Evidence, c *documentCheckInfo) {
 	}
 	ev.DocumentVerdict, ev.DocumentScore = c.Verdict, c.Score
 	ev.DocumentFields, ev.DocumentZones = checkOf(c.FieldsValid), checkOf(c.ZonesMatch)
-	ev.DocumentZonesMismatch = c.ZonesMismatch
+	ev.DocumentFieldsInvalid, ev.DocumentZonesMismatch = c.FieldsInvalid, c.ZonesMismatch
 	if ev.DocumentKind == "" {
 		ev.DocumentKind = c.DocumentKind
 	}
@@ -1342,7 +1356,7 @@ func documentCheckEvidence(c pp.DocumentCheck) *session.DocumentCheck {
 	d := c.Document
 	return &session.DocumentCheck{
 		Verdict: string(c.Verdict), Score: c.Score, FieldsValid: c.FieldsValid, ZonesMatch: c.ZonesMatch,
-		ZonesMismatch: c.ZonesMismatch, ZoneDiffs: sessionZoneDiffs(c.ZoneDiffs),
+		FieldsInvalid: c.FieldsInvalid, ZonesMismatch: c.ZonesMismatch, ZoneDiffs: sessionZoneDiffs(c.ZoneDiffs),
 		Document: session.ScannedDocument{
 			Kind: d.Kind, IssuingState: flow.IssuingStateCode(d.IssuingState), Nationality: d.Nationality, Number: d.Number,
 			Surname: d.Surname, GivenNames: d.GivenNames, DateOfBirth: d.DateOfBirth, DateOfExpiry: d.DateOfExpiry,

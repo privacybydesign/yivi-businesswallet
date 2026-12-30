@@ -117,7 +117,7 @@ func (s *Server) finishSession(ctx context.Context, sess session.Session, fd *fl
 	}
 
 	achieved := computeEIDASAssuranceLevel(fd, req, verifiedChecks, faceMatchSourceOf(sess))
-	finalStatus, finalErrorCode, reason := sessionOutcome(fd, sess, req, verifiedChecks, achieved, s.cfg.Now())
+	finalStatus, finalErrorCode, reason, reviewReasons := sessionOutcome(fd, sess, req, verifiedChecks, achieved, s.cfg.Now())
 
 	// A session that waits for review keeps its face photos until it is
 	// decided (heldForReview); DecideReview applies the flow's policy then.
@@ -143,6 +143,7 @@ func (s *Server) finishSession(ctx context.Context, sess session.Session, fd *fl
 			return err
 		}
 		sess.ErrorCode = finalErrorCode
+		sess.ReviewReasons = reviewReasons
 		sess.Result = result
 		// The result is built; only now may the stored evidence be redacted
 		// (redactStepsForStorage).
@@ -175,9 +176,40 @@ const (
 	reasonFlowPolicyViolation = "flow_policy_violation"
 	reasonCheckFailed         = "check_failed"
 	reasonAssuranceNotMet     = "assurance_not_met"
-	reasonDocumentDoubtful    = "document_doubtful"
-	reasonFlowAlwaysReview    = "flow_always_review"
 )
+
+// Why a session waits for review (session.ReviewReason); the first is also its
+// audit reason.
+const (
+	// The scan's score is too low to be genuine and too high to be fake.
+	reasonDocumentDoubtful = "document_doubtful"
+	// The scan could not tell, or ran no authenticity check.
+	reasonDocumentUnchecked = "document_unchecked"
+	// A field of an authentic document failed its check, such as a misread date.
+	reasonDocumentFieldsInvalid = "document_fields_invalid"
+	// The MRZ and the printed text read differently.
+	reasonDocumentZonesMismatch = "document_zones_mismatch"
+	// The surname or date of birth could not be compared with the disclosed one.
+	reasonDocumentHolderUnread = "document_holder_unread"
+	reasonFlowAlwaysReview     = "flow_always_review"
+)
+
+// What a session.ReviewReason's fields were compared with, and those fields,
+// named as the document scan names them.
+const (
+	comparedPersonalData = "personal_data"
+	comparedDocument     = "document"
+	fieldSurname         = "surname"
+	fieldDateOfBirth     = "date_of_birth"
+)
+
+// withFlowRule is doubts with fd's own rule after them.
+func withFlowRule(doubts []session.ReviewReason, fd *flow.FlowDefinition) []session.ReviewReason {
+	if alwaysReviews(fd) {
+		return append(doubts, session.ReviewReason{Code: reasonFlowAlwaysReview})
+	}
+	return doubts
+}
 
 // alwaysReviews reports whether fd sends every session it would approve to review.
 func alwaysReviews(fd *flow.FlowDefinition) bool {
@@ -185,27 +217,45 @@ func alwaysReviews(fd *flow.FlowDefinition) bool {
 }
 
 // documentPhotoOutcome is what sess's document scan decides: errorCode rejects
-// the session (a fake document, a field that failed its check, or a document
+// the session (a fake document, a field that failed its check on one not
+// found authentic or without the field's name, or a document
 // other than the one the session read: documentNumber, when known), and
-// review sends it to a person (a doubtful document, zones that read
-// differently, or a session the browser ran alone without an authentic
+// doubts, all of them, send it to a person (a doubtful document, a
+// field of an authentic one that failed its check, zones that read differently, or a session the browser ran alone without an authentic
 // verdict). Next to an app's own evidence a photo without a check decides
 // nothing.
-func documentPhotoOutcome(sess session.Session, documentNumber string) (errorCode string, review bool) {
+func documentPhotoOutcome(sess session.Session, documentNumber string) (errorCode string, doubts []session.ReviewReason) {
 	p := sess.Steps.DocumentPhoto
 	if p == nil || p.Check == nil {
-		return "", p != nil && sess.Method == session.MethodBrowser
+		if p != nil && sess.Method == session.MethodBrowser {
+			return "", []session.ReviewReason{{Code: reasonDocumentUnchecked}}
+		}
+		return "", nil
 	}
 	c := p.Check
+	invalid := c.FieldsValid != nil && !*c.FieldsValid
 	switch {
 	case pp.DocumentVerdict(c.Verdict) == pp.DocumentFake:
-		return errCodeDocNotAuthentic, false
-	case c.FieldsValid != nil && !*c.FieldsValid:
-		return errCodeDocFieldsInvalid, false
+		return errCodeDocNotAuthentic, nil
+	case invalid && (pp.DocumentVerdict(c.Verdict) != pp.DocumentAuthentic || len(c.FieldsInvalid) == 0):
+		return errCodeDocFieldsInvalid, nil
 	case documentNumber != "" && c.Document.Number != "" && !sameDocumentNumber(documentNumber, c.Document.Number):
-		return errCodeDocMismatch, false
+		return errCodeDocMismatch, nil
 	}
-	return "", pp.DocumentVerdict(c.Verdict) != pp.DocumentAuthentic || (c.ZonesMatch != nil && !*c.ZonesMatch)
+	switch {
+	case pp.DocumentVerdict(c.Verdict) == pp.DocumentAuthentic:
+	case c.Verdict == "" || c.Score == nil || *c.Score < 0: // ID Scan scores -1 when it cannot tell.
+		doubts = append(doubts, session.ReviewReason{Code: reasonDocumentUnchecked})
+	default:
+		doubts = append(doubts, session.ReviewReason{Code: reasonDocumentDoubtful, Score: c.Score})
+	}
+	if invalid {
+		doubts = append(doubts, session.ReviewReason{Code: reasonDocumentFieldsInvalid, Fields: c.FieldsInvalid})
+	}
+	if c.ZonesMatch != nil && !*c.ZonesMatch {
+		doubts = append(doubts, session.ReviewReason{Code: reasonDocumentZonesMismatch, Fields: c.ZonesMismatch})
+	}
+	return "", doubts
 }
 
 // sameDocumentNumber is whether a and b are one document number, read from
@@ -236,37 +286,34 @@ func scannedDocumentInfo(d session.ScannedDocument, now time.Time) *documentInfo
 // required one, in that order; in review for a doubtful document scan
 // (documentPhotoOutcome) or a flow that always reviews; approved otherwise. The required level is only that minimum: it
 // neither raises nor caps achieved, which is computed without it.
-func sessionOutcome(fd *flow.FlowDefinition, sess session.Session, req appResultRequest, checks *chipChecksInfo, achieved flow.AssuranceLevel, now time.Time) (status session.Status, errorCode, reason string) {
+func sessionOutcome(fd *flow.FlowDefinition, sess session.Session, req appResultRequest, checks *chipChecksInfo, achieved flow.AssuranceLevel, now time.Time) (status session.Status, errorCode, reason string, reviewReasons []session.ReviewReason) {
 	if failed, code := authenticityFailure(fd, checks); failed {
-		return session.StatusRejected, code, reasonTamperDetected
+		return session.StatusRejected, code, reasonTamperDetected, nil
 	}
 	var mrzNumber string
 	if sess.Steps.Document != nil {
 		mrzNumber = sess.Steps.Document.Parsed.Number
 	}
-	scanCode, doubtful := documentPhotoOutcome(sess, mrzNumber)
+	scanCode, doubts := documentPhotoOutcome(sess, mrzNumber)
 	if scanCode != "" {
-		return session.StatusRejected, scanCode, reasonTamperDetected
+		return session.StatusRejected, scanCode, reasonTamperDetected, nil
 	}
 	if failed, code := flowComplianceFailure(fd, sess, req, now); failed {
-		return session.StatusRejected, code, reasonFlowPolicyViolation
+		return session.StatusRejected, code, reasonFlowPolicyViolation, nil
 	}
 	// An age check the evidence did not answer (a scan that read no date of
 	// birth) is refused, as a Yivi disclosure without the age claim is.
 	if asksAge(fd) && req.AgeOver == nil {
-		return session.StatusRejected, errCodeAgeNotDisclosed, reasonFlowPolicyViolation
+		return session.StatusRejected, errCodeAgeNotDisclosed, reasonFlowPolicyViolation, nil
 	}
 	if failed, code := faceStepFailure(fd, req, checks); failed {
-		return session.StatusRejected, code, reasonCheckFailed
+		return session.StatusRejected, code, reasonCheckFailed, nil
 	}
 	if !flow.MeetsLevel(achieved, fd.RequiredAssuranceLevel) {
-		return session.StatusRejected, errCodeAssuranceNotMet, reasonAssuranceNotMet
+		return session.StatusRejected, errCodeAssuranceNotMet, reasonAssuranceNotMet, nil
 	}
-	if doubtful {
-		return session.StatusNeedsReview, "", reasonDocumentDoubtful
+	if reviewReasons = withFlowRule(doubts, fd); len(reviewReasons) > 0 {
+		return session.StatusNeedsReview, "", reviewReasons[0].Code, reviewReasons
 	}
-	if alwaysReviews(fd) {
-		return session.StatusNeedsReview, "", reasonFlowAlwaysReview
-	}
-	return session.StatusApproved, "", ""
+	return session.StatusApproved, "", "", nil
 }

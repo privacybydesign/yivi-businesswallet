@@ -1143,6 +1143,7 @@ export const nl: Translation<typeof en> = {
         audited:
           "Het openen van een afgeronde sessie wordt vastgelegd in het auditlog.",
         reveal: "Tonen",
+        enlargePhoto: "{{name}} vergroten",
         revealPhoto: "{{name}} tonen",
         conceal: "Verbergen",
         photo: "Documentfoto",
@@ -1182,6 +1183,7 @@ export const nl: Translation<typeof en> = {
         zoneFields: {
           surname: "achternaam",
           given_names: "voornamen",
+          surname_and_given_names: "achternaam en voornamen",
           document_number: "documentnummer",
           date_of_birth: "geboortedatum",
           date_of_expiry: "vervaldatum",
@@ -1629,7 +1631,22 @@ export const nl: Translation<typeof en> = {
         unknown: "Bewezen",
       },
       why: {
-        identity: "Een deel is niet ondertekend of uit een bron gehaald",
+        identity: "De automatische controles konden het niet goedkeuren",
+        document_doubtful:
+          "De documentscan is {{score}} zeker dat het document echt is; voor goedkeuring is {{needed}} nodig",
+        document_unchecked:
+          "De documentscan kon niet bepalen of het document echt is",
+        document_fields_invalid:
+          "De documentscan vond een ongeldige waarde: {{fields}}",
+        document_zones_mismatch:
+          "De MRZ en de gedrukte tekst op het document verschillen: {{fields}}",
+        zonesDiffer: "De MRZ en de gedrukte tekst op het document verschillen",
+        unreadRegistered:
+          "Kon niet worden vergeleken met de geregistreerde gegevens (BRP): {{fields}}",
+        unreadShared:
+          "Kon niet worden vergeleken met het document uit de Yivi-app: {{fields}}",
+        personal_data_mismatch:
+          "De achternaam op het document wijkt af van de BRP",
         address: "Zelf opgegeven adres, geen register bevestigt het",
         addressMismatch: "Wijkt af van het woonadres (BRP)",
         data_access:
@@ -1644,6 +1661,8 @@ export const nl: Translation<typeof en> = {
         addressAlways: "De flow laat elk adres beoordelen",
         employmentAlways: "De flow laat elk Verzekeringsbericht beoordelen",
         diplomasAlways: "De flow laat de diploma's beoordelen",
+        sealUnchecked:
+          "Het digitale zegel kon bij het uploaden niet worden gecontroleerd",
         current_other_income:
           "In het Verzekeringsbericht staat ander lopend inkomen zonder gewerkte uren",
       },
@@ -1678,13 +1697,46 @@ export const nl: Translation<typeof en> = {
         other: "Dit verzoek wacht niet meer op een besluit.",
       },
       check: {
+        findings: {
+          title: "Wat je moet controleren",
+          hint: "Vergelijk dit met de foto's hieronder.",
+          printed: "Gedrukt op het document",
+          mrz: "In de MRZ (de codestrook)",
+          document: "Op het document",
+          personal_data: "Geregistreerd (BRP)",
+          shared: "Gedeeld vanuit de Yivi-app",
+          nothingRead: "Niets gelezen",
+          nothingShared: "Niet beschikbaar",
+          notShown: "De waarden worden hier niet getoond.",
+          authenticity: "Is het document echt?",
+          uncheckedNote:
+            "De scan gaf geen score en geen reden. Beoordeel op de foto of het document echt lijkt.",
+          unnamed: "Gegevens op het document",
+          unnamedNote: "De scan gaf niet aan bij welk veld.",
+          invalid: "De scan vindt deze waarde ongeldig.",
+          mismatch: "De gedrukte tekst en de MRZ zijn niet gelijk.",
+          otherThanRegistered:
+            "Op het document staat iets anders dan in de geregistreerde gegevens (BRP).",
+          notCompared: {
+            personal_data:
+              "Dit kon niet worden vergeleken met de geregistreerde gegevens (BRP).",
+            shared:
+              "Dit kon niet worden vergeleken met het document uit de Yivi-app.",
+          },
+          same: "Alleen de schrijfwijze verschilt: hoofdletters, accenten, spaties of leestekens.",
+          mrzShorter: "Ontbreekt of is afgekapt in de MRZ: {{missing}}.",
+          printedShorter:
+            "Ontbreekt of is afgekapt in de gedrukte tekst: {{missing}}.",
+          longName:
+            "Dat kan bij een lange naam, omdat de MRZ weinig ruimte heeft.",
+        },
         photosTitle: "Foto's",
         title: "Een identiteitscontrole beoordelen",
         why: {
           title: "Waarom dit op jou wacht",
           alwaysReview:
             "Deze flow laat elk identiteitsbewijs door een beoordelaar goedkeuren. Bekijk de automatische controles hieronder voordat je beslist.",
-          body: "Geen handtekening of register staat in voor een deel van deze controle, dus een persoon moet het nakijken.",
+          body: "De automatische controles konden deze identiteitscontrole niet zelf goedkeuren. Bekijk de uitkomsten hieronder voordat je beslist.",
           no_current_employment:
             "De identiteit is geverifieerd, maar in het Verzekeringsbericht staat geen huidige baan. Bekijk het dienstverband hieronder.",
           current_benefit:
@@ -1695,6 +1747,10 @@ export const nl: Translation<typeof en> = {
         auto: {
           title: "Automatisch gecontroleerd",
           none: "Er is geen automatische controle gemeld.",
+          documentGenuine: "Het document is echt",
+          documentFields: "De gedrukte gegevens zijn geldig",
+          documentZones: "De MRZ is gelijk aan de gedrukte tekst",
+          doubtful: "Twijfelachtig",
           chipGenuine: "De gegevens op de chip zijn echt en ongewijzigd",
           chipNotCopy: "De chip is geen kopie",
           livePerson: "Een echte persoon, geen foto of video",

@@ -421,6 +421,18 @@ const proofingRequestSchema = z.object({
   steps: z.array(proofingStepSchema).optional(),
   // A request in review whose flow version sends every session to review.
   flowAlwaysReview: z.boolean().optional(),
+  // Every reason the engine sent a request in review there; absent for one
+  // that went there before they were kept.
+  checkReviewReasons: z
+    .array(
+      z.object({
+        code: z.string(),
+        fields: z.array(z.string()).optional(),
+        comparedWith: z.string().optional(),
+        score: z.number().optional(),
+      }),
+    )
+    .optional(),
   // A request for one known person: only subjectName, born on the date it
   // was sent with, is approved (IDENTITY_MISMATCH otherwise).
   expectedSubject: z.boolean(),
@@ -1506,6 +1518,7 @@ const proofingResultSchema = z.object({
           fields: z.string(),
           zones: z.string(),
           zonesMismatch: z.array(z.string()).optional(),
+          fieldsInvalid: z.array(z.string()).optional(),
         })
         .nullable()
         .optional(),
@@ -1519,10 +1532,22 @@ const proofingResultSchema = z.object({
   documentImage: proofingImageSchema.optional(),
   documentImageBack: proofingImageSchema.optional(),
   // What the document scan's MRZ and printed text read of the fields that
-  // differ; the wallet's view only.
+  // differ or are invalid; the wallet's view only.
   zoneDiffs: z
     .array(
       z.object({ field: z.string(), mrz: z.string(), printed: z.string() }),
+    )
+    .optional(),
+  // The document's fields that could not be matched to what was shared from
+  // the Yivi app, while a check waits; an empty value was not read or shared.
+  holderDiffs: z
+    .array(
+      z.object({
+        field: z.string(),
+        document: z.string(),
+        compared: z.string(),
+        comparedWith: z.string(),
+      }),
     )
     .optional(),
 });

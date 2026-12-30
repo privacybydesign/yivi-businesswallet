@@ -11,6 +11,7 @@ import (
 	"image/jpeg"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -175,6 +176,33 @@ func TestResultReportsInvalidFieldsAndDifferingZones(t *testing.T) {
 	// The personal number's values are never shown.
 	if len(res.ZoneDiffs) != 1 || res.ZoneDiffs[0] != (idscan.ZoneDiff{Field: "sex", MRZ: "F", Printed: "M"}) {
 		t.Errorf("zone diffs = %+v, want the sex alone", res.ZoneDiffs)
+	}
+}
+
+// A failed field is named with what its zones read. One the scan has no name
+// for (a specimen's document status) leaves none named, so it rejects.
+func TestResultNamesInvalidFields(t *testing.T) {
+	r := passport(t).reading()
+	for i := range r.fields {
+		if r.fields[i].FieldType == fieldDateOfBirth {
+			r.fields[i].ValidityStatus = new(checkFailed)
+			r.fields[i].ValueList = []textValue{{Source: sourceMRZ, Value: "2001-10-24"}, {Source: sourceVisual, Value: "?201-10-24"}}
+		}
+	}
+	res, err := r.result(1, idscan.ScanOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(res.FieldsInvalid, []string{"date_of_birth"}) {
+		t.Errorf("fields invalid = %v, want the date of birth", res.FieldsInvalid)
+	}
+	if want := []idscan.ZoneDiff{{Field: "date_of_birth", MRZ: "2001-10-24", Printed: "?201-10-24"}}; !slices.Equal(res.ZoneDiffs, want) {
+		t.Errorf("zone diffs = %+v, want %+v", res.ZoneDiffs, want)
+	}
+
+	r.fields = append(r.fields, textField{FieldType: 9999, Value: "SPECIMEN", ValidityStatus: new(checkFailed)})
+	if res, err = r.result(1, idscan.ScanOptions{}); err != nil || res.FieldsInvalid != nil || res.FieldsValid == nil || *res.FieldsValid {
+		t.Errorf("a specimen: %v, invalid %v, valid %v; want none named and not valid", err, res.FieldsInvalid, res.FieldsValid)
 	}
 }
 

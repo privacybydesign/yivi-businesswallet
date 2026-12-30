@@ -107,31 +107,42 @@ func registeredBSN(info disclosureInfo, policy privacy.BSNPolicy) string {
 
 // personalDataMatch holds the photographed document to the disclosed personal
 // data: another date of birth, or none disclosed, is another person
-// (DOCUMENT_MISMATCH); a date the scan did not read, or the same date with
-// another surname, is a mismatch a reviewer decides. A session without a
-// document photo has nothing to match.
-func personalDataMatch(sess session.Session, info disclosureInfo) (errorCode string, mismatch bool) {
+// (DOCUMENT_MISMATCH); a date or surname the scan did not read, or the same
+// date with another surname, is for a reviewer: every such doubt is in doubts.
+// A session without a document photo has nothing to match.
+func personalDataMatch(sess session.Session, info disclosureInfo) (errorCode string, doubts []session.ReviewReason) {
 	p := sess.Steps.DocumentPhoto
 	if p == nil {
-		return "", false
+		return "", nil
 	}
 	if p.Check == nil {
-		return errCodeDocMismatch, false
+		return errCodeDocMismatch, nil
 	}
 	scanned := p.Check.Document
 	registered := documentFromDisclosure(info)
 	born, ok := disclosedDate(registered.DateOfBirth)
 	if !ok {
-		return errCodeDocMismatch, false
+		return errCodeDocMismatch, nil
 	}
-	scannedBorn, ok := disclosedDate(scanned.DateOfBirth)
-	if !ok {
-		return "", true
+	scannedBorn, bornRead := disclosedDate(scanned.DateOfBirth)
+	if bornRead && !born.Equal(scannedBorn) {
+		return errCodeDocMismatch, nil
 	}
-	if !born.Equal(scannedBorn) {
-		return errCodeDocMismatch, false
+	surnameRead := strings.TrimSpace(scanned.Surname) != ""
+	var unread []string
+	if !surnameRead {
+		unread = append(unread, fieldSurname)
 	}
-	return "", !sameSurname(registered.LastName, scanned.Surname)
+	if !bornRead {
+		unread = append(unread, fieldDateOfBirth)
+	}
+	if len(unread) > 0 {
+		doubts = append(doubts, session.ReviewReason{Code: reasonDocumentHolderUnread, Fields: unread, ComparedWith: comparedPersonalData})
+	}
+	if surnameRead && !sameSurname(registered.LastName, scanned.Surname) {
+		doubts = append(doubts, session.ReviewReason{Code: reasonPersonalDataMismatch, Fields: []string{fieldSurname}, ComparedWith: comparedPersonalData})
+	}
+	return "", doubts
 }
 
 // sameSurname is whether a and b are one surname, written by the BRP and read

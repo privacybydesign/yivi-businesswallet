@@ -95,6 +95,8 @@ type requestStore interface {
 	Get(ctx context.Context, orgID, id uuid.UUID) (Request, error)
 	Reread(ctx context.Context, req Request) (Request, error)
 	ListDue(ctx context.Context, now time.Time, limit int) ([]Request, error)
+	ListWithoutReviewReasons(ctx context.Context, limit int) ([]Request, error)
+	FillReviewReasons(ctx context.Context, req Request, reasons []proofingprovider.ReviewReason) error
 	NextDeadline(ctx context.Context, now time.Time) (time.Time, error)
 	GetBySession(ctx context.Context, sessionID string) (Request, error)
 	GetByLinkToken(ctx context.Context, hash []byte) (Request, error)
@@ -1801,6 +1803,9 @@ func (s *Service) recordDecision(ctx context.Context, tenant proofingprovider.Te
 		return req, err
 	}
 	req.Status, req.AssuranceLevel, req.EIDASLevel, req.ErrorCode = next, res.AssuranceLevel, res.EIDASLevel, res.ErrorCode
+	if len(res.ReviewReasons) > 0 {
+		req.CheckReviewReasons = res.ReviewReasons
+	}
 	req.ProofedName = res.Name
 	req.Method = methodOr(res.Method, req.Method)
 	completedAt := s.now()

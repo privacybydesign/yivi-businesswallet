@@ -487,6 +487,9 @@ type requestResponse struct {
 	// FlowAlwaysReview is a request in review whose flow version sends every
 	// session to review.
 	FlowAlwaysReview bool `json:"flowAlwaysReview,omitempty"`
+	// CheckReviewReasons is every reason the engine sent a request in review
+	// there; absent otherwise.
+	CheckReviewReasons []proofingprovider.ReviewReason `json:"checkReviewReasons,omitempty"`
 	// FlowKind is what the session is for; a data request goes to review once
 	// the person is proven. DataExportUntil is until when an approved "see my
 	// data" request's data downloads.
@@ -506,6 +509,14 @@ func (r requestResponse) withDiplomas(diplomas []Diploma) requestResponse {
 	return r
 }
 
+// checkReviewReasons is why the engine sent req to review, while it waits there.
+func checkReviewReasons(req Request, now time.Time) []proofingprovider.ReviewReason {
+	if req.EffectiveStatus(now) != StatusNeedsReview {
+		return nil
+	}
+	return req.CheckReviewReasons
+}
+
 func newRequestResponse(req Request, now time.Time) requestResponse {
 	return requestResponse{
 		DiplomaMode: diplomaModeOf(req), Diplomas: []diplomaResponse{}, DiplomasUntil: diplomasUntil(req),
@@ -521,8 +532,9 @@ func newRequestResponse(req Request, now time.Time) requestResponse {
 		RequiredAssuranceLevel: req.RequiredAssuranceLevel,
 		LinkExpiresAt:          req.LinkExpiresAt, CreatedAt: req.CreatedAt, CompletedAt: req.CompletedAt,
 		PurgeAt: req.PurgeAt, PurgedAt: req.PurgedAt, ExpectedSubject: req.ExpectsSubject, Test: req.Test, DocumentScan: documentScanState(req),
-		AppDone:      req.appDone,
-		ReviewReason: req.ReviewReason, EmploymentReview: req.EmploymentReview, EmploymentReviewedAt: req.EmploymentReviewedAt,
+		AppDone:            req.appDone,
+		CheckReviewReasons: checkReviewReasons(req, now),
+		ReviewReason:       req.ReviewReason, EmploymentReview: req.EmploymentReview, EmploymentReviewedAt: req.EmploymentReviewedAt,
 		DiplomasReview: req.DiplomasReview, DiplomasReviewedAt: req.DiplomasReviewedAt,
 		UncheckedDiplomas: req.UncheckedDiplomas, UncheckedEmployment: req.UncheckedEmployment,
 		SealChecks: req.SealChecks,

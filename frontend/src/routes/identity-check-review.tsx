@@ -20,6 +20,7 @@ import {
   dutchNationalityLabel,
   registeredFacts,
   assuranceLevelLabel,
+  zoneFieldName,
   proofingErrorMessage,
   proofingMethodLabel,
   requestSubject,
@@ -32,7 +33,8 @@ import {
   automaticChecks,
   checkDecisionInput,
   checkDecisionProblems,
-  checkReviewReason,
+  checkReviewReasons,
+  checkReviewText,
   DEFAULT_REJECT_REASON,
   evidenceDocumentLabel,
   nextPart,
@@ -45,12 +47,12 @@ import type {
   CheckDecisionDraft,
   OwnReview,
   RejectReasonKey,
-  CheckReviewReason,
 } from "../lib/proofing-reviews";
-import { Button, Icon, Select, StatusText, TopBar } from "../ui";
-import { IdentityPhotos } from "./proofing-people";
+import { Button, Select, StatusText, TopBar } from "../ui";
+import { FindingsSection, PhotosSection } from "./document-evidence";
 import {
   BackToReviews,
+  WhyItWaits,
   ClosedNote,
   ReviewProgress,
   SessionDecisions,
@@ -63,10 +65,10 @@ import {
 } from "./proofing-review-parts";
 import { useAfterDecision } from "../lib/use-after-decision";
 
-const WARNING_ICON_SIZE = 18;
 // The colour of an automatic check's outcome.
 const OUTCOME_TONES = {
   passed: "green",
+  doubtful: "amber",
   failed: "red",
   notPerformed: "default",
 } as const;
@@ -85,7 +87,7 @@ export function IdentityCheckReview({
   target: ReviewTarget;
   request: ProofingRequest;
 }>): React.JSX.Element {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const formatWhen = useWhenFormatter();
   const me = useMeQuery();
   const waiting = request.status === "needs_review";
@@ -101,6 +103,15 @@ export function IdentityCheckReview({
       (isAdmin &&
         (request.status === "approved" || request.status === "rejected")));
   const result = useReviewResultQuery(target, request.id, readable);
+  const reasons = checkReviewReasons(
+    request,
+    result.data?.evidence.at(0)?.documentCheck,
+  );
+  const why = reasons.map((reason) =>
+    reason.code === "flow_always_review"
+      ? t("identityProofing.reviews.check.why.alwaysReview")
+      : checkReviewText(reason, i18n.language, t),
+  );
   const subject = requestSubject(request);
   const subtitle = [
     subject.name,
@@ -124,7 +135,15 @@ export function IdentityCheckReview({
       <div className="flex flex-wrap items-start gap-6 p-4 sm:p-8">
         <ReviewProgress request={request} className="basis-full" />
         <div className="flex min-w-0 flex-[1_1_34rem] flex-col gap-6">
-          {waiting && <WhyItWaits reason={checkReviewReason(request)} />}
+          {waiting && (
+            <WhyItWaits
+              reasons={
+                why.length > 0
+                  ? why
+                  : [t("identityProofing.reviews.check.why.body")]
+              }
+            />
+          )}
           {/* Neither approved nor rejected: no decision to list below. */}
           {!waiting &&
             request.status !== "approved" &&
@@ -135,6 +154,9 @@ export function IdentityCheckReview({
             except={waiting ? "identity" : undefined}
           />
           <ChipData request={request} result={result} />
+          {waiting && result.data && (
+            <FindingsSection reasons={reasons} result={result.data} />
+          )}
           {result.data && <PhotosSection result={result.data} />}
         </div>
         {waiting &&
@@ -149,57 +171,6 @@ export function IdentityCheckReview({
           ))}
       </div>
     </>
-  );
-}
-
-// The photos the flow captured, blurred until revealed: the reviewer compares
-// the face and the document themselves.
-function PhotosSection({
-  result,
-}: Readonly<{ result: ProofingResult }>): React.JSX.Element | null {
-  const { t } = useTranslation();
-  if (
-    !result.photo &&
-    !result.referencePhoto &&
-    !result.selfie &&
-    !result.documentImage &&
-    !result.documentImageBack
-  ) {
-    return null;
-  }
-  return (
-    <ReviewSection
-      id="check-review-photos"
-      title={t("identityProofing.reviews.check.photosTitle")}
-    >
-      <IdentityPhotos result={result} />
-    </ReviewSection>
-  );
-}
-
-// Why the check waits: the engine's, the flow's, or the wallet's own reason
-// when it held an approved check for review.
-function WhyItWaits({
-  reason,
-}: Readonly<{ reason: CheckReviewReason | undefined }>): React.JSX.Element {
-  const { t } = useTranslation();
-  return (
-    <section
-      aria-labelledby="review-why"
-      className="border-warning/40 bg-warning-bg text-warning-fg rounded-yivi flex gap-3 border px-[18px] py-4"
-    >
-      <Icon
-        name="warning"
-        size={WARNING_ICON_SIZE}
-        className="mt-0.5 shrink-0"
-      />
-      <div className="flex flex-col gap-1 text-[13.5px]">
-        <h2 id="review-why" className="text-[14px] font-semibold">
-          {t("identityProofing.reviews.check.why.title")}
-        </h2>
-        <p>{t(`identityProofing.reviews.check.why.${reason ?? "body"}`)}</p>
-      </div>
-    </section>
   );
 }
 
@@ -230,6 +201,7 @@ function AutomaticChecks({
 }: Readonly<{ result: Result }>): React.JSX.Element {
   const { t } = useTranslation();
   const checks = automaticChecks(result.data?.evidence.at(0));
+  const diffs = result.data?.zoneDiffs;
   return (
     <ReviewSection
       id="review-auto"
@@ -252,11 +224,59 @@ function AutomaticChecks({
                   {t(`identityProofing.reviews.check.auto.${check.key}`)}
                 </span>
                 <CheckOutcome check={check} />
+                {result.data && check.key === "documentFields" && (
+                  <FieldReadings
+                    fields={documentCheckOf(result.data)?.fieldsInvalid}
+                    diffs={diffs}
+                  />
+                )}
+                {result.data && check.key === "documentZones" && (
+                  <FieldReadings
+                    fields={documentCheckOf(result.data)?.zonesMismatch}
+                    diffs={diffs}
+                  />
+                )}
               </li>
             ))}
           </ul>
         ))}
     </ReviewSection>
+  );
+}
+
+function documentCheckOf(
+  result: ProofingResult,
+): ProofingResult["evidence"][number]["documentCheck"] {
+  return result.evidence.at(0)?.documentCheck;
+}
+
+// The fields a document check failed on, each with what the MRZ and the
+// printed text read when the result carries it.
+function FieldReadings({
+  fields = [],
+  diffs = [],
+}: Readonly<{
+  fields?: string[];
+  diffs?: ProofingResult["zoneDiffs"];
+}>): React.JSX.Element | null {
+  const { t } = useTranslation();
+  if (fields.length === 0) return null;
+  return (
+    <ul className={`${REVIEW_HINT} basis-full`}>
+      {fields.map((field) => {
+        const diff = diffs.find((d) => d.field === field);
+        return (
+          <li key={field} className="first-letter:uppercase">
+            {zoneFieldName(field, t)}
+            {diff &&
+              `: ${t("identityProofing.sessions.identity.zoneValues", {
+                mrz: diff.mrz || "—",
+                printed: diff.printed || "—",
+              })}`}
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 

@@ -9,7 +9,7 @@ import {
 } from "./identity-proofing";
 import {
   REJECT_REASONS,
-  addressReviewWhy,
+  addressReviewWhys,
   answerBy,
   nextPart,
   decidedParts,
@@ -21,7 +21,8 @@ import {
   checkDecisionProblems,
   closedAt,
   closedRequests,
-  employmentReviewWhy,
+  diplomasReviewWhys,
+  employmentReviewWhys,
   isAddressReview,
   ownReview,
   personName,
@@ -39,7 +40,12 @@ import {
   waitingOldestFirst,
   WALLET_REVIEW_REASONS,
   walletReviewReason,
-  checkReviewReason,
+  CHECK_REVIEW_CODES,
+  checkReviewReasons,
+  checkReviewText,
+  compareReadings,
+  reviewComparisons,
+  reviewReadings,
   reviewSteps,
 } from "./proofing-reviews";
 
@@ -441,6 +447,33 @@ describe("automaticChecks", () => {
     ]);
   });
 
+  it.each([
+    ["authentic", "passed"],
+    ["doubtful", "doubtful"],
+    ["fake", "failed"],
+    ["", "notPerformed"],
+  ] as const)(
+    "lists the document scan's own checks (verdict %s)",
+    (verdict, outcome) => {
+      expect(
+        automaticChecks({
+          type: "document_photo",
+          documentCheck: { verdict, fields: "valid", zones: "invalid" },
+        }),
+      ).toEqual([
+        { key: "documentGenuine", outcome },
+        { key: "documentFields", outcome: "passed" },
+        { key: "documentZones", outcome: "failed" },
+      ]);
+    },
+  );
+
+  it("shows a document scan it did not get as not performed", () => {
+    expect(
+      automaticChecks({ type: "document_photo", documentCheck: null }),
+    ).toEqual([{ key: "documentGenuine", outcome: "notPerformed" }]);
+  });
+
   it("leaves out what the engine did not report or words unknown", () => {
     expect(automaticChecks({ type: "document", liveness: "mystery" })).toEqual(
       [],
@@ -552,29 +585,97 @@ describe("step review whys", () => {
     }) as const;
 
   it("names the registered address on a flow that reviews every one", () => {
-    expect(addressReviewWhy({ address: at("registered") })).toBe(
+    expect(addressReviewWhys({ address: at("registered") })).toEqual([
       "addressAlways",
-    );
-    expect(addressReviewWhy({ address: at("registered_mismatch") })).toBe(
+    ]);
+    expect(addressReviewWhys({ address: at("registered_mismatch") })).toEqual([
       "addressMismatch",
+    ]);
+    expect(addressReviewWhys({ address: at("verified") })).toEqual(["address"]);
+    expect(addressReviewWhys({})).toEqual(["address"]);
+  });
+
+  it("tells the flow reviews every address next to the address's own reason", () => {
+    const addressMode = "always_review" as const;
+    expect(
+      addressReviewWhys({ addressMode, address: at("registered_mismatch") }),
+    ).toEqual(["addressMismatch", "addressAlways"]);
+    expect(addressReviewWhys({ addressMode, address: at("verified") })).toEqual(
+      ["address", "addressAlways"],
     );
-    expect(addressReviewWhy({ address: at("verified") })).toBe("address");
-    expect(addressReviewWhy({})).toBe("address");
+    expect(
+      addressReviewWhys({ addressMode, address: at("registered") }),
+    ).toEqual(["addressAlways"]);
+  });
+
+  it("tells a seal could not be checked, before the flow's rule", () => {
+    expect(
+      diplomasReviewWhys({ diplomaMode: "required", uncheckedDiplomas: 1 }),
+    ).toEqual(["sealUnchecked"]);
+    expect(
+      diplomasReviewWhys({
+        diplomaMode: "always_review",
+        uncheckedDiplomas: 1,
+      }),
+    ).toEqual(["sealUnchecked", "diplomasAlways"]);
+    expect(diplomasReviewWhys({ diplomaMode: "always_review" })).toEqual([
+      "diplomasAlways",
+    ]);
+    expect(
+      employmentReviewWhys({
+        employmentMode: "required",
+        uncheckedEmployment: true,
+      }),
+    ).toEqual(["sealUnchecked"]);
+    expect(
+      employmentReviewWhys({
+        employmentMode: "always_review",
+        uncheckedEmployment: true,
+      }),
+    ).toEqual(["sealUnchecked", "employmentAlways"]);
   });
 
   it("reads the statement's reason before the flow's", () => {
     expect(
-      employmentReviewWhy({
+      employmentReviewWhys({
         reviewReason: "current_benefit",
         employmentMode: "always_review",
       }),
-    ).toBe("current_benefit");
-    expect(employmentReviewWhy({ employmentMode: "always_review" })).toBe(
+    ).toEqual(["current_benefit", "employmentAlways"]);
+    expect(employmentReviewWhys({ employmentMode: "always_review" })).toEqual([
       "employmentAlways",
-    );
-    expect(employmentReviewWhy({ employmentMode: "required" })).toBe(
+    ]);
+    expect(employmentReviewWhys({ employmentMode: "required" })).toEqual([
       "no_current_employment",
-    );
+    ]);
+  });
+
+  it("lists everything on the statement that sends it to review", () => {
+    const relation = {
+      employer: "UWV",
+      payrollTaxNumber: "",
+      contractForm: "",
+      from: "2026-01-01",
+      to: "2026-12-01",
+    };
+    expect(
+      employmentReviewWhys({
+        reviewReason: "no_current_employment",
+        employmentMode: "required",
+        employment: {
+          statementDate: "2026-12-30",
+          employed: false,
+          relations: [
+            { ...relation, kind: "other_income" },
+            { ...relation, kind: "benefit" },
+          ],
+        },
+      }),
+    ).toEqual([
+      "no_current_employment",
+      "current_benefit",
+      "current_other_income",
+    ]);
   });
 
   it("has copy for every why in the list and on the review pages", () => {
@@ -583,6 +684,8 @@ describe("step review whys", () => {
       "addressMismatch",
       "addressAlways",
       "employmentAlways",
+      "diplomasAlways",
+      "sealUnchecked",
     ]) {
       expect(i18n.exists(`identityProofing.reviews.why.${why}`)).toBe(true);
     }
@@ -601,15 +704,193 @@ describe("step review whys", () => {
   });
 });
 
-describe("checkReviewReason", () => {
-  it("reads the flow's reason, else the engine's", () => {
-    expect(checkReviewReason({ flowAlwaysReview: true })).toBe("alwaysReview");
-    expect(checkReviewReason({ flowAlwaysReview: false })).toBeUndefined();
-    expect(checkReviewReason({})).toBeUndefined();
+describe("checkReviewReasons", () => {
+  it("lists every reason, the flow's rule last and once", () => {
+    const doubt = { code: "document_doubtful", score: 0.62 };
+    const always = { code: "flow_always_review" };
+    expect(checkReviewReasons({})).toEqual([]);
+    expect(checkReviewReasons({ flowAlwaysReview: true })).toEqual([always]);
+    expect(
+      checkReviewReasons({
+        flowAlwaysReview: true,
+        checkReviewReasons: [doubt, always],
+      }),
+    ).toEqual([doubt, always]);
+    expect(
+      checkReviewReasons({ checkReviewReasons: [{ code: "mystery" }] }),
+    ).toEqual([]);
   });
 
-  it("has copy for every reason in the list and on the review page", () => {
-    for (const reason of [...WALLET_REVIEW_REASONS, "alwaysReview"]) {
+  it("says what each reason is about", () => {
+    const text = (
+      reason: NonNullable<ProofingRequest["checkReviewReasons"]>[number],
+    ): string[] =>
+      checkReviewReasons({ checkReviewReasons: [reason] }).map((r) =>
+        checkReviewText(r, "en", t),
+      );
+    const fields = ["surname", "date_of_birth"];
+    expect(text({ code: "document_doubtful", score: 0.62 })).toEqual([
+      "The document scan is 62% sure the document is genuine; it takes 90% to approve it",
+    ]);
+    expect(text({ code: "document_zones_mismatch", fields })).toEqual([
+      "The MRZ and the printed text on the document differ: surname and date of birth",
+    ]);
+    expect(
+      text({ code: "document_fields_invalid", fields: ["date_of_birth"] }),
+    ).toEqual(["The document scan found an invalid value: date of birth"]);
+    expect(
+      text({
+        code: "document_holder_unread",
+        fields,
+        comparedWith: "personal_data",
+      }),
+    ).toEqual([
+      "Could not be compared with the registered data (BRP): surname and date of birth",
+    ]);
+    // A flow without the registered data never names the BRP.
+    expect(
+      text({
+        code: "document_holder_unread",
+        fields: ["surname"],
+        comparedWith: "document",
+      }),
+    ).toEqual([
+      "Could not be compared with the document shared from the Yivi app: surname",
+    ]);
+  });
+
+  it("tells how the two readings of a value relate", () => {
+    expect(compareReadings("JANSEN ANNA", "Jansen, Anna Maria")).toEqual({
+      relation: "mrzShorter",
+      missing: "Maria",
+    });
+    expect(compareReadings("VOORBEELDEN", "Voorbeeldenburg")).toEqual({
+      relation: "mrzShorter",
+      missing: "Voorbeeldenburg",
+    });
+    expect(
+      compareReadings("VANDERBERG ANNA", "van der Berg Anna Maria").missing,
+    ).toBe("Maria");
+    expect(compareReadings("JANSEN ANNA MARIA", "Jansen Anna")).toEqual({
+      relation: "printedShorter",
+      missing: "MARIA",
+    });
+    expect(compareReadings("DE VRIES", "de Vriés").relation).toBe("same");
+    expect(compareReadings("2001-10-24", "24 OCT ?201").relation).toBe(
+      "different",
+    );
+    expect(compareReadings("", "Jansen").relation).toBe("different");
+  });
+
+  it("reads the reasons off the scan for a check that kept none", () => {
+    const check = {
+      verdict: "authentic",
+      score: 0.98,
+      fields: "valid",
+      zones: "invalid",
+      zonesMismatch: ["surname"],
+    };
+    const zones = { code: "document_zones_mismatch", fields: ["surname"] };
+    expect(checkReviewReasons({}, check)).toEqual([zones]);
+    expect(checkReviewReasons({ flowAlwaysReview: true }, check)).toEqual([
+      zones,
+      { code: "flow_always_review" },
+    ]);
+    expect(
+      checkReviewReasons(
+        {},
+        {
+          verdict: "doubtful",
+          score: 0.62,
+          fields: "invalid",
+          zones: "valid",
+          fieldsInvalid: ["sex"],
+        },
+      ),
+    ).toEqual([
+      { code: "document_doubtful", score: 0.62 },
+      { code: "document_fields_invalid", fields: ["sex"] },
+    ]);
+    expect(
+      checkReviewReasons(
+        {},
+        { verdict: "doubtful", score: -1, fields: "valid", zones: "valid" },
+      ),
+    ).toEqual([{ code: "document_unchecked" }]);
+    // What was kept wins.
+    expect(
+      checkReviewReasons(
+        { checkReviewReasons: [{ code: "document_unchecked" }] },
+        check,
+      ),
+    ).toEqual([{ code: "document_unchecked" }]);
+  });
+
+  it("shows once what was read of each field a reason names", () => {
+    const reasons = checkReviewReasons({
+      checkReviewReasons: [
+        { code: "document_fields_invalid", fields: ["date_of_birth"] },
+        {
+          code: "document_zones_mismatch",
+          fields: ["date_of_birth", "surname", "personal_number"],
+        },
+        {
+          code: "document_holder_unread",
+          fields: ["given_names"],
+          comparedWith: "document",
+        },
+      ],
+    });
+    const birth = {
+      field: "date_of_birth",
+      mrz: "2001-10-24",
+      printed: "24 OCT ?201",
+    };
+    const surname = { field: "surname", mrz: "JANSEN", printed: "" };
+    expect(reviewReadings(reasons, [surname, birth])).toEqual([
+      { field: "date_of_birth", read: birth },
+      { field: "surname", read: surname },
+      // A BSN is named, its values never sent.
+      { field: "personal_number", read: undefined },
+    ]);
+    expect(reviewReadings(reasons, undefined)).toHaveLength(3);
+  });
+
+  it("shows both values of each field held against shared data", () => {
+    const reasons = checkReviewReasons({
+      checkReviewReasons: [
+        { code: "document_zones_mismatch", fields: ["sex"] },
+        {
+          code: "document_holder_unread",
+          fields: ["date_of_birth"],
+          comparedWith: "personal_data",
+        },
+        {
+          code: "personal_data_mismatch",
+          fields: ["surname"],
+          comparedWith: "personal_data",
+        },
+      ],
+    });
+    const surname = {
+      field: "surname",
+      document: "JANSEN",
+      compared: "de Vries",
+      comparedWith: "personal_data",
+    };
+    expect(reviewComparisons(reasons, [surname])).toEqual([
+      { field: "date_of_birth", read: undefined },
+      { field: "surname", read: surname },
+    ]);
+  });
+
+  it("has words for every reason without its details", () => {
+    for (const code of CHECK_REVIEW_CODES) {
+      expect(checkReviewText({ code }, "en", t)).not.toMatch(
+        /identityProofing|\{\{/,
+      );
+    }
+    for (const reason of WALLET_REVIEW_REASONS) {
       expect(i18n.exists(`identityProofing.reviews.why.${reason}`)).toBe(true);
       expect(i18n.exists(`identityProofing.reviews.check.why.${reason}`)).toBe(
         true,

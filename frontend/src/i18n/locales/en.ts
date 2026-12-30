@@ -1119,6 +1119,7 @@ export const en = {
       identity: {
         audited: "Opening a settled session is recorded in the audit log.",
         reveal: "Show",
+        enlargePhoto: "Enlarge {{name}}",
         revealPhoto: "Show {{name}}",
         conceal: "Hide",
         photo: "Document photo",
@@ -1158,6 +1159,7 @@ export const en = {
         zoneFields: {
           surname: "surname",
           given_names: "given names",
+          surname_and_given_names: "surname and given names",
           document_number: "document number",
           date_of_birth: "date of birth",
           date_of_expiry: "expiry date",
@@ -1601,7 +1603,22 @@ export const en = {
         unknown: "Proven",
       },
       why: {
-        identity: "Part of it is not signed or sourced",
+        identity: "The automatic checks could not approve it",
+        document_doubtful:
+          "The document scan is {{score}} sure the document is genuine; it takes {{needed}} to approve it",
+        document_unchecked:
+          "The document scan could not tell whether the document is genuine",
+        document_fields_invalid:
+          "The document scan found an invalid value: {{fields}}",
+        document_zones_mismatch:
+          "The MRZ and the printed text on the document differ: {{fields}}",
+        zonesDiffer: "The MRZ and the printed text on the document differ",
+        unreadRegistered:
+          "Could not be compared with the registered data (BRP): {{fields}}",
+        unreadShared:
+          "Could not be compared with the document shared from the Yivi app: {{fields}}",
+        personal_data_mismatch:
+          "The surname on the document differs from the registered one (BRP)",
         address: "Self-declared address, no register confirms it",
         addressMismatch: "Differs from the registered address (BRP)",
         data_access: "A reviewer approves every request to see data",
@@ -1612,6 +1629,7 @@ export const en = {
         addressAlways: "The flow sends every address to review",
         employmentAlways: "The flow sends every Verzekeringsbericht to review",
         diplomasAlways: "The flow sends the diplomas to review",
+        sealUnchecked: "The digital seal could not be checked at upload",
         current_other_income:
           "The Verzekeringsbericht lists other current income without hours worked",
       },
@@ -1645,13 +1663,46 @@ export const en = {
         other: "This request no longer waits for a decision.",
       },
       check: {
+        findings: {
+          title: "What to check",
+          hint: "Compare this with the photos below.",
+          printed: "Printed on the document",
+          mrz: "In the MRZ (the code strip)",
+          document: "On the document",
+          personal_data: "Registered (BRP)",
+          shared: "Shared from the Yivi app",
+          nothingRead: "Nothing read",
+          nothingShared: "Not available",
+          notShown: "The values are not shown here.",
+          authenticity: "Is the document genuine?",
+          uncheckedNote:
+            "The scan gave no score and no reason. Judge from the photo whether the document looks genuine.",
+          unnamed: "Data on the document",
+          unnamedNote: "The scan did not say which field.",
+          invalid: "The scan finds this value invalid.",
+          mismatch: "The printed text and the MRZ are not the same.",
+          otherThanRegistered:
+            "The document says something else than the registered data (BRP).",
+          notCompared: {
+            personal_data:
+              "This could not be compared with the registered data (BRP).",
+            shared:
+              "This could not be compared with the document shared from the Yivi app.",
+          },
+          same: "Only the spelling differs: capitals, accents, spaces or punctuation.",
+          mrzShorter: "Missing or cut off in the MRZ: {{missing}}.",
+          printedShorter:
+            "Missing or cut off in the printed text: {{missing}}.",
+          longName:
+            "That can happen with a long name, as the MRZ has limited room.",
+        },
         photosTitle: "Photos",
         title: "Review an identity check",
         why: {
           title: "Why this waits for you",
           alwaysReview:
             "This flow has a reviewer approve every identity proof. Look at the automatic checks below before you decide.",
-          body: "No signature or register vouches for part of this check, so a person has to check it.",
+          body: "The automatic checks could not approve this identity check by themselves. Look at their results below before you decide.",
           no_current_employment:
             "The identity is verified, but the Verzekeringsbericht lists no current job. Check the employment below.",
           current_benefit:
@@ -1662,6 +1713,10 @@ export const en = {
         auto: {
           title: "Checked automatically",
           none: "No automatic check was reported.",
+          documentGenuine: "The document is genuine",
+          documentFields: "The printed data is valid",
+          documentZones: "The MRZ matches the printed text",
+          doubtful: "Doubtful",
           chipGenuine: "The chip's data is genuine and unaltered",
           chipNotCopy: "The chip is not a copy",
           livePerson: "A live person, not a photo or video",

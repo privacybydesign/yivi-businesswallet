@@ -446,6 +446,9 @@ type Request struct {
 	// ReviewReason is why the kept statement went to review
 	// (Employment.reviewReason); "" for none.
 	ReviewReason string
+	// CheckReviewReasons is every reason the engine sent the identity check to
+	// review; nil until known (fillReviewReasons).
+	CheckReviewReasons []proofingprovider.ReviewReason
 	// EmploymentReview is the statement's review item; empty for none.
 	EmploymentReview ReviewState
 	// EmploymentReviewedAt is when it was decided or lapsed; nil while it waits.
@@ -1164,11 +1167,13 @@ func redactsDocumentPortrait(f proofingprovider.Flow) bool {
 }
 
 // redactsDocumentBSN reports whether f's document photo has its BSN covered:
-// only when the flow's "Black out the BSN" is on (BlurBSN), as the engine's
-// coversDocumentBSN. The scan service covers it on any document, Dutch or
+// when the flow's "Black out the BSN" is on (BlurBSN), as the engine's
+// coversDocumentBSN, or when the flow does not ask for the photo, which then
+// only a reviewer sees. The scan service covers it on any document, Dutch or
 // not.
 func redactsDocumentBSN(f proofingprovider.Flow) bool {
-	return f.BlurBSN != nil && *f.BlurBSN
+	asksPhoto := len(f.RequestedAttributes) == 0 || slices.Contains(f.RequestedAttributes, attributeDocumentImage)
+	return !asksPhoto || (f.BlurBSN != nil && *f.BlurBSN)
 }
 
 // flowCompletable reports whether a recipient can finish flow f with only the
