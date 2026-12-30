@@ -568,6 +568,51 @@ func TestAnAuthorizationWorksOnlyInTheBrowserThatStartedIt(t *testing.T) {
 	}
 }
 
+// The signing page may be framed by a customer's site, where no cookie comes back.
+func TestAnAuthorizationNeedsNoCookieFromAPageThatSendsItsKey(t *testing.T) {
+	b := newBench(t)
+	b.browser.Jar = nil
+	send := func(method, target, key string, out any) int {
+		t.Helper()
+		req, err := http.NewRequestWithContext(t.Context(), method, target, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Accept", "application/json")
+		req.Header.Set(browserbind.KeyHeader, key)
+		resp, err := b.browser.Do(req)
+		if err != nil {
+			t.Fatalf("%s %s: %v", method, target, err)
+		}
+		defer func() { _ = resp.Body.Close() }()
+		if err := json.NewDecoder(resp.Body).Decode(out); err != nil {
+			t.Fatalf("decode: %v", err)
+		}
+		return resp.StatusCode
+	}
+	const own, another = "browser-key-0123456789", "another-browser-key-0123456789"
+
+	var started authorizeStarted
+	send(http.MethodGet, b.client.AuthorizeURL(b.svc.BaseURL(), serviceParams(newPKCE(t))), own, &started)
+	page := b.svc.BaseURL() + "/authorizations/" + started.AuthorizationID
+
+	var view AuthorizationView
+	for _, key := range []string{another, ""} {
+		if code := send(http.MethodGet, page, key, &view); code != http.StatusNotFound {
+			t.Errorf("read with key %q = %d, want 404", key, code)
+		}
+		if code := send(http.MethodPost, page+"/cancel", key, &view); code != http.StatusNotFound {
+			t.Errorf("cancel with key %q = %d, want 404", key, code)
+		}
+	}
+	if code := send(http.MethodGet, page, own, &view); code != http.StatusOK || view.Status != StatusPending {
+		t.Errorf("own browser = %d %q, want it pending", code, view.Status)
+	}
+	if code := send(http.MethodPost, page+"/cancel", own, &view); code != http.StatusOK || view.Status != StatusDenied {
+		t.Errorf("own cancel = %d %q, want it denied", code, view.Status)
+	}
+}
+
 func TestAnAuthorizationExpires(t *testing.T) {
 	b := newBench(t)
 	id := b.pageID(b.authorize(serviceParams(newPKCE(t))))

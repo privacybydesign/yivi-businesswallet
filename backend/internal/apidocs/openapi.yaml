@@ -17030,6 +17030,14 @@ paths:
         `redirectUrl` is then `redirect_uri` carrying the error.
       security: []
       parameters:
+        - name: X-Yivi-Browser
+          in: header
+          schema:
+            type: string
+            minLength: 20
+          description: >-
+            A page's own random key, which ties the authorization to its browser. Without it
+            the browser gets a cookie for that, which does not work in another site's frame.
         - name: response_type
           in: query
           required: true
@@ -17300,6 +17308,14 @@ paths:
         schema:
           type: string
         description: The authorization's id, from the page the browser was redirected to.
+      - name: X-Yivi-Browser
+        in: header
+        schema:
+          type: string
+          minLength: 20
+        description: >-
+          The page's own random key, when it started the authorization with one. Without it
+          the browser's cookie is checked.
     get:
       tags: [yivi-csc]
       summary: Read an authorization (the authorization page)
@@ -17327,6 +17343,14 @@ paths:
         schema:
           type: string
         description: The authorization's id.
+      - name: X-Yivi-Browser
+        in: header
+        schema:
+          type: string
+          minLength: 20
+        description: >-
+          The page's own random key, when it started the authorization with one. Without it
+          the browser's cookie is checked.
     post:
       tags: [yivi-csc]
       summary: Cancel an authorization (the authorization page)

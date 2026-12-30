@@ -21,6 +21,13 @@ const (
 	cookieIDBytes = 8
 )
 
+// KeyHeader carries a page's own random key, which binds instead of a cookie: a
+// page another site frames gets no cookie back.
+const KeyHeader = "X-Yivi-Browser"
+
+// minKey is the shortest key taken: it has to be unguessable.
+const minKey = 20
+
 // ErrNoBrowser means the context did not come through Middleware.
 var ErrNoBrowser = errors.New("browserbind: no browser in the context")
 
@@ -38,12 +45,15 @@ func Middleware(next http.Handler) http.Handler {
 	})
 }
 
-// Bind gives the browser a cookie for session id and returns the hash to store
-// with it. Call it before the response is written.
+// Bind returns the hash to store with session id: of the key the page sent, or
+// else of a cookie it gives the browser. Call it before the response is written.
 func Bind(ctx context.Context, id string, ttl time.Duration) ([]byte, error) {
 	b, ok := ctx.Value(browserKey{}).(browser)
 	if !ok {
 		return nil, ErrNoBrowser
+	}
+	if key := b.r.Header.Get(KeyHeader); len(key) >= minKey {
+		return keyHash(id, key), nil
 	}
 	secret := rand.Text()
 	http.SetCookie(b.w, &http.Cookie{
@@ -65,12 +75,21 @@ func Matches(ctx context.Context, id string, bound []byte) bool {
 	if !ok {
 		return false
 	}
+	if subtle.ConstantTimeCompare(keyHash(id, b.r.Header.Get(KeyHeader)), bound) == 1 {
+		return true
+	}
 	c, err := b.r.Cookie(cookieName(id))
 	if err != nil {
 		return false
 	}
 	hash := sha256.Sum256([]byte(c.Value))
 	return subtle.ConstantTimeCompare(hash[:], bound) == 1
+}
+
+// keyHash has the session in it, so one browser's sessions cannot be told by it.
+func keyHash(id, key string) []byte {
+	hash := sha256.Sum256([]byte(id + key))
+	return hash[:]
 }
 
 func cookieName(id string) string {
