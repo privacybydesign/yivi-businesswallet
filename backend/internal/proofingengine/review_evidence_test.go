@@ -12,8 +12,8 @@ import (
 )
 
 // A reviewer sees the document's photo and what the scan read while the check
-// waits, though the flow releases neither; the decision ends that. A photo
-// whose BSN could not be covered stays withheld.
+// waits, though the flow releases neither; the decision drops both. A photo
+// the scan service did not black the BSN out on stays withheld.
 func TestReviewShowsTheDocumentUntilDecided(t *testing.T) {
 	blur := true
 	for name, tc := range map[string]struct {
@@ -21,8 +21,9 @@ func TestReviewShowsTheDocumentUntilDecided(t *testing.T) {
 		redacted bool
 		want     bool
 	}{
-		"photo as taken":      {nil, false, true},
-		"BSN blacked out":     {&blur, true, true},
+		"photo as taken":      {nil, false, false},
+		"BSN blacked out":     {nil, true, true},
+		"flow blacks out BSN": {&blur, true, true},
 		"BSN not blacked out": {&blur, false, false},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -34,7 +35,7 @@ func TestReviewShowsTheDocumentUntilDecided(t *testing.T) {
 			sess := inProgress("ps_1")
 			sess.Method, sess.Flow, sess.FlowVersion = session.MethodBrowser, "flow", 1
 			sess.ExpiresAt, sess.RequestedAttributes = time.Now().UTC().Add(time.Hour), fd.RequestedAttributes
-			s, _ := documentPhotoServer(sess, fd)
+			s, store := documentPhotoServer(sess, fd)
 			scan := authenticScan()
 			scan.Verdict, scan.Score = pp.DocumentDoubtful, new(0.62)
 			diffs := []pp.ZoneDiff{{Field: fieldSurname, MRZ: "JANSEN", Printed: "Janssen"}}
@@ -54,12 +55,12 @@ func TestReviewShowsTheDocumentUntilDecided(t *testing.T) {
 			if !slices.Equal(waiting.ZoneDiffs, diffs) {
 				t.Errorf("zone diffs %+v, want %+v", waiting.ZoneDiffs, diffs)
 			}
-			assertDecisionHidesDocument(t, s, sess)
+			assertDecisionDropsDocument(t, s, store, sess)
 		})
 	}
 }
 
-func assertDecisionHidesDocument(t *testing.T, s *Server, sess session.Session) {
+func assertDecisionDropsDocument(t *testing.T, s *Server, store *memSessions, sess session.Session) {
 	t.Helper()
 	ctx, tenant := context.Background(), pp.Tenant{ID: "org"}
 	if err := s.DecideReview(ctx, tenant, sess.ID, sess.Token, pp.ReviewDecision{Approve: true, Reason: "ok", Reviewer: "Rev"}); err != nil {
@@ -68,6 +69,44 @@ func assertDecisionHidesDocument(t *testing.T, s *Server, sess session.Session) 
 	decided, err := s.SessionIdentity(ctx, tenant, sess.ID, sess.Token)
 	if err != nil || decided.ReviewImage != nil || decided.DocumentImage != nil || decided.ZoneDiffs != nil {
 		t.Errorf("after the decision: %+v, %v; want no photo or values", decided, err)
+	}
+	stored, _ := store.Get("org", sess.ID)
+	if p := stored.Steps.DocumentPhoto; p == nil || p.Front.Image != "" || p.Check == nil || p.Check.ZoneDiffs != nil {
+		t.Errorf("stored after the decision: %+v; want the step without its photo and values", p)
+	}
+}
+
+// The reviewer sees the shared value also when the flow releases no data, and
+// the decision drops it.
+func TestReviewKeepsTheSharedValueUntilDecided(t *testing.T) {
+	ctx, tenant := context.Background(), pp.Tenant{ID: "org"}
+	fd := chipAndPhotoFlow
+	fd.RequestedAttributes = []string{attrOutcomeOnly}
+	sess := session.Session{
+		ID: "ps_yivi", TenantID: "org", Token: "tok-yivi", Status: session.StatusCreated, RequestedAttributes: fd.RequestedAttributes,
+		Method: session.MethodBiometricBoundLogin, Flow: "flow", FlowVersion: 1, ExpiresAt: time.Now().Add(time.Hour),
+	}
+	s, store := documentPhotoServer(sess, fd)
+	scan := authenticScan()
+	scan.Document.Surname, scan.Document.GivenNames = "", ""
+	if err := s.SubmitDocumentPhoto(ctx, tenant, sess.ID, sess.Token, pp.DocumentPhoto{
+		Front: pp.Image{Base64: checkerboardPNG(t), MimeType: "image/png"}, BSNRedacted: true, Check: scan,
+	}); err != nil {
+		t.Fatalf("SubmitDocumentPhoto = %v", err)
+	}
+	if _, err := s.SubmitReference(ctx, tenant, sess.ID, sess.Token, pp.Reference{Credential: "pbdf-staging.pbdf.passport", Attributes: map[string]string{
+		"country": "NLD", "firstName": "Anna", "lastName": "Jansen", "dateOfBirth": "1990-03-10",
+	}}); err != nil {
+		t.Fatalf("SubmitReference = %v", err)
+	}
+	waiting, err := s.SessionIdentity(ctx, tenant, sess.ID, sess.Token)
+	want := []pp.HolderDiff{{Field: fieldSurname, Compared: "Jansen", ComparedWith: comparedDocument}}
+	if err != nil || !slices.Equal(waiting.HolderDiffs, want) || waiting.FamilyName != "" {
+		t.Errorf("waiting: %+v (released surname %q), %v; want %+v and none released", waiting.HolderDiffs, waiting.FamilyName, err, want)
+	}
+	assertDecisionDropsDocument(t, s, store, sess)
+	if stored, _ := store.Get("org", sess.ID); stored.HolderDiffs != nil {
+		t.Errorf("stored after the decision: %+v, want none", stored.HolderDiffs)
 	}
 }
 
@@ -83,13 +122,13 @@ func TestHolderDiffs(t *testing.T) {
 		},
 		Steps: session.StepEvidence{DocumentPhoto: &session.DocumentPhotoStepEvidence{Check: &session.DocumentCheck{Document: session.ScannedDocument{Surname: "JANSEN"}}}},
 	}
-	surname := pp.HolderDiff{Field: fieldSurname, Document: "JANSEN", Compared: "de Vries", ComparedWith: comparedPersonalData}
-	born := pp.HolderDiff{Field: fieldDateOfBirth, Compared: "1990-03-10", ComparedWith: comparedPersonalData}
-	if got := holderDiffs(sess, info); !slices.Equal(got, []pp.HolderDiff{born, surname}) {
+	surname := session.HolderDiff{Field: fieldSurname, Document: "JANSEN", Compared: "de Vries", ComparedWith: comparedPersonalData}
+	born := session.HolderDiff{Field: fieldDateOfBirth, Compared: "1990-03-10", ComparedWith: comparedPersonalData}
+	if got := holderDiffs(sess, info); !slices.Equal(got, []session.HolderDiff{born, surname}) {
 		t.Errorf("holder diffs %+v", got)
 	}
 	sess.RequestedAttributes = []string{attrAgeOver}
-	if got := holderDiffs(sess, info); !slices.Equal(got, []pp.HolderDiff{surname}) {
+	if got := holderDiffs(sess, info); !slices.Equal(got, []session.HolderDiff{surname}) {
 		t.Errorf("under an age check: %+v, want the surname only", got)
 	}
 }

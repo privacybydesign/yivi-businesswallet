@@ -155,10 +155,9 @@ function ReviewBody({
     request.purgedAt === undefined &&
     (waiting || request.status === "approved" || request.status === "rejected");
   const result = useProofingRequestResultQuery(slug, request.id, readable);
-  const doubts = checkReviewReasons(
-    request,
-    result.data?.evidence.at(0)?.documentCheck,
-  ).filter((reason) => reason.code !== "flow_always_review");
+  const doubts = checkReviewReasons(request).filter(
+    (reason) => reason.code !== "flow_always_review",
+  );
   // The matches taken without a tick start ticked (matchTickedByDefault); the
   // reviewer unticks what must be kept and ticks any other of the person's. One
   // an automatic erasure deleted already stays ticked: it is gone.

@@ -1711,6 +1711,10 @@ export const nl: Translation<typeof en> = {
           authenticity: "Is het document echt?",
           uncheckedNote:
             "De scan gaf geen score en geen reden. Beoordeel op de foto of het document echt lijkt.",
+          onceApproved:
+            "Als je goedkeurt, wordt dit gebruikt: {{value}}. Wijs de controle af als dat niet is wat er op het document staat.",
+          expectedSubject:
+            "Deze controle is voor één bepaalde persoon. Als de gebruikte naam of geboortedatum niet van die persoon is, wordt de controle na je goedkeuring alsnog afgewezen.",
           unnamed: "Gegevens op het document",
           unnamedNote: "De scan gaf niet aan bij welk veld.",
           invalid: "De scan vindt deze waarde ongeldig.",

@@ -1677,6 +1677,10 @@ export const en = {
           authenticity: "Is the document genuine?",
           uncheckedNote:
             "The scan gave no score and no reason. Judge from the photo whether the document looks genuine.",
+          onceApproved:
+            "If you approve, this is used: {{value}}. Reject the check if that is not what the document says.",
+          expectedSubject:
+            "This check is for one specific person. If the name or date of birth used is not theirs, it is still rejected after you approve.",
           unnamed: "Data on the document",
           unnamedNote: "The scan did not say which field.",
           invalid: "The scan finds this value invalid.",

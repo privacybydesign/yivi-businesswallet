@@ -47,6 +47,7 @@ import {
   reviewComparisons,
   reviewReadings,
   reviewSteps,
+  valueOnceApproved,
 } from "./proofing-reviews";
 
 const t = i18n.getFixedT("en");
@@ -782,48 +783,34 @@ describe("checkReviewReasons", () => {
     expect(compareReadings("", "Jansen").relation).toBe("different");
   });
 
-  it("reads the reasons off the scan for a check that kept none", () => {
-    const check = {
-      verdict: "authentic",
-      score: 0.98,
-      fields: "valid",
-      zones: "invalid",
-      zonesMismatch: ["surname"],
+  it("tells the value an approval takes off a document photo", () => {
+    const photo = {
+      identity: { familyName: "JANSEN", birthDate: "2001-10-24" },
+      evidence: [{ type: "document_photo", expiryDate: "2031-07-14" }],
     };
-    const zones = { code: "document_zones_mismatch", fields: ["surname"] };
-    expect(checkReviewReasons({}, check)).toEqual([zones]);
-    expect(checkReviewReasons({ flowAlwaysReview: true }, check)).toEqual([
-      zones,
-      { code: "flow_always_review" },
-    ]);
+    expect(valueOnceApproved("surname", photo, t)).toBe("JANSEN");
+    expect(valueOnceApproved("date_of_birth", photo, t)).toBe("2001-10-24");
+    expect(valueOnceApproved("date_of_expiry", photo, t)).toBe("2031-07-14");
+    // Nothing released, or a value read off the chip or shared from Yivi.
+    expect(valueOnceApproved("sex", photo, t)).toBeUndefined();
     expect(
-      checkReviewReasons(
-        {},
-        {
-          verdict: "doubtful",
-          score: 0.62,
-          fields: "invalid",
-          zones: "valid",
-          fieldsInvalid: ["sex"],
-        },
-      ),
-    ).toEqual([
-      { code: "document_doubtful", score: 0.62 },
-      { code: "document_fields_invalid", fields: ["sex"] },
-    ]);
+      valueOnceApproved("surname", { ...photo, identity: undefined }, t),
+    ).toBeUndefined();
     expect(
-      checkReviewReasons(
-        {},
-        { verdict: "doubtful", score: -1, fields: "valid", zones: "valid" },
+      valueOnceApproved(
+        "surname",
+        { ...photo, evidence: [{ type: "emrtd" }] },
+        t,
       ),
-    ).toEqual([{ code: "document_unchecked" }]);
-    // What was kept wins.
+    ).toBeUndefined();
+    // An age check keeps the answer, not the date.
     expect(
-      checkReviewReasons(
-        { checkReviewReasons: [{ code: "document_unchecked" }] },
-        check,
+      valueOnceApproved(
+        "date_of_birth",
+        { ...photo, identity: { ageOver: { age: 18, over: true } } },
+        t,
       ),
-    ).toEqual([{ code: "document_unchecked" }]);
+    ).toMatch(/18.*: Yes/);
   });
 
   it("shows once what was read of each field a reason names", () => {

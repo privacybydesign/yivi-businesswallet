@@ -103,10 +103,7 @@ export function IdentityCheckReview({
       (isAdmin &&
         (request.status === "approved" || request.status === "rejected")));
   const result = useReviewResultQuery(target, request.id, readable);
-  const reasons = checkReviewReasons(
-    request,
-    result.data?.evidence.at(0)?.documentCheck,
-  );
+  const reasons = checkReviewReasons(request);
   const why = reasons.map((reason) =>
     reason.code === "flow_always_review"
       ? t("identityProofing.reviews.check.why.alwaysReview")
@@ -155,7 +152,11 @@ export function IdentityCheckReview({
           />
           <ChipData request={request} result={result} />
           {waiting && result.data && (
-            <FindingsSection reasons={reasons} result={result.data} />
+            <FindingsSection
+              reasons={reasons}
+              result={result.data}
+              expectedSubject={request.expectedSubject}
+            />
           )}
           {result.data && <PhotosSection result={result.data} />}
         </div>

@@ -11,6 +11,7 @@ import type {
 import type { TFunction } from "i18next";
 import {
   REVIEW_REASON_MAX_CHARS,
+  ageOverFact,
   documentKindOf,
   requestSubject,
   zoneFieldName,
@@ -493,47 +494,54 @@ function isKnownReason(
   return (CHECK_REVIEW_CODES as readonly string[]).includes(reason.code);
 }
 
-type DocumentCheck = Evidence["documentCheck"];
-
 // Every reason an identity check waits, the check's doubts before its flow's
-// rule. One that went to review before they were kept has them read off its
-// scan (check); none when neither says.
+// rule; none when none is known.
 export function checkReviewReasons(
   request: Pick<ProofingRequest, "flowAlwaysReview" | "checkReviewReasons">,
-  check?: DocumentCheck,
 ): CheckReviewReason[] {
-  const reasons =
-    request.checkReviewReasons?.filter(isKnownReason) ?? scanReasons(check);
+  const reasons = request.checkReviewReasons?.filter(isKnownReason) ?? [];
   const told = reasons.some((reason) => reason.code === "flow_always_review");
   return request.flowAlwaysReview === true && !told
     ? [...reasons, { code: "flow_always_review" }]
     : reasons;
 }
 
-// What the engine doubts about a scan (documentPhotoOutcome).
-function scanReasons(check: DocumentCheck): CheckReviewReason[] {
-  if (!check) return [];
-  const reasons: CheckReviewReason[] = [];
-  if (check.verdict !== "authentic") {
-    reasons.push(
-      check.verdict === "" || check.score === undefined || check.score < 0
-        ? { code: "document_unchecked" }
-        : { code: "document_doubtful", score: check.score },
-    );
+// What approving takes as field's value where the document photo is its only
+// source; undefined where the chip or the Yivi app gave it, or nothing is
+// released.
+export function valueOnceApproved(
+  field: string,
+  result: Pick<ProofingResult, "identity"> & {
+    evidence: Pick<Evidence, "type" | "expiryDate">[];
+  },
+  t: TFunction,
+): string | undefined {
+  const evidence = result.evidence.at(0);
+  if (evidence?.type !== "document_photo") return undefined;
+  const { identity } = result;
+  switch (field) {
+    case "surname":
+      return identity?.familyName || undefined;
+    case "given_names":
+      return identity?.givenName || undefined;
+    case "surname_and_given_names":
+      return (
+        [identity?.givenName, identity?.familyName].filter(Boolean).join(" ") ||
+        undefined
+      );
+    case "nationality_code":
+      return identity?.nationality || undefined;
+    case "date_of_expiry":
+      return evidence.expiryDate || undefined;
+    case "date_of_birth": {
+      const age = ageOverFact(identity, t);
+      return age
+        ? `${age.label}: ${age.value}`
+        : identity?.birthDate || undefined;
+    }
+    default:
+      return undefined;
   }
-  if (check.fields === "invalid") {
-    reasons.push({
-      code: "document_fields_invalid",
-      fields: check.fieldsInvalid ?? [],
-    });
-  }
-  if (check.zones === "invalid") {
-    reasons.push({
-      code: "document_zones_mismatch",
-      fields: check.zonesMismatch ?? [],
-    });
-  }
-  return reasons;
 }
 
 // The score from which ID Scan finds a document authentic

@@ -144,6 +144,7 @@ func (s *Server) acceptReference(ctx context.Context, sess session.Session, ref 
 	if sess.ReviewReasons = withFlowRule(doubts, fd); len(sess.ReviewReasons) > 0 {
 		decided = session.StatusNeedsReview
 		details[detailReason] = sess.ReviewReasons[0].Code
+		sess.HolderDiffs = holderDiffs(sess, info)
 	}
 
 	result := buildBoundLoginResult(sess, info, doc, s.disclosedPhoto(sess, ref.Photo, redaction), ageOver)
@@ -475,14 +476,14 @@ func addDocumentPhoto(result map[string]any, sess session.Session, docRedaction 
 // evidence takes docRedaction (heldForReview) in the same write: the BSN
 // covered in the document photo, and the selfie dropped unless kept.
 func (s *Server) boundLoginFinish(sess session.Session, to session.Status, errorCode string, result map[string]any, details map[string]any, docRedaction privacy.RedactionPolicy) (session.Session, bool) {
-	reviewReasons := sess.ReviewReasons
+	reviewReasons, compared := sess.ReviewReasons, sess.HolderDiffs
 	updated, err := s.sessions.Update(sess.TenantID, sess.ID, func(sess *session.Session) error {
 		if err := settleBoundLogin(sess, to, time.Now().UTC()); err != nil {
 			return err
 		}
 		sess.ErrorCode = errorCode
 		if to == session.StatusNeedsReview {
-			sess.ReviewReasons = reviewReasons
+			sess.ReviewReasons, sess.HolderDiffs = reviewReasons, compared
 		}
 		if result != nil {
 			sess.Result = result

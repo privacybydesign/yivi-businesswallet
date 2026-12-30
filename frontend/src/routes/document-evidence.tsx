@@ -7,6 +7,7 @@ import {
   compareReadings,
   reviewComparisons,
   reviewReadings,
+  valueOnceApproved,
 } from "../lib/proofing-reviews";
 import type { CheckReviewReason } from "../lib/proofing-reviews";
 import { IdentityPhotos } from "./proofing-people";
@@ -23,9 +24,12 @@ const NAME_FIELDS = new Set([
 export function FindingsSection({
   reasons,
   result,
+  expectedSubject = false,
 }: Readonly<{
   reasons: CheckReviewReason[];
   result: ProofingResult;
+  // The request is for one known person, matched once the check is approved.
+  expectedSubject?: boolean;
 }>): React.JSX.Element | null {
   const { t, i18n } = useTranslation();
   const authenticity = reasons.find(
@@ -58,7 +62,10 @@ export function FindingsSection({
     <ReviewSection
       id="check-review-findings"
       title={t("identityProofing.reviews.check.findings.title")}
-      hint={t("identityProofing.reviews.check.findings.hint")}
+      hint={
+        (result.documentImage ?? result.documentImageBack) &&
+        t("identityProofing.reviews.check.findings.hint")
+      }
     >
       <ul className="divide-line border-line divide-y border-t">
         {authenticity && (
@@ -102,6 +109,7 @@ export function FindingsSection({
               ]
             }
             note={read ? <ReadingNote field={field} read={read} /> : notShown}
+            onceApproved={valueOnceApproved(field, result, t)}
           />
         ))}
         {comparisons.map(({ field, read }) => {
@@ -142,6 +150,14 @@ export function FindingsSection({
           );
         })}
       </ul>
+      {expectedSubject &&
+        readings.some(
+          ({ field }) => valueOnceApproved(field, result, t) !== undefined,
+        ) && (
+          <p className={REVIEW_HINT}>
+            {t("identityProofing.reviews.check.findings.expectedSubject")}
+          </p>
+        )}
     </ReviewSection>
   );
 }
@@ -175,12 +191,15 @@ function Finding({
   problems,
   values = [],
   note,
+  onceApproved,
 }: Readonly<{
   title: string;
   problems: string[];
   values?: { label: string; value: string }[];
   note?: React.ReactNode;
+  onceApproved?: string;
 }>): React.JSX.Element {
+  const { t } = useTranslation();
   return (
     <li className="flex flex-col gap-2 py-3.5 text-[13.5px]">
       <div>
@@ -200,6 +219,13 @@ function Finding({
         </dl>
       )}
       <p className={`${REVIEW_HINT} empty:hidden`}>{note}</p>
+      {onceApproved !== undefined && (
+        <p>
+          {t("identityProofing.reviews.check.findings.onceApproved", {
+            value: onceApproved,
+          })}
+        </p>
+      )}
     </li>
   );
 }

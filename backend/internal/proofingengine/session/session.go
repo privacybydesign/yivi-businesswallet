@@ -138,6 +138,10 @@ type Session struct {
 	// that never did.
 	ReviewReasons []ReviewReason `json:"reviewReasons,omitempty"`
 
+	// HolderDiffs is what the review compares of the fields ReviewReasons name,
+	// whatever the flow releases: only while the session waits for it.
+	HolderDiffs []HolderDiff `json:"holderDiffs,omitempty"`
+
 	// Result is the released result, built once when the session finishes.
 	Result map[string]any `json:"result,omitempty"`
 
@@ -197,7 +201,7 @@ func (sess Session) ForStorage() Session {
 		sess.ReferencePhoto, sess.ReferencePhotoMime = "", ""
 	}
 	if sess.Status == StatusExpired || sess.Status == StatusCancelled {
-		sess.Steps = StepEvidence{}
+		sess.Steps, sess.HolderDiffs = StepEvidence{}, nil
 	}
 	return sess
 }
@@ -239,6 +243,15 @@ type ZoneDiff struct {
 	Field   string `json:"field"`
 	MRZ     string `json:"mrz"`
 	Printed string `json:"printed"`
+}
+
+// HolderDiff is a document field as the scan read it and as it was shared from
+// the Yivi app; ComparedWith as in ReviewReason.
+type HolderDiff struct {
+	Field        string `json:"field"`
+	Document     string `json:"document"`
+	Compared     string `json:"compared"`
+	ComparedWith string `json:"comparedWith"`
 }
 
 // DocumentCheck is a document scan service's result on the document photo:

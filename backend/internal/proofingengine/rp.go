@@ -749,10 +749,6 @@ func (s *Server) SessionIdentity(ctx context.Context, t pp.Tenant, id, token str
 	out.AgeOver = res.AgeOver
 	if d := res.Disclosure; d != nil {
 		out.DutchNationality = yesNo(d.Attributes[pp.AttributeDutchNationality])
-		info := disclosureInfo{Credential: d.Credential, Attributes: d.Attributes}
-		if sess.Status == session.StatusNeedsReview {
-			out.HolderDiffs = holderDiffs(sess, info)
-		}
 	}
 	out.Photo, out.Selfie, out.ReferencePhoto = res.Photo.image(), res.Selfie.image(), res.ReferencePhoto.image()
 	out.DocumentImage, out.DocumentImageBack = res.DocumentImage.image(), res.DocumentImageBack.image()
@@ -907,6 +903,7 @@ func (s *Server) DecideReview(ctx context.Context, t pp.Tenant, id, token string
 		sess.ErrorCode = errorCode
 		sess.Review = &session.ReviewDecision{Reviewer: reviewer, Reason: reason, DecidedAt: now}
 		dropFacePhotos(sess, bsnPolicy, redaction)
+		dropReviewEvidence(sess)
 		return nil
 	})
 	switch {

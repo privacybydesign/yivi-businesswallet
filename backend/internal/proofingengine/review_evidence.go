@@ -5,18 +5,24 @@ import (
 	pp "github.com/privacybydesign/yivi-businesswallet/backend/internal/proofingprovider"
 )
 
-// addReviewEvidence adds the document's photos and what the scan read to out
-// while sess waits for a reviewer, whatever its flow releases. They come from
-// the stored step, so the decision ends it, and the printed BSN is covered as
-// it was at submit (redactStoredDocumentPhoto).
+// addReviewEvidence adds the document's photos, what the scan read and what it
+// was compared with to out while sess waits for a reviewer, whatever its flow
+// releases. A photo comes only with its BSN blacked out by the scan service:
+// one stored before that was asked for every flow may show it.
 func addReviewEvidence(out *pp.Identity, sess session.Session) {
-	p := sess.Steps.DocumentPhoto
-	if sess.Status != session.StatusNeedsReview || p == nil {
+	if sess.Status != session.StatusNeedsReview {
 		return
 	}
-	out.ReviewImage = (&imageView{ImageBase64: p.Front.Image, MimeType: p.Front.MimeType}).image()
+	for _, d := range sess.HolderDiffs {
+		out.HolderDiffs = append(out.HolderDiffs, pp.HolderDiff(d))
+	}
+	p := sess.Steps.DocumentPhoto
+	if p == nil {
+		return
+	}
+	out.ReviewImage = reviewImage(p.Front)
 	if p.Back != nil {
-		out.ReviewImageBack = (&imageView{ImageBase64: p.Back.Image, MimeType: p.Back.MimeType}).image()
+		out.ReviewImageBack = reviewImage(*p.Back)
 	}
 	if p.Check == nil {
 		return
@@ -27,22 +33,50 @@ func addReviewEvidence(out *pp.Identity, sess session.Session) {
 	}
 }
 
+func reviewImage(side session.DocumentPhotoSide) *pp.Image {
+	if !side.BSNRedacted {
+		return nil
+	}
+	return (&imageView{ImageBase64: side.Image, MimeType: side.MimeType}).image()
+}
+
+// dropReviewEvidence drops what sess kept for its review alone; what its flow
+// releases is in the result.
+func dropReviewEvidence(sess *session.Session) {
+	sess.HolderDiffs = nil
+	p := sess.Steps.DocumentPhoto
+	if p == nil {
+		return
+	}
+	photo := *p
+	if !attrRequested(*sess, attrDocumentImage) {
+		photo.Front = session.DocumentPhotoSide{}
+		photo.Back = nil
+	}
+	if p.Check != nil {
+		check := *p.Check
+		check.ZoneDiffs = nil
+		photo.Check = &check
+	}
+	sess.Steps.DocumentPhoto = &photo
+}
+
 // holderDiffs is what the scan read and what info disclosed of each field
 // sess's review reasons compare. An age check withholds the date of birth.
-func holderDiffs(sess session.Session, info disclosureInfo) []pp.HolderDiff {
+func holderDiffs(sess session.Session, info disclosureInfo) []session.HolderDiff {
 	p := sess.Steps.DocumentPhoto
 	if p == nil || p.Check == nil {
 		return nil
 	}
 	scanned, shared := p.Check.Document, documentFromDisclosure(info)
 	withholdsBirth := len(sess.RequestedAttributes) > 0 && attrRequested(sess, attrAgeOver)
-	var out []pp.HolderDiff
+	var out []session.HolderDiff
 	for _, reason := range sess.ReviewReasons {
 		if reason.ComparedWith == "" {
 			continue
 		}
 		for _, field := range reason.Fields {
-			d := pp.HolderDiff{Field: field, ComparedWith: reason.ComparedWith}
+			d := session.HolderDiff{Field: field, ComparedWith: reason.ComparedWith}
 			switch {
 			case field == fieldSurname:
 				d.Document, d.Compared = scanned.Surname, shared.LastName
