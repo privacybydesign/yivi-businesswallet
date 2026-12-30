@@ -123,7 +123,8 @@ func (h *Handler) Register(mux *http.ServeMux) {
 // hands out its link to show in a frame, and does not ask on which site.
 func (h *Handler) PageHeaders(r *http.Request, header http.Header) {
 	token, ok := strings.CutPrefix(r.URL.Path, externalSignPagePrefix)
-	if ok && token != "" && !strings.Contains(token, "/") {
+	// Anything shorter is a page of an organization whose slug is "sign".
+	if ok && len(token) >= externalTokenBytes && !strings.Contains(token, "/") {
 		header.Set("Content-Security-Policy", "frame-ancestors *")
 	}
 }

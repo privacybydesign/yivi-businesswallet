@@ -175,12 +175,16 @@ func TestExternalSubjectNormalisesTheAddress(t *testing.T) {
 // The signing API hands out this page's link to show in a frame.
 func TestOnlyTheExternalSigningPageMayBeFramedAnywhere(t *testing.T) {
 	h := NewHandler(nil, nil, nil)
+	token := strings.Repeat("a", 43)
 	for path, want := range map[string]string{
-		ExternalSignPath("abc123"): "frame-ancestors *",
-		"/sign/":                   "",
-		"/sign/abc123/members":     "",
-		"/sign":                    "",
-		"/acme/signing":            "",
+		ExternalSignPath(token): "frame-ancestors *",
+		"/sign/":                "",
+		"/sign/" + token + "/x": "",
+		"/acme/signing":         "",
+		// Pages of an organization whose slug is "sign".
+		"/sign":                   "",
+		"/sign/members":           "",
+		"/sign/identity-proofing": "",
 	} {
 		header := http.Header{}
 		h.PageHeaders(httptest.NewRequest(http.MethodGet, path, nil), header)
