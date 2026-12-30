@@ -80,8 +80,9 @@ type verifier interface {
 // transaction_id, so the externally-minted transaction_id never becomes the
 // bearer the client presents to /claim. Defined in the consumer for testability.
 type presentations interface {
-	Create(ctx context.Context, transactionID string) (id string, err error)
+	Create(ctx context.Context, transactionID string, maxTTL time.Duration) (id string, err error)
 	TransactionID(ctx context.Context, id string) (string, error)
+	Consume(ctx context.Context, id string) error
 }
 
 type Service struct {
@@ -148,6 +149,10 @@ func vogAspectClaims(codes []string) []string {
 	return claims
 }
 
+// loginTTL caps a login session: the page itself stops waiting after two
+// minutes.
+const loginTTL = 3 * time.Minute
+
 func (s *Service) startPresentation(ctx context.Context, scope openid4vpverifier.Scope, claims ...string) (Session, error) {
 	sess, err := s.verifier.StartPresentation(ctx, scope, claims...)
 	if err != nil {
@@ -155,7 +160,11 @@ func (s *Service) startPresentation(ctx context.Context, scope openid4vpverifier
 	}
 	// The client polls / claims with this opaque id; the verifier's
 	// transaction_id stays server-side, resolved via the presentation store.
-	id, err := s.presentations.Create(ctx, sess.TransactionID)
+	var maxTTL time.Duration
+	if scope == openid4vpverifier.ScopeLogin {
+		maxTTL = loginTTL
+	}
+	id, err := s.presentations.Create(ctx, sess.TransactionID, maxTTL)
 	if err != nil {
 		return Session{}, fmt.Errorf("auth: start session: %w", err)
 	}
@@ -233,8 +242,12 @@ func (s *Service) Authenticate(ctx context.Context, id string) (user.User, strin
 		return user.User{}, "", err
 	}
 
-	// idempotencyKey = sha256(sessionID) makes a replayed /claim rotate this
-	// user's session row rather than mint a second one.
+	if err := s.presentations.Consume(ctx, id); err != nil {
+		if errors.Is(err, presentationstore.ErrNotFound) {
+			return user.User{}, "", errSessionNotFinished
+		}
+		return user.User{}, "", err
+	}
 	raw, err := s.sessions.Mint(ctx, u.ID, sha256.Sum256([]byte(id)))
 	if err != nil {
 		return user.User{}, "", err

@@ -67,7 +67,9 @@ function Purpose({
           {t("signing.authorize.link.title")}
         </Heading>
         <p className={`${HINT} mt-2 text-center`}>
-          {t("signing.authorize.link.choose")}
+          {authorization.source === AUTHORIZATION_SOURCE.mrtd
+            ? t("signing.authorize.link.document")
+            : t("signing.authorize.link.choose")}
         </p>
         <p className={`${HINT} mt-2 text-center`}>
           {t("signing.authorize.link.name")}

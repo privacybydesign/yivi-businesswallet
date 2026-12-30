@@ -43,7 +43,9 @@ The ceremony's two-ceremony model stands (the certificate must be known before t
 document hash exists), so a signer scans twice the first time and once per document
 after.
 
-1. **Link** (`scope=service`). The disclosure offers every source. Its token's
+1. **Link** (`scope=service`). The disclosure offers every source, but
+   only travel documents to a member with a verified name (`travel_document`): that
+   name came from one, and the certificate must carry it. Its token's
    `credentials/list` finds the person's credential or issues one: a key and a
    certificate with their name as `CN` (plus `givenName` and `surname`), valid a year
    (`CredentialValidity`), usable for signatures only.

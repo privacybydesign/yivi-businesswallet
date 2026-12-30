@@ -13,6 +13,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/privacybydesign/yivi-businesswallet/backend/internal/browserbind"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/database"
 )
 
@@ -30,41 +31,68 @@ func NewStore(db database.DB, ttl time.Duration) *Store {
 	return &Store{db: db, ttl: ttl}
 }
 
-// Create records a started presentation and returns the opaque id the client
-// polls / claims with. Only the id's hash is stored.
-func (s *Store) Create(ctx context.Context, transactionID string) (string, error) {
+// Create records a started presentation, tied to the browser in ctx, and returns
+// the opaque id that browser polls / claims with. Only the id's hash is stored.
+// It lives for the store's TTL, or maxTTL when that is shorter and not zero.
+func (s *Store) Create(ctx context.Context, transactionID string, maxTTL time.Duration) (string, error) {
 	raw, hash, err := newID()
 	if err != nil {
 		return "", fmt.Errorf("presentation: mint id: %w", err)
 	}
 
+	ttl := s.ttl
+	if maxTTL > 0 {
+		ttl = min(ttl, maxTTL)
+	}
+	browser, err := browserbind.Bind(ctx, raw, ttl)
+	if err != nil {
+		return "", fmt.Errorf("presentation: create: %w", err)
+	}
+
 	const q = `
-		INSERT INTO presentation_sessions (id_hash, transaction_id, expires_at)
-		VALUES ($1, $2, $3)`
-	expiresAt := time.Now().Add(s.ttl)
-	if _, err := s.db.Exec(ctx, q, hash[:], transactionID, expiresAt); err != nil {
+		INSERT INTO presentation_sessions (id_hash, transaction_id, expires_at, browser_hash)
+		VALUES ($1, $2, $3, $4)`
+	if _, err := s.db.Exec(ctx, q, hash[:], transactionID, time.Now().Add(ttl), browser); err != nil {
 		return "", fmt.Errorf("presentation: create: %w", err)
 	}
 	return raw, nil
 }
 
 // TransactionID resolves the client-facing id to the verifier transaction id,
-// returning ErrNotFound for an unknown or expired id.
+// returning ErrNotFound for an unknown or expired id, or another browser's.
 func (s *Store) TransactionID(ctx context.Context, id string) (string, error) {
 	hash := hashID(id)
 
 	const q = `
-		SELECT transaction_id
+		SELECT transaction_id, browser_hash
 		FROM presentation_sessions
 		WHERE id_hash = $1 AND expires_at > now()`
 	var transactionID string
-	if err := s.db.QueryRow(ctx, q, hash[:]).Scan(&transactionID); err != nil {
+	var browser []byte
+	if err := s.db.QueryRow(ctx, q, hash[:]).Scan(&transactionID, &browser); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return "", ErrNotFound
 		}
 		return "", fmt.Errorf("presentation: lookup: %w", err)
 	}
+	if !browserbind.Matches(ctx, id, browser) {
+		return "", ErrNotFound
+	}
 	return transactionID, nil
+}
+
+// Consume ends a presentation, so its id works once: ErrNotFound when it was
+// already consumed.
+func (s *Store) Consume(ctx context.Context, id string) error {
+	hash := hashID(id)
+	tag, err := s.db.Exec(ctx, `DELETE FROM presentation_sessions WHERE id_hash = $1`, hash[:])
+	if err != nil {
+		return fmt.Errorf("presentation: consume: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return nil
 }
 
 // DeleteExpired prunes expired rows in batch (mirrors session.Store).
