@@ -136,9 +136,12 @@ func (s *Service) externalSigner(ctx context.Context, token string) (externalSig
 	return ext, req, nil
 }
 
+// externalSignPagePrefix is the SPA route of an external signee's page, /sign/:token.
+const externalSignPagePrefix = "/sign/"
+
 // ExternalSignPath is the SPA route an external signee's invitation link points at.
 // It is exported so the notification adapter in cmd/api builds exactly the link the
 // ceremony redirects back to (resultURL), rather than a second spelling of it.
 func ExternalSignPath(token string) string {
-	return "/sign/" + url.PathEscape(token)
+	return externalSignPagePrefix + url.PathEscape(token)
 }

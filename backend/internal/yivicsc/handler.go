@@ -62,6 +62,15 @@ func (h *Handler) Register(mux *http.ServeMux) {
 	mux.Handle("POST /yivi-csc/authorizations/{id}/cancel", respond.HandlerFunc(h.cancelAuthorization))
 }
 
+// PageHeaders lets any site frame the authorization page: an external signee's
+// page, which may be framed anywhere, can send the browser on to it.
+func (h *Handler) PageHeaders(r *http.Request, header http.Header) {
+	id, ok := strings.CutPrefix(r.URL.Path, AuthorizePagePath)
+	if ok && id != "" && !strings.Contains(id, "/") {
+		header.Set("Content-Security-Policy", "frame-ancestors *")
+	}
+}
+
 func (h *Handler) info(w http.ResponseWriter, r *http.Request) error {
 	respond.JSON(w, r, http.StatusOK, h.svc.Info())
 	return nil

@@ -800,3 +800,20 @@ func TestSubjectKeySeparatesTheFamilies(t *testing.T) {
 		t.Error("the subject key must depend on the deployment's secret")
 	}
 }
+
+// An external signee's page may be framed by any site and can move on to this one.
+func TestOnlyTheAuthorizationPageMayBeFramedAnywhere(t *testing.T) {
+	h := NewHandler(nil)
+	for path, want := range map[string]string{
+		AuthorizePagePath + "abc123":   "frame-ancestors *",
+		AuthorizePagePath:              "",
+		AuthorizePagePath + "abc123/x": "",
+		"/signing/members":             "",
+	} {
+		header := http.Header{}
+		h.PageHeaders(httptest.NewRequest(http.MethodGet, path, nil), header)
+		if got := header.Get("Content-Security-Policy"); got != want {
+			t.Errorf("%s: CSP = %q, want %q", path, got, want)
+		}
+	}
+}

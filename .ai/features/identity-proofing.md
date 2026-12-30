@@ -1504,7 +1504,8 @@ SPA handler asks it for headers on each index fallback; on `/p/<token>` it sets
 origins, an unknown or throttled link, or a failed read (counted against the
 link's org's `hostedCallLimit`). Only where the API serves the SPA (`STATIC_DIR`); in
 dev Vite serves it without the header. Every other page is `'self'`, except the
-own scan page `/document-scan/<id>` (`*`: customers embed it). All pages also get
+own scan page `/document-scan/<id>` and an external signee's `/sign/<token>` and
+`/signing/authorize/<id>` (`*`: customers embed them). All pages also get
 a second CSP for what they may load and `Referrer-Policy: no-referrer`
 (`server/page_policy.go`), so the scan frame sets its own `referrerPolicy`.
 The page's outcomes, failures and errors are live regions (`role="alert"`

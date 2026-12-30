@@ -119,6 +119,15 @@ func (h *Handler) Register(mux *http.ServeMux) {
 	mux.Handle("POST /signing/external/{token}/decline", respond.HandlerFunc(h.externalDecline))
 }
 
+// PageHeaders lets any site frame an external signee's page: the signing API
+// hands out its link to show in a frame, and does not ask on which site.
+func (h *Handler) PageHeaders(r *http.Request, header http.Header) {
+	token, ok := strings.CutPrefix(r.URL.Path, externalSignPagePrefix)
+	if ok && token != "" && !strings.Contains(token, "/") {
+		header.Set("Content-Security-Policy", "frame-ancestors *")
+	}
+}
+
 // getAvailability reports whether a signing provider is configured for the org,
 // and whether the org can send the mail a new request depends on. Member-safe (no
 // secret), so members — who cannot read the admin-only CSC and e-mail settings —
