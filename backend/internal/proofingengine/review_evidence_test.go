@@ -110,29 +110,37 @@ func TestReviewKeepsTheSharedValueUntilDecided(t *testing.T) {
 	}
 }
 
-// Either decision drops what was read, also off a check that went to review
-// when its result still held it; what the flow asks for stays.
-func TestEitherDecisionDropsWhatWasRead(t *testing.T) {
+// Either decision drops what the flow does not ask for, and only that.
+func TestDecisionDropsOnlyWhatTheFlowDoesNotAsk(t *testing.T) {
 	ctx, tenant := context.Background(), pp.Tenant{ID: "org"}
 	for _, approve := range []bool{true, false} {
-		diffs := []session.ZoneDiff{{Field: fieldSurname, MRZ: "JANSEN", Printed: "Janssen"}}
-		sess := inProgress("ps_1")
-		sess.Method, sess.Flow, sess.FlowVersion, sess.Status = session.MethodBrowser, "flow", 1, session.StatusNeedsReview
-		sess.ExpiresAt, sess.RequestedAttributes = time.Now().UTC().Add(time.Hour), []string{attrDocument, attrDocumentImage}
-		sess.Steps.DocumentPhoto = &session.DocumentPhotoStepEvidence{
-			Front: session.DocumentPhotoSide{Image: "aW1n", MimeType: "image/png"}, Check: &session.DocumentCheck{ZoneDiffs: diffs, Document: session.ScannedDocument{Surname: "JANSEN"}},
-		}
-		sess.HolderDiffs = []session.HolderDiff{{Field: fieldSurname, Compared: "de Vries"}}
-		sess.Result = map[string]any{"document": documentInfo{LastName: "JANSEN"}, "documentZoneDiffs": diffs}
-		s, store := documentPhotoServer(sess, chipAndPhotoFlow)
-		if err := s.DecideReview(ctx, tenant, sess.ID, sess.Token, pp.ReviewDecision{Approve: approve, Reason: "ok", Reviewer: "Rev"}); err != nil {
-			t.Fatalf("DecideReview = %v", err)
-		}
-		stored, _ := store.Get("org", sess.ID)
-		_, kept := stored.Result["documentZoneDiffs"]
-		_, document := stored.Result["document"]
-		if p := stored.Steps.DocumentPhoto; kept || !document || stored.HolderDiffs != nil || p.Check.ZoneDiffs != nil || p.Check.Document != (session.ScannedDocument{}) || p.Front.Image == "" {
-			t.Errorf("approve %v: result %+v, holder %+v, step %+v; want only what the flow asks", approve, stored.Result, stored.HolderDiffs, p)
+		for requested, keeps := range map[string]struct{ data, photo bool }{
+			attrOutcomeOnly: {}, attrDocument: {data: true}, attrDocumentImage: {photo: true},
+		} {
+			sess := inProgress("ps_1")
+			sess.Method, sess.Flow, sess.FlowVersion, sess.Status = session.MethodBrowser, "flow", 1, session.StatusNeedsReview
+			sess.ExpiresAt, sess.RequestedAttributes = time.Now().UTC().Add(time.Hour), []string{requested}
+			sess.Steps.DocumentPhoto = &session.DocumentPhotoStepEvidence{
+				Front: session.DocumentPhotoSide{Image: "aW1n", MimeType: "image/png"},
+				Check: &session.DocumentCheck{
+					ZoneDiffs: []session.ZoneDiff{{Field: fieldSurname, MRZ: "JANSEN", Printed: "Janssen"}},
+					Document:  session.ScannedDocument{Surname: "JANSEN"},
+				},
+			}
+			sess.HolderDiffs = []session.HolderDiff{{Field: fieldSurname, Compared: "de Vries"}}
+			sess.Result = map[string]any{}
+			addDocumentCheck(sess.Result, sess)
+			s, store := documentPhotoServer(sess, chipAndPhotoFlow)
+			if err := s.DecideReview(ctx, tenant, sess.ID, sess.Token, pp.ReviewDecision{Approve: approve, Reason: "ok", Reviewer: "Rev"}); err != nil {
+				t.Fatalf("DecideReview = %v", err)
+			}
+			stored, _ := store.Get("org", sess.ID)
+			_, released := stored.Result["documentZoneDiffs"]
+			p := stored.Steps.DocumentPhoto
+			if released != keeps.data || (p.Check.ZoneDiffs != nil) != keeps.data || (p.Check.Document.Surname != "") != keeps.data ||
+				(p.Front.Image != "") != keeps.photo || stored.HolderDiffs != nil {
+				t.Errorf("%s, approve %v: result %+v, step %+v, holder %+v; want kept %+v", requested, approve, stored.Result, p, stored.HolderDiffs, keeps)
+			}
 		}
 	}
 }

@@ -1,8 +1,6 @@
 package proofingengine
 
 import (
-	"maps"
-
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/proofingengine/session"
 	pp "github.com/privacybydesign/yivi-businesswallet/backend/internal/proofingprovider"
 )
@@ -29,6 +27,7 @@ func addReviewEvidence(out *pp.Identity, sess session.Session) {
 	if p.Check == nil {
 		return
 	}
+	out.ZoneDiffs = nil
 	for _, d := range p.Check.ZoneDiffs {
 		out.ZoneDiffs = append(out.ZoneDiffs, pp.ZoneDiff(d))
 	}
@@ -45,9 +44,6 @@ func reviewImage(side session.DocumentPhotoSide) *pp.Image {
 // releases is in the result.
 func dropReviewEvidence(sess *session.Session) {
 	sess.HolderDiffs = nil
-	// Results held what the scan read too, before the review kept it alone.
-	sess.Result = maps.Clone(sess.Result)
-	delete(sess.Result, "documentZoneDiffs")
 	p := sess.Steps.DocumentPhoto
 	if p == nil {
 		return
@@ -57,7 +53,7 @@ func dropReviewEvidence(sess *session.Session) {
 		photo.Front = session.DocumentPhotoSide{}
 		photo.Back = nil
 	}
-	if p.Check != nil {
+	if p.Check != nil && !attrRequested(*sess, attrDocument) {
 		check := *p.Check
 		check.ZoneDiffs, check.Document = nil, session.ScannedDocument{}
 		photo.Check = &check

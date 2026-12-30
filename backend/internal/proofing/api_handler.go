@@ -776,7 +776,6 @@ func newAdminResultResponse(req Request, identity proofingprovider.Identity, now
 		if out.DocumentImageBack == nil {
 			out.DocumentImageBack = newAdminImage(identity.ReviewImageBack)
 		}
-		out.ZoneDiffs = identity.ZoneDiffs
 		for _, d := range identity.HolderDiffs {
 			out.HolderDiffs = append(out.HolderDiffs, adminHolderDiff(d))
 		}
@@ -784,14 +783,15 @@ func newAdminResultResponse(req Request, identity proofingprovider.Identity, now
 	if identity.Status == proofingprovider.StatusApproved || identity.Status == proofingprovider.StatusNeedsReview {
 		out.Selfie = newAdminImage(identity.Selfie)
 		out.ReferencePhoto = newAdminImage(identity.ReferencePhoto)
+		out.ZoneDiffs = identity.ZoneDiffs
 	}
 	return out
 }
 
 // adminResultResponse is the API's result as an admin reads it in the
 // wallet: for a check waiting for review also its identity, the document's
-// images, the selfie and what its fields were read as and compared with, and
-// for both the sender's reference photo.
+// images and the selfie, and for both the sender's reference photo and what
+// the document's zones read where they differ.
 type adminResultResponse struct {
 	apiResultResponse
 	// ReferencePhoto is the sender's own photo the selfie was matched
