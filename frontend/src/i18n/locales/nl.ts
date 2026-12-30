@@ -604,6 +604,8 @@ export const nl: Translation<typeof en> = {
         "Het webhook-endpoint bestaat niet meer: misschien heeft iemand het verwijderd. Laad de pagina opnieuw.",
       linkStarted: "Deze controle is al ergens anders geopend. Ga daar verder.",
       sessionOver: "Deze sessie is afgelopen. Start een nieuwe.",
+      yiviElsewhere:
+        "Deze controle is al open in een andere browser. Ga daar verder, of vraag om een nieuwe link.",
       deviceActive:
         "De Idem-app heeft deze sessie nog open: ga daar verder, of sluit hem eerst.",
       appFinished:
@@ -3896,6 +3898,8 @@ export const nl: Translation<typeof en> = {
     linkedToast: "Ondertekencertificaat gekoppeld.",
     linkFailedToast:
       "Het koppelen van het ondertekencertificaat is niet voltooid.",
+    linkMismatchToast:
+      "De naam die je hebt gedeeld is niet de naam van je account. Het ondertekencertificaat is daarom niet gekoppeld. Gebruik hetzelfde document waarmee je je hebt geïdentificeerd.",
     credentialLoadError: "Kon je ondertekencertificaat niet laden.",
     walletHint:
       "Je wordt doorgestuurd naar de ondertekenprovider om je te identificeren met je wallet-app en daarna teruggebracht.",
@@ -3937,6 +3941,8 @@ export const nl: Translation<typeof en> = {
     mailRequiredAction: "Open de e-mailinstellingen",
     noCredentialError:
       "Koppel een ondertekencertificaat voordat je ondertekent.",
+    credentialMismatchError:
+      "De naam op je ondertekencertificaat is niet de naam van je account. Koppel het opnieuw, met hetzelfde document waarmee je je hebt geïdentificeerd.",
     startError: "Kon het ondertekenen niet starten: {{message}}",
     tabToSign: "Te ondertekenen",
     tabNew: "Nieuw verzoek",
@@ -4140,6 +4146,8 @@ export const nl: Translation<typeof en> = {
         title: "Identificeer je om je ondertekencertificaat te krijgen",
         choose:
           "In de Yivi-app kies je wat je deelt: je paspoort, identiteitskaart of verblijfsvergunning, of je geregistreerde persoonsgegevens (BRP).",
+        document:
+          "In de Yivi-app deel je je paspoort, identiteitskaart of verblijfsvergunning.",
         name: "De naam die je deelt is de naam bij je handtekening.",
       },
       sign: {

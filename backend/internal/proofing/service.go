@@ -2,6 +2,8 @@ package proofing
 
 import (
 	"context"
+	"crypto/sha256"
+	"crypto/subtle"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -81,7 +83,8 @@ type requestStore interface {
 	Purge(ctx context.Context, req Request, endSession func(context.Context) error) error
 	Member(ctx context.Context, orgID, userID uuid.UUID) (Member, error)
 	RecordOutcome(ctx context.Context, req Request, sessionID string, status Status, res proofingprovider.Result) error
-	SetYiviTransaction(ctx context.Context, req Request, sessionID, transactionID string) error
+	SetYiviTransaction(ctx context.Context, req Request, sessionID, transactionID string, browser []byte) error
+	ClearYiviTransactions(ctx context.Context, req Request) error
 	SetDocumentScanTransaction(ctx context.Context, req Request, sessionID, transactionID string) error
 	MarkDocumentScanned(ctx context.Context, req Request, sessionID, transactionID string) error
 	RecordDocumentScanFailed(ctx context.Context, req Request, failure proofingprovider.DocumentScanFailure) error
@@ -2379,16 +2382,50 @@ type YiviStart struct {
 // disclosure of an on-screen Yivi request's passport or id-card and its photo,
 // and, when the request asks the address, the registered address if the
 // subject holds it.
-// The verifier's transaction stays on the request, server-side.
-func (s *Service) StartYivi(ctx context.Context, orgID, id uuid.UUID, requestedBy *uuid.UUID) (YiviStart, error) {
+// The verifier's transaction stays on the request, server-side, and belongs to
+// the browser that sent browserKey: only it can restart or finish it.
+func (s *Service) StartYivi(ctx context.Context, orgID, id uuid.UUID, requestedBy *uuid.UUID, browserKey string) (YiviStart, error) {
 	req, sess, err := s.yiviSession(ctx, orgID, id, requestedBy)
 	if err != nil {
 		return YiviStart{}, err
 	}
-	return s.startYivi(ctx, req, sess)
+	browser, err := yiviBrowserHash(req, browserKey)
+	if err != nil {
+		return YiviStart{}, err
+	}
+	return s.startYivi(ctx, req, sess, browser)
 }
 
-func (s *Service) startYivi(ctx context.Context, req Request, sess *ipsSession) (YiviStart, error) {
+// minBrowserKey is the shortest browser key taken: it has to be unguessable.
+const minBrowserKey = 20
+
+// yiviBrowserHash is what req keeps of a browser's key. The request is in it, so
+// one browser's requests cannot be told by it.
+func yiviBrowserHash(req Request, key string) ([]byte, error) {
+	if len(key) < minBrowserKey {
+		return nil, fmt.Errorf("%w: the browser key is missing or too short", ErrInvalidInput)
+	}
+	hash := sha256.Sum256([]byte(req.ID.String() + key))
+	return hash[:], nil
+}
+
+// checkYiviBrowser refuses a poll from another browser than the one that
+// started req's disclosure.
+func checkYiviBrowser(req Request, key string) error {
+	if len(req.yiviTransactions) == 0 {
+		return nil
+	}
+	browser, err := yiviBrowserHash(req, key)
+	if err != nil {
+		return err
+	}
+	if subtle.ConstantTimeCompare(browser, req.yiviBrowser) != 1 {
+		return ErrYiviElsewhere
+	}
+	return nil
+}
+
+func (s *Service) startYivi(ctx context.Context, req Request, sess *ipsSession, browser []byte) (YiviStart, error) {
 	f, err := s.sessionFlow(ctx, req)
 	if err != nil {
 		return YiviStart{}, err
@@ -2403,7 +2440,7 @@ func (s *Service) startYivi(ctx context.Context, req Request, sess *ipsSession) 
 	if err != nil {
 		return YiviStart{}, err
 	}
-	if err := s.requests.SetYiviTransaction(ctx, req, sess.ID, started.TransactionID); err != nil {
+	if err := s.requests.SetYiviTransaction(ctx, req, sess.ID, started.TransactionID, browser); err != nil {
 		return YiviStart{}, err
 	}
 	return YiviStart{WalletLink: started.WalletLink, ExpiresAt: sess.ExpiresAt}, nil
@@ -2456,22 +2493,19 @@ func yiviClaims(f proofingprovider.Flow) ([]string, error) {
 // subject has not finished in the Yivi app. The decision is recorded at once.
 // The photo and claims pass through and are not kept; a registered address is
 // kept sealed until the entered one is compared with it.
-func (s *Service) YiviDisclosure(ctx context.Context, orgID, id uuid.UUID, requestedBy *uuid.UUID) (proofingprovider.YiviDisclosure, error) {
+func (s *Service) YiviDisclosure(ctx context.Context, orgID, id uuid.UUID, requestedBy *uuid.UUID, browserKey string) (proofingprovider.YiviDisclosure, error) {
 	req, sess, err := s.yiviSession(ctx, orgID, id, requestedBy)
 	if err != nil {
+		return proofingprovider.YiviDisclosure{}, err
+	}
+	if err := checkYiviBrowser(req, browserKey); err != nil {
 		return proofingprovider.YiviDisclosure{}, err
 	}
 	return s.yiviDisclosure(ctx, req, sess)
 }
 
 func (s *Service) yiviDisclosure(ctx context.Context, req Request, sess *ipsSession) (proofingprovider.YiviDisclosure, error) {
-	if req.yiviTransactionID == "" {
-		return proofingprovider.YiviDisclosure{}, ErrDisclosurePending
-	}
-	presentation, err := s.verifier.Result(ctx, req.yiviTransactionID)
-	if errors.Is(err, openid4vpverifier.ErrPending) {
-		return proofingprovider.YiviDisclosure{}, ErrDisclosurePending
-	}
+	presentation, err := s.finishedPresentation(ctx, req)
 	if err != nil {
 		return proofingprovider.YiviDisclosure{}, err
 	}
@@ -2510,6 +2544,10 @@ func (s *Service) yiviDisclosure(ctx context.Context, req Request, sess *ipsSess
 	if err != nil {
 		return proofingprovider.YiviDisclosure{}, yiviStepError(err)
 	}
+	// Handed on: a refused one must not be read again in place of the retry.
+	if err := s.requests.ClearYiviTransactions(ctx, req); err != nil {
+		return proofingprovider.YiviDisclosure{}, err
+	}
 	req = s.reconcile(ctx, tenant, req)
 	if disclosure.OK && registered != nil {
 		if err := s.keepRegisteredAddress(ctx, req, *registered); err != nil {
@@ -2517,6 +2555,19 @@ func (s *Service) yiviDisclosure(ctx context.Context, req Request, sess *ipsSess
 		}
 	}
 	return disclosure, nil
+}
+
+// finishedPresentation is the newest of req's disclosures its subject finished,
+// ErrDisclosurePending while there is none. One that failed no longer counts once
+// a newer one waits.
+func (s *Service) finishedPresentation(ctx context.Context, req Request) (openid4vpverifier.Presentation, error) {
+	for i, id := range req.yiviTransactions {
+		presentation, err := s.verifier.Result(ctx, id)
+		if err == nil || (i == 0 && !errors.Is(err, openid4vpverifier.ErrPending)) {
+			return presentation, err
+		}
+	}
+	return openid4vpverifier.Presentation{}, ErrDisclosurePending
 }
 
 // disclosedIdentity is who the presentation discloses, as the engine reads a

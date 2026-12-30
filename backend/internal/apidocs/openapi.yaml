@@ -1171,9 +1171,9 @@ paths:
                 description: Response payload; shape depends on the endpoint.
         '400':
           $ref: '#/components/responses/BadRequest'
-  /api/v1/auth/session/{id}/claim:
+  /api/v1/auth/session/{sessionToken}/claim:
     parameters:
-      - name: id
+      - name: sessionToken
         in: path
         required: true
         schema:
@@ -1201,9 +1201,9 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '404':
           $ref: '#/components/responses/NotFound'
-  /api/v1/auth/session/{id}/status:
+  /api/v1/auth/session/{sessionToken}/status:
     parameters:
-      - name: id
+      - name: sessionToken
         in: path
         required: true
         schema:
@@ -7116,6 +7116,13 @@ paths:
         schema:
           type: string
         description: Request id, the UUID or the `ps_…` id the API and webhooks show.
+      - name: X-Yivi-Browser
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 20
+        description: The page's own random key. The disclosure belongs to the browser that started it; another one is refused (`yivi_elsewhere`).
     post:
       tags: [identity-proofing-internal]
       summary: Start an on-screen request's Yivi disclosure
@@ -7149,7 +7156,7 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          description: The request does not run in the Yivi app (`wrong_method`), or its session has ended (`session_over`).
+          description: The request does not run in the Yivi app (`wrong_method`), or its session has ended (`session_over`), or another browser runs its disclosure (`yivi_elsewhere`).
           content:
             application/json:
               schema:
@@ -7168,6 +7175,13 @@ paths:
         schema:
           type: string
         description: Request id, the UUID or the `ps_…` id the API and webhooks show.
+      - name: X-Yivi-Browser
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 20
+        description: The page's own random key. The disclosure belongs to the browser that started it; another one is refused (`yivi_elsewhere`).
     get:
       tags: [identity-proofing-internal]
       summary: Redeem an on-screen request's Yivi disclosure
@@ -7221,7 +7235,7 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          description: The request does not run in the Yivi app (`wrong_method`), or its session has ended (`session_over`). A disclosure finished before the flow's document photo answers 200 with `waitsForDocumentScan`, and is decided as the scan finishes.
+          description: The request does not run in the Yivi app (`wrong_method`), or its session has ended (`session_over`), or another browser runs its disclosure (`yivi_elsewhere`). A disclosure finished before the flow's document photo answers 200 with `waitsForDocumentScan`, and is decided as the scan finishes.
           content:
             application/json:
               schema:
@@ -12627,6 +12641,13 @@ paths:
         schema:
           type: string
         description: Opaque hosted-link token from the `hostedUrl` of a hosted proofing session.
+      - name: X-Yivi-Browser
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 20
+        description: The page's own random key. The disclosure belongs to the browser that started it; another one is refused (`yivi_elsewhere`).
     post:
       tags: [identity-proofing-internal]
       summary: Start the Yivi disclosure of a hosted link
@@ -12646,6 +12667,8 @@ paths:
                   value:
                     walletLink: openid4vp://?client_id=verifier.example.nl&request_uri=https%3A%2F%2Fverifier.example.nl%2Fr%2F8f3k
                     expiresAt: "2026-10-02T09:40:00Z"
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '403':
           $ref: '#/components/responses/ProofingForbidden'
         '404':
@@ -12653,7 +12676,7 @@ paths:
         '429':
           $ref: '#/components/responses/HostedTooManyRequests'
         '409':
-          description: The link does not run in the Yivi app (`wrong_method`) or its session has ended (`session_over`).
+          description: The link does not run in the Yivi app (`wrong_method`) or its session has ended (`session_over`), or another browser runs its disclosure (`yivi_elsewhere`).
           content:
             application/json:
               schema:
@@ -12666,6 +12689,13 @@ paths:
         schema:
           type: string
         description: Opaque hosted-link token from the `hostedUrl` of a hosted proofing session.
+      - name: X-Yivi-Browser
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 20
+        description: The page's own random key. The disclosure belongs to the browser that started it; another one is refused (`yivi_elsewhere`).
     get:
       tags: [identity-proofing-internal]
       summary: Poll the Yivi disclosure of a hosted link
@@ -12685,6 +12715,8 @@ paths:
                   value:
                     done: true
                     ok: true
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '403':
           $ref: '#/components/responses/ProofingForbidden'
         '404':
@@ -12698,7 +12730,7 @@ paths:
         '429':
           $ref: '#/components/responses/HostedTooManyRequests'
         '409':
-          description: The link does not run in the Yivi app (`wrong_method`), or its session has ended (`session_over`). A disclosure finished before the flow's document photo answers 200 with `waitsForDocumentScan`, and is decided as the scan finishes.
+          description: The link does not run in the Yivi app (`wrong_method`), or its session has ended (`session_over`), or another browser runs its disclosure (`yivi_elsewhere`). A disclosure finished before the flow's document photo answers 200 with `waitsForDocumentScan`, and is decided as the scan finishes.
           content:
             application/json:
               schema:
@@ -12836,9 +12868,9 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-  /api/v1/document-scans/{id}:
+  /api/v1/document-scans/{scanToken}:
     parameters:
-      - name: id
+      - name: scanToken
         in: path
         required: true
         schema:
@@ -12871,9 +12903,9 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-  /api/v1/document-scans/{id}/photos:
+  /api/v1/document-scans/{scanToken}/photos:
     parameters:
-      - name: id
+      - name: scanToken
         in: path
         required: true
         schema:
@@ -15238,7 +15270,7 @@ paths:
         '403':
           $ref: '#/components/responses/Forbidden'
         '409':
-          description: No credential linked, already signed, not your turn, or a signature is in progress.
+          description: No credential linked, or one that names someone else (`credential_mismatch`), already signed, not your turn, or a signature is in progress.
   /api/v1/orgs/{slug}/signing/requests/{id}/decline:
     parameters:
       - name: slug
@@ -17057,6 +17089,13 @@ paths:
           schema:
             type: string
           description: A short name for what is signed, shown to the signer.
+        - name: travel_document
+          in: query
+          schema:
+            type: boolean
+          description: >-
+            For `scope=service`: `true` leaves out the registered personal data (BRP), so
+            the signer identifies with a passport, identity card or residence permit.
       responses:
         '302':
           description: To the authorization page, or to `redirect_uri` with an OAuth error.
@@ -17253,9 +17292,9 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/YiviCscError'
-  /api/v1/yivi-csc/authorizations/{id}:
+  /api/v1/yivi-csc/authorizations/{authorizationToken}:
     parameters:
-      - name: id
+      - name: authorizationToken
         in: path
         required: true
         schema:
@@ -17267,9 +17306,9 @@ paths:
       description: >-
         What the authorization page shows, and its poll: `status` (`pending`, `approved`,
         `denied`), `purpose` (`link` or `sign`), the `walletLink` for the Yivi app while
-        pending, and once settled the `redirectUrl` the browser goes on to. Unauthenticated:
-        the unguessable id is the signer's whole authorization. 404 once it has expired
-        (five minutes).
+        pending, and once settled the `redirectUrl` the browser goes on to. No login:
+        the unguessable id works only in the browser that started the authorization. 404 in
+        any other, and once it has expired (five minutes).
       security: []
       responses:
         '200':
@@ -17280,9 +17319,9 @@ paths:
                 $ref: '#/components/schemas/YiviCscAuthorization'
         '404':
           $ref: '#/components/responses/NotFound'
-  /api/v1/yivi-csc/authorizations/{id}/cancel:
+  /api/v1/yivi-csc/authorizations/{authorizationToken}/cancel:
     parameters:
-      - name: id
+      - name: authorizationToken
         in: path
         required: true
         schema:
@@ -17518,9 +17557,9 @@ components:
           type: string
           enum: [mrtd, brp]
           description: >-
-            For `sign`: where the signer's certificate got its name, which is what they
-            must disclose again: a passport, identity card or residence permit (`mrtd`)
-            or the registered personal data (`brp`).
+            What the signer must disclose: a passport, identity card or residence permit
+            (`mrtd`) or the registered personal data (`brp`). For `sign` it is where their
+            certificate got its name; for `link` it is absent when they may choose.
         walletLink:
           type: string
           description: The OpenID4VP request for the Yivi app; only while pending.

@@ -270,6 +270,9 @@ var (
 	ErrWrongMethod = errors.New("proofing: the request does not run in the Yivi app")
 	// ErrSessionOver is a call on a request whose session can no longer run.
 	ErrSessionOver = errors.New("proofing: the request's session is over")
+	// ErrYiviElsewhere is a Yivi step from another browser than the one whose
+	// disclosure is running.
+	ErrYiviElsewhere = errors.New("proofing: the Yivi disclosure runs in another browser")
 	// ErrReferencePhotoRequired is a request on a flow that matches the face
 	// against the sender's own photo (flowNeedsReferencePhoto) sent without one:
 	// only the API can carry it.
@@ -466,10 +469,13 @@ type Request struct {
 	expectedBirthDate string
 	// session is the live the engine session, decrypted; nil when none is attached.
 	session *ipsSession
-	// yiviTransactionID is the verifier's transaction of a Yivi request's
-	// latest OpenID4VP disclosure; empty before one is started. Server-side
-	// only: it reads the disclosed claims.
-	yiviTransactionID string
+	// yiviTransactions are the verifier's transactions of a Yivi request's
+	// OpenID4VP disclosures, newest first; empty before one is started and once
+	// one was handed on. Server-side only: they read the disclosed claims.
+	yiviTransactions []string
+	// yiviBrowser is the hash of the key of the browser that started them; nil
+	// when the org's own server did (StartHeadless).
+	yiviBrowser []byte
 	// DocumentScan is whether the request's flow photographs the document,
 	// in the browser (stepDocumentPhoto), when it was sent; DocumentScannedAt
 	// when the photos reached the engine, nil before.

@@ -87,6 +87,7 @@ func (e *testEnv) signOut() {
 		e.t.Fatalf("cookiejar: %v", err)
 	}
 	e.client.Jar = jar
+	e.seedPresentation(disclosureToken)
 }
 
 func vogPath(token, action string) string {

@@ -50,7 +50,8 @@ then creates the request (so the session's minutes start there). Idem shows the
 vcmrtd QR and link; Yivi starts an **OpenID4VP** disclosure of the passport,
 ID card or residence permit at the hosted EUDI verifier, `EUDI_VERIFIER_URL` (`yivi/start`:
 `ScopeProofing`, the `openid4vp://` request shown as an `open.yivi.app` universal
-link and QR; the transaction id stays in `yivi_transaction_id`), and polls
+link and QR; the transaction id stays in `yivi_transaction_id`, tied to the browser by
+the key it sends in `X-Yivi-Browser`, and another browser is refused while it runs), and polls
 `yivi/disclosure`, which on DONE hands the claims to the engine
 (`SubmitReference`).
 - The disclosure decides the session: approved, or rejected

@@ -582,6 +582,8 @@ export const en = {
       linkStarted:
         "This check was already opened somewhere else. Carry on there.",
       sessionOver: "This session has ended. Start a new one.",
+      yiviElsewhere:
+        "This check is already open in another browser. Carry on there, or ask for a new link.",
       deviceActive:
         "The Idem app still has this session open: carry on there, or close it first.",
       appFinished: "The Idem app already did its part: carry on on this page.",
@@ -3821,6 +3823,8 @@ export const en = {
     relinkButton: "Re-link credential",
     linkedToast: "Signing credential linked.",
     linkFailedToast: "Linking the signing credential was not completed.",
+    linkMismatchToast:
+      "The name you shared is not the name on your account, so the signing credential was not linked. Use the same document you identified with.",
     credentialLoadError: "Could not load your signing credential.",
     walletHint:
       "You will be redirected to the signing provider to identify with your wallet app, then returned here.",
@@ -3861,6 +3865,8 @@ export const en = {
       "Signers are asked to sign by e-mail, and this organization has no e-mail delivery set up yet. Ask an administrator to set it up in the settings.",
     mailRequiredAction: "Open the e-mail settings",
     noCredentialError: "Link a signing credential before signing.",
+    credentialMismatchError:
+      "The name on your signing credential is not the name on your account. Link it again, with the same document you identified with.",
     startError: "Could not start signing: {{message}}",
     tabToSign: "To sign",
     tabNew: "New request",
@@ -4056,6 +4062,8 @@ export const en = {
         title: "Identify yourself to get your signing certificate",
         choose:
           "In the Yivi app you choose what to share: your passport, identity card or residence permit, or your registered personal data (BRP).",
+        document:
+          "In the Yivi app you share your passport, identity card or residence permit.",
         name: "The name you share is the name on your signature.",
       },
       sign: {

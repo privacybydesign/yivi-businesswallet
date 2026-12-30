@@ -1005,12 +1005,17 @@ type yiviStartResponse struct {
 	ExpiresAt  time.Time `json:"expiresAt"`
 }
 
+// yiviBrowserHeader carries the page's own random key, which ties a Yivi
+// disclosure to its browser. Not a cookie: an org may embed the page, and
+// browsers keep a cookie from an embedded one.
+const yiviBrowserHeader = "X-Yivi-Browser"
+
 func (h *Handler) startYivi(w http.ResponseWriter, r *http.Request) error {
 	id, requestedBy, err := sentRequestTarget(r)
 	if err != nil {
 		return err
 	}
-	started, err := h.service.StartYivi(r.Context(), orgFromRequest(r).ID, id, requestedBy)
+	started, err := h.service.StartYivi(r.Context(), orgFromRequest(r).ID, id, requestedBy, r.Header.Get(yiviBrowserHeader))
 	if err != nil {
 		return mapError(err)
 	}
@@ -1035,7 +1040,7 @@ func (h *Handler) yiviDisclosure(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	disclosure, err := h.service.YiviDisclosure(r.Context(), orgFromRequest(r).ID, id, requestedBy)
+	disclosure, err := h.service.YiviDisclosure(r.Context(), orgFromRequest(r).ID, id, requestedBy, r.Header.Get(yiviBrowserHeader))
 	return writeYiviDisclosure(w, r, disclosure, err)
 }
 
@@ -1227,6 +1232,7 @@ var errorResponses = []struct {
 	{ErrDeviceActive, respond.APIError{Status: http.StatusConflict, Code: "device_active", Message: "the Idem app still has this session open; carry on there"}},
 	{ErrAppFinished, respond.APIError{Status: http.StatusConflict, Code: "app_finished", Message: "the Idem app already did its part; carry on on this page"}},
 	{ErrSessionOver, respond.APIError{Status: http.StatusConflict, Code: "session_over", Message: "this session has ended"}},
+	{ErrYiviElsewhere, respond.APIError{Status: http.StatusConflict, Code: "yivi_elsewhere", Message: "this check is open in another browser; carry on there"}},
 	{ErrReviewLinkNotFound, respond.APIError{Status: http.StatusNotFound, Code: reviewLinkNotFoundCode, Message: "this review link is unknown or has expired"}},
 	{ErrNothingToReview, respond.APIError{Status: http.StatusConflict, Code: "nothing_to_review", Message: "nothing of this session waits for a review"}},
 	{ErrNotUnderReview, respond.APIError{Status: http.StatusConflict, Code: "not_under_review", Message: "this request is not under review"}},
