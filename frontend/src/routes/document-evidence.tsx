@@ -12,7 +12,11 @@ import type { CheckReviewReason } from "../lib/proofing-reviews";
 import { IdentityPhotos } from "./proofing-people";
 import { REVIEW_HINT, ReviewSection } from "./proofing-review-parts";
 
-const NAME_FIELDS = ["surname", "given_names", "surname_and_given_names"];
+const NAME_FIELDS = new Set([
+  "surname",
+  "given_names",
+  "surname_and_given_names",
+]);
 
 // What a reviewer checks against the photos: per doubt what is wrong, both
 // values with where each comes from, and how they differ.
@@ -160,7 +164,7 @@ function ReadingNote({
     <>
       {t(`identityProofing.reviews.check.findings.${relation}`, { missing })}
       {relation === "mrzShorter" &&
-        NAME_FIELDS.includes(field) &&
+        NAME_FIELDS.has(field) &&
         ` ${t("identityProofing.reviews.check.findings.longName")}`}
     </>
   );

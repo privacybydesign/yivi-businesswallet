@@ -54,14 +54,20 @@ func TestReviewShowsTheDocumentUntilDecided(t *testing.T) {
 			if !slices.Equal(waiting.ZoneDiffs, diffs) {
 				t.Errorf("zone diffs %+v, want %+v", waiting.ZoneDiffs, diffs)
 			}
-			if err := s.DecideReview(ctx, tenant, sess.ID, sess.Token, pp.ReviewDecision{Approve: true, Reason: "ok", Reviewer: "Rev"}); err != nil {
-				t.Fatalf("DecideReview = %v", err)
-			}
-			decided, err := s.SessionIdentity(ctx, tenant, sess.ID, sess.Token)
-			if err != nil || decided.ReviewImage != nil || decided.DocumentImage != nil || decided.ZoneDiffs != nil {
-				t.Errorf("after the decision: %+v, %v; want no photo or values", decided, err)
-			}
+			assertDecisionHidesDocument(t, s, sess)
 		})
+	}
+}
+
+func assertDecisionHidesDocument(t *testing.T, s *Server, sess session.Session) {
+	t.Helper()
+	ctx, tenant := context.Background(), pp.Tenant{ID: "org"}
+	if err := s.DecideReview(ctx, tenant, sess.ID, sess.Token, pp.ReviewDecision{Approve: true, Reason: "ok", Reviewer: "Rev"}); err != nil {
+		t.Fatalf("DecideReview = %v", err)
+	}
+	decided, err := s.SessionIdentity(ctx, tenant, sess.ID, sess.Token)
+	if err != nil || decided.ReviewImage != nil || decided.DocumentImage != nil || decided.ZoneDiffs != nil {
+		t.Errorf("after the decision: %+v, %v; want no photo or values", decided, err)
 	}
 }
 

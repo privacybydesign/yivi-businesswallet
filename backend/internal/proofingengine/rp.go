@@ -434,15 +434,7 @@ func (s *Server) SessionStatus(ctx context.Context, t pp.Tenant, id, token strin
 		return pp.Result{}, err
 	}
 	res := pp.Result{Status: out.Status, ErrorCode: out.ErrorCode, CompletedAt: out.CompletedAt, ExpiresAt: sess.ExpiresAt}
-	if sess.Status == session.StatusNeedsReview {
-		reasons := sess.ReviewReasons
-		if len(reasons) == 0 { // Sent to review before they were kept.
-			_, reasons = documentPhotoOutcome(sess, "")
-		}
-		for _, r := range reasons {
-			res.ReviewReasons = append(res.ReviewReasons, pp.ReviewReason(r))
-		}
-	}
+	res.ReviewReasons = reviewReasonsOf(sess)
 	fd, err := s.idemFlow(ctx, sess)
 	if err != nil {
 		return pp.Result{}, fmt.Errorf("proofingengine: session status: %w", err)
@@ -475,6 +467,23 @@ func (s *Server) SessionStatus(ctx context.Context, t pp.Tenant, id, token strin
 		res.AssuranceLevel, res.EIDASLevel = out.Assurance.Level, out.Assurance.EIDASLevel
 	}
 	return res, nil
+}
+
+// reviewReasonsOf is why sess waits for review, nil when it does not. For one
+// sent there before its reasons were kept, those of its stored scan.
+func reviewReasonsOf(sess session.Session) []pp.ReviewReason {
+	if sess.Status != session.StatusNeedsReview {
+		return nil
+	}
+	reasons := sess.ReviewReasons
+	if len(reasons) == 0 {
+		_, reasons = documentPhotoOutcome(sess, "")
+	}
+	var out []pp.ReviewReason
+	for _, r := range reasons {
+		out = append(out, pp.ReviewReason(r))
+	}
+	return out
 }
 
 // idemFlow is the flow of a running Idem session, nil for any other session.

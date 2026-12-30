@@ -293,6 +293,18 @@ func submitPhotoOnly(t *testing.T, photoOnly flow.FlowDefinition, scan pp.Docume
 	return stored
 }
 
+// The result names the fields that differ, never what was read.
+func assertNamesScanFields(t *testing.T, stored session.Session, scan pp.DocumentCheck) {
+	t.Helper()
+	check, _ := stored.Result["documentCheck"].(documentCheckInfo)
+	if !slices.Equal(check.ZonesMismatch, scan.ZonesMismatch) {
+		t.Errorf("zones mismatch %v, want %v", check.ZonesMismatch, scan.ZonesMismatch)
+	}
+	if !slices.Equal(check.FieldsInvalid, scan.FieldsInvalid) {
+		t.Errorf("fields invalid %v, want %v", check.FieldsInvalid, scan.FieldsInvalid)
+	}
+}
+
 // A flow of the document photo alone has no app to submit it: the scan
 // decides the session. A fake document, or a field that failed its check on
 // one not found authentic, rejects it, as does an expired one (what it read is the session's
@@ -354,12 +366,7 @@ func TestDocumentPhotoOnlyFlowDecidedByPhoto(t *testing.T) {
 			if got := reasonsText(stored.ReviewReasons); got != tc.review {
 				t.Errorf("review reasons %q, want %q", got, tc.review)
 			}
-			// The result names the fields that differ, never what was read.
-			if check, _ := stored.Result["documentCheck"].(documentCheckInfo); !slices.Equal(check.ZonesMismatch, scan.ZonesMismatch) {
-				t.Errorf("zones mismatch %v, want %v", check.ZonesMismatch, scan.ZonesMismatch)
-			} else if !slices.Equal(check.FieldsInvalid, scan.FieldsInvalid) {
-				t.Errorf("fields invalid %v, want %v", check.FieldsInvalid, scan.FieldsInvalid)
-			}
+			assertNamesScanFields(t, stored, scan)
 		})
 	}
 

@@ -582,30 +582,34 @@ func (s *RequestStore) ListDue(ctx context.Context, now time.Time, limit int) ([
 		SELECT ` + requestColumns + requestFrom + `
 		WHERE r.id IN (SELECT id FROM leased)
 		ORDER BY r.ips_session_expires_at`
-	rows, err := s.db.Query(ctx, query, now, limit, deadlineRetry.Seconds())
+	return s.listReadable(ctx, "due requests", query, now, limit, deadlineRetry.Seconds())
+}
+
+// listReadable returns the requests query selects; what names them in an error.
+// A row whose seal does not open cannot be reconciled: logged and skipped, as
+// ListPurgeDue does, so it does not fail the rows read with it.
+func (s *RequestStore) listReadable(ctx context.Context, what, query string, args ...any) ([]Request, error) {
+	rows, err := s.db.Query(ctx, query, args...)
 	if err != nil {
-		return nil, fmt.Errorf("proofing: list due requests: %w", err)
+		return nil, fmt.Errorf("proofing: list %s: %w", what, err)
 	}
 	defer rows.Close()
 	out := []Request{}
 	for rows.Next() {
 		req, err := s.scanRequest(rows)
-		// A row whose seal does not open cannot be reconciled: logged and
-		// skipped, as ListPurgeDue does, so it does not fail the rows leased
-		// with it. Its lease brings it back, logged again.
 		var bad *unreadableRequestError
 		if errors.As(err, &bad) {
-			slog.ErrorContext(ctx, "identity proofing: cannot open request at its deadline",
+			slog.ErrorContext(ctx, "identity proofing: cannot open request", slog.String("list", what),
 				slog.String("request_id", bad.id.String()), slog.Any("error", bad.err))
 			continue
 		}
 		if err != nil {
-			return nil, fmt.Errorf("proofing: scan due request: %w", err)
+			return nil, fmt.Errorf("proofing: scan %s: %w", what, err)
 		}
 		out = append(out, req)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("proofing: list due requests: %w", err)
+		return nil, fmt.Errorf("proofing: list %s: %w", what, err)
 	}
 	return out, nil
 }
@@ -613,32 +617,9 @@ func (s *RequestStore) ListDue(ctx context.Context, now time.Time, limit int) ([
 // ListWithoutReviewReasons returns up to limit requests, across every org, that
 // wait in the engine's review without its reasons: from before they were kept.
 func (s *RequestStore) ListWithoutReviewReasons(ctx context.Context, limit int) ([]Request, error) {
-	rows, err := s.db.Query(ctx, `SELECT `+requestColumns+requestFrom+`
+	return s.listReadable(ctx, "requests without review reasons", `SELECT `+requestColumns+requestFrom+`
 		WHERE `+openReviewWhere+` AND r.ips_session_id IS NOT NULL AND r.check_review_reasons IS NULL
 		ORDER BY r.completed_at DESC LIMIT $1`, limit)
-	if err != nil {
-		return nil, fmt.Errorf("proofing: list requests without review reasons: %w", err)
-	}
-	defer rows.Close()
-	out := []Request{}
-	for rows.Next() {
-		req, err := s.scanRequest(rows)
-		// Logged and skipped, as in ListDue.
-		var bad *unreadableRequestError
-		if errors.As(err, &bad) {
-			slog.ErrorContext(ctx, "identity proofing: cannot open request without review reasons",
-				slog.String("request_id", bad.id.String()), slog.Any("error", bad.err))
-			continue
-		}
-		if err != nil {
-			return nil, fmt.Errorf("proofing: scan request without review reasons: %w", err)
-		}
-		out = append(out, req)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("proofing: list requests without review reasons: %w", err)
-	}
-	return out, nil
 }
 
 // FillReviewReasons keeps reasons for a request still waiting without any; an
