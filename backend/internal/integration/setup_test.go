@@ -325,7 +325,6 @@ func newTestEnv(t *testing.T, mode presenterMode, platformAdmins ...string) *tes
 	}
 	env.seedPresentation(disclosureToken)
 	return env
-
 }
 
 func (e *testEnv) do(method, path string, body io.Reader) *http.Response {
