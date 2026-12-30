@@ -44,15 +44,22 @@ type spaHandler struct {
 	indexPath  string
 	// pageHeaderers set headers on the index document per client-side route.
 	pageHeaderers []PageHeaderer
+	// contentPolicy is sent on every index document, next to its frame policy.
+	contentPolicy string
 	// gzipped holds each hashed asset compressed once, by request path.
 	gzipped *sync.Map
 }
 
 func newSPAHandler(staticPath string, pageHeaderers []PageHeaderer) spaHandler {
-	return spaHandler{staticPath: staticPath, indexPath: spaIndex, pageHeaderers: pageHeaderers, gzipped: &sync.Map{}}
+	return spaHandler{
+		staticPath: staticPath, indexPath: spaIndex, pageHeaderers: pageHeaderers,
+		contentPolicy: contentPolicy(filepath.Join(staticPath, spaIndex)), gzipped: &sync.Map{},
+	}
 }
 
 func (h spaHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set(headerReferrerPolicy, noReferrer)
+
 	// The joined path is only used to decide whether a matching file exists; it
 	// is never served from directly. Every actual read below re-derives from
 	// r.URL.Path through http.ServeFile / http.FileServer(http.Dir(...)), both of
@@ -73,9 +80,12 @@ func (h spaHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if os.IsNotExist(err) || (err == nil && fi.IsDir()) {
 		// Unknown path or a directory: hand it to the SPA, which resolves the
 		// route client-side.
+		w.Header().Set(headerCSP, defaultFramePolicy)
 		for _, ph := range h.pageHeaderers {
 			ph.PageHeaders(r, w.Header())
 		}
+		// A second policy: a browser enforces both.
+		w.Header().Add(headerCSP, h.contentPolicy)
 		w.Header().Set(headerCacheControl, revalidateCache)
 		http.ServeFile(w, r, filepath.Join(h.staticPath, h.indexPath))
 		return

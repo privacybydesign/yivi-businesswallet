@@ -7,6 +7,7 @@ import (
 	"math"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/clientip"
@@ -51,6 +52,16 @@ func NewHandler(scanner *Scanner) *Handler {
 func (h *Handler) Register(mux *http.ServeMux) {
 	mux.Handle("GET /document-scans/{scanToken}", h.limited(h.view))
 	mux.Handle("POST /document-scans/{scanToken}/photos", h.limited(h.upload))
+}
+
+// PageHeaders lets any site frame the scan page: a customer's own page may
+// embed it, and who that is is not known here.
+func (h *Handler) PageHeaders(r *http.Request, header http.Header) {
+	id, ok := strings.CutPrefix(r.URL.Path, PagePath)
+	// An organization's slug may be "document-scan": its pages are not a scan.
+	if ok && strings.HasPrefix(id, TransactionPrefix) && !strings.Contains(id, "/") {
+		header.Set("Content-Security-Policy", "frame-ancestors *")
+	}
 }
 
 func (h *Handler) limited(next respond.HandlerFunc) respond.HandlerFunc {

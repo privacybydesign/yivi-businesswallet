@@ -319,11 +319,20 @@ func TestScanCompletesAndHandsItsResultOver(t *testing.T) {
 	if err != nil || !res.Completed || res.Document.Surname != "MUSTERMANN" || pixel(t, res.Front, 10, 10).Y > 60 {
 		t.Fatalf("result = %+v, %v; want the passport with its portrait covered", res.Document, err)
 	}
-	if _, err := s.Result(ctx, trx.ID, "another"); !errors.Is(err, idscan.ErrNoDocumentImage) {
-		t.Fatalf("result under another id: %v, want ErrNoDocumentImage", err)
-	}
 	if status, err := s.TransactionStatus(ctx, trx.ID); err != nil || status.State != idscan.StateCompleted || status.Failure != nil {
 		t.Fatalf("status = %+v, %v", status, err)
+	}
+}
+
+func TestScanKeepsItsResultFromAnotherId(t *testing.T) {
+	s, _, _ := scanner(passport(t).reading())
+	ctx := context.Background()
+	trx, _ := s.CreateTransaction(ctx, idscan.LocaleDutch, idscan.ScanOptions{})
+	if out, err := s.Submit(ctx, trx.ID, [][]byte{page(t, 10, 10)}); err != nil || out.ResultID == "" {
+		t.Fatalf("submit = %+v, %v; want a result", out, err)
+	}
+	if _, err := s.Result(ctx, trx.ID, "another"); !errors.Is(err, idscan.ErrNoDocumentImage) {
+		t.Fatalf("result under another id: %v, want ErrNoDocumentImage", err)
 	}
 }
 
@@ -470,5 +479,25 @@ func TestHandlerTakesAScansPhotos(t *testing.T) {
 	}
 	if code, out := call(http.MethodGet, "/document-scans/"+trx.ID, ""); code != http.StatusOK || out.ResultID == "" {
 		t.Fatalf("view of a completed scan = %d %+v", code, out)
+	}
+}
+
+// A customer's own page, or a hosted page inside it, frames the scan page.
+func TestOnlyTheScanPageMayBeFramedAnywhere(t *testing.T) {
+	h := NewHandler(nil)
+	for path, want := range map[string]string{
+		PagePath + "rds_1": "frame-ancestors *",
+		"/acme":            "",
+		// Pages of an organization whose slug is "document-scan".
+		PagePath:                   "",
+		PagePath + "members":       "",
+		PagePath + "x/y":           "",
+		PagePath + "rds_1/members": "",
+	} {
+		header := http.Header{}
+		h.PageHeaders(httptest.NewRequest(http.MethodGet, path, nil), header)
+		if got := header.Get("Content-Security-Policy"); got != want {
+			t.Errorf("%s: CSP = %q, want %q", path, got, want)
+		}
 	}
 }

@@ -68,3 +68,45 @@ func TestBindNeedsTheMiddleware(t *testing.T) {
 		t.Errorf("err = %v, want ErrNoBrowser", err)
 	}
 }
+
+func TestAPageThatSendsItsKeyIsBoundByIt(t *testing.T) {
+	const key = "browser-key-0123456789"
+	withKey := func(key string, fn func(ctx context.Context)) []*http.Cookie {
+		req := httptest.NewRequest(http.MethodPost, "/", nil)
+		req.Header.Set(KeyHeader, key)
+		rec := httptest.NewRecorder()
+		Middleware(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { fn(r.Context()) })).ServeHTTP(rec, req)
+		return rec.Result().Cookies()
+	}
+	bind := func(key string) (bound []byte, cookies []*http.Cookie) {
+		cookies = withKey(key, func(ctx context.Context) {
+			var err error
+			if bound, err = Bind(ctx, "session-1", time.Minute); err != nil {
+				t.Fatalf("Bind: %v", err)
+			}
+		})
+		return bound, cookies
+	}
+
+	bound, cookies := bind(key)
+	if len(cookies) != 0 {
+		t.Errorf("cookies = %+v, want none next to a key", cookies)
+	}
+	for sent, want := range map[string]bool{key: true, "another-browser-key-0123456789": false, "": false} {
+		withKey(sent, func(ctx context.Context) {
+			if got := Matches(ctx, "session-1", bound); got != want {
+				t.Errorf("Matches with key %q = %v, want %v", sent, got, want)
+			}
+		})
+	}
+	withKey(key, func(ctx context.Context) {
+		if Matches(ctx, "session-2", bound) {
+			t.Error("the key matched another session")
+		}
+	})
+
+	// A guessable key binds nothing: the cookie does.
+	if _, cookies := bind("short"); len(cookies) != 1 {
+		t.Errorf("cookies with a short key = %+v, want one", cookies)
+	}
+}

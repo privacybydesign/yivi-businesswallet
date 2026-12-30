@@ -1504,7 +1504,11 @@ SPA handler asks it for headers on each index fallback; on `/p/<token>` it sets
 `Content-Security-Policy: frame-ancestors <allowed origins>`, or `'none'` for no
 origins, an unknown or throttled link, or a failed read (counted against the
 link's org's `hostedCallLimit`). Only where the API serves the SPA (`STATIC_DIR`); in
-dev Vite serves it without the header. The rest of the SPA still sends no CSP.
+dev Vite serves it without the header. Every other page is `'self'`, except the
+own scan page `/document-scan/<id>` and an external signee's `/sign/<token>` and
+`/signing/authorize/<id>` (`*`: customers embed them). All pages also get
+a second CSP for what they may load and `Referrer-Policy: no-referrer`
+(`server/page_policy.go`), so the scan frame sets its own `referrerPolicy`.
 The page's outcomes, failures and errors are live regions (`role="alert"`
 for a failure, `status` otherwise); the diploma step keeps one mounted for
 each upload's verdicts, and `StepRegion` moves focus to the new step's

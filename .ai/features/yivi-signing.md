@@ -106,8 +106,11 @@ pending, what is being approved (`purpose`, the document's name as `description`
 which `source` to disclose), and once settled the `redirectUrl`. Each read of a
 pending authorization asks the verifier whether the signer disclosed. Approved, the
 page goes on by itself; denied, it says why and waits for the signer to continue.
-`POST …/cancel` denies it. The id is unguessable and is the page's whole
-authorization; `oauth2/authorize` is rate limited per client address.
+`POST …/cancel` denies it. The id is unguessable and works only in the browser that
+started it (`internal/browserbind`): by the key the wallet's pages send in
+`X-Yivi-Browser`, or by a cookie for a browser that was redirected. The key is there
+because a customer's site may frame `/sign/{token}`, where no cookie comes back.
+`oauth2/authorize` is rate limited per client address.
 
 **The wallet's own pages do not go there.** A start against the built-in service
 answers `authorizeInApp: true`, and the page that started it (the member's signing
