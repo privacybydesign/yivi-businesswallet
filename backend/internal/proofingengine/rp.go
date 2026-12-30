@@ -569,7 +569,6 @@ type resultView struct {
 		DocumentImage     *imageView         `json:"documentImage"`
 		DocumentImageBack *imageView         `json:"documentImageBack"`
 		DocumentCheck     *documentCheckInfo `json:"documentCheck"`
-		ZoneDiffs         []pp.ZoneDiff      `json:"documentZoneDiffs"`
 	} `json:"result"`
 	Devices []struct {
 		Role string `json:"role"`
@@ -752,7 +751,6 @@ func (s *Server) SessionIdentity(ctx context.Context, t pp.Tenant, id, token str
 	}
 	out.Photo, out.Selfie, out.ReferencePhoto = res.Photo.image(), res.Selfie.image(), res.ReferencePhoto.image()
 	out.DocumentImage, out.DocumentImageBack = res.DocumentImage.image(), res.DocumentImageBack.image()
-	out.ZoneDiffs = res.ZoneDiffs
 	addReviewEvidence(&out, sess)
 	return out, nil
 }

@@ -191,10 +191,6 @@ func addDocumentCheck(result map[string]any, sess session.Session) {
 		return
 	}
 	c := p.Check
-	// What the zones read is document data: released with it alone.
-	if len(c.ZoneDiffs) > 0 && attrRequested(sess, attrDocument) {
-		result["documentZoneDiffs"] = c.ZoneDiffs
-	}
 	result["documentCheck"] = documentCheckInfo{
 		Verdict: c.Verdict, Score: c.Score, FieldsValid: c.FieldsValid, ZonesMatch: c.ZonesMatch,
 		FieldsInvalid: c.FieldsInvalid, ZonesMismatch: c.ZonesMismatch, DocumentKind: c.Document.Kind,

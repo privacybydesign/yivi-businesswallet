@@ -780,17 +780,16 @@ func TestAppHoldsSessionUntilItSubmits(t *testing.T) {
 	}
 }
 
-// What the zones read is document data: released with dg1 alone.
-func TestZoneDiffsReleasedWithTheDocument(t *testing.T) {
-	sess := session.Session{Steps: session.StepEvidence{DocumentPhoto: &session.DocumentPhotoStepEvidence{
-		Check: &session.DocumentCheck{ZoneDiffs: []session.ZoneDiff{{Field: "surname", MRZ: "JANSEN", Printed: "Janssen"}}},
+// What the zones read is for the review alone: no result holds it, whatever
+// the flow asks.
+func TestZoneDiffsStayOutOfTheResult(t *testing.T) {
+	sess := session.Session{RequestedAttributes: []string{attrDocument}, Steps: session.StepEvidence{DocumentPhoto: &session.DocumentPhotoStepEvidence{
+		Check: &session.DocumentCheck{ZonesMismatch: []string{fieldSurname}, ZoneDiffs: []session.ZoneDiff{{Field: fieldSurname, MRZ: "JANSEN", Printed: "Janssen"}}},
 	}}}
-	for requested, want := range map[string]bool{attrDocument: true, attrSelfie: false} {
-		sess.RequestedAttributes = []string{requested}
-		result := map[string]any{}
-		addDocumentCheck(result, sess)
-		if _, released := result["documentZoneDiffs"]; released != want {
-			t.Errorf("requested %s: zone diffs released %v, want %v", requested, released, want)
-		}
+	result := map[string]any{}
+	addDocumentCheck(result, sess)
+	check, _ := result["documentCheck"].(documentCheckInfo)
+	if len(result) != 1 || !slices.Equal(check.ZonesMismatch, []string{fieldSurname}) {
+		t.Errorf("result %+v, want the field named without what was read", result)
 	}
 }

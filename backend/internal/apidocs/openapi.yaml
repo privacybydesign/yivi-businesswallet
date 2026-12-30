@@ -19937,7 +19937,7 @@ components:
               $ref: '#/components/schemas/ProofingImage'
             zoneDiffs:
               type: array
-              description: What the document scan's MRZ and printed zones read of the fields that differ or are invalid; in the wallet only, never through an API key.
+              description: What the document scan's MRZ and printed zones read of the fields that differ or are invalid, on a request in `needs_review`; in the wallet only, never through an API key.
               items:
                 type: object
                 properties:

@@ -240,8 +240,8 @@ type Identity struct {
 	// matched against, for a flow without the chip read; nil otherwise.
 	ReferencePhoto *Image
 	// ZoneDiffs is what the document scan's zones read of the fields that
-	// differ or are invalid, for a reviewer: while the session waits for one,
-	// or released with the document data.
+	// differ or are invalid, for a reviewer: only while the session waits for
+	// one.
 	ZoneDiffs []ZoneDiff
 	// HolderDiffs are the fields of the photographed document a session waiting
 	// for a reviewer could not match to what was shared from the Yivi app.

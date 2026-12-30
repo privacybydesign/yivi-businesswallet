@@ -1714,8 +1714,9 @@ decides, of a `kind` (`identity`, `address`, `employment`, `data_request`) in a
 - **What a reviewer compares** (`FindingsSection`), above the photos: what the
   MRZ and the printed text read of each field (`zoneDiffs`) and the document's
   value next to the BRP's or the Yivi app's (`holderDiffs`, kept in the sealed
-  session whatever the flow releases). The decision drops what only the review
-  needed (`dropReviewEvidence`). The photos have
+  session whatever the flow releases). Either decision drops them, everything
+  the scan read and a photo the flow does not request (`dropReviewEvidence`):
+  the verdict and the names of the fields stay. The photos have
   their own section; a click on a revealed one shows it large.
   - While the engine's check waits they are there whatever the flow requests
     (`addReviewEvidence`, from the stored step); the decision ends that. In the

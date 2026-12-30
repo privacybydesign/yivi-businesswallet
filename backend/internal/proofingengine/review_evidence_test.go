@@ -110,6 +110,33 @@ func TestReviewKeepsTheSharedValueUntilDecided(t *testing.T) {
 	}
 }
 
+// Either decision drops what was read, also off a check that went to review
+// when its result still held it; what the flow asks for stays.
+func TestEitherDecisionDropsWhatWasRead(t *testing.T) {
+	ctx, tenant := context.Background(), pp.Tenant{ID: "org"}
+	for _, approve := range []bool{true, false} {
+		diffs := []session.ZoneDiff{{Field: fieldSurname, MRZ: "JANSEN", Printed: "Janssen"}}
+		sess := inProgress("ps_1")
+		sess.Method, sess.Flow, sess.FlowVersion, sess.Status = session.MethodBrowser, "flow", 1, session.StatusNeedsReview
+		sess.ExpiresAt, sess.RequestedAttributes = time.Now().UTC().Add(time.Hour), []string{attrDocument, attrDocumentImage}
+		sess.Steps.DocumentPhoto = &session.DocumentPhotoStepEvidence{
+			Front: session.DocumentPhotoSide{Image: "aW1n", MimeType: "image/png"}, Check: &session.DocumentCheck{ZoneDiffs: diffs, Document: session.ScannedDocument{Surname: "JANSEN"}},
+		}
+		sess.HolderDiffs = []session.HolderDiff{{Field: fieldSurname, Compared: "de Vries"}}
+		sess.Result = map[string]any{"document": documentInfo{LastName: "JANSEN"}, "documentZoneDiffs": diffs}
+		s, store := documentPhotoServer(sess, chipAndPhotoFlow)
+		if err := s.DecideReview(ctx, tenant, sess.ID, sess.Token, pp.ReviewDecision{Approve: approve, Reason: "ok", Reviewer: "Rev"}); err != nil {
+			t.Fatalf("DecideReview = %v", err)
+		}
+		stored, _ := store.Get("org", sess.ID)
+		_, kept := stored.Result["documentZoneDiffs"]
+		_, document := stored.Result["document"]
+		if p := stored.Steps.DocumentPhoto; kept || !document || stored.HolderDiffs != nil || p.Check.ZoneDiffs != nil || p.Check.Document != (session.ScannedDocument{}) || p.Front.Image == "" {
+			t.Errorf("approve %v: result %+v, holder %+v, step %+v; want only what the flow asks", approve, stored.Result, stored.HolderDiffs, p)
+		}
+	}
+}
+
 // Each field a reason compares comes with both values, once; one the flow
 // withholds (the date of birth under an age check) does not.
 func TestHolderDiffs(t *testing.T) {
