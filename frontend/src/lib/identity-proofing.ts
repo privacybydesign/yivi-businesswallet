@@ -1001,6 +1001,7 @@ export function flowSpecFromDraft(
     blurPortrait: draft.blackOutPortrait,
     keepFacePhotos: draft.keepFacePhotos,
     alwaysReview: draft.alwaysReview,
+    chosen: draft.chosen,
   };
   applyDraftOverrides(spec, draft, [...requestedAttributes, ...askedSteps]);
   return spec;
@@ -1046,9 +1047,6 @@ function applyDraftOverrides(
   }
   if (asksAge(draft)) {
     spec.ageOver = Number(draft.ageOver);
-  }
-  if (draft.chosen !== undefined) {
-    spec.chosen = draft.chosen;
   }
 }
 
