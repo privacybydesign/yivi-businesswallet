@@ -472,3 +472,23 @@ func TestHandlerTakesAScansPhotos(t *testing.T) {
 		t.Fatalf("view of a completed scan = %d %+v", code, out)
 	}
 }
+
+// A customer's own page, or a hosted page inside it, frames the scan page.
+func TestOnlyTheScanPageMayBeFramedAnywhere(t *testing.T) {
+	h := NewHandler(nil)
+	for path, want := range map[string]string{
+		PagePath + "rds_1": "frame-ancestors *",
+		"/acme":            "",
+		// Pages of an organization whose slug is "document-scan".
+		PagePath:                   "",
+		PagePath + "members":       "",
+		PagePath + "x/y":           "",
+		PagePath + "rds_1/members": "",
+	} {
+		header := http.Header{}
+		h.PageHeaders(httptest.NewRequest(http.MethodGet, path, nil), header)
+		if got := header.Get("Content-Security-Policy"); got != want {
+			t.Errorf("%s: CSP = %q, want %q", path, got, want)
+		}
+	}
+}
