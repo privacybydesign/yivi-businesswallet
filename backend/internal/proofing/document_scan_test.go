@@ -722,3 +722,23 @@ func TestRedactsDocumentBSN(t *testing.T) {
 		}
 	}
 }
+
+// What the maker picked is stored as sent; a document method the editor does
+// not offer is refused.
+func TestNormalizeFlowChosen(t *testing.T) {
+	spec := func(method string) proofingprovider.FlowSpec {
+		return proofingprovider.FlowSpec{
+			Name: "Chip", Steps: []string{stepDocumentCapture, stepNFCRead},
+			Chosen: &proofingprovider.FlowChosen{Holder: true, DocumentMethod: method},
+		}
+	}
+	for _, method := range []string{"", "chip", "photo", "both", "none"} {
+		out, err := normalizeFlow(spec(method))
+		if err != nil || out.Chosen == nil || out.Chosen.DocumentMethod != method {
+			t.Errorf("method %q: chosen = %+v, err = %v, want it kept", method, out.Chosen, err)
+		}
+	}
+	if _, err := normalizeFlow(spec("fax")); !errors.Is(err, ErrInvalidInput) {
+		t.Errorf("unknown method: err = %v, want ErrInvalidInput", err)
+	}
+}

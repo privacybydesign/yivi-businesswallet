@@ -237,6 +237,17 @@ export type AttributeReasons = z.infer<typeof attributeReasonsSchema>;
 
 // A flow version as the proofing service stores it. The id is stable across
 // versions; exactly one version is active, the one new requests run.
+// What the maker of a flow picked themselves, next to what its level and items
+// bring; "" is a document method nobody picked.
+const flowChosenSchema = z.object({
+  details: z.boolean(),
+  holder: z.boolean(),
+  documentMethod: z.enum(["", "chip", "photo", "both", "none"]),
+  chipAuthentication: z.boolean(),
+});
+
+export type FlowChosen = z.infer<typeof flowChosenSchema>;
+
 const proofingFlowSchema = z.object({
   id: z.string(),
   version: z.number(),
@@ -276,6 +287,7 @@ const proofingFlowSchema = z.object({
   legalBasis: z.string().optional(),
   processingPurpose: z.string().optional(),
   alwaysReview: z.boolean().optional(),
+  chosen: flowChosenSchema.optional(),
   createdAt: z.string(),
   // False for a flow a recipient cannot finish with only the vcmrtd app.
   completable: z.boolean(),
@@ -486,6 +498,7 @@ export interface ProofingFlowSpec {
   legalBasis?: string;
   processingPurpose?: string;
   alwaysReview?: boolean;
+  chosen?: FlowChosen;
 }
 
 export interface ProofingFlowSelection {
@@ -1508,7 +1521,9 @@ const proofingResultSchema = z.object({
       // asked and got nothing.
       passiveAuth: z.string().nullable().optional(),
       activeAuth: z.string().nullable().optional(),
+      // The score, only for a flow that asks for it; faceMatched is the outcome.
       faceMatch: z.number().nullable().optional(),
+      faceMatched: z.boolean().nullable().optional(),
       liveness: z.string().nullable().optional(),
       // The document scan's result on a photographed document.
       documentCheck: z

@@ -3,9 +3,9 @@ import type { TFunction } from "i18next";
 import type { ProofingSettings } from "../api/identity-proofing";
 import {
   DOCUMENT_KINDS,
-  FACE_MATCH_RECOMMENDED,
   FOLLOW_ORG,
   draftDocumentProvider,
+  faceMatchRecommended,
   faceMatchValue,
   formatFaceMatch,
   ttlMinutes,
@@ -439,9 +439,10 @@ export function thresholdWords(
 ): string {
   const key = "identityProofingFlows.wizard.review.threshold" as const;
   const value = faceMatchValue(draft);
+  const recommended = faceMatchRecommended(draft);
   let word: "looser" | "standard" | "stricter" = "standard";
-  if (value < FACE_MATCH_RECOMMENDED) word = "looser";
-  else if (value > FACE_MATCH_RECOMMENDED) word = "stricter";
+  if (value < recommended) word = "looser";
+  else if (value > recommended) word = "stricter";
   return t(`${key}.${word}`, { value: formatFaceMatch(value, language) });
 }
 

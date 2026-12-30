@@ -619,6 +619,7 @@ type apiEvidenceEntry struct {
 	PassiveAuth  asked[string]  `json:"passiveAuth,omitzero"`
 	ActiveAuth   asked[string]  `json:"activeAuth,omitzero"`
 	FaceMatch    asked[float64] `json:"faceMatch,omitzero"`
+	FaceMatched  asked[bool]    `json:"faceMatched,omitzero"`
 	Liveness     asked[string]  `json:"liveness,omitzero"`
 	// DocumentCheck is the document scan's result on a photographed
 	// document.
@@ -671,7 +672,8 @@ func identityAsked(identity proofingprovider.Identity) proofingprovider.Asked {
 		Nationality: identity.Nationality != "", DutchNationality: identity.DutchNationality != nil,
 		BSN:           identity.PersonalNumber != "",
 		ChipChecks:    ev != nil && ev.Type == proofingprovider.EvidenceEMRTD,
-		Face:          ev != nil && (ev.FaceMatch != nil || ev.Liveness != ""),
+		Face:          ev != nil && (ev.FaceMatch != nil || ev.FaceMatched != nil || ev.Liveness != ""),
+		FaceScore:     ev != nil && ev.FaceMatch != nil,
 		DocumentCheck: ev != nil && ev.DocumentVerdict != "",
 	}
 }
@@ -877,7 +879,7 @@ func newAPIResultResponse(req Request, identity proofingprovider.Identity, now t
 		want := identityAsked(identity)
 		entry := apiEvidenceEntry{
 			Type: ev.Type, DocumentType: ev.DocumentType, DocumentKind: ev.DocumentKind, IssuingState: ev.IssuingState, ExpiryDate: ev.ExpiryDate,
-			FaceMatch: askedField(want.Face, ev.FaceMatch), Liveness: askedString(want.Face, ev.Liveness),
+			FaceMatch: askedField(want.FaceScore, ev.FaceMatch), FaceMatched: askedField(want.Face, ev.FaceMatched), Liveness: askedString(want.Face, ev.Liveness),
 			PassiveAuth: askedField[string](want.ChipChecks, nil), ActiveAuth: askedField[string](want.ChipChecks, nil),
 			DocumentCheck: askedField[apiDocumentCheck](want.DocumentCheck, nil),
 		}

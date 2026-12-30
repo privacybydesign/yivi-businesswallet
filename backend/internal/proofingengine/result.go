@@ -250,16 +250,19 @@ func addSelfie(result map[string]any, sess session.Session, selfie *photoInfo, r
 
 // addFaceCheck adds sess's face step verdicts to result, released whatever
 // was requested, like documentCheck: how the face was checked, not personal
-// data.
+// data. The match score only when biometrics was requested.
 func addFaceCheck(result map[string]any, sess session.Session) {
 	ev := sess.Steps.Selfie
 	if ev == nil {
 		return
 	}
-	result["faceCheck"] = faceCheckInfo{
-		FaceMatchScore: ev.FaceMatchScore, FaceVerified: ev.FaceVerified,
-		LivenessResult: livenessResults[ev.LivenessPassed], Engine: selfieEngine(ev),
+	info := faceCheckInfo{
+		FaceVerified: ev.FaceVerified, LivenessResult: livenessResults[ev.LivenessPassed], Engine: selfieEngine(ev),
 	}
+	if attrRequested(sess, attrBiometrics) {
+		info.FaceMatchScore = ev.FaceMatchScore
+	}
+	result["faceCheck"] = info
 }
 
 // faceReferenceRelyingParty is a result's faceReference when the face was

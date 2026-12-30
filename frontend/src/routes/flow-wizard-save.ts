@@ -16,19 +16,34 @@ import {
 import type { EditableFlow, ProofingFlowDraft } from "../lib/identity-proofing";
 import type { FlowModes } from "../lib/flow-wizard";
 
-// Saves current when it differs from saved, then runs next; an unchanged
-// setting goes straight to next.
-function saveIfChanged<T>(
-  current: T,
-  saved: T,
-  save: (value: T, onSuccess: () => void) => void,
-  next: () => void,
+// The order the settings are saved in, after or before the flow.
+const SETTINGS = ["diplomas", "address", "employment"] as const;
+type Setting = (typeof SETTINGS)[number];
+
+// Saves each setting that differs from saved, one after the other, then runs
+// then. onSaved hears of each one kept, so that a retry after a later one
+// failed compares with what is stored by now.
+export function saveModes(
+  modes: FlowModes,
+  saved: FlowModes,
+  save: (setting: Setting, onSuccess: () => void) => void,
+  onSaved: (setting: Setting) => void,
+  then: () => void,
 ): void {
-  if (current === saved) {
-    next();
-    return;
-  }
-  save(current, next);
+  const from = (index: number): void => {
+    const setting = SETTINGS.at(index);
+    if (setting === undefined) {
+      then();
+    } else if (modes[setting] === saved[setting]) {
+      from(index + 1);
+    } else {
+      save(setting, () => {
+        onSaved(setting);
+        from(index + 1);
+      });
+    }
+  };
+  from(0);
 }
 
 export function savedModesOf(editing: EditableFlow | null): FlowModes {
@@ -43,6 +58,8 @@ export interface FlowSave {
   // The flow being edited or already saved, once there is one.
   flowId: string;
   pending: boolean;
+  // Part of the flow is saved: a later save failed.
+  started: boolean;
   errors: string[];
   save: (
     draft: ProofingFlowDraft,
@@ -58,7 +75,9 @@ export function useFlowSave(
   editing: EditableFlow | null,
 ): FlowSave {
   const { t } = useTranslation();
-  const savedModes = savedModesOf(editing);
+  // The settings this wizard already saved.
+  const [kept, setKept] = useState<Partial<FlowModes>>({});
+  const savedModes = { ...savedModesOf(editing), ...kept };
   // The flow this wizard already saved, with the spec it was saved with. When
   // a follow-up save (diplomas, address, employment) fails, a retry must not
   // save the flow again: a create would make a second flow, an edit another
@@ -85,33 +104,32 @@ export function useFlowSave(
   ): void {
     const spec = flowSpecFromDraft(draft, askedStepReasons(modes));
     const specKey = JSON.stringify(spec);
-    // The diploma mode, the address, then the employment, each only when it
-    // changed.
-    const saveSettings = (id: string, then: () => void): void => {
-      const employmentThen = (): void =>
-        saveIfChanged(
-          modes.employment,
-          savedModes.employment,
-          (value, onSuccess) =>
-            saveEmployment.mutate({ flowId: id, mode: value }, { onSuccess }),
-          then,
-        );
-      const addressThen = (): void =>
-        saveIfChanged(
-          modes.address,
-          savedModes.address,
-          (value, onSuccess) =>
-            saveAddress.mutate({ flowId: id, mode: value }, { onSuccess }),
-          employmentThen,
-        );
-      saveIfChanged(
-        modes.diplomas,
-        savedModes.diplomas,
-        (value, onSuccess) =>
-          saveDiplomas.mutate({ flowId: id, mode: value }, { onSuccess }),
-        addressThen,
+    const saveSettings = (id: string, then: () => void): void =>
+      saveModes(
+        modes,
+        savedModes,
+        (setting, onSuccess) => {
+          if (setting === "diplomas") {
+            saveDiplomas.mutate(
+              { flowId: id, mode: modes.diplomas },
+              { onSuccess },
+            );
+          } else if (setting === "address") {
+            saveAddress.mutate(
+              { flowId: id, mode: modes.address },
+              { onSuccess },
+            );
+          } else {
+            saveEmployment.mutate(
+              { flowId: id, mode: modes.employment },
+              { onSuccess },
+            );
+          }
+        },
+        (setting) =>
+          setKept((current) => ({ ...current, [setting]: modes[setting] })),
+        then,
       );
-    };
     const saveSpec = (then: (flow: ProofingFlow) => void): void => {
       if (saved !== null && saved.spec === specKey) {
         then(saved.flow);
@@ -140,6 +158,7 @@ export function useFlowSave(
   return {
     flowId,
     pending: mutations.some((mutation) => mutation.isPending),
+    started: saved !== null || Object.keys(kept).length > 0,
     errors: mutations
       .filter((mutation) => mutation.isError)
       .map((mutation) => proofingErrorMessage(mutation.error, t)),

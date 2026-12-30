@@ -797,8 +797,20 @@ function documentChecks(check: Evidence["documentCheck"]): AutomaticCheck[] {
   ];
 }
 
+// Whether the face matched; undefined for a flow that checks no face.
+function matchOutcome(evidence: Evidence): AutomaticOutcome | undefined {
+  const { faceMatch, faceMatched } = evidence;
+  if (faceMatched == null) {
+    return faceMatched === null || faceMatch === null
+      ? "notPerformed"
+      : undefined;
+  }
+  return faceMatched ? "passed" : "failed";
+}
+
 // The checks the engine ran on the document and the face, those it reported.
-// The face match carries its score, not an outcome.
+// The face match carries its score where the flow asks for it, else its
+// outcome.
 export function automaticChecks(
   evidence: Evidence | undefined,
 ): AutomaticCheck[] {
@@ -811,9 +823,10 @@ export function automaticChecks(
   ];
   const checks = reported.filter((check) => check.outcome !== undefined);
 
-  if (evidence.faceMatch === null) {
-    checks.push({ key: "faceMatch", outcome: "notPerformed" });
-  } else if (evidence.faceMatch !== undefined) {
+  if (evidence.faceMatch == null) {
+    const outcome = matchOutcome(evidence);
+    if (outcome !== undefined) checks.push({ key: "faceMatch", outcome });
+  } else {
     checks.push({
       key: "faceMatch",
       outcome: undefined,
@@ -834,7 +847,9 @@ export function provenWithParts(
   const parts: ProvenWithPart[] = [];
   // Null is a part the flow asked for and did not get.
   if (evidence.passiveAuth != null) parts.push("chip");
-  if (evidence.faceMatch != null) parts.push("faceMatch");
+  if (evidence.faceMatch != null || evidence.faceMatched != null) {
+    parts.push("faceMatch");
+  }
   return parts;
 }
 

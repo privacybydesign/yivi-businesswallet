@@ -741,6 +741,9 @@ func normalizeFlow(in proofingprovider.FlowSpec) (proofingprovider.FlowSpec, err
 	if err := checkDocumentProvider(&in); err != nil {
 		return in, err
 	}
+	if in.Chosen != nil && !slices.Contains(documentMethods, in.Chosen.DocumentMethod) {
+		return in, fmt.Errorf("%w: unknown document method %q", ErrInvalidInput, in.Chosen.DocumentMethod)
+	}
 	in.SelfieLocation = ""
 	if !hasFaceStep(in.Steps) {
 		in.FaceProvider = ""
@@ -767,6 +770,10 @@ func normalizeFlow(in proofingprovider.FlowSpec) (proofingprovider.FlowSpec, err
 	}
 	return in, checkYiviOnly(in)
 }
+
+// documentMethods are how the editor lets a person show their document
+// (FlowChosen.DocumentMethod); empty is none picked.
+var documentMethods = []string{"", "chip", "photo", "both", "none"}
 
 // editorStepOrder is every step the flow editor offers, in the order it sends
 // them: the order the Idem app runs them in.

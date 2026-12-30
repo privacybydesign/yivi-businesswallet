@@ -23,6 +23,7 @@ import type {
   ProofingFlow,
   ProofingFlowHosted,
   ProofingFlowSelection,
+  FlowChosen,
   ProofingFlowSpec,
   ProofingImage,
   ProofingAppMethod,
@@ -182,6 +183,8 @@ export const FACE_MATCH_STEP = 0.01;
 // Regula's default (regula.DefaultMatchThreshold): what a flow with no
 // threshold gets, and the lowest one recommended.
 export const FACE_MATCH_RECOMMENDED = 0.75;
+// What a selfie in the browser is held to instead (idScanFaceMatchThreshold).
+export const FACE_MATCH_ID_SCAN = 0.9;
 // The lowest threshold a flow requiring Substantial may set
 // (flow.SubstantialMinFaceMatch).
 export const SUBSTANTIAL_FACE_MATCH_FLOOR = 0.75;
@@ -479,6 +482,8 @@ export interface ProofingFlowDraft {
   retentionSeconds: number;
   // How long a session of the flow runs; 0 follows the org's.
   sessionTtlSeconds: number;
+  // What the maker picked themselves; undefined for a version saved without.
+  chosen?: FlowChosen;
   // Settings the service's editor does not show, carried over unchanged from
   // the version being edited.
   carried: Pick<
@@ -545,9 +550,14 @@ export function faceMatchFloor(level: Inherit<AssuranceLevel>): number {
     : FACE_MATCH_MIN;
 }
 
-// The threshold the slider shows: the draft's, else Regula's default.
+// The recommended threshold: the default of the service that matches the face.
+export function faceMatchRecommended(draft: ProofingFlowDraft): number {
+  return scansFace(draft) ? FACE_MATCH_ID_SCAN : FACE_MATCH_RECOMMENDED;
+}
+
+// The threshold a flow matches at: the draft's, else the recommended one.
 export function faceMatchValue(draft: ProofingFlowDraft): number {
-  return draft.faceMatchThreshold ?? FACE_MATCH_RECOMMENDED;
+  return draft.faceMatchThreshold ?? faceMatchRecommended(draft);
 }
 
 const faceMatchFormats = new Map<string, Intl.NumberFormat>();
@@ -795,6 +805,7 @@ export function draftFromFlow(flow: EditableFlow): ProofingFlowDraft {
     alwaysReview: flow.alwaysReview ?? false,
     retentionSeconds: flow.retentionOverrideSeconds ?? FOLLOW_ORG,
     sessionTtlSeconds: flow.sessionTtlSeconds ?? FOLLOW_ORG,
+    chosen: flow.chosen,
     carried: {
       legalBasis: flow.legalBasis,
       processingPurpose: flow.processingPurpose,
@@ -1035,6 +1046,9 @@ function applyDraftOverrides(
   }
   if (asksAge(draft)) {
     spec.ageOver = Number(draft.ageOver);
+  }
+  if (draft.chosen !== undefined) {
+    spec.chosen = draft.chosen;
   }
 }
 

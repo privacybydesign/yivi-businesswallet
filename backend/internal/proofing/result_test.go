@@ -154,7 +154,7 @@ func TestAPIResultShowsWhatTheFlowAskedFor(t *testing.T) {
 	req := Request{ID: uuid.New(), Status: StatusApproved}
 	identity := proofingprovider.Identity{
 		Result:   proofingprovider.Result{Status: proofingprovider.StatusApproved},
-		Asked:    &proofingprovider.Asked{Nationality: true, BSN: false, Face: true, DocumentCheck: true},
+		Asked:    &proofingprovider.Asked{Nationality: true, BSN: false, Face: true, FaceScore: true, DocumentCheck: true},
 		Evidence: &proofingprovider.Evidence{Type: proofingprovider.EvidenceDocumentPhoto, Liveness: "passed"},
 	}
 	raw, err := json.Marshal(newAPIResultResponse(req, identity, time.Now()))
@@ -167,7 +167,7 @@ func TestAPIResultShowsWhatTheFlowAskedFor(t *testing.T) {
 	}
 	person := got["identity"].(map[string]any)
 	entry := got["evidence"].([]any)[0].(map[string]any)
-	for key, want := range map[string]any{"nationality": nil, "faceMatch": nil, "liveness": "passed", "documentCheck": nil} {
+	for key, want := range map[string]any{"nationality": nil, "faceMatch": nil, "faceMatched": nil, "liveness": "passed", "documentCheck": nil} {
 		fields := entry
 		if key == "nationality" {
 			fields = person
@@ -185,6 +185,32 @@ func TestAPIResultShowsWhatTheFlowAskedFor(t *testing.T) {
 		if _, ok := entry[key]; ok {
 			t.Errorf("%s present, the flow reads no chip", key)
 		}
+	}
+}
+
+// A flow that asks no face score gets whether the face matched, never the
+// score, not even one an older session still holds.
+func TestAPIResultHidesAnUnaskedFaceScore(t *testing.T) {
+	identity := proofingprovider.Identity{
+		Result: proofingprovider.Result{Status: proofingprovider.StatusApproved},
+		Asked:  &proofingprovider.Asked{Face: true},
+		Evidence: &proofingprovider.Evidence{
+			Type: proofingprovider.EvidenceDocumentPhoto, FaceMatch: new(0.95), FaceMatched: new(true), Liveness: "passed",
+		},
+	}
+	raw, err := json.Marshal(newAPIResultResponse(Request{ID: uuid.New(), Status: StatusApproved}, identity, time.Now()).Evidence[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	var entry map[string]any
+	if err := json.Unmarshal(raw, &entry); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := entry["faceMatch"]; ok {
+		t.Errorf("faceMatch = %v, the flow never asked for the score", entry["faceMatch"])
+	}
+	if entry["faceMatched"] != true {
+		t.Errorf("faceMatched = %v, want true", entry["faceMatched"])
 	}
 }
 

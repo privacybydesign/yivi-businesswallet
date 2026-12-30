@@ -446,6 +446,9 @@ type FlowDefinition struct {
 	// AlwaysReview sends a session that would be approved to review instead;
 	// a rejection stays a rejection.
 	AlwaysReview bool `json:"AlwaysReview"`
+	// Chosen is what the flow's maker picked themselves, kept for the editor;
+	// the engine never reads it.
+	Chosen *Chosen `json:"Chosen,omitempty"`
 	// AssuranceTiers override DefaultAssuranceTiers: the percentage-of-checks
 	// ladder a session's achieved score maps onto, as opposed to the eIDAS level
 	// RequiredAssuranceLevel demands. Empty uses the default.
@@ -458,6 +461,14 @@ type FlowDefinition struct {
 	// flow.
 	Active    bool      `json:"Active"`
 	CreatedAt time.Time `json:"CreatedAt"`
+}
+
+// Chosen is what a flow's maker picked in the editor (pp.FlowChosen).
+type Chosen struct {
+	Details            bool   `json:"Details"`
+	Holder             bool   `json:"Holder"`
+	DocumentMethod     string `json:"DocumentMethod"`
+	ChipAuthentication bool   `json:"ChipAuthentication"`
 }
 
 // AssuranceTier is one rung of a percentage-to-level ladder.

@@ -183,6 +183,23 @@ describe.each(["low", "substantial"] as const)(
       ).toEqual([]);
     });
 
+    it("opens with the items its maker ticked", () => {
+      expect(
+        failing(flows, ({ spec, modes, resolved }) => {
+          const opened = resolveFlow(
+            wizardStateFromDraft(
+              draftFromFlow(spec as unknown as EditableFlow),
+              modes,
+            ),
+          );
+          return (
+            [...resolved.needs].sort().join() !==
+            [...opened.needs].sort().join()
+          );
+        }),
+      ).toEqual([]);
+    });
+
     it("opens unchanged in the editor", () => {
       expect(
         failing(flows, ({ spec, modes }) => {

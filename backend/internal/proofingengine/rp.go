@@ -44,7 +44,7 @@ func toDefinition(tenantID, flowID string, in pp.FlowSpec) flow.FlowDefinition {
 		RetentionOverride: time.Duration(in.RetentionOverrideSeconds) * time.Second,
 		SessionTTL:        time.Duration(in.SessionTTLSeconds) * time.Second,
 		LegalBasis:        privacyBasis(in.LegalBasis), ProcessingPurpose: in.ProcessingPurpose,
-		AgeOver: in.AgeOver, AlwaysReview: in.AlwaysReview,
+		AgeOver: in.AgeOver, AlwaysReview: in.AlwaysReview, Chosen: (*flow.Chosen)(in.Chosen),
 	}
 	for _, app := range in.Apps {
 		fd.Apps = append(fd.Apps, flow.App(app))
@@ -83,7 +83,7 @@ func toFlow(fd flow.FlowDefinition) pp.Flow {
 		RequiredAssuranceLevel: string(fd.RequiredAssuranceLevel), BSNPolicy: string(fd.BSNPolicy),
 		KeepFacePhotos: fd.KeepFacePhotos, BlurBSN: fd.BlurBSN, BlurPortrait: fd.BlurPortrait, RetentionOverrideSeconds: int(fd.RetentionOverride / time.Second),
 		SessionTTLSeconds: int(fd.SessionTTL / time.Second), LegalBasis: string(fd.LegalBasis), ProcessingPurpose: fd.ProcessingPurpose,
-		AgeOver: fd.AgeOver, AlwaysReview: fd.AlwaysReview,
+		AgeOver: fd.AgeOver, AlwaysReview: fd.AlwaysReview, Chosen: (*pp.FlowChosen)(fd.Chosen),
 	}
 	for _, app := range fd.Apps {
 		spec.Apps = append(spec.Apps, string(app))
@@ -553,6 +553,7 @@ type resultView struct {
 		} `json:"chipChecks"`
 		Biometrics *struct {
 			FaceMatchScore *float64 `json:"faceMatchScore"`
+			FaceVerified   *bool    `json:"faceVerified"`
 			LivenessResult string   `json:"livenessResult"`
 		} `json:"biometrics"`
 		FaceCheck  *faceCheckInfo `json:"faceCheck"`
@@ -740,9 +741,9 @@ func (s *Server) SessionIdentity(ctx context.Context, t pp.Tenant, id, token str
 	}
 	addChipEvidence(ev, v)
 	if b := res.Biometrics; b != nil {
-		ev.FaceMatch, ev.Liveness = b.FaceMatchScore, b.LivenessResult
+		ev.FaceMatch, ev.FaceMatched, ev.Liveness = b.FaceMatchScore, b.FaceVerified, b.LivenessResult
 	} else if f := res.FaceCheck; f != nil {
-		ev.FaceMatch, ev.Liveness = f.FaceMatchScore, f.LivenessResult
+		ev.FaceMatch, ev.FaceMatched, ev.Liveness = f.FaceMatchScore, f.FaceVerified, f.LivenessResult
 	}
 	addDocumentCheckEvidence(ev, res.DocumentCheck)
 	out.Evidence = ev

@@ -1098,6 +1098,10 @@ function IdentityRows({
   const { identity } = result.data;
   const ageOver = ageOverFact(identity, t);
   const evidence = result.data.evidence.at(0);
+  let matched: string | undefined;
+  if (evidence?.faceMatched != null) {
+    matched = evidence.faceMatched ? "passed" : "failed";
+  }
   // A flow that did not ask the name or the date of birth releases neither.
   const name = [identity?.givenName, identity?.familyName]
     .filter(Boolean)
@@ -1203,14 +1207,15 @@ function IdentityRows({
               <dd>{check(evidence.activeAuth ?? undefined)}</dd>
             </>
           )}
-          {evidence.faceMatch !== undefined && (
+          {(evidence.faceMatch !== undefined ||
+            evidence.faceMatched !== undefined) && (
             <>
               <dt className="text-muted">
                 {t("identityProofing.sessions.identity.faceMatch")}
               </dt>
               <dd>
-                {evidence.faceMatch === null
-                  ? "—"
+                {evidence.faceMatch == null
+                  ? check(matched)
                   : `${Math.round(evidence.faceMatch * PERCENT)}%`}
               </dd>
             </>

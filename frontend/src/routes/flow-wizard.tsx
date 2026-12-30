@@ -234,8 +234,13 @@ export function FlowWizard({
     goTo(WIZARD_STEPS[index]);
   }
 
-  const changed = editing !== null && wizardChanged(original, state);
-  const dirty = !saving.pending && !saved && wizardChanged(opened, state);
+  // Once part is saved, going back to the flow as opened is a change too.
+  const changed =
+    editing !== null && (saving.started || wizardChanged(original, state));
+  const dirty =
+    !saving.pending &&
+    !saved &&
+    (saving.started || wizardChanged(opened, state));
   const changes = editing
     ? flowChanges(
         flowFacts(original, settings.data, t, i18n.language),

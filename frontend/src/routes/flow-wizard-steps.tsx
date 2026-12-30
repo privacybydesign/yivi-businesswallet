@@ -37,6 +37,7 @@ import {
   needReasonRequired,
   requiredByLevel,
   templateLevel,
+  withLevel,
   withTemplate,
   yiviCheckNotes,
 } from "../lib/flow-wizard";
@@ -271,7 +272,7 @@ export function LevelPart({
   state,
   resolved,
   draft,
-  setChoices,
+  setState,
 }: Readonly<StepProps>): React.JSX.Element {
   const { t, i18n } = useTranslation();
   const key = "identityProofingFlows.wizard.level" as const;
@@ -317,7 +318,9 @@ export function LevelPart({
                   disabled={disabled}
                   onChange={() => {
                     if (level !== "high") {
-                      setChoices({ level: level === "none" ? "" : level });
+                      setState((current) =>
+                        withLevel(current, level === "none" ? "" : level),
+                      );
                     }
                   }}
                 />
@@ -1134,7 +1137,7 @@ export function HowStep(props: Readonly<StepProps>): React.JSX.Element {
           ))}
         </Fork>
       )}
-      {resolved.face && (
+      {resolved.face && resolved.faceWhere === "app" && (
         <div className="border-line rounded-yivi border px-4 py-3.5">
           <FaceMatchThreshold draft={draft} update={updateDraft} />
         </div>

@@ -2,6 +2,7 @@ import type {
   AddressMode,
   DiplomaMode,
   EmploymentMode,
+  FlowChosen,
   ProofingFlowCheck,
 } from "../api/identity-proofing";
 import {
@@ -241,6 +242,19 @@ export function withTemplate(
   };
 }
 
+// state at another level. A flow that only compares a selfie with the sender's
+// photo reads the chip once a level is set, and keeps its face check.
+export function withLevel(
+  state: WizardState,
+  level: WizardChoices["level"],
+): WizardState {
+  const needs =
+    level !== "" && resolveFlow(state).refOnly
+      ? new Set([...state.choices.needs, "holder" as const])
+      : state.choices.needs;
+  return { ...state, choices: { ...state.choices, needs, level } };
+}
+
 // Whether the choices differ from the ones the picked example set; with no
 // example, from an empty start.
 export function choicesEdited(state: WizardState): boolean {
@@ -268,9 +282,51 @@ export interface FlowModes {
   employment: EmploymentMode;
 }
 
-// The wizard for a stored flow: what it needs, read back from its steps and
-// the items it releases.
+// What the maker picked themselves, stored with the flow: its steps alone do
+// not tell a picked one from one the level or an item brought.
+function chosenOf(choices: WizardChoices): FlowChosen {
+  return {
+    details: choices.needs.has("details"),
+    holder: choices.needs.has("holder"),
+    documentMethod: choices.docFork ?? "",
+    chipAuthentication: choices.chipAuth,
+  };
+}
+
+// The wizard for a stored flow. What its maker picked counts only while it
+// gives the stored flow; otherwise every step it has reads as picked.
 export function wizardStateFromDraft(
+  draft: ProofingFlowDraft,
+  modes: FlowModes,
+): WizardState {
+  const read = stateFromSteps(draft, modes);
+  const { chosen } = draft;
+  if (chosen === undefined) return read;
+  const needs = new Set(read.choices.needs);
+  for (const need of ["details", "holder"] as const) {
+    if (chosen[need]) needs.add(need);
+    else needs.delete(need);
+  }
+  const picked: WizardState = {
+    ...read,
+    choices: {
+      ...read.choices,
+      needs,
+      docFork: chosen.documentMethod === "" ? null : chosen.documentMethod,
+      chipAuth: chosen.chipAuthentication,
+    },
+  };
+  const spec = (state: WizardState): string =>
+    comparable({
+      ...flowSpecFromDraft(wizardDraft(state)),
+      chosen: undefined,
+    });
+  return spec(picked) === spec(read) ? picked : read;
+}
+
+// What a stored flow needs, read back from its steps and the items it
+// releases.
+function stateFromSteps(
   draft: ProofingFlowDraft,
   modes: FlowModes,
 ): WizardState {
@@ -680,8 +736,10 @@ export function wizardDraft(
       resolved.needs.has("selfie") || resolved.needs.has("chipPhoto"),
     bsnPolicy,
     assuranceLevel: choices.level,
+    chosen: chosenOf(choices),
+    // ID Scan has no threshold to set, so its own default applies.
     faceMatchThreshold:
-      threshold === null
+      threshold === null || resolved.faceWhere === "browser"
         ? null
         : Math.max(threshold, faceMatchFloor(choices.level)),
   };
@@ -845,14 +903,17 @@ export function wizardChanged(
   const { choices } = before;
   const resolved = resolveFlow(after);
   return (
-    saved(before.draft, {
-      address: stepMode(choices.needs.has("address"), choices.reviewAddress),
-      diplomas: stepMode(choices.needs.has("diploma"), choices.reviewDiploma),
-      employment: stepMode(
-        choices.needs.has("employment"),
-        choices.reviewEmployment,
-      ),
-    }) !== saved(wizardDraft(after, resolved), wizardModes(after, resolved))
+    saved(
+      { ...before.draft, chosen: chosenOf(choices) },
+      {
+        address: stepMode(choices.needs.has("address"), choices.reviewAddress),
+        diplomas: stepMode(choices.needs.has("diploma"), choices.reviewDiploma),
+        employment: stepMode(
+          choices.needs.has("employment"),
+          choices.reviewEmployment,
+        ),
+      },
+    ) !== saved(wizardDraft(after, resolved), wizardModes(after, resolved))
   );
 }
 
