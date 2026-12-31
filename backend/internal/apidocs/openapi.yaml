@@ -369,7 +369,7 @@ tags:
       | `DOCUMENT_COUNTRY_NOT_ACCEPTED` | the flow does not accept documents of this country |
       | `DOC_EXPIRED` | the document is past its expiry date |
       | `DOC_NOT_AUTHENTIC` | the document scan judged the document fake |
-      | `DOC_FIELDS_INVALID` | a field failed its check on a photographed document that was not found authentic |
+      | `DOC_FIELDS_INVALID` | a field failed its check on a photographed document and the scan did not say which |
       | `DOCUMENT_SCAN_FAILED` | the document could not be photographed within the allowed attempts |
       | `DOC_TAMPERED` | the chip's data does not match its signature |
       | `CHIP_CLONE_DETECTED` | the chip is a copy |

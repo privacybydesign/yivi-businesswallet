@@ -219,11 +219,10 @@ func alwaysReviews(fd *flow.FlowDefinition) bool {
 }
 
 // documentPhotoOutcome is what sess's document scan decides: errorCode rejects
-// the session (a fake document, a field that failed its check on one not
-// found authentic or without the field's name, or a document
+// the session (a fake document, a failed field without a name, or a document
 // other than the one the session read: documentNumber, when known), and
 // doubts, all of them, send it to a person (a doubtful document, a
-// field of an authentic one that failed its check, zones that read differently, or a session the browser ran alone without an authentic
+// field that failed its check, zones that read differently, or a session the browser ran alone without an authentic
 // verdict). Next to an app's own evidence a photo without a check decides
 // nothing.
 func documentPhotoOutcome(sess session.Session, documentNumber string) (errorCode string, doubts []session.ReviewReason) {
@@ -239,7 +238,7 @@ func documentPhotoOutcome(sess session.Session, documentNumber string) (errorCod
 	switch {
 	case pp.DocumentVerdict(c.Verdict) == pp.DocumentFake:
 		return errCodeDocNotAuthentic, nil
-	case invalid && (pp.DocumentVerdict(c.Verdict) != pp.DocumentAuthentic || len(c.FieldsInvalid) == 0):
+	case invalid && len(c.FieldsInvalid) == 0:
 		return errCodeDocFieldsInvalid, nil
 	case documentNumber != "" && c.Document.Number != "" && !sameDocumentNumber(documentNumber, c.Document.Number):
 		return errCodeDocMismatch, nil

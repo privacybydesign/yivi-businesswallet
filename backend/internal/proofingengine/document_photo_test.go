@@ -306,9 +306,9 @@ func assertNamesScanFields(t *testing.T, stored session.Session, scan pp.Documen
 }
 
 // A flow of the document photo alone has no app to submit it: the scan
-// decides the session. A fake document, or a field that failed its check on
-// one not found authentic, rejects it, as does an expired one (what it read is the session's
-// document); a doubtful one, an authentic one with a failed field, zones that
+// decides the session. A fake document, or a failed field without a name,
+// rejects it, as does an expired one (what it read is the session's
+// document); a doubtful one, a failed field, zones that
 // read differently or no verdict send it to a person; an authentic one approves it, with the read document and
 // the scan's check in the result.
 func TestDocumentPhotoOnlyFlowDecidedByPhoto(t *testing.T) {
@@ -345,7 +345,11 @@ func TestDocumentPhotoOnlyFlowDecidedByPhoto(t *testing.T) {
 		"invalid field, doubtful": {func(c *pp.DocumentCheck) {
 			c.Verdict, c.Score = pp.DocumentDoubtful, new(0.62)
 			c.FieldsValid, c.FieldsInvalid = new(false), []string{"date_of_birth"}
-		}, session.StatusRejected, errCodeDocFieldsInvalid, ""},
+		}, session.StatusNeedsReview, "", "document_doubtful 0.62, document_fields_invalid[date_of_birth]"},
+		"invalid field, scan could not tell": {func(c *pp.DocumentCheck) {
+			c.Verdict, c.Score = pp.DocumentDoubtful, new(-1.0)
+			c.FieldsValid, c.FieldsInvalid = new(false), []string{"date_of_birth"}
+		}, session.StatusNeedsReview, "", "document_unchecked, document_fields_invalid[date_of_birth]"},
 		"invalid field, fake": {func(c *pp.DocumentCheck) {
 			c.Verdict, c.FieldsValid, c.FieldsInvalid = pp.DocumentFake, new(false), []string{"date_of_birth"}
 		}, session.StatusRejected, errCodeDocNotAuthentic, ""},

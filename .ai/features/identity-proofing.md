@@ -1701,7 +1701,7 @@ decides, of a `kind` (`identity`, `address`, `employment`, `data_request`) in a
   - `document_doubtful`: ID Scan's score, between fake and authentic.
   - `document_unchecked`: no score (ID Scan could not tell, Regula ran no
     authenticity check) or no verdict.
-  - `document_fields_invalid`: the scan found `fields` of an authentic document
+  - `document_fields_invalid`: the scan found `fields` of the document
     invalid, such as a date misread through glare.
   - `document_zones_mismatch`: the MRZ and the printed text differ in `fields`.
   - `document_holder_unread`: `fields` could not be compared with the BRP data
@@ -2867,7 +2867,7 @@ hosts (see "Regula DocReader" at the end of this section).
   | CM gives | Engine | Session log (All people) |
   |---|---|---|
   | `document_scan` score, by CM's ranges: below 0.40 fake, 0.90 and up authentic, between (or -1) doubtful | fake rejects (`DOC_NOT_AUTHENTIC`); doubtful goes to review | "Document check: Genuine (97%)" |
-  | field `validity` | any `invalid` goes to review on an authentic document, with the fields' names and what was read (never the BSN or the raw MRZ); on any other it rejects (`DOC_FIELDS_INVALID`) | "Printed data" |
+  | field `validity` | any `invalid` goes to review, also on a doubtful document, with the fields' names and what was read (never the BSN or the raw MRZ); a fake document rejects first | "Printed data" |
   | field `comparison` (MRZ, printed text, barcode) | any `no_match` goes to review | "MRZ matches printed text" |
   | the read fields (MRZ value first) | with no MRZ or chip read, they are the session's document: expiry, accepted document kinds and countries apply, and the name and date of birth are the identity; the BSN only under a retrieve policy, or masked before storage under a mask policy | name, date of birth, document |
   | document number | must equal the MRZ's, when the app read one (`DOCUMENT_MISMATCH`) | |
@@ -3042,7 +3042,7 @@ hosts (see "Regula DocReader" at the end of this section).
     | `Status.detailsOptical.security` failed | verdict `fake` (rejected) |
     | `security` and `docType` passed | verdict `authentic` |
     | anything else (not checked, unknown type) | verdict `doubtful` (review) |
-    | a text field's `validityStatus` failed | `FieldsValid` false (review on an `authentic` document, else rejected, `DOC_FIELDS_INVALID`) |
+    | a text field's `validityStatus` failed | `FieldsValid` false (review; without a field's name rejected, `DOC_FIELDS_INVALID`) |
     | a field's MRZ-against-visual `comparisonList` failed | a zone mismatch, named without its values (review) |
     | `OneCandidate.FDSIDList.dType` | passport, identity card, residence permit, driving licence |
 
