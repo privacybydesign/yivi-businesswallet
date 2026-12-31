@@ -118,6 +118,7 @@ presentations/
   inbound.json               what verifiers asked of the org (OpenID4VP)
   outbound.json              what the org asked of others, and what it got
   request-templates.json
+  verification-templates.json, verifications.json   checks the org ran, with the claims shown
 signing/
   requests.json, signers.json, placements.json, credentials.json
   documents/<requestId>/original.pdf, signed.pdf
