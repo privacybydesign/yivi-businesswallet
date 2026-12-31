@@ -141,9 +141,9 @@ type personalDataCase struct {
 	review         string
 }
 
-// checkPersonalDataDisclosure photographs the passport, discloses tc's
-// personal data in a session of fd, and checks the session's decision.
-func checkPersonalDataDisclosure(t *testing.T, fd flow.FlowDefinition, tc personalDataCase) {
+// disclosePersonalData photographs the passport, discloses attributes as
+// personal data in a session of fd, and returns the session as decided.
+func disclosePersonalData(t *testing.T, fd flow.FlowDefinition, attributes map[string]string) (*Server, session.Session) {
 	t.Helper()
 	ctx, tenant := context.Background(), pp.Tenant{ID: "org"}
 	sess := session.Session{
@@ -158,14 +158,22 @@ func checkPersonalDataDisclosure(t *testing.T, fd flow.FlowDefinition, tc person
 	}); err != nil {
 		t.Fatalf("SubmitDocumentPhoto = %v", err)
 	}
-	attributes := map[string]string{"firstName": "Anna", "lastName": tc.lastName}
-	if tc.born != "" {
-		attributes["dateOfBirth"] = tc.born
-	}
 	if _, err := s.SubmitReference(ctx, tenant, sess.ID, sess.Token, pp.Reference{Credential: "pbdf.gemeente.personalData", Attributes: attributes}); err != nil {
 		t.Fatalf("SubmitReference = %v", err)
 	}
 	decided, _ := store.Get("org", sess.ID)
+	return s, decided
+}
+
+// checkPersonalDataDisclosure photographs the passport, discloses tc's
+// personal data in a session of fd, and checks the session's decision.
+func checkPersonalDataDisclosure(t *testing.T, fd flow.FlowDefinition, tc personalDataCase) {
+	t.Helper()
+	attributes := map[string]string{"firstName": "Anna", "lastName": tc.lastName}
+	if tc.born != "" {
+		attributes["dateOfBirth"] = tc.born
+	}
+	s, decided := disclosePersonalData(t, fd, attributes)
 	if decided.Status != tc.status || decided.ErrorCode != tc.errorCode {
 		t.Fatalf("status %q, error %q; want %q, %q", decided.Status, decided.ErrorCode, tc.status, tc.errorCode)
 	}
@@ -176,7 +184,7 @@ func checkPersonalDataDisclosure(t *testing.T, fd flow.FlowDefinition, tc person
 		return
 	}
 	// A reviewer sees both surnames, only when they differ.
-	identity, err := s.SessionIdentity(ctx, tenant, sess.ID, sess.Token)
+	identity, err := s.SessionIdentity(context.Background(), pp.Tenant{ID: "org"}, decided.ID, decided.Token)
 	if err != nil {
 		t.Fatalf("SessionIdentity = %v", err)
 	}
@@ -229,25 +237,9 @@ func TestPersonalDataBSN(t *testing.T) {
 // personal data with extra in a session of fd, and answers its result.
 func personalDataResult(t *testing.T, fd flow.FlowDefinition, extra map[string]string) map[string]any {
 	t.Helper()
-	ctx, tenant := context.Background(), pp.Tenant{ID: "org"}
-	sess := session.Session{
-		ID: "ps_brp", TenantID: "org", Token: "tok-brp", Status: session.StatusCreated,
-		Method: session.MethodBiometricBoundLogin, Flow: "flow", FlowVersion: 1, ExpiresAt: time.Now().Add(time.Hour),
-		RequestedAttributes: fd.RequestedAttributes,
-	}
-	s, store := documentPhotoServer(sess, fd)
-	face := pp.FaceCheck{LivenessPassed: true, MatchScore: new(0.95), Selfie: &pp.Image{Base64: checkerboardPNG(t), MimeType: "image/png"}}
-	if err := s.SubmitDocumentPhoto(ctx, tenant, sess.ID, sess.Token, pp.DocumentPhoto{
-		Front: pp.Image{Base64: checkerboardPNG(t), MimeType: "image/png"}, Check: authenticScan(), Face: &face,
-	}); err != nil {
-		t.Fatalf("SubmitDocumentPhoto = %v", err)
-	}
 	attributes := map[string]string{"firstName": "Anna", "lastName": "Jansen", "dateOfBirth": "10-03-1990"}
 	maps.Copy(attributes, extra)
-	if _, err := s.SubmitReference(ctx, tenant, sess.ID, sess.Token, pp.Reference{Credential: "pbdf.gemeente.personalData", Attributes: attributes}); err != nil {
-		t.Fatalf("SubmitReference = %v", err)
-	}
-	decided, _ := store.Get("org", sess.ID)
+	_, decided := disclosePersonalData(t, fd, attributes)
 	if decided.Status != session.StatusApproved {
 		t.Fatalf("status %q (%s), want approved", decided.Status, decided.ErrorCode)
 	}

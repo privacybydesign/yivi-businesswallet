@@ -3,7 +3,6 @@
 package signing
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -17,7 +16,6 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/digitorus/pdfsign/verify"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -177,6 +175,55 @@ func (b *yiviBench) authorize(authorizeURL string) string {
 	return b.svc.HandleCallback(context.Background(), callback.Query().Get("code"), callback.Query().Get("state"))
 }
 
+// requestSignature makes a request that member is asked to sign.
+func (b *yiviBench) requestSignature(orgID, member uuid.UUID) uuid.UUID {
+	b.t.Helper()
+	requestID, err := b.svc.CreateRequest(context.Background(), orgID, member, "acme", "Contract.pdf", readSamplePDF(b.t),
+		[]SignerInput{{Kind: KindInternal, UserID: member}}, ModeParallel, RecipientInput{Channel: ChannelNone})
+	if err != nil {
+		b.t.Fatalf("CreateRequest: %v", err)
+	}
+	return requestID
+}
+
+// link walks a member through linking their certificate and returns where they end up.
+func (b *yiviBench) link(orgID, member uuid.UUID) string {
+	b.t.Helper()
+	link, err := b.svc.StartLink(context.Background(), orgID, member, "acme")
+	if err != nil {
+		b.t.Fatalf("StartLink: %v", err)
+	}
+	return b.authorize(link.AuthorizeURL)
+}
+
+// signExternally links and signs as the external signee whose link holds token.
+func (b *yiviBench) signExternally(token string) {
+	b.t.Helper()
+	ctx := context.Background()
+	link, err := b.svc.StartExternalLink(ctx, token)
+	if err != nil {
+		b.t.Fatalf("StartExternalLink: %v", err)
+	}
+	b.authorize(link.AuthorizeURL)
+	sign, err := b.svc.StartExternalSign(ctx, token)
+	if err != nil {
+		b.t.Fatalf("StartExternalSign: %v", err)
+	}
+	b.authorize(sign.AuthorizeURL)
+}
+
+// newAliceRequest is a bench whose wallet holds Alice Jansen's passport, and a
+// request that waits for her signature.
+func newAliceRequest(t *testing.T) (b *yiviBench, orgID, alice, requestID uuid.UUID) {
+	t.Helper()
+	store, pool := newStore(t)
+	orgID = makeOrg(t, pool, "acme")
+	alice = makeUser(t, pool, "alice@acme.example")
+	b = newYiviBench(t, store, []OrgMember{{UserID: alice, Name: "Alice", Email: "alice@acme.example"}}, &capturingNotifier{})
+	b.wallet.hold(passportOf("Alice", "Jansen", "1980-01-02"))
+	return b, orgID, alice, b.requestSignature(orgID, alice)
+}
+
 // makeAPIKey is one of the org's API keys, which a request made over the API names.
 func makeAPIKey(t *testing.T, pool *pgxpool.Pool, orgID, createdBy uuid.UUID) uuid.UUID {
 	t.Helper()
@@ -219,11 +266,7 @@ func TestLinkRefusesSomeoneElsesCertificate(t *testing.T) {
 		{"ALICE", "JANSEN", "link=ok", true},
 	} {
 		b.wallet.hold(passportOf(tc.given, tc.family, "1980-01-02"))
-		link, err := b.svc.StartLink(ctx, orgID, alice, "acme")
-		if err != nil {
-			t.Fatalf("StartLink: %v", err)
-		}
-		if dest := b.authorize(link.AuthorizeURL); !strings.HasSuffix(dest, tc.want) {
+		if dest := b.link(orgID, alice); !strings.HasSuffix(dest, tc.want) {
 			t.Errorf("%s: link returned to %q, want %s", tc.given, dest, tc.want)
 		}
 		if _, err := store.GetCredential(ctx, orgID, internalSubject(alice), b.svc.hostedBaseURL); (err == nil) != tc.linked {
@@ -236,7 +279,6 @@ func TestLinkRefusesSomeoneElsesCertificate(t *testing.T) {
 // theirs with, so linking asks a verified member for a document only.
 func TestLinkAsksAVerifiedMemberForADocument(t *testing.T) {
 	store, pool := newStore(t)
-	ctx := context.Background()
 	orgID := makeOrg(t, pool, "acme")
 	alice, bob := makeUser(t, pool, "alice@acme.example"), makeUser(t, pool, "bob@acme.example")
 	b := newYiviBench(t, store, []OrgMember{
@@ -246,11 +288,7 @@ func TestLinkAsksAVerifiedMemberForADocument(t *testing.T) {
 	b.wallet.hold(passportOf("Alice", "Jansen", "1980-01-02"))
 
 	for user, wantRegister := range map[uuid.UUID]bool{alice: false, bob: true} {
-		link, err := b.svc.StartLink(ctx, orgID, user, "acme")
-		if err != nil {
-			t.Fatalf("StartLink: %v", err)
-		}
-		b.authorize(link.AuthorizeURL)
+		b.link(orgID, user)
 		asked := b.wallet.sources[len(b.wallet.sources)-1]
 		if slices.Contains(asked, openid4vpverifier.SourcePersonalData) != wantRegister {
 			t.Errorf("asked %v, want the register offered %v", asked, wantRegister)
@@ -267,16 +305,8 @@ func TestSignRefusesSomeoneElsesCertificate(t *testing.T) {
 	members := []OrgMember{{UserID: alice, Name: "Alice", Email: "alice@acme.example"}}
 	b := newYiviBench(t, store, members, &capturingNotifier{})
 	b.wallet.hold(passportOf("Bob", "de Vries", "1980-01-02"))
-	requestID, err := b.svc.CreateRequest(ctx, orgID, alice, "acme", "Contract.pdf", readSamplePDF(t),
-		[]SignerInput{{Kind: KindInternal, UserID: alice}}, ModeParallel, RecipientInput{Channel: ChannelNone})
-	if err != nil {
-		t.Fatalf("CreateRequest: %v", err)
-	}
-	link, err := b.svc.StartLink(ctx, orgID, alice, "acme")
-	if err != nil {
-		t.Fatalf("StartLink: %v", err)
-	}
-	b.authorize(link.AuthorizeURL)
+	requestID := b.requestSignature(orgID, alice)
+	b.link(orgID, alice)
 
 	// Twice: a refusal must not leave the request locked.
 	members[0].VerifiedName = &identity.Name{GivenNames: "Alice", LastName: "Jansen"}
@@ -292,24 +322,10 @@ func TestSignRefusesSomeoneElsesCertificate(t *testing.T) {
 }
 
 func TestMemberSignsWithTheBuiltInSigningService(t *testing.T) {
-	store, pool := newStore(t)
 	ctx := context.Background()
-	orgID := makeOrg(t, pool, "acme")
-	alice := makeUser(t, pool, "alice@acme.example")
-	b := newYiviBench(t, store, []OrgMember{{UserID: alice, Name: "Alice", Email: "alice@acme.example"}}, &capturingNotifier{})
-	b.wallet.hold(passportOf("Alice", "Jansen", "1980-01-02"))
+	b, orgID, alice, requestID := newAliceRequest(t)
 
-	requestID, err := b.svc.CreateRequest(ctx, orgID, alice, "acme", "Contract.pdf", readSamplePDF(t),
-		[]SignerInput{{Kind: KindInternal, UserID: alice}}, ModeParallel, RecipientInput{Channel: ChannelNone})
-	if err != nil {
-		t.Fatalf("CreateRequest: %v", err)
-	}
-
-	link, err := b.svc.StartLink(ctx, orgID, alice, "acme")
-	if err != nil {
-		t.Fatalf("StartLink: %v", err)
-	}
-	if dest := b.authorize(link.AuthorizeURL); !strings.HasSuffix(dest, "link=ok") {
+	if dest := b.link(orgID, alice); !strings.HasSuffix(dest, "link=ok") {
 		t.Fatalf("link returned to %q, want link=ok", dest)
 	}
 
@@ -332,14 +348,7 @@ func TestMemberSignsWithTheBuiltInSigningService(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetSignedDocument: %v", err)
 	}
-	result, err := verify.Verify(bytes.NewReader(signed), int64(len(signed)))
-	if err != nil {
-		t.Fatalf("verify the signed PDF: %v", err)
-	}
-	if len(result.Signers) != 1 || !result.Signers[0].ValidSignature {
-		t.Fatalf("signers = %+v, want one valid signature", result.Signers)
-	}
-	if got := result.Signers[0].Name; got != "Alice Jansen" {
+	if got := validSigners(t, signed, 1)[0].Name; got != "Alice Jansen" {
 		t.Errorf("signature names %q, want the name Alice disclosed", got)
 	}
 }
@@ -347,23 +356,9 @@ func TestMemberSignsWithTheBuiltInSigningService(t *testing.T) {
 // Somebody else's wallet cannot sign with Alice's certificate: the signing leg is
 // refused, her attempt fails, and the request stays open for her.
 func TestBuiltInSigningServiceRefusesAnotherPersonsWallet(t *testing.T) {
-	store, pool := newStore(t)
 	ctx := context.Background()
-	orgID := makeOrg(t, pool, "acme")
-	alice := makeUser(t, pool, "alice@acme.example")
-	b := newYiviBench(t, store, []OrgMember{{UserID: alice, Name: "Alice", Email: "alice@acme.example"}}, &capturingNotifier{})
-	b.wallet.hold(passportOf("Alice", "Jansen", "1980-01-02"))
-
-	requestID, err := b.svc.CreateRequest(ctx, orgID, alice, "acme", "Contract.pdf", readSamplePDF(t),
-		[]SignerInput{{Kind: KindInternal, UserID: alice}}, ModeParallel, RecipientInput{Channel: ChannelNone})
-	if err != nil {
-		t.Fatalf("CreateRequest: %v", err)
-	}
-	link, err := b.svc.StartLink(ctx, orgID, alice, "acme")
-	if err != nil {
-		t.Fatalf("StartLink: %v", err)
-	}
-	b.authorize(link.AuthorizeURL)
+	b, orgID, alice, requestID := newAliceRequest(t)
+	b.link(orgID, alice)
 
 	b.wallet.hold(passportOf("Mallory", "Other", "1990-03-04"))
 	sign, err := b.svc.StartSign(ctx, orgID, alice, "acme", requestID)
@@ -381,6 +376,28 @@ func TestBuiltInSigningServiceRefusesAnotherPersonsWallet(t *testing.T) {
 	}
 }
 
+// requestFromTwoSignees makes a sequential request over the API, with no mail,
+// for Jan and then Piet to sign.
+func (b *yiviBench) requestFromTwoSignees(orgID, keyID uuid.UUID) (Request, map[uuid.UUID]string) {
+	b.t.Helper()
+	req, links, err := b.svc.CreateAPIRequest(context.Background(), orgID, keyID, "acme", APIRequestInput{
+		Filename: "Contract.pdf", PDF: readSamplePDF(b.t), Mode: ModeSequential,
+		Signers: []SignerInput{
+			{Kind: KindExternal, Email: "jan@example.org", Name: "Jan Jansen"},
+			{Kind: KindExternal, Email: "piet@example.org", Name: "Piet Pietersen"},
+		},
+		Recipient: RecipientInput{Channel: ChannelNone},
+		SendMail:  false, ReturnURL: "https://portal.example.org/contracts/42",
+	})
+	if err != nil {
+		b.t.Fatalf("CreateAPIRequest: %v", err)
+	}
+	if req.CreatedVia != CreatedViaAPI || req.ReturnURL == "" {
+		b.t.Errorf("request = %+v, want it made over the API with its return page", req)
+	}
+	return req, links
+}
+
 // The signing API end to end: a request made with an API key and no mail, signed
 // by an external signee over the link the API handed back.
 func TestAPIRequestIsSignedOverItsSigningLink(t *testing.T) {
@@ -393,21 +410,7 @@ func TestAPIRequestIsSignedOverItsSigningLink(t *testing.T) {
 	b := newYiviBench(t, store, nil, notifier)
 	b.wallet.hold(passportOf("Jan", "Jansen", "1980-01-02"))
 
-	req, links, err := b.svc.CreateAPIRequest(ctx, orgID, keyID, "acme", APIRequestInput{
-		Filename: "Contract.pdf", PDF: readSamplePDF(t), Mode: ModeSequential,
-		Signers: []SignerInput{
-			{Kind: KindExternal, Email: "jan@example.org", Name: "Jan Jansen"},
-			{Kind: KindExternal, Email: "piet@example.org", Name: "Piet Pietersen"},
-		},
-		Recipient: RecipientInput{Channel: ChannelNone},
-		SendMail:  false, ReturnURL: "https://portal.example.org/contracts/42",
-	})
-	if err != nil {
-		t.Fatalf("CreateAPIRequest: %v", err)
-	}
-	if req.CreatedVia != CreatedViaAPI || req.ReturnURL == "" {
-		t.Errorf("request = %+v, want it made over the API with its return page", req)
-	}
+	req, links := b.requestFromTwoSignees(orgID, keyID)
 	if len(notifier.tokens) != 0 || len(notifier.members) != 0 {
 		t.Errorf("mail was sent (%d links, %d members) for a request made with none", len(notifier.tokens), len(notifier.members))
 	}
@@ -430,16 +433,7 @@ func TestAPIRequestIsSignedOverItsSigningLink(t *testing.T) {
 		t.Errorf("return link = %q, want %q", view.ReturnURL, wantReturn)
 	}
 
-	link, err := b.svc.StartExternalLink(ctx, token)
-	if err != nil {
-		t.Fatalf("StartExternalLink: %v", err)
-	}
-	b.authorize(link.AuthorizeURL)
-	sign, err := b.svc.StartExternalSign(ctx, token)
-	if err != nil {
-		t.Fatalf("StartExternalSign: %v", err)
-	}
-	b.authorize(sign.AuthorizeURL)
+	b.signExternally(token)
 
 	// Jan signed; nobody is mailed that it is Piet's turn, the caller asks for his link.
 	if len(notifier.tokens) != 0 {
@@ -457,17 +451,7 @@ func TestAPIRequestIsSignedOverItsSigningLink(t *testing.T) {
 	}
 
 	b.wallet.hold(passportOf("Piet", "Pietersen", "1990-03-04"))
-	pietToken := strings.TrimPrefix(pietLink, yiviTestAppURL+"/sign/")
-	link, err = b.svc.StartExternalLink(ctx, pietToken)
-	if err != nil {
-		t.Fatalf("StartExternalLink (Piet): %v", err)
-	}
-	b.authorize(link.AuthorizeURL)
-	sign, err = b.svc.StartExternalSign(ctx, pietToken)
-	if err != nil {
-		t.Fatalf("StartExternalSign (Piet): %v", err)
-	}
-	b.authorize(sign.AuthorizeURL)
+	b.signExternally(strings.TrimPrefix(pietLink, yiviTestAppURL+"/sign/"))
 
 	done, err := b.svc.GetAPIRequest(ctx, orgID, req.ID)
 	if err != nil || done.Status != StatusCompleted {
@@ -477,15 +461,7 @@ func TestAPIRequestIsSignedOverItsSigningLink(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetAPIDocument: %v", err)
 	}
-	result, err := verify.Verify(bytes.NewReader(signed), int64(len(signed)))
-	if err != nil || len(result.Signers) != 2 {
-		t.Fatalf("verify = %+v, %v; want two signatures", result, err)
-	}
-	for _, s := range result.Signers {
-		if !s.ValidSignature {
-			t.Errorf("signature of %q is not valid", s.Name)
-		}
-	}
+	validSigners(t, signed, 2)
 }
 
 // A key reads the requests made over the API, and only those.

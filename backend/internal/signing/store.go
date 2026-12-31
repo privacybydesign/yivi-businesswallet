@@ -141,14 +141,25 @@ func (s *Store) GetCredential(ctx context.Context, orgID uuid.UUID, subj subject
 // returns the request id and the persisted signer rows — the caller needs their row
 // ids to invite the external signees, who have no user id to be addressed by.
 func (s *Store) CreateRequest(ctx context.Context, orgID, createdBy uuid.UUID, filename string, pdf []byte, mode string, signers []SignerInput, rec RecipientInput) (uuid.UUID, []Signer, error) {
-	return s.CreateRequestFrom(ctx, orgID, MemberOrigin(createdBy), filename, pdf, mode, signers, rec)
+	return s.CreateRequestFrom(ctx, orgID, MemberOrigin(createdBy), NewRequest{
+		Filename: filename, PDF: pdf, Mode: mode, Signers: signers, Recipient: rec,
+	})
+}
+
+// NewRequest is what a co-signing request is created with.
+type NewRequest struct {
+	Filename  string
+	PDF       []byte
+	Mode      string
+	Signers   []SignerInput
+	Recipient RecipientInput
 }
 
 // CreateRequestFrom is CreateRequest for either origin: a member in the wallet, or
 // the organisation's own software with an API key.
-func (s *Store) CreateRequestFrom(ctx context.Context, orgID uuid.UUID, origin Origin, filename string, pdf []byte, mode string, signers []SignerInput, rec RecipientInput) (uuid.UUID, []Signer, error) {
+func (s *Store) CreateRequestFrom(ctx context.Context, orgID uuid.UUID, origin Origin, in NewRequest) (uuid.UUID, []Signer, error) {
 	id := uuid.New()
-	created := make([]Signer, 0, len(signers))
+	created := make([]Signer, 0, len(in.Signers))
 	err := database.InTx(ctx, s.db, func(q database.Querier) error {
 		const insert = `INSERT INTO signing_requests
 			(id, organization_id, created_by, status, filename, original_document, signing_mode,
@@ -156,11 +167,11 @@ func (s *Store) CreateRequestFrom(ctx context.Context, orgID uuid.UUID, origin O
 			 created_via, api_key_id, notify_signers, return_url)
 			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`
 		deliveryStatus := DeliveryNotRequested
-		if rec.Channel != ChannelNone {
+		if in.Recipient.Channel != ChannelNone {
 			deliveryStatus = DeliveryPending
 		}
-		if _, err := q.Exec(ctx, insert, id, orgID, origin.createdBy, StatusAwaitingSignatures, filename, pdf, mode,
-			rec.Channel, rec.Address, rec.Name, rec.Message, deliveryStatus,
+		if _, err := q.Exec(ctx, insert, id, orgID, origin.createdBy, StatusAwaitingSignatures, in.Filename, in.PDF, in.Mode,
+			in.Recipient.Channel, in.Recipient.Address, in.Recipient.Name, in.Recipient.Message, deliveryStatus,
 			origin.via(), origin.apiKeyID, origin.notifySigners, origin.returnURL); err != nil {
 			return fmt.Errorf("signing: create request org %s: %w", orgID, err)
 		}
@@ -170,7 +181,7 @@ func (s *Store) CreateRequestFrom(ctx context.Context, orgID uuid.UUID, origin O
 		const insertPlacement = `INSERT INTO signing_signer_placements
 			(signer_id, kind, page, x, y, width, height) VALUES ($1,$2,$3,$4,$5,$6,$7)`
 		external, placements := 0, 0
-		for _, sg := range signers {
+		for _, sg := range in.Signers {
 			var userID *uuid.UUID
 			email, name := "", ""
 			if sg.Kind == KindExternal {
@@ -198,8 +209,8 @@ func (s *Store) CreateRequestFrom(ctx context.Context, orgID uuid.UUID, origin O
 		return s.audit.Record(ctx, q, audit.SigningRequested,
 			audit.Target{Type: audit.TargetSigningRequest, ID: id.String(), OrgID: &orgID},
 			audit.Created(map[string]any{
-				"filename": filename, "mode": mode, "signers": len(signers),
-				"externalSigners": external, "recipientChannel": rec.Channel,
+				"filename": in.Filename, "mode": in.Mode, "signers": len(in.Signers),
+				"externalSigners": external, "recipientChannel": in.Recipient.Channel,
 				"placements": placements, "createdVia": origin.via(),
 			}))
 	})

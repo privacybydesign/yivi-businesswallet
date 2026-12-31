@@ -284,6 +284,21 @@ describe("who picked a method", () => {
       "People need the Idem app. You left the Yivi app off.",
     );
   });
+
+  it("says why the Yivi app cannot run the flow", () => {
+    const reference = stateWith("empty", {
+      needs: new Set(["holder"]),
+      docFork: "none",
+    });
+    expect(worksInText(reference, resolveFlow(reference), t)).toBe(
+      t("identityProofingFlows.wizard.how.worksIn.idemReference"),
+    );
+    const kyc = stateWith("kyc", { needs: new Set(["age"]) });
+    const age = { ...kyc, draft: { ...kyc.draft, ageOver: "17" } };
+    expect(worksInText(age, resolveFlow(age), t)).toBe(
+      t("identityProofingFlows.wizard.how.worksIn.idemAge"),
+    );
+  });
 });
 
 describe("countriesText", () => {

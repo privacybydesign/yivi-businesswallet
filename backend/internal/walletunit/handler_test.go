@@ -12,6 +12,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/organization"
+	"github.com/privacybydesign/yivi-businesswallet/backend/internal/statuslist"
 )
 
 type fakeUnits struct {
@@ -133,7 +134,7 @@ func TestStatusListRoute(t *testing.T) {
 			if rec.Code != tc.wantCode {
 				t.Fatalf("status = %d, want %d", rec.Code, tc.wantCode)
 			}
-			if tc.wantCode == http.StatusOK && rec.Header().Get("Content-Type") != statusListContentType {
+			if tc.wantCode == http.StatusOK && rec.Header().Get("Content-Type") != statuslist.ContentType {
 				t.Errorf("Content-Type = %q", rec.Header().Get("Content-Type"))
 			}
 		})

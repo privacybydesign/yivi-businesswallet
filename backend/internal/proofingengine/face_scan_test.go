@@ -21,6 +21,17 @@ var photoAndScannedFace = flow.FlowDefinition{
 	SelfieLocation: flow.LocationBrowser, FaceProvider: flow.FaceProviderIDScan,
 }
 
+// scannedFaceCases are ID Scan's face checks and how each decides the session.
+var scannedFaceCases = map[string]struct {
+	face      pp.FaceCheck
+	status    session.Status
+	errorCode string
+}{
+	"live and matched": {pp.FaceCheck{LivenessPassed: true, MatchScore: new(0.95)}, session.StatusApproved, ""},
+	"no match":         {pp.FaceCheck{LivenessPassed: true, MatchScore: new(0.5)}, session.StatusRejected, errCodeFaceNoMatch},
+	"not live":         {pp.FaceCheck{MatchScore: new(0.95)}, session.StatusRejected, errCodeLivenessFailed},
+}
+
 func scannedFaceSession() session.Session {
 	sess := inProgress("ps_1")
 	sess.Method = session.MethodBrowser
@@ -33,15 +44,7 @@ func scannedFaceSession() session.Session {
 // rejects.
 func TestDocumentPhotoWithScannedFace(t *testing.T) {
 	ctx, tenant := context.Background(), pp.Tenant{ID: "org"}
-	for name, tc := range map[string]struct {
-		face      pp.FaceCheck
-		status    session.Status
-		errorCode string
-	}{
-		"live and matched": {pp.FaceCheck{LivenessPassed: true, MatchScore: new(0.95)}, session.StatusApproved, ""},
-		"no match":         {pp.FaceCheck{LivenessPassed: true, MatchScore: new(0.5)}, session.StatusRejected, errCodeFaceNoMatch},
-		"not live":         {pp.FaceCheck{MatchScore: new(0.95)}, session.StatusRejected, errCodeLivenessFailed},
-	} {
+	for name, tc := range scannedFaceCases {
 		t.Run(name, func(t *testing.T) {
 			face := tc.face
 			face.Selfie = &pp.Image{Base64: checkerboardPNG(t), MimeType: "image/png"}
@@ -146,15 +149,7 @@ func TestScannedFaceSessionNeedsNoReferencePhoto(t *testing.T) {
 // document photo: the face must have verified the person, as on the other
 // paths, and its selfie and verdicts are in the result.
 func TestYiviDisclosureWithScannedFace(t *testing.T) {
-	for name, tc := range map[string]struct {
-		face      pp.FaceCheck
-		status    session.Status
-		errorCode string
-	}{
-		"live and matched": {pp.FaceCheck{LivenessPassed: true, MatchScore: new(0.95)}, session.StatusApproved, ""},
-		"no match":         {pp.FaceCheck{LivenessPassed: true, MatchScore: new(0.5)}, session.StatusRejected, errCodeFaceNoMatch},
-		"not live":         {pp.FaceCheck{MatchScore: new(0.95)}, session.StatusRejected, errCodeLivenessFailed},
-	} {
+	for name, tc := range scannedFaceCases {
 		t.Run(name, func(t *testing.T) {
 			s, store, sess, disclosure := discloseWithScannedFace(t, yiviScannedFaceFlow(true), tc.face)
 			checkDecided(t, store, sess.ID, tc.status, tc.errorCode)

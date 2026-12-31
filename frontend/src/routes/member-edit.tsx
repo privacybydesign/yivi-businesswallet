@@ -177,7 +177,6 @@ function EditForm({
                 value={jobTitle}
                 onChange={(event) => setJobTitle(event.target.value)}
                 placeholder={t("memberEdit.jobTitlePlaceholder")}
-                autoFocus
               />
             </label>
 

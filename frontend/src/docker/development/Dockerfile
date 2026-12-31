@@ -7,9 +7,9 @@ WORKDIR /app
 
 COPY package.json package-lock.json ./
 
-RUN npm ci
+RUN npm ci --ignore-scripts
 
-COPY . .
+# The source, entrypoint included, comes from the bind mount in compose.override.yaml.
 
 EXPOSE 5173
 

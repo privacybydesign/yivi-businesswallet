@@ -443,11 +443,9 @@ function ScreeningForm({
               onChange={() => setConsequence("flag")}
               className="mt-1"
             />
-            <span>
-              <span className="text-ink font-medium">
-                {t("screeningSettings.consequenceFlag")}
-              </span>
-              <span className={`block ${HINT}`}>
+            <span className="text-ink font-medium">
+              {t("screeningSettings.consequenceFlag")}
+              <span className={`block font-normal ${HINT}`}>
                 {t("screeningSettings.consequenceFlagHint")}
               </span>
             </span>
@@ -461,11 +459,9 @@ function ScreeningForm({
               onChange={() => setConsequence("block")}
               className="mt-1"
             />
-            <span>
-              <span className="text-ink font-medium">
-                {t("screeningSettings.consequenceBlock")}
-              </span>
-              <span className={`block ${HINT}`}>
+            <span className="text-ink font-medium">
+              {t("screeningSettings.consequenceBlock")}
+              <span className={`block font-normal ${HINT}`}>
                 {t("screeningSettings.consequenceBlockHint")}
               </span>
             </span>
@@ -483,11 +479,9 @@ function ScreeningForm({
               onChange={(event) => setAcceptCredential(event.target.checked)}
               className="mt-1"
             />
-            <span>
-              <span className="text-ink font-medium">
-                {t("screeningSettings.acceptCredential")}
-              </span>
-              <span className={`block ${HINT}`}>
+            <span className="text-ink font-medium">
+              {t("screeningSettings.acceptCredential")}
+              <span className={`block font-normal ${HINT}`}>
                 {t("screeningSettings.acceptCredentialHint")}
               </span>
             </span>

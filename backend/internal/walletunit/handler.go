@@ -5,9 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log/slog"
 	"net/http"
-	"strconv"
 
 	"github.com/google/uuid"
 
@@ -15,8 +13,6 @@ import (
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/respond"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/statuslist"
 )
-
-const statusListContentType = statuslist.ContentType
 
 type unitStore interface {
 	Summary(ctx context.Context, orgID uuid.UUID) (Summary, error)
@@ -130,25 +126,7 @@ func (h *Handler) activate(w http.ResponseWriter, r *http.Request) error {
 }
 
 func (h *Handler) statusList(w http.ResponseWriter, r *http.Request) {
-	list, err := strconv.ParseInt(r.PathValue("list"), 10, 64)
-	if err != nil {
-		http.NotFound(w, r)
-		return
-	}
-	token, err := h.lists.StatusList(r.Context(), list)
-	if errors.Is(err, ErrUnknownList) {
-		http.NotFound(w, r)
-		return
-	}
-	if err != nil {
-		slog.ErrorContext(r.Context(), "walletunit: status list", slog.Int64("list", list), slog.Any("error", err))
-		http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
-		return
-	}
-	w.Header().Set("Content-Type", statusListContentType)
-	if _, err := w.Write([]byte(token)); err != nil {
-		slog.ErrorContext(r.Context(), "walletunit: write status list", slog.Any("error", err))
-	}
+	statuslist.Serve(w, r, "walletunit", h.lists.StatusList, ErrUnknownList)
 }
 
 func apiError(status int, code, msg string) error {

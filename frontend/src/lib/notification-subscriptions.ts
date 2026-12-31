@@ -5,6 +5,8 @@ import type { ChannelId } from "../api/notifications";
 // absent notifies nobody.
 export type Subscriptions = Record<string, ChannelId[]>;
 
+const byText = (a: string, b: string): number => a.localeCompare(b);
+
 // A stable, order-independent fingerprint of a subscription document, used to
 // tell whether the admin's edits differ from what is stored. Events and channels
 // are both sorted so the comparison ignores ordering the backend may
@@ -12,9 +14,9 @@ export type Subscriptions = Record<string, ChannelId[]>;
 export function fingerprint(subs: Subscriptions): string {
   const events = Object.keys(subs)
     .filter((event) => subs[event].length > 0)
-    .sort();
+    .sort(byText);
   return JSON.stringify(
-    events.map((event) => [event, [...subs[event]].sort()]),
+    events.map((event) => [event, [...subs[event]].sort(byText)]),
   );
 }
 

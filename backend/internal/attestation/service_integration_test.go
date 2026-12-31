@@ -172,6 +172,20 @@ func TestIssuePersonEmailsAndClaims(t *testing.T) {
 	}
 }
 
+// issueToPerson offers the person template's credential to an external person.
+func (e env) issueToPerson(t *testing.T, ctx context.Context, templateID uuid.UUID, email string) attestation.IssueResult {
+	t.Helper()
+	result, err := e.service.Issue(ctx, e.orgID, &e.actorID, "Caesar", attestation.IssueInput{
+		TemplateID: templateID,
+		Recipient:  attestation.Recipient{Kind: attestation.RecipientExternal, Ref: email},
+		Attributes: map[string]any{"email": email},
+	})
+	if err != nil {
+		t.Fatalf("Issue: %v", err)
+	}
+	return result
+}
+
 // TestClaimStatusWithholdsTheOfferOfACancelledOffer: once an offer is withdrawn
 // the e-mailed claim link must stop handing out the wallet offer, since the
 // issuer is not told of the cancel and would still honour it.
@@ -179,15 +193,7 @@ func TestClaimStatusWithholdsTheOfferOfACancelledOffer(t *testing.T) {
 	e := setup(t)
 	ctx := context.Background()
 	templateID := personTemplate(t, ctx, e.store, e.orgID)
-
-	result, err := e.service.Issue(ctx, e.orgID, &e.actorID, "Caesar", attestation.IssueInput{
-		TemplateID: templateID,
-		Recipient:  attestation.Recipient{Kind: attestation.RecipientExternal, Ref: "anna@example.com"},
-		Attributes: map[string]any{"email": "anna@example.com"},
-	})
-	if err != nil {
-		t.Fatalf("Issue: %v", err)
-	}
+	result := e.issueToPerson(t, ctx, templateID, "anna@example.com")
 	if _, err := e.service.Cancel(ctx, e.orgID, result.ID); err != nil {
 		t.Fatalf("Cancel: %v", err)
 	}
@@ -431,15 +437,7 @@ func TestRevoke(t *testing.T) {
 	e := setup(t)
 	ctx := context.Background()
 	templateID := personTemplate(t, ctx, e.store, e.orgID)
-
-	result, err := e.service.Issue(ctx, e.orgID, &e.actorID, "Caesar", attestation.IssueInput{
-		TemplateID: templateID,
-		Recipient:  attestation.Recipient{Kind: attestation.RecipientExternal, Ref: "z@example.com"},
-		Attributes: map[string]any{"email": "z@example.com"},
-	})
-	if err != nil {
-		t.Fatalf("Issue: %v", err)
-	}
+	result := e.issueToPerson(t, ctx, templateID, "z@example.com")
 	// An offer that was never claimed is not revocable.
 	if _, err := e.service.Revoke(ctx, e.orgID, result.ID, attestation.RevokeInput{Reason: "Contract ended", IssuerName: "Caesar"}); !errors.Is(err, attestation.ErrNotOfferable) {
 		t.Fatalf("expected ErrNotOfferable revoking an unclaimed offer, got %v", err)
@@ -506,15 +504,7 @@ func TestCancelOffer(t *testing.T) {
 	e := setup(t)
 	ctx := context.Background()
 	templateID := personTemplate(t, ctx, e.store, e.orgID)
-
-	result, err := e.service.Issue(ctx, e.orgID, &e.actorID, "Caesar", attestation.IssueInput{
-		TemplateID: templateID,
-		Recipient:  attestation.Recipient{Kind: attestation.RecipientExternal, Ref: "c@example.com"},
-		Attributes: map[string]any{"email": "c@example.com"},
-	})
-	if err != nil {
-		t.Fatalf("Issue: %v", err)
-	}
+	result := e.issueToPerson(t, ctx, templateID, "c@example.com")
 	cancelled, err := e.service.Cancel(ctx, e.orgID, result.ID)
 	if err != nil {
 		t.Fatalf("Cancel: %v", err)
@@ -530,14 +520,7 @@ func TestCancelOffer(t *testing.T) {
 	}
 
 	// A claimed credential is revoked, never cancelled.
-	claimable, err := e.service.Issue(ctx, e.orgID, &e.actorID, "Caesar", attestation.IssueInput{
-		TemplateID: templateID,
-		Recipient:  attestation.Recipient{Kind: attestation.RecipientExternal, Ref: "d@example.com"},
-		Attributes: map[string]any{"email": "d@example.com"},
-	})
-	if err != nil {
-		t.Fatalf("Issue: %v", err)
-	}
+	claimable := e.issueToPerson(t, ctx, templateID, "d@example.com")
 	if _, err := e.store.MarkClaimed(ctx, e.orgID, claimable.ID, "cred-d"); err != nil {
 		t.Fatalf("MarkClaimed: %v", err)
 	}

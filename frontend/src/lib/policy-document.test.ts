@@ -82,6 +82,37 @@ describe("parsePolicy", () => {
     ]);
   });
 
+  it("starts a new block without a blank line where the kind changes", () => {
+    const text = (value: string) => [{ kind: "text", text: value }];
+    expect(
+      parsePolicy(
+        [
+          "one",
+          "- a",
+          "| H |",
+          "|---|",
+          "| x |",
+          "two",
+          "## Head",
+          "three",
+          "",
+          "- b",
+          "",
+          "- c",
+        ].join("\n"),
+      ),
+    ).toEqual([
+      { kind: "paragraph", content: text("one") },
+      { kind: "list", items: [text("a")] },
+      { kind: "table", head: [text("H")], rows: [[text("x")]] },
+      { kind: "paragraph", content: text("two") },
+      { kind: "heading", level: 2, id: "head", text: "Head" },
+      { kind: "paragraph", content: text("three") },
+      { kind: "list", items: [text("b")] },
+      { kind: "list", items: [text("c")] },
+    ]);
+  });
+
   it("gives a heading an anchor from its words", () => {
     expect(policyHeadingId("1. Je account en inloggen")).toBe(
       "1-je-account-en-inloggen",

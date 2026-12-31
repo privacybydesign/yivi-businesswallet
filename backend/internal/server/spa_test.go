@@ -152,6 +152,27 @@ func TestSPA_ConnectTraversalDoesNotRevealOutsideFiles(t *testing.T) {
 	}
 }
 
+// A symlink out of the static root is refused, whether its target exists or not.
+func TestSPA_SymlinkOutsideTheStaticRootIsRefused(t *testing.T) {
+	dir := writeStaticSite(t)
+	outside := t.TempDir()
+	if err := os.WriteFile(filepath.Join(outside, "secret.txt"), []byte("top secret"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(dir, "link")); err != nil {
+		t.Fatal(err)
+	}
+	h := New(stubPinger{}, dir)
+
+	for _, path := range []string{"/link/secret.txt", "/link/missing.txt"} {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		if rec.Code != http.StatusInternalServerError {
+			t.Errorf("%s: status %d, want 500", path, rec.Code)
+		}
+	}
+}
+
 // With no static dir configured (dev), unmatched paths must 404 rather than be
 // served as an SPA.
 func TestSPA_DisabledWhenNoStaticDir(t *testing.T) {

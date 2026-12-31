@@ -483,7 +483,7 @@ func addDocumentPhoto(result map[string]any, sess session.Session, docRedaction 
 // in_progress), stores result and error code, and reports it. The stored
 // evidence takes docRedaction (heldForReview) in the same write: the BSN
 // covered in the document photo, and the selfie dropped unless kept.
-func (s *Server) boundLoginFinish(sess session.Session, to session.Status, errorCode string, result map[string]any, details map[string]any, docRedaction privacy.RedactionPolicy) (session.Session, bool) {
+func (s *Server) boundLoginFinish(sess session.Session, to session.Status, errorCode string, result, details map[string]any, docRedaction privacy.RedactionPolicy) (session.Session, bool) {
 	reviewReasons, compared := sess.ReviewReasons, sess.HolderDiffs
 	updated, err := s.sessions.Update(sess.TenantID, sess.ID, func(sess *session.Session) error {
 		if err := settleBoundLogin(sess, to, time.Now().UTC()); err != nil {

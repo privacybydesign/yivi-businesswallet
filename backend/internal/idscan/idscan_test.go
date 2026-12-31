@@ -52,6 +52,25 @@ func checkToken(t *testing.T, r *http.Request) {
 	}
 }
 
+// recordingServer expects one kind of request, decodes its body into got and
+// answers with status and body.
+func recordingServer(t *testing.T, method, path string, got any, status int, body string) *httptest.Server {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		checkToken(t, r)
+		if r.Method != method || r.URL.Path != path {
+			t.Errorf("request = %s %s", r.Method, r.URL.Path)
+		}
+		if err := json.NewDecoder(r.Body).Decode(got); err != nil {
+			t.Errorf("decode: %v", err)
+		}
+		w.WriteHeader(status)
+		_, _ = w.Write([]byte(body))
+	}))
+	t.Cleanup(srv.Close)
+	return srv
+}
+
 // testMinimumAge is a flow's age check, which ID Scan enforces.
 const testMinimumAge = 18
 
@@ -59,18 +78,8 @@ func TestCreateTransaction(t *testing.T) {
 	for name, redact := range map[string]bool{"redacts the BSN": true, "keeps the BSN": false} {
 		t.Run(name, func(t *testing.T) {
 			var got map[string]any
-			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				checkToken(t, r)
-				if r.Method != http.MethodPost || r.URL.Path != "/transactions" {
-					t.Errorf("request = %s %s", r.Method, r.URL.Path)
-				}
-				if err := json.NewDecoder(r.Body).Decode(&got); err != nil {
-					t.Errorf("decode: %v", err)
-				}
-				w.WriteHeader(http.StatusCreated)
-				_, _ = w.Write([]byte(`{"id":"trx-1","state":"pending","url":"https://scan.example/s/1"}`))
-			}))
-			t.Cleanup(srv.Close)
+			srv := recordingServer(t, http.MethodPost, "/transactions", &got,
+				http.StatusCreated, `{"id":"trx-1","state":"pending","url":"https://scan.example/s/1"}`)
 
 			trx, err := New(testKeyID, testSecret, srv.URL+"/", srv.Client()).CreateTransaction(context.Background(), LocaleDutch, ScanOptions{RedactBSN: redact, RedactPortrait: redact, MinimumAge: testMinimumAge, PersonalNumber: redact})
 			if err != nil {
@@ -83,30 +92,36 @@ func TestCreateTransaction(t *testing.T) {
 			if _, hasReturn := got["returnUrl"]; got["locale"] != LocaleDutch || hasReturn {
 				t.Errorf("body = %v", got)
 			}
-			scan := got["settings"].(map[string]any)["documentScan"].(map[string]any)
-			// A Dutch passport has its BSN on the back: only a desired
-			// personal number makes ID Scan ask for it, so only a flow
-			// that keeps the BSN desires it.
-			desired, has := scan["desiredFields"].([]any)
-			// Left out, requireBothSides has ID Scan ask both sides of a card and
-			// a passport's front; sent, it counts for every document.
-			if _, sides := scan["requireBothSides"]; sides || has != redact || has && (len(desired) != 1 || desired[0] != fieldPersonalNumber) {
-				t.Errorf("documentScan = %v, want no requireBothSides and the personal number desired %v", scan, redact)
-			}
-			// The BSN is printed as the personal number, and on an older
-			// Dutch document in the MRZ too. The signature goes with it.
-			redacted, has := scan["redactFields"].([]any)
-			if has != redact || has && !slices.Equal(redacted, []any{fieldPersonalNumber, fieldMRZ, fieldSignature, fieldPortrait, fieldGhostPortrait}) {
-				t.Errorf("documentScan = %v, want redactFields %v", scan, redact)
-			}
-			// ID Scan enforces the flow's minimum age. allowedExpiration and
-			// validateFields stay out: with them it stops recognising documents.
-			_, expiration := scan["allowedExpiration"]
-			_, validate := scan["validateFields"]
-			if scan["minimumAge"] != float64(testMinimumAge) || expiration || validate {
-				t.Errorf("documentScan = %v, want minimum age %d, no allowedExpiration or validateFields", scan, testMinimumAge)
-			}
+			checkDocumentScan(t, got["settings"].(map[string]any)["documentScan"].(map[string]any), redact)
 		})
+	}
+}
+
+// checkDocumentScan checks the scan settings of a transaction whose flow does
+// or does not redact the BSN.
+func checkDocumentScan(t *testing.T, scan map[string]any, redact bool) {
+	t.Helper()
+	// A Dutch passport has its BSN on the back: only a desired
+	// personal number makes ID Scan ask for it, so only a flow
+	// that keeps the BSN desires it.
+	desired, has := scan["desiredFields"].([]any)
+	// Left out, requireBothSides has ID Scan ask both sides of a card and
+	// a passport's front; sent, it counts for every document.
+	if _, sides := scan["requireBothSides"]; sides || has != redact || has && (len(desired) != 1 || desired[0] != fieldPersonalNumber) {
+		t.Errorf("documentScan = %v, want no requireBothSides and the personal number desired %v", scan, redact)
+	}
+	// The BSN is printed as the personal number, and on an older
+	// Dutch document in the MRZ too. The signature goes with it.
+	redacted, has := scan["redactFields"].([]any)
+	if has != redact || has && !slices.Equal(redacted, []any{fieldPersonalNumber, fieldMRZ, fieldSignature, fieldPortrait, fieldGhostPortrait}) {
+		t.Errorf("documentScan = %v, want redactFields %v", scan, redact)
+	}
+	// ID Scan enforces the flow's minimum age. allowedExpiration and
+	// validateFields stay out: with them it stops recognising documents.
+	_, expiration := scan["allowedExpiration"]
+	_, validate := scan["validateFields"]
+	if scan["minimumAge"] != float64(testMinimumAge) || expiration || validate {
+		t.Errorf("documentScan = %v, want minimum age %d, no allowedExpiration or validateFields", scan, testMinimumAge)
 	}
 }
 
@@ -114,17 +129,7 @@ func TestCreateTransaction(t *testing.T) {
 // on by hand is turned off too.
 func TestSetQualityChecks(t *testing.T) {
 	var got accountConfig
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		checkToken(t, r)
-		if r.Method != http.MethodPut || r.URL.Path != "/config" {
-			t.Errorf("request = %s %s", r.Method, r.URL.Path)
-		}
-		if err := json.NewDecoder(r.Body).Decode(&got); err != nil {
-			t.Errorf("decode: %v", err)
-		}
-		_, _ = w.Write([]byte(`{"documentScan":{"imageQualityChecks":{}}}`))
-	}))
-	t.Cleanup(srv.Close)
+	srv := recordingServer(t, http.MethodPut, "/config", &got, http.StatusOK, `{"documentScan":{"imageQualityChecks":{}}}`)
 
 	if err := New(testKeyID, testSecret, srv.URL, srv.Client()).SetQualityChecks(context.Background(), []string{"focus", "moire"}); err != nil {
 		t.Fatal(err)

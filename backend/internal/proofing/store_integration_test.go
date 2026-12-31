@@ -66,6 +66,21 @@ func makeUser(t *testing.T, pool *pgxpool.Pool, email string) uuid.UUID {
 	return id
 }
 
+// acmeWithWebhook is an org with a member and an endpoint for every event.
+func acmeWithWebhook(t *testing.T) (pool *pgxpool.Pool, requests *RequestStore, webhooks *WebhookStore, orgID, sam uuid.UUID) {
+	t.Helper()
+	pool, _ = testdb.Fresh(t)
+	cipher := newTestCipher(t)
+	requests = NewRequestStore(pool, audit.NopRecorder{}, cipher)
+	webhooks = NewWebhookStore(pool, audit.NopRecorder{}, cipher)
+	orgID = makeOrg(t, pool, "acme")
+	sam = makeUser(t, pool, "sam@example.org")
+	if _, _, err := webhooks.Save(context.Background(), orgID, "https://hooks.example.org/x", WebhookEvents); err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+	return pool, requests, webhooks, orgID, sam
+}
+
 func auditCount(t *testing.T, pool *pgxpool.Pool, action string) int {
 	t.Helper()
 	var n int
@@ -1327,16 +1342,8 @@ func TestPurgeSendsPurgedEvent(t *testing.T) {
 // A session going to manual review sends session.review_opened, and its
 // decision then sends the outcome.
 func TestNeedsReviewSendsEvent(t *testing.T) {
-	pool, _ := testdb.Fresh(t)
-	cipher := newTestCipher(t)
-	requests := NewRequestStore(pool, audit.NopRecorder{}, cipher)
-	webhooks := NewWebhookStore(pool, audit.NopRecorder{}, cipher)
-	orgID := makeOrg(t, pool, "acme")
-	sam := makeUser(t, pool, "sam@example.org")
+	_, requests, webhooks, orgID, sam := acmeWithWebhook(t)
 	ctx := context.Background()
-	if _, _, err := webhooks.Save(ctx, orgID, "https://hooks.example.org/x", WebhookEvents); err != nil {
-		t.Fatalf("Save: %v", err)
-	}
 	req := createStarted(t, requests, newStoredRequest(orgID, sam, externalSubject("a@example.org")), "s1")
 	if err := requests.RecordOutcome(ctx, req, "s1", StatusNeedsReview,
 		proofingprovider.Result{Status: proofingprovider.StatusNeedsReview}); err != nil {
@@ -1353,16 +1360,8 @@ func TestNeedsReviewSendsEvent(t *testing.T) {
 // A session's states before its outcome reach the org's endpoint too: created,
 // the app joining, a new code handed over, and a cancel.
 func TestSessionStatesSendWebhooks(t *testing.T) {
-	pool, _ := testdb.Fresh(t)
-	cipher := newTestCipher(t)
-	requests := NewRequestStore(pool, audit.NopRecorder{}, cipher)
-	webhooks := NewWebhookStore(pool, audit.NopRecorder{}, cipher)
-	orgID := makeOrg(t, pool, "acme")
-	sam := makeUser(t, pool, "sam@example.org")
+	_, requests, webhooks, orgID, sam := acmeWithWebhook(t)
 	ctx := context.Background()
-	if _, _, err := webhooks.Save(ctx, orgID, "https://hooks.example.org/x", WebhookEvents); err != nil {
-		t.Fatalf("Save: %v", err)
-	}
 	req := createStarted(t, requests, newStoredRequest(orgID, sam, externalSubject("a@example.org")), "s1")
 	if err := requests.MarkStarted(ctx, req, "s1", proofingprovider.MethodIdem); err != nil {
 		t.Fatalf("MarkStarted: %v", err)
@@ -1743,16 +1742,8 @@ func assertWebhookRemovedPerOrg(t *testing.T, webhooks *WebhookStore, orgID, oth
 // Only external requests are reported: one to a member sends no webhook, though
 // the endpoint subscribes to every event.
 func TestMemberRequestNoWebhook(t *testing.T) {
-	pool, _ := testdb.Fresh(t)
-	cipher := newTestCipher(t)
-	requests := NewRequestStore(pool, audit.NopRecorder{}, cipher)
-	webhooks := NewWebhookStore(pool, audit.NopRecorder{}, cipher)
-	orgID := makeOrg(t, pool, "acme")
-	sam := makeUser(t, pool, "sam@example.org")
+	_, requests, webhooks, orgID, sam := acmeWithWebhook(t)
 	ctx := context.Background()
-	if _, _, err := webhooks.Save(ctx, orgID, "https://hooks.example.org/x", WebhookEvents); err != nil {
-		t.Fatalf("Save: %v", err)
-	}
 
 	member := createStarted(t, requests, newStoredRequest(orgID, sam,
 		memberSubject(Member{UserID: sam, Name: "Sam", Email: "sam@example.org"})), "s1")
@@ -2041,16 +2032,8 @@ func createUnstartedLink(t *testing.T, store *RequestStore, orgID, by uuid.UUID,
 // Delivered and failed deliveries are pruned past DeliveryRetention; a
 // pending one stays whatever its age.
 func TestPruneDeliveries(t *testing.T) {
-	pool, _ := testdb.Fresh(t)
-	cipher := newTestCipher(t)
-	requests := NewRequestStore(pool, audit.NopRecorder{}, cipher)
-	webhooks := NewWebhookStore(pool, audit.NopRecorder{}, cipher)
-	orgID := makeOrg(t, pool, "acme")
-	sam := makeUser(t, pool, "sam@example.org")
+	pool, requests, webhooks, orgID, sam := acmeWithWebhook(t)
 	ctx := context.Background()
-	if _, _, err := webhooks.Save(ctx, orgID, "https://hooks.example.org/x", WebhookEvents); err != nil {
-		t.Fatalf("Save: %v", err)
-	}
 	createStarted(t, requests, newStoredRequest(orgID, sam, externalSubject("a@example.org")), "s1")
 	if _, err := pool.Exec(ctx, `UPDATE identity_proofing_webhook_deliveries
 		SET created_at = now() - $1::interval - interval '1 day'`, DeliveryRetention.String()); err != nil {

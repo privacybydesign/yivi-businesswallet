@@ -447,9 +447,19 @@ function firstBlock<T>(blocks: readonly (readonly [boolean, T])[]): T | null {
   return blocks.find(([blocked]) => blocked)?.[1] ?? null;
 }
 
-// The document fork after what the needs and the level force. Without a
-// choice it follows them, and stays open (null) where they need a document
-// without saying how.
+// The document fork without a choice: it follows what the needs and the level
+// force, and stays open (null) where they need a document without saying how.
+function unchosenDocFork(
+  chipForced: boolean,
+  photoForced: boolean,
+  documentNeeded: boolean,
+): DocFork | null {
+  if (chipForced) return photoForced ? "both" : "chip";
+  if (photoForced) return "photo";
+  return documentNeeded ? null : "none";
+}
+
+// The document fork after what the needs and the level force.
 function forcedDocFork(
   chosen: DocFork | null,
   chipForced: boolean,
@@ -458,9 +468,11 @@ function forcedDocFork(
   identityItems: boolean,
 ): DocFork | null {
   if (chosen === null) {
-    if (chipForced) return photoForced ? "both" : "chip";
-    if (photoForced) return "photo";
-    return docDataNeeded || identityItems ? null : "none";
+    return unchosenDocFork(
+      chipForced,
+      photoForced,
+      docDataNeeded || identityItems,
+    );
   }
   let docFork = chosen;
   if (docFork === "none" && (chipForced || photoForced || docDataNeeded)) {
@@ -522,6 +534,19 @@ export function matchesTemplate(
   const { template } = state;
   if (template === null || template === "empty") return false;
   return state.choices[key] === templateChoices(template)[key];
+}
+
+// What settled the document question: the level, the needs, or the choice.
+function originOfMethod(
+  state: WizardState,
+  chipItems: boolean,
+  photoForced: boolean,
+): MethodOrigin {
+  const { choices } = state;
+  if (choices.level !== "") return "level";
+  if (chipItems) return "items";
+  if (choices.docFork === null && photoForced) return "photos";
+  return matchesTemplate(state, "docFork") ? "example" : "chosen";
 }
 
 export function resolveFlow(state: WizardState): ResolvedFlow {
@@ -592,11 +617,6 @@ export function resolveFlow(state: WizardState): ResolvedFlow {
     yiviBlock,
     idemBlock,
   );
-  let methodOrigin: MethodOrigin = "chosen";
-  if (levelSet) methodOrigin = "level";
-  else if (chipItems) methodOrigin = "items";
-  else if (choices.docFork === null && photoForced) methodOrigin = "photos";
-  else if (matchesTemplate(state, "docFork")) methodOrigin = "example";
 
   return {
     needs,
@@ -604,7 +624,7 @@ export function resolveFlow(state: WizardState): ResolvedFlow {
     chipForced,
     photoForced,
     docDataNeeded,
-    methodOrigin,
+    methodOrigin: originOfMethod(state, chipItems, photoForced),
     docFork,
     methodOpen: docFork === null,
     chip,

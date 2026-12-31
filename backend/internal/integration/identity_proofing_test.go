@@ -10,7 +10,6 @@ import (
 	"image"
 	"image/png"
 	"io"
-	"mime/multipart"
 	"net/http"
 	"strings"
 	"testing"
@@ -517,39 +516,7 @@ func (e *testEnv) putBranding(slug string, fields map[string]string, logo []byte
 // putBrandingForm sends a branding form to path, the org's or a flow's.
 func (e *testEnv) putBrandingForm(path string, fields map[string]string, logo []byte) *http.Response {
 	e.t.Helper()
-	var body bytes.Buffer
-	form := multipart.NewWriter(&body)
-	for name, value := range fields {
-		if err := form.WriteField(name, value); err != nil {
-			e.t.Fatalf("write form field %q: %v", name, err)
-		}
-	}
-
-	if logo != nil {
-		part, err := form.CreateFormFile("logo", "logo.png")
-		if err != nil {
-			e.t.Fatalf("create logo part: %v", err)
-		}
-		if _, err := part.Write(logo); err != nil {
-			e.t.Fatalf("write logo part: %v", err)
-		}
-	}
-
-	if err := form.Close(); err != nil {
-		e.t.Fatalf("close form: %v", err)
-	}
-
-	req, err := http.NewRequest(http.MethodPut, e.server.URL+path, &body)
-	if err != nil {
-		e.t.Fatalf("new request: %v", err)
-	}
-	req.Header.Set(headerContentType, form.FormDataContentType())
-
-	resp, err := e.client.Do(req)
-	if err != nil {
-		e.t.Fatalf("put branding: %v", err)
-	}
-	return resp
+	return e.sendBrandForm(http.MethodPut, path, "", fields, logo)
 }
 
 // testLogoPNG is a small valid PNG for a logo upload.

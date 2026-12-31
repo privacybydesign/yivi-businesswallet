@@ -175,6 +175,16 @@ export default function Signing(): React.JSX.Element {
       { replace: true },
     );
 
+  const onTabKeyDown = (e: React.KeyboardEvent): void => {
+    if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+    e.preventDefault();
+    const i = tabs.findIndex((tab) => tab.key === activeTab);
+    const delta = e.key === "ArrowRight" ? 1 : -1;
+    const nextTab = tabs[(i + delta + tabs.length) % tabs.length];
+    setTab(nextTab.key);
+    document.getElementById(`signing-tab-${nextTab.key}`)?.focus();
+  };
+
   // The signing request to track after returning from the wallet ceremony is
   // taken straight from the URL (?request=<id>, appended by the callback).
   const requestId = searchParams.get("request");
@@ -210,15 +220,6 @@ export default function Signing(): React.JSX.Element {
         role="tablist"
         aria-label={t("signing.title")}
         className="border-line bg-surface flex gap-1 overflow-x-auto border-b px-4 sm:px-8"
-        onKeyDown={(e) => {
-          if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
-          e.preventDefault();
-          const i = tabs.findIndex((tab) => tab.key === activeTab);
-          const delta = e.key === "ArrowRight" ? 1 : -1;
-          const nextTab = tabs[(i + delta + tabs.length) % tabs.length];
-          setTab(nextTab.key);
-          document.getElementById(`signing-tab-${nextTab.key}`)?.focus();
-        }}
       >
         {tabs.map((tab) => {
           const active = activeTab === tab.key;
@@ -232,6 +233,7 @@ export default function Signing(): React.JSX.Element {
               aria-controls="signing-tabpanel"
               tabIndex={active ? 0 : -1}
               onClick={() => setTab(tab.key)}
+              onKeyDown={onTabKeyDown}
               className={[
                 "h-11 shrink-0 border-b-2 px-3.5 text-[13.5px] whitespace-nowrap transition-colors",
                 active

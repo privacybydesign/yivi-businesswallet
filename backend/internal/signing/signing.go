@@ -214,7 +214,7 @@ type orgDirectory interface {
 // fatal to the completed signature.
 type documentDeliverer interface {
 	DeliverEmail(ctx context.Context, orgID uuid.UUID, to, recipientName, coverMessage, filename string, pdf []byte) error
-	DeliverQERDS(ctx context.Context, orgID uuid.UUID, to, recipientName, subject, coverMessage, filename string, pdf []byte) error
+	DeliverQERDS(ctx context.Context, orgID uuid.UUID, to, subject, coverMessage, filename string, pdf []byte) error
 }
 
 // signerNotifier tells a signer that a document is waiting for their signature.

@@ -9442,7 +9442,7 @@ paths:
                   value:
                     - id: 5e4d3c2b-1a09-4f8e-8d7c-6b5a49382716
                       name: Production backend
-                      prefix: yp_live_3kq7
+                      prefix: yp_live_EXAM
                       scopes: [sessions:write, sessions:read, results:read, flows:read, flows:write, settings:read, settings:write, webhooks:write, reviews:read, reviews:write]
                       createdByName: Sam de Vries
                       createdAt: "2026-09-01T10:05:00Z"
@@ -9491,10 +9491,10 @@ paths:
                   value:
                     id: 5e4d3c2b-1a09-4f8e-8d7c-6b5a49382716
                     name: Production backend
-                    prefix: yp_live_3kq7
+                    prefix: yp_live_EXAM
                     scopes: [sessions:write, sessions:read, results:read, flows:read, flows:write, settings:read, settings:write, webhooks:write, reviews:read, reviews:write]
                     createdAt: "2026-09-01T10:05:00Z"
-                    secret: yp_live_3kq7Vb9xR2mT8nW4cZ6hJ1pL5sD0fG7a
+                    secret: yp_live_EXAMPLE_NOT_A_REAL_KEY
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -9536,7 +9536,7 @@ paths:
                   value:
                     id: 5e4d3c2b-1a09-4f8e-8d7c-6b5a49382716
                     name: Production backend
-                    prefix: yp_live_3kq7
+                    prefix: yp_live_EXAM
                     scopes: [sessions:write, sessions:read, results:read, flows:read, flows:write, settings:read, settings:write, webhooks:write, reviews:read, reviews:write]
                     createdAt: "2026-09-01T10:05:00Z"
                     lastUsedAt: "2026-10-02T09:30:00Z"
@@ -9633,7 +9633,7 @@ paths:
                     configured: true
                     url: https://portal.acme.example/hooks/yivi
                     events: [session.verified, session.failed, session.review_opened, session.expired]
-                    secretLast4: x9Qa
+                    secretLast4: CRET
                     health:
                       state: delivering
                       lastStatusCode: 200
@@ -9706,14 +9706,14 @@ paths:
                     configured: true
                     url: https://portal.acme.example/hooks/yivi
                     events: [session.verified, session.failed, session.review_opened, session.expired]
-                    secretLast4: x9Qa
+                    secretLast4: CRET
                     health:
                       state: delivering
                       lastStatusCode: 200
                       pendingRetries: 0
                     availableEvents: [session.created, session.started, session.handover, session.verified, session.failed, session.review_opened, session.expired, session.cancelled, session.purged, session.diploma_added, session.address_added, session.address_reviewed, session.employment_added, session.step_reviewed]
                     maxAttempts: 8
-                    secret: whsec_4tY8mK2qN6vB1xC9zR3wP7sL5dF0gH8jA2eU6iO4x9Qa
+                    secret: whsec_EXAMPLE_NOT_A_REAL_SECRET
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
