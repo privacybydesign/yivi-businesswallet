@@ -699,6 +699,43 @@ func TestDocumentScanAnswersAgeCheck(t *testing.T) {
 	}
 }
 
+// An age check whose date of birth the scan finds invalid waits with its
+// answer, on a doubtful document too, and an approval releases that answer.
+func TestMisreadAgeCheckGoesToReview(t *testing.T) {
+	ctx, tenant := context.Background(), pp.Tenant{ID: "org"}
+	ageCheck := flow.FlowDefinition{
+		ID: "flow", Version: 1, Name: "Age", Steps: []flow.Step{flow.StepDocumentPhoto},
+		RequestedAttributes: []string{attrAgeOver}, AgeOver: 18,
+	}
+	for name, verdict := range map[string]pp.DocumentVerdict{"authentic": pp.DocumentAuthentic, "doubtful": pp.DocumentDoubtful} {
+		t.Run(name, func(t *testing.T) {
+			sess := inProgress("ps_1")
+			sess.Method, sess.RequestedAttributes = session.MethodBrowser, ageCheck.RequestedAttributes
+			sess.Flow, sess.FlowVersion, sess.ExpiresAt = "flow", 1, time.Now().UTC().Add(time.Hour)
+			s, _ := documentPhotoServer(sess, ageCheck)
+			scan := authenticScan()
+			scan.Verdict, scan.FieldsValid, scan.FieldsInvalid = verdict, new(false), []string{fieldDateOfBirth}
+			if err := s.SubmitDocumentPhoto(ctx, tenant, sess.ID, sess.Token, pp.DocumentPhoto{
+				Front: pp.Image{Base64: checkerboardPNG(t), MimeType: "image/png"}, BSNRedacted: true, Check: scan,
+			}); err != nil {
+				t.Fatalf("SubmitDocumentPhoto = %v", err)
+			}
+			waiting, err := s.SessionIdentity(ctx, tenant, sess.ID, sess.Token)
+			if err != nil || waiting.Status != pp.StatusNeedsReview || waiting.AgeOver == nil || !waiting.AgeOver.Over ||
+				!waiting.ReadOffPhoto || waiting.ReviewImage == nil || waiting.BirthDate != "" {
+				t.Fatalf("waiting = %+v, %v; want a review with the answer and the photo, no date of birth", waiting, err)
+			}
+			if err := s.DecideReview(ctx, tenant, sess.ID, sess.Token, pp.ReviewDecision{Approve: true, Reason: "ok", Reviewer: "Rev"}); err != nil {
+				t.Fatalf("DecideReview = %v", err)
+			}
+			decided, err := s.SessionIdentity(ctx, tenant, sess.ID, sess.Token)
+			if err != nil || decided.Status != pp.StatusApproved || decided.AgeOver == nil || !decided.AgeOver.Over || decided.ReviewImage != nil {
+				t.Errorf("decided = %+v, %v; want approved with the answer, without the photo", decided, err)
+			}
+		})
+	}
+}
+
 // A scan that used up the scan service's attempts rejects the session, with
 // the face step's code for a face task; a session with its photo in already,
 // or decided, is not failed again.
