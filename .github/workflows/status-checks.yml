@@ -54,6 +54,7 @@ jobs:
       # wallet-provider module, which only a Go workspace supplies (go-wsca
       # below), so it cannot run on a plain checkout.
       check-go-mod-tidy: false
+      golangci-lint-version: v2.14.0 # as in go.mod; older versions cannot lint Go 1.27.5
       test-command: |
         go build ./...
         docker run --detach --name postgres --publish 5432:5432 --env POSTGRES_HOST_AUTH_METHOD=trust \

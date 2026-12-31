@@ -71,7 +71,7 @@ func TestEmploymentReviewResult(t *testing.T) {
 func TestAPIResultSelfie(t *testing.T) {
 	req := Request{ID: uuid.New(), Status: StatusApproved}
 	selfie := &proofingprovider.Image{MimeType: "image/png", Base64: "c2VsZmll"}
-	identity := proofingprovider.Identity{Result: proofingprovider.Result{Status: proofingprovider.StatusApproved}, Selfie: selfie}
+	identity := proofingprovider.Identity{Status: proofingprovider.StatusApproved, Selfie: selfie}
 	if out := newAPIResultResponse(req, identity, time.Now()); out.Selfie == nil || out.Selfie.Data != selfie.Base64 {
 		t.Errorf("approved selfie = %+v, want the released one", out.Selfie)
 	}
@@ -86,7 +86,7 @@ func TestAPIResultSelfie(t *testing.T) {
 func TestAPIResultAgeOver(t *testing.T) {
 	req := Request{ID: uuid.New(), Status: StatusApproved}
 	identity := proofingprovider.Identity{
-		Result:  proofingprovider.Result{Status: proofingprovider.StatusApproved},
+		Status:  proofingprovider.StatusApproved,
 		AgeOver: &proofingprovider.AgeOver{Age: 18, Over: true},
 	}
 	out := newAPIResultResponse(req, identity, time.Now())
@@ -118,7 +118,7 @@ func TestAPIResultLeavesOutWhatTheFlowHasNot(t *testing.T) {
 		proofingprovider.EvidenceDocumentPhoto: false,
 	} {
 		identity := proofingprovider.Identity{
-			Result: proofingprovider.Result{Status: proofingprovider.StatusApproved},
+			Status: proofingprovider.StatusApproved,
 			Evidence: &proofingprovider.Evidence{
 				Type: evidenceType, PassiveAuth: proofingprovider.CheckNotPerformed, ActiveAuth: proofingprovider.CheckNotPerformed,
 			},
@@ -153,7 +153,7 @@ func TestAPIResultLeavesOutWhatTheFlowHasNot(t *testing.T) {
 func TestAPIResultShowsWhatTheFlowAskedFor(t *testing.T) {
 	req := Request{ID: uuid.New(), Status: StatusApproved}
 	identity := proofingprovider.Identity{
-		Result:   proofingprovider.Result{Status: proofingprovider.StatusApproved},
+		Status:   proofingprovider.StatusApproved,
 		Asked:    &proofingprovider.Asked{Nationality: true, BSN: false, Face: true, FaceScore: true, DocumentCheck: true},
 		Evidence: &proofingprovider.Evidence{Type: proofingprovider.EvidenceDocumentPhoto, Liveness: "passed"},
 	}
@@ -192,7 +192,7 @@ func TestAPIResultShowsWhatTheFlowAskedFor(t *testing.T) {
 // score, not even one an older session still holds.
 func TestAPIResultHidesAnUnaskedFaceScore(t *testing.T) {
 	identity := proofingprovider.Identity{
-		Result: proofingprovider.Result{Status: proofingprovider.StatusApproved},
+		Status: proofingprovider.StatusApproved,
 		Asked:  &proofingprovider.Asked{Face: true},
 		Evidence: &proofingprovider.Evidence{
 			Type: proofingprovider.EvidenceDocumentPhoto, FaceMatch: new(0.95), FaceMatched: new(true), Liveness: "passed",
@@ -218,7 +218,7 @@ func TestAPIResultHidesAnUnaskedFaceScore(t *testing.T) {
 // read's when the session asked for it.
 func TestAPIResultShowsTheYiviChipCheck(t *testing.T) {
 	identity := proofingprovider.Identity{
-		Result: proofingprovider.Result{Status: proofingprovider.StatusApproved},
+		Status: proofingprovider.StatusApproved,
 		Asked:  &proofingprovider.Asked{ChipChecks: true},
 		Evidence: &proofingprovider.Evidence{
 			Type: proofingprovider.EvidenceYivi, PassiveAuth: proofingprovider.CheckValid, ActiveAuth: proofingprovider.CheckValid,
@@ -283,7 +283,7 @@ func TestAPISessionHidesADataRequestsNameInReview(t *testing.T) {
 func TestReviewEvidenceIsTheWalletsWhileWaiting(t *testing.T) {
 	photo := &proofingprovider.Image{MimeType: "image/png", Base64: "aGVsZA=="}
 	identity := proofingprovider.Identity{
-		Result:      proofingprovider.Result{Status: proofingprovider.StatusNeedsReview},
+		Status:      proofingprovider.StatusNeedsReview,
 		ReviewImage: photo, ReviewImageBack: photo,
 		HolderDiffs: []proofingprovider.HolderDiff{{Field: "surname", Document: "JANSEN", Compared: "de Vries", ComparedWith: "personal_data"}},
 		ZoneDiffs:   []proofingprovider.ZoneDiff{{Field: "surname", MRZ: "JANSEN", Printed: "Janssen"}}, ReadOffPhoto: true,

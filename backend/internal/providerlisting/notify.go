@@ -77,8 +77,7 @@ func (n *MailNotifier) send(ctx context.Context, orgID uuid.UUID, what string,
 	})
 	// Sent once any admin has it: a retry would mail those again and again for as
 	// long as one mailbox fails, so we are told about that mailbox instead.
-	var partial *email.PartialDeliveryError
-	if errors.As(err, &partial) {
+	if partial, ok := errors.AsType[*email.PartialDeliveryError](err); ok {
 		n.tellUsMissed(ctx, org, what, partial)
 		return nil
 	}

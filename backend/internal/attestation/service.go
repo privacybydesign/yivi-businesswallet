@@ -797,8 +797,7 @@ func checkRulebook(vct string, attrs []eudiholder.HeldAttribute, payload map[str
 		}
 		err = rb.ValidateClaims(claims)
 	}
-	var ve *rulebook.ValidationError
-	if errors.As(err, &ve) {
+	if ve, ok := errors.AsType[*rulebook.ValidationError](err); ok {
 		return rb.ID, ve.Violations, nil
 	}
 	return rb.ID, nil, err

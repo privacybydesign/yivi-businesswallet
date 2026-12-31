@@ -279,8 +279,8 @@ func (w *claimWalker) walk(node any, path []any, required bool, depth int) {
 }
 
 func lastName(path []any) string {
-	for i := len(path) - 1; i >= 0; i-- {
-		if s, ok := path[i].(string); ok {
+	for _, p := range slices.Backward(path) {
+		if s, ok := p.(string); ok {
 			return s
 		}
 	}

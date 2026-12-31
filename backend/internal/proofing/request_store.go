@@ -597,8 +597,7 @@ func (s *RequestStore) listReadable(ctx context.Context, what, query string, arg
 	out := []Request{}
 	for rows.Next() {
 		req, err := s.scanRequest(rows)
-		var bad *unreadableRequestError
-		if errors.As(err, &bad) {
+		if bad, ok := errors.AsType[*unreadableRequestError](err); ok {
 			slog.ErrorContext(ctx, "identity proofing: cannot open request", slog.String("list", what),
 				slog.String("request_id", bad.id.String()), slog.Any("error", bad.err))
 			continue
@@ -1661,8 +1660,7 @@ func (s *RequestStore) ListPurgeDue(ctx context.Context, limit int) ([]Request, 
 	var unreadable []*unreadableRequestError
 	for rows.Next() {
 		req, err := s.scanRequest(rows)
-		var bad *unreadableRequestError
-		if errors.As(err, &bad) {
+		if bad, ok := errors.AsType[*unreadableRequestError](err); ok {
 			unreadable = append(unreadable, bad)
 			continue
 		}

@@ -717,7 +717,7 @@ func TestRedactsDocumentBSN(t *testing.T) {
 		"does not ask the photo":     {new(false), []string{"document"}, true},
 		"asks everything":            {nil, nil, false},
 	} {
-		if got := redactsDocumentBSN(proofingprovider.Flow{FlowSpec: proofingprovider.FlowSpec{BlurBSN: tc.blur, RequestedAttributes: tc.items}}); got != tc.want {
+		if got := redactsDocumentBSN(proofingprovider.Flow{BlurBSN: tc.blur, RequestedAttributes: tc.items}); got != tc.want {
 			t.Errorf("%s: %v, want %v", name, got, tc.want)
 		}
 	}
