@@ -149,6 +149,12 @@ organization (`credential_request_templates_name_key`, mapped to
   must not send the request. A taken name is shown inline; the mutation opts out
   of the global error toast for that reason.
 
+## 4b. Used by the rulebook issue form
+
+The rulebook issue form asks an organization recipient for its EBWOID through this flow and fills
+the credential from the verified answer (`.ai/features/attestations.md`, rulebook form). A trigger
+on `openid4vp_outbound_requests` sends the `attestations` event when a request is sent or answered.
+
 ## 5. Config
 
 | Variable | Default | Meaning |

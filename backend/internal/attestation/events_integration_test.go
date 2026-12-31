@@ -43,6 +43,36 @@ func TestEventsHearAHeldStatusChange(t *testing.T) {
 	waitAttestationsEvent(t, changed, "the held credential's revocation")
 }
 
+// A recipient answering the issuer's request for its company data tells the
+// org's attestation pages, so the issue form fills without polling.
+func TestEventsHearARecipientAnswer(t *testing.T) {
+	e := setup(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	hub := events.NewHub()
+	changed, stop := hub.Subscribe(events.Topic(events.Attestations, e.orgID))
+	defer stop()
+	go hub.Run(ctx, e.pool)
+	waitAttestationsEvent(t, changed, "LISTEN holding")
+
+	var id string
+	if err := e.pool.QueryRow(ctx, `INSERT INTO openid4vp_outbound_requests
+		(organization_id, sender_address, recipient_address, client_id, nonce, state, credentials,
+		 request_object, status, expires_at)
+		VALUES ($1, 'ebcore:a', 'ebcore:b', 'x509_hash:x', 'n', 's', '[]', 'jar', 'sent', now() + interval '1 hour')
+		RETURNING id`, e.orgID).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	waitAttestationsEvent(t, changed, "the request being sent")
+
+	if _, err := e.pool.Exec(ctx, `UPDATE openid4vp_outbound_requests
+		SET status = 'completed', disclosed = '[]', responded_at = now() WHERE id = $1`, id); err != nil {
+		t.Fatal(err)
+	}
+	waitAttestationsEvent(t, changed, "the recipient's answer")
+}
+
 func waitAttestationsEvent(t *testing.T, changed <-chan events.Kind, what string) {
 	t.Helper()
 	select {
