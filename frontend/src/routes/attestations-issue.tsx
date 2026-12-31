@@ -33,6 +33,7 @@ import {
 } from "../lib/rulebook-form";
 import { Field } from "./attestations-fields";
 import { RulebookForm } from "./attestations-rulebook-form";
+import { isPlausibleEmail } from "../lib/plausible-email";
 
 const QR_SIZE = 220;
 const MEMBER_PAGE_SIZE = 200;
@@ -47,8 +48,6 @@ const DELIVERY_EMAIL = "email";
 const DELIVERY_QR = "qr";
 // Backend delivery channel recorded on the ledger row (Issued.delivery).
 const DELIVERY_CHANNEL_EMAIL = "email";
-// Plausible address check only; the backend is the authority.
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 type RecipientKind = typeof RECIPIENT_MEMBER | typeof RECIPIENT_EXTERNAL;
 type DeliveryMethod = typeof DELIVERY_EMAIL | typeof DELIVERY_QR;
@@ -357,7 +356,7 @@ export function AttestationIssueWizard({
     ? contactAddress !== ""
     : recipientKind === RECIPIENT_MEMBER
       ? memberUserId !== ""
-      : EMAIL_PATTERN.test(externalEmail.trim());
+      : isPlausibleEmail(externalEmail.trim());
 
   function submit(): void {
     if (!template || issue.isPending) {

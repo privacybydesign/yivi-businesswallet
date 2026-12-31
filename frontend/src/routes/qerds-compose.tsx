@@ -323,7 +323,6 @@ export default function QerdsCompose(): React.JSX.Element {
               aria-describedby={
                 errors.recipient ? "qerds-recipient-error" : undefined
               }
-              autoFocus
             />
             {/* Interim address book (until the European Digital Directory): pick
                 a saved contact or type an address. */}

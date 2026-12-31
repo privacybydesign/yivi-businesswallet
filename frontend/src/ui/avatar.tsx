@@ -29,11 +29,12 @@ const TONES = ["blue", "rose", "green", "amber", "violet", "slate"] as const;
 const TONE_HASH_MULTIPLIER = 31;
 
 function toneFromName(name: string): AvatarTone {
-  let hash = 0;
-  for (let i = 0; i < name.length; i++) {
-    hash = (hash * TONE_HASH_MULTIPLIER + name.charCodeAt(i)) | 0;
+  // An Int32Array element wraps at 32 bits.
+  const hash = new Int32Array(1);
+  for (const char of name) {
+    hash[0] = hash[0] * TONE_HASH_MULTIPLIER + (char.codePointAt(0) ?? 0);
   }
-  return TONES[Math.abs(hash) % TONES.length] ?? "blue";
+  return TONES[Math.abs(hash[0]) % TONES.length] ?? "blue";
 }
 
 const MAX_INITIALS = 2;

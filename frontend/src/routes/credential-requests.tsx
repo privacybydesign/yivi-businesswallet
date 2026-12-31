@@ -622,7 +622,6 @@ function RequestForm({
             list="credential-request-contacts"
             aria-required
             aria-invalid={errors.recipient ? true : undefined}
-            autoFocus
           />
           <datalist id="credential-request-contacts">
             {contacts.data?.map((contact) => (

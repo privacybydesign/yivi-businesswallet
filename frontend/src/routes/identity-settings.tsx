@@ -307,11 +307,9 @@ function IdentityForm({
               onChange={() => setConsequence("flag")}
               className="mt-1"
             />
-            <span>
-              <span className="text-ink font-medium">
-                {t("identitySettings.consequenceFlag")}
-              </span>
-              <span className={`block ${HINT}`}>
+            <span className="text-ink font-medium">
+              {t("identitySettings.consequenceFlag")}
+              <span className={`block font-normal ${HINT}`}>
                 {t("identitySettings.consequenceFlagHint")}
               </span>
             </span>
@@ -325,11 +323,9 @@ function IdentityForm({
               onChange={() => setConsequence("block")}
               className="mt-1"
             />
-            <span>
-              <span className="text-ink font-medium">
-                {t("identitySettings.consequenceBlock")}
-              </span>
-              <span className={`block ${HINT}`}>
+            <span className="text-ink font-medium">
+              {t("identitySettings.consequenceBlock")}
+              <span className={`block font-normal ${HINT}`}>
                 {t("identitySettings.consequenceBlockHint")}
               </span>
             </span>

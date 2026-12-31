@@ -38,6 +38,7 @@ import {
   type MailTemplateTextField,
 } from "../lib/mail-template";
 import { Button, Card, ConfirmDialog, Input, Select, Table, Tag } from "../ui";
+import { isPlausibleEmail } from "../lib/plausible-email";
 
 const EYEBROW =
   "text-muted font-label text-[11px] font-medium tracking-[0.06em] uppercase";
@@ -47,8 +48,6 @@ const CONFLICT_STATUS = 409;
 // The preview is a whole rendered message; this keeps the frame tall enough to
 // read one without scrolling the page.
 const PREVIEW_HEIGHT = "h-[420px]";
-// Plausible address check only; the backend is the authority.
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 // The template-level fields above the block layout.
 const TEMPLATE_FIELDS = ["subject", "preheader"] as const;
@@ -477,7 +476,7 @@ function TemplateEditor({
   }
 
   function handleTest(): void {
-    if (!EMAIL_PATTERN.test(recipient) || test.isPending) {
+    if (!isPlausibleEmail(recipient) || test.isPending) {
       return;
     }
     test.mutate({ to: recipient, kind: detail.kind, locale: detail.locale });
@@ -696,7 +695,7 @@ function TemplateEditor({
                 variant="secondary"
                 onClick={handleTest}
                 loading={test.isPending}
-                disabled={!EMAIL_PATTERN.test(recipient)}
+                disabled={!isPlausibleEmail(recipient)}
               >
                 {t("mailTemplates.send")}
               </Button>
