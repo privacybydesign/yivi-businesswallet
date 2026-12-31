@@ -395,6 +395,20 @@ export function appsText(resolved: ResolvedFlow, t: TFunction): string {
     .join(t(`${key}.or`));
 }
 
+// Why only the Idem app runs the flow.
+function idemOnlyText(
+  state: WizardState,
+  resolved: ResolvedFlow,
+  t: TFunction,
+): string {
+  const key = "identityProofingFlows.wizard.how.worksIn" as const;
+  if (resolved.yiviBlock === "reference") return t(`${key}.idemReference`);
+  if (resolved.yiviBlock === "age") return t(`${key}.idemAge`);
+  return t(
+    matchesTemplate(state, "yivi") ? `${key}.idemOffExample` : `${key}.idemOff`,
+  );
+}
+
 // Which apps the person needs, said as the effect, with how to widen it.
 export function worksInText(
   state: WizardState,
@@ -407,15 +421,7 @@ export function worksInText(
   if (resolved.browserOnly) return t(`${key}.browser`);
   if (resolved.appsOpen) return t(`${key}.appsOpen`);
   if (resolved.yivi && resolved.idem) return t(`${key}.both`);
-  if (resolved.idem) {
-    if (resolved.yiviBlock === "reference") return t(`${key}.idemReference`);
-    if (resolved.yiviBlock === "age") return t(`${key}.idemAge`);
-    return t(
-      matchesTemplate(state, "yivi")
-        ? `${key}.idemOffExample`
-        : `${key}.idemOff`,
-    );
-  }
+  if (resolved.idem) return idemOnlyText(state, resolved, t);
   if (resolved.idemBlock === null) {
     return t(
       matchesTemplate(state, "idem")

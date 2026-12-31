@@ -175,6 +175,46 @@ function ReviewTabs({
   );
 }
 
+// The table both lists share: they differ in their third and fourth column.
+// state is the one line shown instead of rows, if any.
+function ReviewTable({
+  detail,
+  when,
+  state,
+  children,
+}: Readonly<{
+  detail: string;
+  when: string;
+  state: string | undefined;
+  children: React.ReactNode;
+}>): React.JSX.Element {
+  const { t } = useTranslation();
+  return (
+    <Table>
+      <Table.Head>
+        <Table.HeaderCell>
+          {t("identityProofing.reviews.columns.person")}
+        </Table.HeaderCell>
+        <Table.HeaderCell>
+          {t("identityProofing.reviews.columns.what")}
+        </Table.HeaderCell>
+        <Table.HeaderCell>{detail}</Table.HeaderCell>
+        <Table.HeaderCell>{when}</Table.HeaderCell>
+        <Table.HeaderCell srOnly>
+          {t("identityProofing.reviews.columns.action")}
+        </Table.HeaderCell>
+      </Table.Head>
+      <Table.Body>
+        {state === undefined ? (
+          children
+        ) : (
+          <Table.State colSpan={REVIEW_COLUMNS}>{state}</Table.State>
+        )}
+      </Table.Body>
+    </Table>
+  );
+}
+
 function WaitingTable({
   slug,
   requests,
@@ -197,34 +237,15 @@ function WaitingTable({
     state = t("identityProofing.reviews.empty");
   }
   return (
-    <Table>
-      <Table.Head>
-        <Table.HeaderCell>
-          {t("identityProofing.reviews.columns.person")}
-        </Table.HeaderCell>
-        <Table.HeaderCell>
-          {t("identityProofing.reviews.columns.what")}
-        </Table.HeaderCell>
-        <Table.HeaderCell>
-          {t("identityProofing.reviews.columns.why")}
-        </Table.HeaderCell>
-        <Table.HeaderCell>
-          {t("identityProofing.reviews.columns.since")}
-        </Table.HeaderCell>
-        <Table.HeaderCell srOnly>
-          {t("identityProofing.reviews.columns.action")}
-        </Table.HeaderCell>
-      </Table.Head>
-      <Table.Body>
-        {state === undefined ? (
-          requests.map((request) => (
-            <WaitingRow key={request.id} slug={slug} request={request} />
-          ))
-        ) : (
-          <Table.State colSpan={REVIEW_COLUMNS}>{state}</Table.State>
-        )}
-      </Table.Body>
-    </Table>
+    <ReviewTable
+      detail={t("identityProofing.reviews.columns.why")}
+      when={t("identityProofing.reviews.columns.since")}
+      state={state}
+    >
+      {requests.map((request) => (
+        <WaitingRow key={request.id} slug={slug} request={request} />
+      ))}
+    </ReviewTable>
   );
 }
 
@@ -409,34 +430,15 @@ function ClosedTable({ slug }: Readonly<{ slug: string }>): React.JSX.Element {
     state = t("identityProofing.reviews.emptyClosed");
   }
   return (
-    <Table>
-      <Table.Head>
-        <Table.HeaderCell>
-          {t("identityProofing.reviews.columns.person")}
-        </Table.HeaderCell>
-        <Table.HeaderCell>
-          {t("identityProofing.reviews.columns.what")}
-        </Table.HeaderCell>
-        <Table.HeaderCell>
-          {t("identityProofing.reviews.columns.outcome")}
-        </Table.HeaderCell>
-        <Table.HeaderCell>
-          {t("identityProofing.reviews.columns.closed")}
-        </Table.HeaderCell>
-        <Table.HeaderCell srOnly>
-          {t("identityProofing.reviews.columns.action")}
-        </Table.HeaderCell>
-      </Table.Head>
-      <Table.Body>
-        {state === undefined ? (
-          closed.map((request) => (
-            <ClosedRow key={request.id} slug={slug} request={request} />
-          ))
-        ) : (
-          <Table.State colSpan={REVIEW_COLUMNS}>{state}</Table.State>
-        )}
-      </Table.Body>
-    </Table>
+    <ReviewTable
+      detail={t("identityProofing.reviews.columns.outcome")}
+      when={t("identityProofing.reviews.columns.closed")}
+      state={state}
+    >
+      {closed.map((request) => (
+        <ClosedRow key={request.id} slug={slug} request={request} />
+      ))}
+    </ReviewTable>
   );
 }
 

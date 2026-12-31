@@ -56,9 +56,8 @@ export default function Privacy(): React.JSX.Element {
     <p className="text-ink-soft text-[13px]">{t("common.loading")}</p>
   );
   if (statement.data !== undefined) {
-    body = statement.data.map((block, index) => (
-      // The blocks of one text never reorder.
-      <Block key={index} block={block} />
+    body = keyed(statement.data).map(([key, block]) => (
+      <Block key={key} block={block} />
     ));
   } else if (statement.isError) {
     body = (
@@ -86,19 +85,29 @@ export default function Privacy(): React.JSX.Element {
   );
 }
 
+// Each item with a key from its content, numbered where two are the same.
+function keyed<T>(items: readonly T[]): [string, T][] {
+  const seen = new Map<string, number>();
+  return items.map((item) => {
+    const text = JSON.stringify(item);
+    const count = seen.get(text) ?? 0;
+    seen.set(text, count + 1);
+    return [`${count}:${text}`, item];
+  });
+}
+
 function Inline({
   content,
 }: Readonly<{ content: PolicyInline[] }>): React.JSX.Element {
   return (
     <>
-      {content.map((part, index) => {
-        // The parts of one line never reorder.
+      {keyed(content).map(([key, part]) => {
         if (part.kind === "bold") {
-          return <strong key={index}>{part.text}</strong>;
+          return <strong key={key}>{part.text}</strong>;
         }
         if (part.kind === "code") {
           return (
-            <code key={index} className="bg-surface-2 rounded px-1 text-[13px]">
+            <code key={key} className="bg-surface-2 rounded px-1 text-[13px]">
               {part.text}
             </code>
           );
@@ -106,7 +115,7 @@ function Inline({
         if (part.kind === "link") {
           return (
             <a
-              key={index}
+              key={key}
               href={part.href}
               className="text-link font-semibold wrap-anywhere hover:underline"
             >
@@ -114,7 +123,7 @@ function Inline({
             </a>
           );
         }
-        return <React.Fragment key={index}>{part.text}</React.Fragment>;
+        return <React.Fragment key={key}>{part.text}</React.Fragment>;
       })}
     </>
   );
@@ -139,8 +148,8 @@ function Block({ block }: Readonly<{ block: PolicyBlock }>): React.JSX.Element {
     case "list":
       return (
         <ul className={`${BODY} flex list-disc flex-col gap-1 pl-5`}>
-          {block.items.map((item, index) => (
-            <li key={index}>
+          {keyed(block.items).map(([key, item]) => (
+            <li key={key}>
               <Inline content={item} />
             </li>
           ))}
@@ -152,22 +161,18 @@ function Block({ block }: Readonly<{ block: PolicyBlock }>): React.JSX.Element {
           <table className="text-ink w-full border-collapse text-[13.5px] leading-snug">
             <thead>
               <tr>
-                {block.head.map((cell, index) => (
-                  <th
-                    key={index}
-                    scope="col"
-                    className={`${CELL} font-semibold`}
-                  >
+                {keyed(block.head).map(([key, cell]) => (
+                  <th key={key} scope="col" className={`${CELL} font-semibold`}>
                     <Inline content={cell} />
                   </th>
                 ))}
               </tr>
             </thead>
             <tbody>
-              {block.rows.map((row, rowIndex) => (
-                <tr key={rowIndex}>
-                  {row.map((cell, index) => (
-                    <td key={index} className={CELL}>
+              {keyed(block.rows).map(([rowKey, row]) => (
+                <tr key={rowKey}>
+                  {keyed(row).map(([key, cell]) => (
+                    <td key={key} className={CELL}>
                       <Inline content={cell} />
                     </td>
                   ))}

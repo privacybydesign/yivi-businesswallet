@@ -29,6 +29,19 @@ import { Button, Card, Table, Tag } from "../ui";
 
 const COLUMN_COUNT = 6;
 
+function signerTone(status: string): React.ComponentProps<typeof Tag>["tone"] {
+  switch (status) {
+    case SIGNER_STATUS.signed:
+      return "green";
+    case SIGNER_STATUS.failed:
+      return "red";
+    case SIGNER_STATUS.declined:
+      return "amber";
+    default:
+      return "default";
+  }
+}
+
 // SigningHistoryPanel is the "History" tab of the signing page: signing requests
 // newest-first, cursor-paginated. An admin reads the org's; any other member the
 // ones they made or sign, which is where a requester who does not sign follows
@@ -112,15 +125,7 @@ export function SigningHistoryPanel({
                       {(req.signers ?? []).map((s) => (
                         <Tag
                           key={s.id}
-                          tone={
-                            s.status === SIGNER_STATUS.signed
-                              ? "green"
-                              : s.status === SIGNER_STATUS.failed
-                                ? "red"
-                                : s.status === SIGNER_STATUS.declined
-                                  ? "amber"
-                                  : "default"
-                          }
+                          tone={signerTone(s.status)}
                           title={
                             s.status === SIGNER_STATUS.declined
                               ? s.declineReason

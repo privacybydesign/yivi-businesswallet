@@ -827,7 +827,7 @@ export interface AuditDetailField {
   before?: string;
 }
 
-type Snapshot = Record<string, unknown> | null | undefined;
+type Snapshot = Record<string, unknown> | null;
 
 // Every field of an event's metadata as label/value rows: the before/after
 // snapshot's fields, an update's changed ones as before → after, then any
