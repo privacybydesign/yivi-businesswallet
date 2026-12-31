@@ -347,6 +347,8 @@ services:
       - -c
       - |
         set -e
+        # A busy Domibus sometimes drops a connection without answering.
+        curl() { command curl --retry 5 --retry-delay 3 --retry-all-errors "$$@"; }
         curl -s -c /tmp/cj.txt -o /dev/null -H "Content-Type: application/json" \
           -X POST http://domibus:8080/domibus/rest/security/authentication \
           -d '{"username":"admin","password":"123456"}'
