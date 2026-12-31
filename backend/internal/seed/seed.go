@@ -48,6 +48,10 @@ const (
 	unibetSlug  = "unibet"
 	cmSlug      = "cm"
 	odixusSlug  = "odixus"
+	// The Caesar Groep's proofs of concept (caesar.go): Caesar Overheid checks
+	// the externals it places at its clients, ViaNova the group's employees.
+	caesarOverheidSlug = "caesar-overheid"
+	vianovaSlug        = "vianova"
 )
 
 // demoOrganization is a seeded business wallet: an org with KVK identity, a QERDS
@@ -201,6 +205,8 @@ var demoOrganizations = []demoOrganization{
 	{name: "Unibet (Demo)", slug: unibetSlug, kvkNumber: "90000120", euid: "NLNHR.90000120"},
 	{name: "CM.com (Demo)", slug: cmSlug, kvkNumber: "90000130", euid: "NLNHR.90000130"},
 	{name: "odixus (Demo)", slug: odixusSlug, kvkNumber: "90000140", euid: "NLNHR.90000140"},
+	{name: "Caesar Overheid (Demo)", slug: caesarOverheidSlug, kvkNumber: "90000170", euid: "NLNHR.90000170"},
+	{name: "Caesar ViaNova (Demo)", slug: vianovaSlug, kvkNumber: "90000180", euid: "NLNHR.90000180"},
 	// The beschermingsbewind demo (bewind.go): a fictional office, whose
 	// bestuurder is the root of its mandate chain, and the court that appoints it.
 	bewindOfficeOrg,
