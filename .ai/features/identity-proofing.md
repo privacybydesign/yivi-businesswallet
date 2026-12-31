@@ -560,6 +560,10 @@ documented under the `idem-app` tag, though only the app calls them), and the de
     face check: 0 to 1.00 in steps of 0.01, the value beside it, a scale at 0,
     0.50, 0.75 and 1.00. A flow with none starts the slider at 0.75, Regula's
     default (`FACE_MATCH_RECOMMENDED`), and saves one only once it is moved.
+    A selfie in the browser has no slider: ID Scan offers no threshold, so the
+    wizard saves none and the wallet holds its score to 0.90
+    (`FACE_MATCH_ID_SCAN`). One stored before is dropped on the next save,
+    listed as a change; the API still takes one.
     The flow's threshold replaces the deployment's
     (`REGULA_FACE_MATCH_THRESHOLD`) for that flow's face match, lower or
     higher, at the Idem app's face step (`faceMatchThreshold`; the Yivi app
@@ -2979,10 +2983,13 @@ hosts (see "Regula DocReader" at the end of this section).
   - The face result goes to the engine with the document photo
     (`DocumentPhoto.Face`), which records it as the face step. The selfie
     endpoint refuses such a flow (409).
-  - Every result carries `faceCheck` (match score, matched, liveness result,
-    provider: no face), like `documentCheck`, whatever the flow requests. The
-    identity read falls back to it for `evidence[].faceMatch` and `liveness`
-    when `biometrics` is not requested, so All people shows them.
+  - Every result carries `faceCheck` (matched, liveness result, provider: no
+    face), like `documentCheck`, whatever the flow requests, with the match
+    score only when it requests `biometrics`. The identity read falls back to
+    it for `evidence[].faceMatched` and `liveness`, so All people and a
+    review show "Passed" or "Failed" in place of the score
+    (`evidence[].faceMatch`, `Asked.FaceScore`), also for a session finished
+    before the score was held back.
   - The match is against the photographed document, not the chip, so it
     reaches no assurance level (`matchedDocumentPhoto`).
   - A scan out of CM's face attempts rejects the session (see the embed), so
@@ -3117,6 +3124,18 @@ other choice offered.
   line under them saying what stays visible (`photoShowsText`). A stored flow
   that asked for an item its second switch withheld opens without that item
   (`wizardStateFromDraft`), which shows as a change.
+- **A flow stores what its maker picked** (`chosen` on the flow version:
+  `details`, `holder`, `documentMethod`, `chipAuthentication`), because its
+  steps do not tell a picked check from one the level or an item brought.
+  Unticking an item or lowering the level then removes only what that brought,
+  saved before or not. The engine never reads it. A version without it, or one
+  whose steps it does not give (changed through the API), opens with every
+  step as picked, so no check goes silently.
+- **Raising the level keeps the checks a flow has** (`withLevel`): a flow that
+  only compares a selfie with the sender's photo gets the face check ticked.
+- **A retry of a failed save** compares the address, diploma and employment
+  settings with what this wizard already saved (`saveModes`), not with the flow
+  as opened.
 - **Opening a stored flow in the wizard keeps its steps**
   (`wizardStateFromDraft`): a BSN forces no chip read where the flow
   photographs the document, and the document image counts as asked only with

@@ -469,6 +469,18 @@ describe("automaticChecks", () => {
     },
   );
 
+  it.each([
+    [true, "passed"],
+    [false, "failed"],
+  ] as const)(
+    "says whether the face matched (%s) when the flow asks no score",
+    (faceMatched, outcome) => {
+      expect(automaticChecks({ type: "document", faceMatched })).toEqual([
+        { key: "faceMatch", outcome },
+      ]);
+    },
+  );
+
   it("shows a document scan it did not get as not performed", () => {
     expect(
       automaticChecks({ type: "document_photo", documentCheck: null }),
@@ -495,6 +507,9 @@ describe("provenWithParts", () => {
     expect(
       provenWithParts({ type: "reference_photo", faceMatch: 0.9 }),
     ).toEqual(["faceMatch"]);
+    expect(provenWithParts({ type: "document", faceMatched: true })).toEqual([
+      "faceMatch",
+    ]);
     expect(provenWithParts(undefined)).toEqual([]);
   });
 

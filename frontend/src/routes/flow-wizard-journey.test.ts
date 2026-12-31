@@ -42,6 +42,23 @@ describe("what an edit changes", () => {
       ]),
     );
   });
+
+  it("names a stored ID Scan threshold the next save drops", () => {
+    const browser = newWizardState("browser");
+    const stored: WizardState = {
+      ...browser,
+      draft: { ...browser.draft, faceMatchThreshold: 0.98 },
+    };
+    const renamed: WizardState = {
+      ...stored,
+      draft: { ...stored.draft, name: "Renamed" },
+    };
+    const before = flowFacts(stored, undefined, t, "en", stored.draft);
+    expect(before.threshold).toContain("stricter · 0.98");
+    expect(flowChanges(before, facts(renamed), t)).toContain(
+      "The face matches the document photo (standard · 0.90)",
+    );
+  });
 });
 
 describe("the steps, per app", () => {

@@ -3,9 +3,9 @@ import type { TFunction } from "i18next";
 import type { ProofingSettings } from "../api/identity-proofing";
 import {
   DOCUMENT_KINDS,
-  FACE_MATCH_RECOMMENDED,
   FOLLOW_ORG,
   draftDocumentProvider,
+  faceMatchRecommended,
   faceMatchValue,
   formatFaceMatch,
   ttlMinutes,
@@ -439,9 +439,10 @@ export function thresholdWords(
 ): string {
   const key = "identityProofingFlows.wizard.review.threshold" as const;
   const value = faceMatchValue(draft);
+  const recommended = faceMatchRecommended(draft);
   let word: "looser" | "standard" | "stricter" = "standard";
-  if (value < FACE_MATCH_RECOMMENDED) word = "looser";
-  else if (value > FACE_MATCH_RECOMMENDED) word = "stricter";
+  if (value < recommended) word = "looser";
+  else if (value > recommended) word = "stricter";
   return t(`${key}.${word}`, { value: formatFaceMatch(value, language) });
 }
 
@@ -542,11 +543,14 @@ export interface FlowFacts {
   reasons: string;
 }
 
+// stored is the flow as stored, for its own threshold: the wizard drops one
+// ID Scan does not offer.
 export function flowFacts(
   state: WizardState,
   settings: ProofingSettings | undefined,
   t: TFunction,
   language: string,
+  stored?: ProofingFlowDraft,
 ): FlowFacts {
   const resolved = resolveFlow(state);
   const draft = wizardDraft(state, resolved);
@@ -580,7 +584,13 @@ export function flowFacts(
     lifetime: lifetimeText(draft, settings, t),
     threshold: resolved.face
       ? t("identityProofingFlows.wizard.review.strength.faceMatch", {
-          threshold: thresholdWords(draft, language, t),
+          threshold: thresholdWords(
+            stored
+              ? { ...draft, faceMatchThreshold: stored.faceMatchThreshold }
+              : draft,
+            language,
+            t,
+          ),
         })
       : null,
     reasons: JSON.stringify(draft.attributeReasons),

@@ -78,6 +78,20 @@ type FlowSpec struct {
 	SessionTTLSeconds int `json:"sessionTtlSeconds,omitempty"`
 	// AlwaysReview sends a session that would be approved to review instead.
 	AlwaysReview bool `json:"alwaysReview,omitempty"`
+	// Chosen is what the flow's maker picked themselves, so the editor tells it
+	// from what the level or an item brought. It changes no check; nil is a
+	// flow saved without.
+	Chosen *FlowChosen `json:"chosen,omitempty"`
+}
+
+// FlowChosen is what a flow's maker picked in the editor: the name and document
+// details, whether the holder's face is checked, how the document is shown (chip, photo, both, none, or
+// empty when nobody picked) and the chip's copy check.
+type FlowChosen struct {
+	Details            bool   `json:"details"`
+	Holder             bool   `json:"holder"`
+	DocumentMethod     string `json:"documentMethod"`
+	ChipAuthentication bool   `json:"chipAuthentication"`
 }
 
 // AssuranceTier maps a minimum score percentage to an assurance tier name.
@@ -279,6 +293,7 @@ type Asked struct {
 	BSN              bool
 	ChipChecks       bool
 	Face             bool
+	FaceScore        bool
 	DocumentCheck    bool
 }
 
@@ -436,7 +451,10 @@ type Evidence struct {
 	ExpiryDate   string
 	PassiveAuth  string
 	ActiveAuth   string
-	FaceMatch    *float64
+	// FaceMatch is the score, only of a flow that asks for it; FaceMatched is
+	// whether the face matched.
+	FaceMatch   *float64
+	FaceMatched *bool
 	// Liveness is passed, failed or not_performed.
 	Liveness string
 	// DocumentVerdict is the document scan service's judgement of the

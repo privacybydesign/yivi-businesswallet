@@ -180,6 +180,7 @@ func TestAskedOf(t *testing.T) {
 		"driving licence":           {licence, session.MethodBrowser, []string{"dg1"}, pp.Asked{BSN: true, DocumentCheck: true}},
 		"DigiD without BSN":         {digid, session.MethodBiometricBoundLogin, []string{"dg1"}, pp.Asked{DutchNationality: true}},
 		"chip in the Idem app":      {chip, session.MethodNFCPassport, []string{"dg1"}, pp.Asked{Nationality: true, ChipChecks: true, Face: true}},
+		"face scores requested":     {chip, session.MethodNFCPassport, []string{"dg1", "biometrics"}, pp.Asked{Nationality: true, ChipChecks: true, Face: true, FaceScore: true}},
 		"chip flow in the Yivi app": {chip, session.MethodBiometricBoundLogin, []string{"dg1"}, pp.Asked{Nationality: true, Face: true}},
 	} {
 		got := askedOf(tc.fd, session.Session{Method: tc.method, RequestedAttributes: tc.attrs}, "")
