@@ -334,7 +334,7 @@ func chipAndFace(name string, basis privacy.LegalBasis, purpose string) flow.Flo
 // Flow names, also how an org below names its default flow.
 const (
 	flowRadboudEnrol     = "Aanmelden cursist"
-	flowRadboudPassword  = "Wachtwoord herstellen"
+	flowRadboudRecovery  = "Wachtwoord herstellen"
 	flowASRKnownPerson   = "Identificatie bekende persoon"
 	flowASRAccountChange = "Rekeningnummer wijzigen"
 	flowUnibetOnboarding = "Nieuwe klant (AMLR)"
@@ -356,7 +356,7 @@ var demoProofingOrgs = []demoProofingOrg{
 			// A user resets their password by proving they are the account's
 			// holder: sent for one known person (name and birth date with the
 			// session).
-			{def: chipAndFace(flowRadboudPassword, privacy.LegalBasisContract, "Herstel van het wachtwoord")},
+			{def: chipAndFace(flowRadboudRecovery, privacy.LegalBasisContract, "Herstel van het wachtwoord")},
 		},
 		theme: radboudTheme,
 	},

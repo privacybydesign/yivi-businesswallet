@@ -14,6 +14,8 @@ Thumbs.db
 .env
 .env.*
 !.env*.example
+# The dev verifier's generated certificates and key.
+dev-setup/devverifier/*.pem
 # The Regula DocReader licence the `docreader` Compose profile mounts.
 *.license
 

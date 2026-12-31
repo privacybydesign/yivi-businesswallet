@@ -4771,9 +4771,9 @@ export const en = {
     username: "Username",
     usernameOAuthHint:
       "The mailbox to send as. Leave blank to use the from address.",
-    password: "Password",
-    passwordPlaceholder: "SMTP password",
-    passwordUnchanged: "Leave blank to keep the current password",
+    secret: "Password",
+    secretPlaceholder: "SMTP password",
+    secretUnchanged: "Leave blank to keep the current password",
     authMechanism: "Authentication",
     authMechanisms: {
       plain: "Username and password",
