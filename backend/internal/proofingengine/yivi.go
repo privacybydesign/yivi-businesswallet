@@ -239,12 +239,13 @@ func (s *Server) decideByDocumentPhoto(sess session.Session, fd *flow.FlowDefini
 		scanCode, holder = personalDataMatch(sess, info)
 		doubts = append(doubts, holder...)
 	} else if p := sess.Steps.DocumentPhoto; scanCode == "" && p != nil && p.Check != nil {
-		switch scannedHolderOf(doc, p.Check.Document) {
-		case holderOther:
+		same, uncompared := scannedHolderOf(doc, *p.Check)
+		switch {
+		case !same:
 			scanCode = errCodeDocMismatch
-		case holderUnknown:
+		case len(uncompared) > 0:
 			doubts = append(doubts, session.ReviewReason{
-				Code: reasonDocumentHolderUnread, Fields: uncomparedFields(doc, p.Check.Document), ComparedWith: comparedDocument,
+				Code: reasonDocumentHolderUnread, Fields: uncompared, ComparedWith: comparedDocument,
 			})
 		}
 	}
@@ -256,54 +257,46 @@ func (s *Server) decideByDocumentPhoto(sess session.Session, fd *flow.FlowDefini
 	return session.StatusApproved, doubts, nil
 }
 
-// uncomparedFields are the fields scannedHolderOf could not compare.
-func uncomparedFields(doc documentInfo, scanned session.ScannedDocument) []string {
-	var fields []string
-	if strings.TrimSpace(scanned.Surname) == "" || strings.TrimSpace(doc.LastName) == "" {
-		fields = append(fields, fieldSurname)
-	}
-	if doc.DateOfBirth != "" && scanned.DateOfBirth != "" {
-		_, errDisclosed := diploma.ParseDate(doc.DateOfBirth)
-		_, errRead := diploma.ParseDate(scanned.DateOfBirth)
-		if errDisclosed != nil || errRead != nil {
-			fields = append(fields, fieldDateOfBirth)
-		}
-	}
-	return fields
-}
-
-// scannedHolder is whether a document scan read the disclosed holder.
-type scannedHolder int
-
-const (
-	holderSame scannedHolder = iota
-	holderOther
-	holderUnknown
-)
-
 // scannedHolderOf compares the holder of the disclosed document doc with the
 // one the scan read: the same full name (diploma.SameName), and the same date
 // of birth when both carry one. An age check withholds the date on both
-// sides, so the name alone decides there. Another date is another person,
-// whatever the surname; a scan that read no surname, or a date that does not
-// parse, cannot tell.
-func scannedHolderOf(doc documentInfo, scanned session.ScannedDocument) scannedHolder {
+// sides, so the name alone decides there. A field that was not read, or that
+// differs where the scan doubts it, is in uncompared; any other difference is
+// another person.
+func scannedHolderOf(doc documentInfo, check session.DocumentCheck) (same bool, uncompared []string) {
+	scanned := check.Document
+	surnamesKnown := strings.TrimSpace(scanned.Surname) != "" && strings.TrimSpace(doc.LastName) != ""
+	switch {
+	case !surnamesKnown:
+		uncompared = append(uncompared, fieldSurname)
+	case diploma.SameName(doc.FirstName+" "+doc.LastName, scanned.GivenNames+" "+scanned.Surname):
+	case scanDoubts(check, fieldSurname) || scanDoubts(check, fieldFullName):
+		uncompared = append(uncompared, fieldSurname)
+	case scanDoubts(check, fieldGivenNames) && sameSurname(doc.LastName, scanned.Surname):
+		uncompared = append(uncompared, fieldGivenNames)
+	default:
+		return false, nil
+	}
+	if doc.DateOfBirth == "" || scanned.DateOfBirth == "" {
+		return true, uncompared
+	}
 	disclosed, errDisclosed := diploma.ParseDate(doc.DateOfBirth)
 	read, errRead := diploma.ParseDate(scanned.DateOfBirth)
-	datesRead := errDisclosed == nil && errRead == nil
-	if datesRead && !disclosed.Equal(read) {
-		return holderOther
+	if errDisclosed == nil && errRead == nil {
+		if disclosed.Equal(read) {
+			return true, uncompared
+		}
+		if !scanDoubts(check, fieldDateOfBirth) {
+			return false, nil
+		}
 	}
-	if strings.TrimSpace(scanned.Surname) == "" || strings.TrimSpace(doc.LastName) == "" {
-		return holderUnknown
-	}
-	if !diploma.SameName(doc.FirstName+" "+doc.LastName, scanned.GivenNames+" "+scanned.Surname) {
-		return holderOther
-	}
-	if doc.DateOfBirth != "" && scanned.DateOfBirth != "" && !datesRead {
-		return holderUnknown
-	}
-	return holderSame
+	return true, append(uncompared, fieldDateOfBirth)
+}
+
+// scanDoubts is whether the scan found its own reading of field invalid, or
+// read it differently in the MRZ and the printed text.
+func scanDoubts(check session.DocumentCheck, field string) bool {
+	return slices.Contains(check.FieldsInvalid, field) || slices.Contains(check.ZonesMismatch, field)
 }
 
 // disclosedPhoto is the disclosed photo as the result releases it: only when

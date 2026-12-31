@@ -291,6 +291,30 @@ func TestAcceptsDocumentTypeIgnoresPersonalData(t *testing.T) {
 	}
 }
 
+// Another date of birth is for a reviewer when the scan doubts that date, and
+// another person when it doubts something else.
+func TestPersonalDataMatchDoubtsAMisreadDate(t *testing.T) {
+	info := disclosureInfo{Credential: "pbdf.gemeente.personalData", Attributes: map[string]string{"lastName": "Jansen", "dateOfBirth": "10-03-1990"}}
+	for name, tc := range map[string]struct {
+		check      session.DocumentCheck
+		code, want string
+	}{
+		"date invalid":     {session.DocumentCheck{FieldsInvalid: []string{fieldDateOfBirth}}, "", "document_holder_unread[date_of_birth]/personal_data"},
+		"date zones apart": {session.DocumentCheck{ZonesMismatch: []string{fieldDateOfBirth}}, "", "document_holder_unread[date_of_birth]/personal_data"},
+		"surname invalid":  {session.DocumentCheck{FieldsInvalid: []string{fieldSurname}}, errCodeDocMismatch, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			tc.check.Document = session.ScannedDocument{Surname: "Jansen", DateOfBirth: "1991-03-10"}
+			sess := session.Session{}
+			sess.Steps.DocumentPhoto = &session.DocumentPhotoStepEvidence{Check: &tc.check}
+			code, doubts := personalDataMatch(sess, info)
+			if got := reasonsText(doubts); code != tc.code || got != tc.want {
+				t.Errorf("personalDataMatch = %q, %q; want %q, %q", code, got, tc.code, tc.want)
+			}
+		})
+	}
+}
+
 // Every doubt about the holder is told: the date the scan did not read, and
 // the surname that differs from the registered one.
 func TestPersonalDataMatchTellsEveryDoubt(t *testing.T) {

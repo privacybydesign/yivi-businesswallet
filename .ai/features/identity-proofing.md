@@ -1705,7 +1705,8 @@ decides, of a `kind` (`identity`, `address`, `employment`, `data_request`) in a
     invalid, such as a date misread through glare.
   - `document_zones_mismatch`: the MRZ and the printed text differ in `fields`.
   - `document_holder_unread`: `fields` could not be compared with the BRP data
-    (`personal_data`) or the document from the Yivi app (`document`).
+    (`personal_data`) or the document from the Yivi app (`document`): not read,
+    or different where the scan doubts its own reading (`scanDoubts`).
   - `personal_data_mismatch`: another surname than the BRP's; only on a flow with
     both the BRP data and a document photo.
   - `flow_always_review`: the flow's rule.
@@ -3160,7 +3161,8 @@ other choice offered.
     a disclosed document (§18):
     - another date of birth, or none disclosed: rejected
       `DOCUMENT_MISMATCH`;
-    - a date or surname the scan did not read: review, reason
+    - a date or surname the scan did not read, or another date where the scan
+      finds it invalid or its zones differ (`scanDoubts`): review, reason
       `document_holder_unread`;
     - the same date with another surname (case, accents, spaces and
       punctuation aside, `sameSurname`): review, reason

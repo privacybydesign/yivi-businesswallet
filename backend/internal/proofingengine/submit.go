@@ -201,6 +201,8 @@ const (
 	comparedDocument     = "document"
 	fieldSurname         = "surname"
 	fieldDateOfBirth     = "date_of_birth"
+	fieldGivenNames      = "given_names"
+	fieldFullName        = "surname_and_given_names"
 )
 
 // withFlowRule is doubts with fd's own rule after them.

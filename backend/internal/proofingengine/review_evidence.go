@@ -88,6 +88,8 @@ func holderDiffs(sess session.Session, info disclosureInfo) []session.HolderDiff
 			switch {
 			case field == fieldSurname:
 				d.Document, d.Compared = scanned.Surname, shared.LastName
+			case field == fieldGivenNames:
+				d.Document, d.Compared = scanned.GivenNames, shared.FirstName
 			case field == fieldDateOfBirth && !withholdsBirth:
 				d.Document, d.Compared = scanned.DateOfBirth, shared.DateOfBirth
 			default:

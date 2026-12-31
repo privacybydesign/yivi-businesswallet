@@ -1721,6 +1721,12 @@ export const nl: Translation<typeof en> = {
           mismatch: "De gedrukte tekst en de MRZ zijn niet gelijk.",
           otherThanRegistered:
             "Op het document staat iets anders dan in de geregistreerde gegevens (BRP).",
+          doubted: {
+            personal_data:
+              "Dit wijkt af van de geregistreerde gegevens (BRP), maar de scan heeft het misschien verkeerd gelezen.",
+            shared:
+              "Dit wijkt af van het document uit de Yivi-app, maar de scan heeft het misschien verkeerd gelezen.",
+          },
           notCompared: {
             personal_data:
               "Dit kon niet worden vergeleken met de geregistreerde gegevens (BRP).",

@@ -122,7 +122,9 @@ export function FindingsSection({
                 t(
                   names("personal_data_mismatch", field)
                     ? "identityProofing.reviews.check.findings.otherThanRegistered"
-                    : `identityProofing.reviews.check.findings.notCompared.${source}`,
+                    : read?.document && read.compared
+                      ? `identityProofing.reviews.check.findings.doubted.${source}`
+                      : `identityProofing.reviews.check.findings.notCompared.${source}`,
                 ),
               ]}
               values={

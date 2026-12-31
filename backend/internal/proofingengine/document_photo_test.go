@@ -504,6 +504,36 @@ func TestYiviDisclosureBindsTheScannedHolder(t *testing.T) {
 			scan:   func(c *pp.DocumentCheck) { c.Document.Surname, c.Document.GivenNames = "", "" },
 			status: session.StatusRejected, errorCode: errCodeDocMismatch,
 		},
+		"another date of birth, found invalid": {
+			fd: chipAndPhotoFlow, claims: map[string]string{"firstName": "Anna", "lastName": "Jansen", "dateOfBirth": "1991-03-10"},
+			scan:   func(c *pp.DocumentCheck) { c.FieldsValid, c.FieldsInvalid = new(false), []string{fieldDateOfBirth} },
+			status: session.StatusNeedsReview, review: "document_fields_invalid[date_of_birth], document_holder_unread[date_of_birth]/document",
+		},
+		"another surname, zones differ": {
+			fd: chipAndPhotoFlow, claims: map[string]string{"firstName": "Anna", "lastName": "Janssen", "dateOfBirth": "1990-03-10"},
+			scan:   func(c *pp.DocumentCheck) { c.ZonesMatch, c.ZonesMismatch = new(false), []string{fieldSurname} },
+			status: session.StatusNeedsReview, review: "document_zones_mismatch[surname], document_holder_unread[surname]/document",
+		},
+		"another surname, full names differ": {
+			fd: chipAndPhotoFlow, claims: map[string]string{"firstName": "Anna", "lastName": "Janssen", "dateOfBirth": "1990-03-10"},
+			scan:   func(c *pp.DocumentCheck) { c.ZonesMatch, c.ZonesMismatch = new(false), []string{fieldFullName} },
+			status: session.StatusNeedsReview, review: "document_zones_mismatch[surname_and_given_names], document_holder_unread[surname]/document",
+		},
+		"other given names, found invalid": {
+			fd: chipAndPhotoFlow, claims: map[string]string{"firstName": "Hanna", "lastName": "Jansen", "dateOfBirth": "1990-03-10"},
+			scan:   func(c *pp.DocumentCheck) { c.FieldsValid, c.FieldsInvalid = new(false), []string{fieldGivenNames} },
+			status: session.StatusNeedsReview, review: "document_fields_invalid[given_names], document_holder_unread[given_names]/document",
+		},
+		"another surname, only the given names invalid": {
+			fd: chipAndPhotoFlow, claims: map[string]string{"firstName": "Anna", "lastName": "de Vries", "dateOfBirth": "1990-03-10"},
+			scan:   func(c *pp.DocumentCheck) { c.FieldsValid, c.FieldsInvalid = new(false), []string{fieldGivenNames} },
+			status: session.StatusRejected, errorCode: errCodeDocMismatch,
+		},
+		"another date of birth, only the surname invalid": {
+			fd: chipAndPhotoFlow, claims: map[string]string{"firstName": "Anna", "lastName": "Jansen", "dateOfBirth": "1991-03-10"},
+			scan:   func(c *pp.DocumentCheck) { c.FieldsValid, c.FieldsInvalid = new(false), []string{fieldSurname} },
+			status: session.StatusRejected, errorCode: errCodeDocMismatch,
+		},
 		"age check, same name": {
 			fd: ageCheck, claims: map[string]string{"firstName": "Anna", "lastName": "Jansen", "over18": "Yes"},
 			status: session.StatusApproved,

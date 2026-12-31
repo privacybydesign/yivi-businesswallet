@@ -1687,6 +1687,12 @@ export const en = {
           mismatch: "The printed text and the MRZ are not the same.",
           otherThanRegistered:
             "The document says something else than the registered data (BRP).",
+          doubted: {
+            personal_data:
+              "This differs from the registered data (BRP), but the scan may have misread it.",
+            shared:
+              "This differs from the document shared from the Yivi app, but the scan may have misread it.",
+          },
           notCompared: {
             personal_data:
               "This could not be compared with the registered data (BRP).",

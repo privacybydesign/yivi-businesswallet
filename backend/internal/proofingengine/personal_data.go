@@ -107,7 +107,8 @@ func registeredBSN(info disclosureInfo, policy privacy.BSNPolicy) string {
 
 // personalDataMatch holds the photographed document to the disclosed personal
 // data: another date of birth, or none disclosed, is another person
-// (DOCUMENT_MISMATCH); a date or surname the scan did not read, or the same
+// (DOCUMENT_MISMATCH); a date or surname the scan did not read, another date
+// where the scan doubts it (scanDoubts), or the same
 // date with another surname, is for a reviewer: every such doubt is in doubts.
 // A session without a document photo has nothing to match.
 func personalDataMatch(sess session.Session, info disclosureInfo) (errorCode string, doubts []session.ReviewReason) {
@@ -126,7 +127,10 @@ func personalDataMatch(sess session.Session, info disclosureInfo) (errorCode str
 	}
 	scannedBorn, bornRead := disclosedDate(scanned.DateOfBirth)
 	if bornRead && !born.Equal(scannedBorn) {
-		return errCodeDocMismatch, nil
+		if !scanDoubts(*p.Check, fieldDateOfBirth) {
+			return errCodeDocMismatch, nil
+		}
+		bornRead = false
 	}
 	surnameRead := strings.TrimSpace(scanned.Surname) != ""
 	var unread []string
