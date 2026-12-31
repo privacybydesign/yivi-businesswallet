@@ -23,6 +23,7 @@ import (
 
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/browserbind"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/openid4vpverifier"
+	"github.com/privacybydesign/yivi-businesswallet/backend/internal/safehttp"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/signingprovider"
 )
 
@@ -188,7 +189,7 @@ func newBench(t *testing.T) *bench {
 		Clients:    []Client{{ID: ClientID, Secret: testClientSecret, RedirectURI: testRedirectURI}},
 	}, func() time.Time { return b.now })
 	NewHandler(b.svc).Register(mux)
-	b.client = signingprovider.NewClient()
+	b.client = signingprovider.NewClient(safehttp.Policy{AllowInsecureHTTP: true}, "")
 	return b
 }
 

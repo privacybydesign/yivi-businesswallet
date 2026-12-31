@@ -2,14 +2,21 @@ package mailer
 
 import (
 	"bufio"
+	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"net"
+	"net/http/httptest"
 	"strconv"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/privacybydesign/yivi-businesswallet/backend/internal/safehttp"
 )
 
 // fakeSMTP is a minimal SMTP server: enough of the protocol for one message, and
@@ -125,7 +132,7 @@ func TestSendDeliversWithoutAuthentication(t *testing.T) {
 	server := newFakeSMTP(t)
 	host, port := server.hostPort(t)
 
-	err := New().Send(Config{
+	err := New(true).Send(Config{
 		Host: host, Port: port,
 		FromName: "Acme BV", FromAddress: "no-reply@acme.example",
 	}, Message{
@@ -149,7 +156,7 @@ func TestSendRefusesXOAuth2WithoutStartTLS(t *testing.T) {
 	server := newFakeSMTP(t)
 	host, port := server.hostPort(t)
 
-	err := New().Send(Config{
+	err := New(true).Send(Config{
 		Host: host, Port: port, AuthMechanism: AuthXOAuth2,
 		FromAddress: "no-reply@acme.example", AccessToken: "access-token-1",
 	}, Message{To: "person@example.org", Subject: "Hello", TextBody: "plain body"})
@@ -173,7 +180,7 @@ func TestSendRefusesAnUnusableConfigBeforeDialing(t *testing.T) {
 	server := newFakeSMTP(t)
 	host, port := server.hostPort(t)
 
-	err := New().Send(Config{
+	err := New(true).Send(Config{
 		Host: host, Port: port, AuthMechanism: AuthXOAuth2,
 		FromAddress: "no-reply@acme.example",
 	}, Message{To: "person@example.org", Subject: "Hello"})
@@ -217,7 +224,7 @@ func TestSendGivesUpOnASilentServer(t *testing.T) {
 
 	const timeout = 200 * time.Millisecond
 	started := time.Now()
-	err = SMTPSender{Timeout: timeout}.Send(Config{
+	err = SMTPSender{Timeout: timeout, AllowPrivateHosts: true}.Send(Config{
 		Host: host, Port: port,
 		FromName: "Acme BV", FromAddress: "no-reply@acme.example",
 	}, Message{To: "person@example.org", Subject: "Hello", TextBody: "plain body"})
@@ -236,7 +243,7 @@ func TestSendRefusesARecipientThatIsNotOneAddress(t *testing.T) {
 	host, port := server.hostPort(t)
 
 	for _, to := range []string{"a@example.org, b@example.org", "Mallory <a@example.org>", "not-an-address", `"victim@evil.example>, <x"@example.org`} {
-		err := New().Send(Config{Host: host, Port: port, FromAddress: "no-reply@acme.example"},
+		err := New(true).Send(Config{Host: host, Port: port, FromAddress: "no-reply@acme.example"},
 			Message{To: to, Subject: "Hello"})
 		if err == nil {
 			t.Errorf("Send(To: %q) = nil, want an error", to)
@@ -244,5 +251,58 @@ func TestSendRefusesARecipientThatIsNotOneAddress(t *testing.T) {
 	}
 	if server.sawCommand("EHLO") {
 		t.Error("the transport dialed before validating the recipient")
+	}
+}
+
+// An organization's admin picks the mail server, so it may not name a machine
+// on our own network. The deployment's own server may be one.
+func TestSendReachesPrivateHostsOnlyWhenTrusted(t *testing.T) {
+	server := newFakeSMTP(t)
+	host, port := server.hostPort(t)
+	cfg := Config{Host: host, Port: port, FromAddress: "no-reply@acme.example"}
+	msg := Message{To: "person@example.org", Subject: "Hello", TextBody: "plain body"}
+
+	if err := New(false).Send(cfg, msg); !errors.Is(err, safehttp.ErrPrivateNetwork) {
+		t.Errorf("Send to loopback = %v, want ErrPrivateNetwork", err)
+	}
+	if server.sawCommand("EHLO") {
+		t.Error("the transport connected to a private host")
+	}
+	cfg.Trusted = true
+	if err := New(false).Send(cfg, msg); err != nil {
+		t.Errorf("Send to the deployment's own server: %v", err)
+	}
+}
+
+// On port 465 the server speaks TLS from the first byte.
+func TestSendUsesImplicitTLSOnPort465(t *testing.T) {
+	certSource := httptest.NewUnstartedServer(nil)
+	certSource.StartTLS()
+	defer certSource.Close()
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen: %v", err)
+	}
+	t.Cleanup(func() { _ = listener.Close() })
+	server := &fakeSMTP{listener: tls.NewListener(listener, &tls.Config{Certificates: certSource.TLS.Certificates})}
+	go server.serve()
+
+	roots := x509.NewCertPool()
+	roots.AddCert(certSource.Certificate())
+	var dialed string
+	sender := SMTPSender{rootCAs: roots, dial: func(ctx context.Context, network, addr string) (net.Conn, error) {
+		dialed = addr
+		return (&net.Dialer{}).DialContext(ctx, network, listener.Addr().String())
+	}}
+	err = sender.Send(Config{Host: "example.com", Port: 465, FromAddress: "no-reply@acme.example"},
+		Message{To: "person@example.org", Subject: "Hello", TextBody: "plain body"})
+	if err != nil {
+		t.Fatalf("Send: %v", err)
+	}
+	if dialed != "example.com:465" {
+		t.Errorf("dialed %q", dialed)
+	}
+	if server.message() == "" {
+		t.Error("the server received no message")
 	}
 }

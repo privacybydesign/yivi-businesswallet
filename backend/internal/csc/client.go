@@ -4,11 +4,14 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"strings"
 	"time"
+
+	"github.com/privacybydesign/yivi-businesswallet/backend/internal/safehttp"
 )
 
 // infoPath is the CSC API v2 provider-info endpoint. It is unauthenticated in the
@@ -32,9 +35,10 @@ type Client struct {
 	http *http.Client
 }
 
-// NewClient returns a Client whose requests are bounded by DefaultTestTimeout.
-func NewClient() *Client {
-	return &Client{http: &http.Client{Timeout: DefaultTestTimeout}}
+// NewClient returns a Client whose requests are bounded by DefaultTestTimeout
+// and held to policy: the base URL is the organization's choice.
+func NewClient(policy safehttp.Policy) *Client {
+	return &Client{http: safehttp.NewCheckedClient(policy, DefaultTestTimeout)}
 }
 
 // Info calls POST {baseURL}/csc/v2/info and returns the provider's name and CSC
@@ -55,6 +59,9 @@ func (c *Client) Info(ctx context.Context, baseURL string) (Info, error) {
 	req.Header.Set("Content-Type", "application/json")
 
 	resp, err := c.http.Do(req)
+	if errors.Is(err, safehttp.ErrNotHTTPS) {
+		return Info{}, &TestError{Reason: "the CSC endpoint must use https"}
+	}
 	if err != nil {
 		// net/http puts the URL in this error; the reason must not, so it is dropped
 		// entirely rather than quoted.

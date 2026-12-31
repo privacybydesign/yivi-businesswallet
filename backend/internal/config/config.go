@@ -454,7 +454,9 @@ const (
 
 // eudiCredentialSchemes are the Yivi schemes EUDI_CREDENTIAL_SCHEME may name;
 // empty means the openid4vpverifier default (pbdf-staging).
-var eudiCredentialSchemes = []string{"pbdf-staging", "pbdf"}
+var eudiCredentialSchemes = []string{credentialSchemeStaging, "pbdf"}
+
+const credentialSchemeStaging = "pbdf-staging"
 
 type Config struct {
 	DatabaseDSN              string
@@ -1261,6 +1263,50 @@ func requireProductionSettings(c *Config) error {
 	} {
 		if stubbed {
 			return fmt.Errorf("config: %s stubs out a real check and needs %s=true (a local stack)", key, envDevMode)
+		}
+	}
+	return requireStrictWallet(c)
+}
+
+// requireStrictWallet refuses the switches that weaken the wallet's own
+// checks. Two are for staging and are tied to its credential scheme.
+func requireStrictWallet(c *Config) error {
+	for key, weakened := range map[string]bool{
+		envOpenID4VPPresenterAllowUnverifiedRequests: c.OpenID4VPPresenterAllowUnverifiedRequests,
+		envAttestationHolderWSCAInsecure:             c.AttestationHolderWSCAInsecure,
+	} {
+		if weakened {
+			return fmt.Errorf("config: %s turns off a security check and needs %s=true (a local stack)", key, envDevMode)
+		}
+	}
+	for key, weakened := range map[string]bool{
+		envOpenID4VPPresenterAutoPresent:   c.OpenID4VPPresenterAutoPresent,
+		envAttestationHolderStagingAnchors: c.AttestationHolderStagingAnchors,
+	} {
+		if weakened && c.EudiCredentialScheme != credentialSchemeStaging {
+			return fmt.Errorf("config: %s is for staging only: it needs %s=%s", key, envEudiCredentialScheme, credentialSchemeStaging)
+		}
+	}
+	if c.AttestationHolder == HolderIrmago && c.AttestationHolderWSCAURL == "" {
+		return fmt.Errorf("config: %s=%s needs %s outside %s=true: without it the organizations' keys lie unprotected in the database",
+			envAttestationHolder, HolderIrmago, envAttestationHolderWSCAURL, envDevMode)
+	}
+	return nil
+}
+
+// CheckServing refuses, outside a local stack, to serve on the verifier's
+// fallbacks: staging credentials, and any issuer trusted. It is apart from Load
+// because cmd/migrate and cmd/seed load the config without these settings.
+func (c Config) CheckServing() error {
+	if c.DevMode {
+		return nil
+	}
+	for key, value := range map[string]string{
+		envEudiCredentialScheme: c.EudiCredentialScheme,
+		envEudiIssuerChain:      strings.TrimSpace(c.EudiIssuerChain),
+	} {
+		if value == "" {
+			return fmt.Errorf("config: %s must be set outside %s=true (a local stack)", key, envDevMode)
 		}
 	}
 	return nil

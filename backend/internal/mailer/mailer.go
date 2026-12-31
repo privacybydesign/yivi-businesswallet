@@ -11,7 +11,9 @@
 package mailer
 
 import (
+	"context"
 	"crypto/tls"
+	"crypto/x509"
 	"encoding/base64"
 	"fmt"
 	"mime"
@@ -21,6 +23,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/privacybydesign/yivi-businesswallet/backend/internal/safehttp"
 )
 
 const (
@@ -28,6 +32,8 @@ const (
 	// sendTimeout bounds everything after the dial. It leaves room for a signed
 	// PDF going to a slow relay, and stays under signing.DeliverTimeout.
 	sendTimeout = 100 * time.Second
+	// implicitTLSPort is where a server speaks TLS from the first byte (RFC 8314).
+	implicitTLSPort = 465
 )
 
 // AuthMechanism selects how a send authenticates to the SMTP server.
@@ -65,6 +71,9 @@ type Config struct {
 	// FromName is the display name; FromAddress the envelope/from address.
 	FromName    string
 	FromAddress string
+	// Trusted marks the deployment's own server, which may be on a private
+	// address. A server an organization chose never is.
+	Trusted bool
 }
 
 // authIdentity is the mailbox an XOAUTH2 exchange names. Microsoft 365 wants the
@@ -159,9 +168,26 @@ type Sender interface {
 type SMTPSender struct {
 	// Timeout bounds one send after the dial; zero is sendTimeout.
 	Timeout time.Duration
+	// AllowPrivateHosts lifts the public-address rule for every server; for a
+	// local stack.
+	AllowPrivateHosts bool
+
+	// dial and rootCAs replace the network and the trusted roots in tests.
+	dial    func(ctx context.Context, network, addr string) (net.Conn, error)
+	rootCAs *x509.CertPool
 }
 
-func New() SMTPSender { return SMTPSender{} }
+func New(allowPrivateHosts bool) SMTPSender { return SMTPSender{AllowPrivateHosts: allowPrivateHosts} }
+
+func (s SMTPSender) connect(cfg Config, addr string) (net.Conn, error) {
+	dial := s.dial
+	if dial == nil {
+		dial = safehttp.Policy{AllowInsecureHTTP: s.AllowPrivateHosts || cfg.Trusted}.DialContext
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), dialTimeout)
+	defer cancel()
+	return dial(ctx, "tcp", addr)
+}
 
 func (s SMTPSender) timeout() time.Duration {
 	if s.Timeout > 0 {
@@ -170,7 +196,8 @@ func (s SMTPSender) timeout() time.Duration {
 	return sendTimeout
 }
 
-// Send delivers the message. It uses STARTTLS when the server offers it and
+// Send delivers the message. It uses TLS from the start on port 465, elsewhere
+// STARTTLS when the server offers it, and
 // authenticates with PLAIN when a username is set; a MailHog-style open relay
 // (no auth, no TLS) works with an empty username. With AuthXOAuth2 it
 // authenticates with the config's bearer token instead, and then STARTTLS is
@@ -187,7 +214,7 @@ func (s SMTPSender) Send(cfg Config, msg Message) error {
 	msg.To = to.Address
 	addr := net.JoinHostPort(cfg.Host, strconv.Itoa(cfg.Port))
 
-	conn, err := net.DialTimeout("tcp", addr, dialTimeout)
+	conn, err := s.connect(cfg, addr)
 	if err != nil {
 		return fmt.Errorf("mailer: dial %s: %w", addr, err)
 	}
@@ -200,6 +227,12 @@ func (s SMTPSender) Send(cfg Config, msg Message) error {
 		return fmt.Errorf("mailer: set deadline: %w", err)
 	}
 
+	tlsConfig := &tls.Config{ServerName: cfg.Host, MinVersion: tls.VersionTLS12, RootCAs: s.rootCAs}
+	secured := cfg.Port == implicitTLSPort
+	if secured {
+		conn = tls.Client(conn, tlsConfig)
+	}
+
 	client, err := smtp.NewClient(conn, cfg.Host)
 	if err != nil {
 		_ = conn.Close()
@@ -207,9 +240,8 @@ func (s SMTPSender) Send(cfg Config, msg Message) error {
 	}
 	defer func() { _ = client.Close() }()
 
-	secured := false
-	if ok, _ := client.Extension("STARTTLS"); ok {
-		if err := client.StartTLS(&tls.Config{ServerName: cfg.Host, MinVersion: tls.VersionTLS12}); err != nil {
+	if ok, _ := client.Extension("STARTTLS"); ok && !secured {
+		if err := client.StartTLS(tlsConfig); err != nil {
 			return fmt.Errorf("mailer: starttls: %w", err)
 		}
 		secured = true

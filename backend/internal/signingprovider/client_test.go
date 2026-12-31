@@ -6,7 +6,12 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/privacybydesign/yivi-businesswallet/backend/internal/safehttp"
 )
+
+// devPolicy lets a test reach its own server on loopback.
+var devPolicy = safehttp.Policy{AllowInsecureHTTP: true}
 
 func TestDiscoverParsesOAuthIssuer(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -17,7 +22,7 @@ func TestDiscoverParsesOAuthIssuer(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	info, err := NewClient().Discover(context.Background(), srv.URL)
+	info, err := NewClient(devPolicy, "").Discover(context.Background(), srv.URL)
 	if err != nil {
 		t.Fatalf("Discover: %v", err)
 	}
@@ -36,7 +41,7 @@ func TestErrorRedactsURLAndBody(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	_, err := NewClient().ListCredentials(context.Background(), srv.URL, "bearer-"+secret)
+	_, err := NewClient(devPolicy, "").ListCredentials(context.Background(), srv.URL, "bearer-"+secret)
 	if err == nil {
 		t.Fatal("expected an error")
 	}
@@ -56,7 +61,7 @@ func TestErrorRedactsUnreachableURL(t *testing.T) {
 	url := srv.URL
 	srv.Close()
 
-	_, err := NewClient().Discover(context.Background(), url)
+	_, err := NewClient(devPolicy, "").Discover(context.Background(), url)
 	if err == nil {
 		t.Fatal("expected an error")
 	}
@@ -66,7 +71,7 @@ func TestErrorRedactsUnreachableURL(t *testing.T) {
 }
 
 func TestAuthorizeURLBindsHashesForCredentialScope(t *testing.T) {
-	c := NewClient()
+	c := NewClient(devPolicy, "")
 	got := c.AuthorizeURL("https://as.example", AuthorizeParams{
 		ClientID: "cid", RedirectURI: "https://rp/cb", State: "st", CodeChallenge: "ch",
 		Scope: ScopeCredential, CredentialID: "cred1", NumSignatures: 1,
@@ -76,5 +81,28 @@ func TestAuthorizeURLBindsHashesForCredentialScope(t *testing.T) {
 		if !strings.Contains(got, want) {
 			t.Errorf("authorize URL missing %q: %s", want, got)
 		}
+	}
+}
+
+// The provider's address is the organization's choice, so it is held to public
+// https; the token exchange may use the one internal issuer the deployment names.
+func TestClientReachesOnlyTheConfiguredInternalIssuer(t *testing.T) {
+	calls := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		calls++
+		_, _ = w.Write([]byte(`{"access_token":"at"}`))
+	}))
+	defer srv.Close()
+	ctx := context.Background()
+
+	c := NewClient(safehttp.Policy{}, srv.URL)
+	if _, err := c.Discover(ctx, srv.URL); err == nil || calls != 0 {
+		t.Errorf("Discover at a private address = %v after %d calls, want it refused", err, calls)
+	}
+	if _, err := c.ExchangeToken(ctx, srv.URL, "id", "secret", "code", "verifier", "https://rp/cb"); err != nil {
+		t.Errorf("ExchangeToken at the configured issuer: %v", err)
+	}
+	if _, err := NewClient(safehttp.Policy{}, "").ExchangeToken(ctx, srv.URL, "id", "secret", "code", "verifier", "https://rp/cb"); err == nil {
+		t.Error("ExchangeToken at an unconfigured private issuer succeeded")
 	}
 }

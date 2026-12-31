@@ -85,6 +85,8 @@ Mutations that change organization-visible state are recorded as audit events th
 
 ## Config
 
+- **Outgoing HTTP:** a URL from outside the server (an org admin, an issuer, a verifier) goes through `safehttp.NewClient` or `NewCheckedClient`. A service the deployment configures, which may be internal, uses `safehttp.NewTrustedClient`: a bare `http.Client` cannot reach a private address outside `DEV_MODE` (`cmd/api/egress.go`).
+- A switch that weakens a check is refused in `requireProductionSettings` / `requireStrictWallet`. A setting that must be *present* belongs in `Config.CheckServing`: `cmd/migrate` and `cmd/seed` call `Load` without it.
 - Read config/secrets from the environment via `internal/config`: `DATABASE_URL` is required (startup errors if unset); `LOG_LEVEL`, `LOG_FORMAT`, `LOG_SOURCE` are optional with defaults. Never hardcode ports, hosts, regions.
 - Group packages by domain as the codebase grows.
 

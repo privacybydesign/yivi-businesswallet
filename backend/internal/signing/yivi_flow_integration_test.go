@@ -25,6 +25,7 @@ import (
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/crypto"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/identity"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/openid4vpverifier"
+	"github.com/privacybydesign/yivi-businesswallet/backend/internal/safehttp"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/signingprovider"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/yivicsc"
 )
@@ -124,7 +125,7 @@ func newYiviBench(t *testing.T, store *Store, members []OrgMember, notifier sign
 	}
 	yivicsc.NewHandler(hosted).Register(mux)
 
-	svc := NewService(store, yivicsc.NewProvider(hosted, signingprovider.NewClient()),
+	svc := NewService(store, yivicsc.NewProvider(hosted, signingprovider.NewClient(safehttp.Policy{AllowInsecureHTTP: true}, "")),
 		yiviConnection{baseURL: hosted.BaseURL(), clientSecret: clientSecret},
 		stubMembers{members: members}, stubOrgs{}, nil, notifier,
 		// A remote provider's callback, which the built-in service must not get.

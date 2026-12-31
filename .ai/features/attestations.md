@@ -516,6 +516,10 @@ batch (revoked if any copy is; last check is the latest).
   credential uses the same client, and irmago's status check at receipt is
   fail-closed: a credential whose status list is on plain http, on a private address or
   behind too many redirects is refused when it arrives.
+- Redeeming an offer uses the same rules (`newOfferClient`, 30 s per request), since the
+  sender picks its URLs. irmago fetches the authorization server metadata and a did:web
+  document with clients of its own; `guardDefaultClients` (`cmd/api/egress.go`) keeps
+  those off private addresses.
 - Each per-org engine closes idle connections after `engineConnMaxIdleTime`: the
   sweep opens an engine for every holder org, and engines stay cached.
 - It runs at boot and then every 6 hours for every org holding a credential

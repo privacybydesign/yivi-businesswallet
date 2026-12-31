@@ -86,7 +86,8 @@ type Engine struct {
 	// redeem configures the OpenID4VCI holder-redemption path (QERDS receive).
 	redeem RedeemConfig
 	// httpClient is the client the holder uses to reach the issuer's token and
-	// credential endpoints.
+	// credential endpoints. The offer names them, so it is held to redeem's
+	// safehttp policy too.
 	httpClient *http.Client
 	// statusClient fetches Token Status Lists: their URIs come from the
 	// credentials, so it is held to redeem's safehttp policy.
@@ -139,7 +140,7 @@ func NewEngine(dsn, storageDir string, masterKey [32]byte, redeem RedeemConfig) 
 		engines:      make(map[uuid.UUID]irmastorage.Storage),
 		opening:      make(map[uuid.UUID]*sync.Mutex),
 		redeem:       redeem,
-		httpClient:   &http.Client{},
+		httpClient:   newOfferClient(safehttp.Policy{AllowInsecureHTTP: redeem.AllowInsecureHTTP}),
 		statusClient: newStatusClient(safehttp.Policy{AllowInsecureHTTP: redeem.AllowInsecureHTTP}),
 	}
 }

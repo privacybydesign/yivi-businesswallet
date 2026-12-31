@@ -3778,6 +3778,8 @@ paths:
                     type: string
         '400':
           $ref: '#/components/responses/BadRequest'
+        '429':
+          description: Too many presentations started from this address (`rate_limited`); `Retry-After` says when to try again.
         '502':
           description: The request_uri could not be fetched.
           content:

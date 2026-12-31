@@ -7,6 +7,7 @@ package safehttp
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net"
 	"net/http"
 	"net/netip"
@@ -20,6 +21,7 @@ const (
 	// maxResponseHeaderBytes is the transport's header cap; a remote party has
 	// no business sending more.
 	maxResponseHeaderBytes = 64 << 10
+	idleConnTimeout        = 90 * time.Second
 )
 
 var (
@@ -86,41 +88,81 @@ func (p Policy) CheckURL(raw string) (*url.URL, error) {
 // time (so a hostname cannot be a disguise for 169.254.169.254), and the dialed
 // address is the vetted one: no second resolution to rebind.
 func NewClient(p Policy) *http.Client {
-	dialer := &net.Dialer{Timeout: RequestTimeout}
-	transport := &http.Transport{
-		Proxy:                  nil,
-		MaxResponseHeaderBytes: maxResponseHeaderBytes,
-		TLSHandshakeTimeout:    RequestTimeout,
-		DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
-			host, port, err := net.SplitHostPort(addr)
-			if err != nil {
-				return nil, err
-			}
-			ips, err := net.DefaultResolver.LookupIPAddr(ctx, host)
-			if err != nil {
-				return nil, err
-			}
-			lastErr := ErrPrivateNetwork
-			for _, ip := range ips {
-				if !p.AllowInsecureHTTP && !IsPublic(ip.IP) {
-					continue
-				}
-				conn, err := dialer.DialContext(ctx, network, net.JoinHostPort(ip.IP.String(), port))
-				if err == nil {
-					return conn, nil
-				}
-				lastErr = err
-			}
-			return nil, lastErr
-		},
-	}
 	return &http.Client{
-		Transport: transport,
+		Transport: NewTransport(p),
 		Timeout:   RequestTimeout,
 		CheckRedirect: func(*http.Request, []*http.Request) error {
 			return ErrRedirect
 		},
 	}
+}
+
+// NewTransport is the guard as a transport: every connection, a redirect's too,
+// goes to a public address. It does not hold the scheme to https.
+func NewTransport(p Policy) *http.Transport {
+	return &http.Transport{
+		Proxy:                  nil,
+		MaxResponseHeaderBytes: maxResponseHeaderBytes,
+		TLSHandshakeTimeout:    RequestTimeout,
+		IdleConnTimeout:        idleConnTimeout,
+		DialContext:            p.DialContext,
+	}
+}
+
+// DialContext connects to addr, only at a public address unless p allows
+// others.
+func (p Policy) DialContext(ctx context.Context, network, addr string) (net.Conn, error) {
+	host, port, err := net.SplitHostPort(addr)
+	if err != nil {
+		return nil, err
+	}
+	ips, err := net.DefaultResolver.LookupIPAddr(ctx, host)
+	if err != nil {
+		return nil, err
+	}
+	dialer := &net.Dialer{Timeout: RequestTimeout}
+	lastErr := ErrPrivateNetwork
+	for _, ip := range ips {
+		if !p.AllowInsecureHTTP && !IsPublic(ip.IP) {
+			continue
+		}
+		conn, err := dialer.DialContext(ctx, network, net.JoinHostPort(ip.IP.String(), port))
+		if err == nil {
+			return conn, nil
+		}
+		lastErr = err
+	}
+	return nil, lastErr
+}
+
+// NewCheckedClient is NewClient that also holds every request to CheckURL, for
+// a caller that does not see each URL itself. timeout bounds one request.
+func NewCheckedClient(p Policy, timeout time.Duration) *http.Client {
+	client := NewClient(p)
+	client.Transport = checkedTransport{policy: p, next: client.Transport}
+	client.Timeout = timeout
+	return client
+}
+
+type checkedTransport struct {
+	policy Policy
+	next   http.RoundTripper
+}
+
+func (t checkedTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	if _, err := t.policy.CheckURL(req.URL.String()); err != nil {
+		return nil, fmt.Errorf("safehttp: %s: %w", req.URL.Redacted(), err)
+	}
+	return t.next.RoundTrip(req)
+}
+
+// trustedTransport is Go's own default, taken before cmd/api guards it.
+var trustedTransport = http.DefaultTransport.(*http.Transport).Clone()
+
+// NewTrustedClient is the client for a service the deployment itself configures,
+// which may be internal. Never use it for a URL from outside the server.
+func NewTrustedClient(timeout time.Duration) *http.Client {
+	return &http.Client{Transport: trustedTransport, Timeout: timeout}
 }
 
 // IsPublic reports whether ip is a globally routable unicast address: not

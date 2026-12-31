@@ -144,7 +144,8 @@ Override the verifier with `EUDI_VERIFIER_URL`, and pin the trusted issuer CA wi
 
 Point `EUDI_VERIFIER_URL` at the production EUDI verifier, set `EUDI_ISSUER_CHAIN`, and
 set `EUDI_CREDENTIAL_SCHEME=pbdf` so it requests the production `pbdf.*` credentials
-instead of `pbdf-staging.*`.
+instead of `pbdf-staging.*`. Outside `DEV_MODE` the backend refuses to start without the
+last two.
 The backend runs a one-shot readiness probe at boot (it creates a presentation request of
 the shape it will use) and **exits non-zero** if the verifier won't accept it — so a
 misconfigured verifier fails the deploy, not the first user.

@@ -5,18 +5,27 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math"
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/google/uuid"
 
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/auth"
+	"github.com/privacybydesign/yivi-businesswallet/backend/internal/clientip"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/organization"
+	"github.com/privacybydesign/yivi-businesswallet/backend/internal/ratelimit"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/respond"
 )
 
 // maxStartBody caps the start request body: four short URL-ish strings.
 const maxStartBody = 16 << 10
+
+// startLimit is how many presentations one source may start: the endpoint takes
+// no credential and each call fetches a URL and verifies a signature. An office
+// can share one address.
+var startLimit = ratelimit.Limit{Burst: 30, Per: time.Minute}
 
 // Handler serves the inbound-presentation API. Three shapes on purpose (see the
 // design): start/status/orgs are ordinary /api/v1 routes, select composes the
@@ -29,10 +38,11 @@ type Handler struct {
 	metadata    *MetadataHandler
 	requireUser func(http.Handler) http.Handler
 	authorize   func(http.Handler) http.Handler
+	starts      *ratelimit.Limiter
 }
 
 func NewHandler(svc *Service, metadata *MetadataHandler, requireUser, authorize func(http.Handler) http.Handler) *Handler {
-	return &Handler{svc: svc, metadata: metadata, requireUser: requireUser, authorize: authorize}
+	return &Handler{svc: svc, metadata: metadata, requireUser: requireUser, authorize: authorize, starts: ratelimit.New(startLimit)}
 }
 
 func (h *Handler) Register(mux *http.ServeMux) {
@@ -71,6 +81,10 @@ type startResponse struct {
 }
 
 func (h *Handler) start(w http.ResponseWriter, r *http.Request) error {
+	if ok, wait := h.starts.Allow(clientip.SourceKey(r)); !ok {
+		w.Header().Set("Retry-After", strconv.Itoa(int(math.Ceil(wait.Seconds()))))
+		return &respond.APIError{Status: http.StatusTooManyRequests, Code: "rate_limited", Message: "too many presentations; retry after the Retry-After seconds"}
+	}
 	var req startRequest
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxStartBody)).Decode(&req); err != nil {
 		return &respond.APIError{Status: http.StatusBadRequest, Code: "invalid_body", Message: "invalid JSON body"}
