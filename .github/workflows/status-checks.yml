@@ -59,7 +59,8 @@ jobs:
         docker run --detach --name postgres --publish 5432:5432 --env POSTGRES_HOST_AUTH_METHOD=trust \
           --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 3s --health-retries 5 \
           postgres:17-alpine
-        docker compose -f ../docker/ci/domibus.yml up -d --wait
+        DOMIBUS_DB_PASSWORD=$(openssl rand -hex 16) \
+          docker compose -f ../docker/ci/domibus.yml up -d --wait
         for _ in $(seq 60); do
           [ "$(docker inspect --format '{{.State.Health.Status}}' postgres)" = healthy ] && break
           sleep 2

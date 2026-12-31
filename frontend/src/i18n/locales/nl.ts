@@ -4873,9 +4873,9 @@ export const nl: Translation<typeof en> = {
     username: "Gebruikersnaam",
     usernameOAuthHint:
       "De mailbox waarvandaan wordt verstuurd. Laat leeg om het afzenderadres te gebruiken.",
-    password: "Wachtwoord",
-    passwordPlaceholder: "SMTP-wachtwoord",
-    passwordUnchanged: "Laat leeg om het huidige wachtwoord te behouden",
+    secret: "Wachtwoord",
+    secretPlaceholder: "SMTP-wachtwoord",
+    secretUnchanged: "Laat leeg om het huidige wachtwoord te behouden",
     authMechanism: "Authenticatie",
     authMechanisms: {
       plain: "Gebruikersnaam en wachtwoord",

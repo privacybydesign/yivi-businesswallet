@@ -294,7 +294,7 @@ function SmtpForm({
         ) : (
           <div className="flex flex-col gap-1">
             <label htmlFor="email-password" className={LABEL}>
-              {t("emailSettings.password")}
+              {t("emailSettings.secret")}
             </label>
             <Input
               id="email-password"
@@ -304,8 +304,8 @@ function SmtpForm({
               autoComplete="new-password"
               placeholder={
                 initial.hasPassword
-                  ? t("emailSettings.passwordUnchanged")
-                  : t("emailSettings.passwordPlaceholder")
+                  ? t("emailSettings.secretUnchanged")
+                  : t("emailSettings.secretPlaceholder")
               }
             />
           </div>

@@ -37,7 +37,8 @@ hosted partner (`COMPOSE_PROFILES=<name>` in `.env`, or `docker compose --profil
 that invokes the business wallet as a holder (see
 `.ai/features/openid4vp-inbound.md` §8; the same verifier runs on staging from the
 `devverifier` image the Delivery workflow publishes); `signer`, `domibus` and `verid` are
-the signing and QERDS benches.
+the signing and QERDS benches. Their passwords and keys come from
+`.env`; `verifier` also needs certificates, see `dev-setup/devverifier/README.md`.
 
 Identity proofing runs in the backend itself (`internal/proofingengine`): the Idem app
 claims a session and submits its steps to `/api/v1/app/...` on this backend. To test with

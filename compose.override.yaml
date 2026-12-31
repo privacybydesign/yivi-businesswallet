@@ -82,7 +82,7 @@ services:
       ATTESTATION_HOLDER_WSCA_KEYSTORE_DIR: ${ATTESTATION_HOLDER_WSCA_KEYSTORE_DIR:-/tmp/eudiholder-wsca}
       ATTESTATION_HOLDER_WSCA_INSECURE: ${ATTESTATION_HOLDER_WSCA_INSECURE:-}
       # Inbound OpenID4VP (the business wallet as holder toward an external
-      # verifier). The dev stack trusts the checked-in dev verifier root
+      # verifier). The dev stack trusts the generated dev verifier root
       # (dev-setup/devverifier/, served by the `verifier` profile) so request
       # objects are verified for real; plain http to it and completing right
       # after organization selection are dev-only escape hatches that default
@@ -91,21 +91,9 @@ services:
       OPENID4VP_PRESENTER_ALLOW_INSECURE_HTTP: ${OPENID4VP_PRESENTER_ALLOW_INSECURE_HTTP:-true}
       OPENID4VP_PRESENTER_ALLOW_UNVERIFIED_REQUEST_OBJECTS: ${OPENID4VP_PRESENTER_ALLOW_UNVERIFIED_REQUEST_OBJECTS:-false}
       OPENID4VP_PRESENTER_AUTO_PRESENT: ${OPENID4VP_PRESENTER_AUTO_PRESENT:-true}
-      # The dev verifier's root (dev-setup/devverifier/devverifier-root.pem). A
-      # second relying party is trusted by concatenating its root here.
-      OPENID4VP_VERIFIER_TRUST_CHAIN: |
-        -----BEGIN CERTIFICATE-----
-        MIIBuzCCAWCgAwIBAgIQcoz0CXIFQbEh/YB2nK3R9jAKBggqhkjOPQQDAjA9MSEw
-        HwYDVQQKExhZaXZpIEJ1c2luZXNzIFdhbGxldCBkZXYxGDAWBgNVBAMTD0RldiBW
-        ZXJpZmllciBDQTAeFw0yNjA5MDkxMzE4NTBaFw0zNjA5MDYxMzE5NTBaMD0xITAf
-        BgNVBAoTGFlpdmkgQnVzaW5lc3MgV2FsbGV0IGRldjEYMBYGA1UEAxMPRGV2IFZl
-        cmlmaWVyIENBMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEJ2i4q3mzb8ICvTYd
-        BZKgsM9eLF+AvMGknrwz0d9vAuNvIk/vy36x9k6Jeeo8cqcgOEar8X/eLkcWXhIX
-        18a1SaNCMEAwDgYDVR0PAQH/BAQDAgEGMA8GA1UdEwEB/wQFMAMBAf8wHQYDVR0O
-        BBYEFPNasv8icrIiXfPRqQG9rkn3A0uFMAoGCCqGSM49BAMCA0kAMEYCIQDlikQ0
-        07/TFijN8nVPqhQO10JEO/rEIlev7UShm2t++AIhANufg1L0hHTNSbQG8iBf2aM0
-        pgShtDARmjf5Z53cvlWE
-        -----END CERTIFICATE-----
+      # The dev verifier's root, from .env (see dev-setup/devverifier/README.md). A
+      # second relying party is trusted by concatenating its root there.
+      OPENID4VP_VERIFIER_TRUST_CHAIN: ${OPENID4VP_VERIFIER_TRUST_CHAIN:-}
       # Org-to-org credential requests (#271): the receiving org's wallet is
       # this same backend, so it fetches request_uri and posts the answer to
       # itself over the Compose network (plain http, allowed by the flag
@@ -269,14 +257,14 @@ services:
     platform: linux/amd64
     profiles: ["domibus"]
     environment:
-      MYSQL_ROOT_PASSWORD: "123456"
+      MYSQL_RANDOM_ROOT_PASSWORD: "yes"
       MYSQL_DATABASE: domibus
       MYSQL_USER: edelivery
-      MYSQL_PASSWORD: edelivery
+      MYSQL_PASSWORD: ${DOMIBUS_DB_PASSWORD:-}
     # First-run MySQL init is slow (slower still under amd64 emulation on arm64),
     # so gate readiness on a real ping before starting Domibus.
     healthcheck:
-      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p123456 --silent"]
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 --silent"]
       interval: 5s
       timeout: 5s
       retries: 30
@@ -298,7 +286,7 @@ services:
       DB_PORT: "3306"
       DB_NAME: domibus
       DB_USER: edelivery
-      DB_PASS: edelivery
+      DB_PASS: ${DOMIBUS_DB_PASSWORD:-}
       # Belt-and-suspenders: turn off Domibus's own cert-validation checks. Not
       # strictly needed now that the mounted keystores below hold non-expired
       # certs, but harmless and keeps submission unblocked (NOT for real
@@ -359,6 +347,8 @@ services:
       - -c
       - |
         set -e
+        # A busy Domibus sometimes drops a connection without answering.
+        curl() { command curl --retry 5 --retry-delay 3 --retry-all-errors "$$@"; }
         curl -s -c /tmp/cj.txt -o /dev/null -H "Content-Type: application/json" \
           -X POST http://domibus:8080/domibus/rest/security/authentication \
           -d '{"username":"admin","password":"123456"}'
@@ -438,10 +428,11 @@ services:
       SPRING_DATASOURCE_PASSWORD: qtsp
       SPRING_DATASOURCE_DB_URL: signer-mysql:3306
       SPRING_DATASOURCE_DB_NAME: qtsp
-      # --- DB field encryption + symmetric key (demo values, not secrets) ---
+      # --- DB field encryption (demo values, not secrets) + symmetric key (base64
+      # of 32 bytes, from .env) ---
       DB_ENCRYPTION_PASSPHRASE: demo-passphrase
       DB_ENCRYPTION_SALT: MTIzNDU2Nzg5MDEyMzQ1Ng==            # base64("1234567890123456")
-      SYMMETRIC_SECRET_KEY: MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDE=  # base64(32 bytes)
+      SYMMETRIC_SECRET_KEY: ${QTSP_SYMMETRIC_SECRET_KEY:-}
       # --- Trust the authorization server's JWTs ---
       # ISSUER_URI must string-match the `iss` the AS stamps (its
       # SERVICE_URL_OAUTH2_ISSUER); JWT_SET_URI must be container-reachable for the
@@ -514,7 +505,7 @@ services:
       SPRING_DATASOURCE_DB_NAME: qtsp
       # Must equal the resource server's value: the AS encrypts the identity claims
       # (givenName/surname/issuingCountry) the RS later decrypts.
-      SYMMETRIC_SECRET_KEY: MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDE=  # base64(32 bytes)
+      SYMMETRIC_SECRET_KEY: ${QTSP_SYMMETRIC_SECRET_KEY:-}
       # The OAuth2 issuer the AS stamps into tokens. MUST equal the RS's
       # AUTHORIZATION_SERVER_ISSUER_URI, and be reachable by the browser/wallet.
       SERVICE_URL_OAUTH2_ISSUER: http://localhost:8084
@@ -578,12 +569,12 @@ services:
     platform: linux/amd64
     profiles: ["verid"]
     environment:
-      MYSQL_ROOT_PASSWORD: "123456"
+      MYSQL_RANDOM_ROOT_PASSWORD: "yes"
       MYSQL_DATABASE: domibus
       MYSQL_USER: edelivery
-      MYSQL_PASSWORD: edelivery
+      MYSQL_PASSWORD: ${DOMIBUS_DB_PASSWORD:-}
     healthcheck:
-      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p123456 --silent"]
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 --silent"]
       interval: 5s
       timeout: 5s
       retries: 30
@@ -608,7 +599,7 @@ services:
       DB_PORT: "3306"
       DB_NAME: domibus
       DB_USER: edelivery
-      DB_PASS: edelivery
+      DB_PASS: ${DOMIBUS_DB_PASSWORD:-}
       # domibus.security.key.private.alias is the override that makes this a
       # DIFFERENT party rather than a second copy of ours: it selects verid_gw
       # from the mounted keystore as this gateway's signing identity. Without it

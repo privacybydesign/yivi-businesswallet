@@ -1,5 +1,8 @@
 # Domibus bench keystores
 
+The bench's database password is `DOMIBUS_DB_PASSWORD` in `.env`. A bench made before
+that setting existed keeps working with `DOMIBUS_DB_PASSWORD=edelivery`.
+
 `gateway_keystore.jks` / `gateway_truststore.jks` overlay the ones baked into the
 `fiware/domibus-tomcat` image, which ship the standard `blue_gw` / `red_gw`
 sample certificates — **expired 2025-12-01**. With the expired certs the AS4
