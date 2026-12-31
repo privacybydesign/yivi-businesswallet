@@ -117,6 +117,9 @@ at 1 MiB (over-cap is an error, not a truncation), 10 s per round trip, header c
 rule, because a local verifier is plain http on loopback. Transport errors are stripped of
 their URL before they can reach a log line.
 
+`POST /openid4vp/start` takes no credential, so it is limited per source address (`startLimit`,
+30 a minute): over it, 429 `rate_limited` with `Retry-After`.
+
 `request_uri_method`: absent or `get` → GET; `post` → GET too, per OpenID4VP 1.0 §5.10 ("Wallets
 not supporting the post method will send a GET request"); anything else →
 `invalid_request_uri_method`. A by-value `request`, both, or neither → `invalid_request`.
@@ -188,8 +191,8 @@ signs with, which is what `vp_formats_supported` publishes.
 |---|---|---|
 | `OPENID4VP_TRANSACTION_TTL` | `5m` | Invocation → response; shorter than the outbound 15 m on purpose |
 | `OPENID4VP_PRESENTER_ALLOW_INSECURE_HTTP` | `false` | Dev: http + private-network verifier URLs |
-| `OPENID4VP_PRESENTER_ALLOW_UNVERIFIED_REQUEST_OBJECTS` | `false` | Dev: `UnverifiedDecoder` instead of `RefusingValidator` |
-| `OPENID4VP_PRESENTER_AUTO_PRESENT` | `false` | Dev: complete right after selection, skipping even the admin approval queue (#113, §5) |
+| `OPENID4VP_PRESENTER_ALLOW_UNVERIFIED_REQUEST_OBJECTS` | `false` | Dev: `UnverifiedDecoder` instead of `RefusingValidator`; the backend refuses to start with it outside `DEV_MODE` |
+| `OPENID4VP_PRESENTER_AUTO_PRESENT` | `false` | Dev: complete right after selection, skipping even the admin approval queue (#113, §5); outside `DEV_MODE` only with `EUDI_CREDENTIAL_SCHEME=pbdf-staging` |
 | `OPENID4VP_VERIFIER_TRUST_CHAIN` | empty | Extra relying-party root(s), PEM content, on top of the pinned Yivi anchors |
 
 `compose.override.yaml` turns on insecure-http and auto-present for the dev stack, keeps

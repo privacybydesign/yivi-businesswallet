@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/privacybydesign/irmago/common/clientmodels"
@@ -193,19 +194,29 @@ func (e *Engine) newStatusChecker(x509Context eudijwt.X509VerificationContext, s
 // loops (§11.4).
 const maxStatusListRedirects = 3
 
-var errStatusListRedirects = errors.New("eudiholder: status list: too many redirects")
+// offerRequestTimeout bounds one request of a redemption.
+const offerRequestTimeout = 30 * time.Second
+
+var errStatusListRedirects = errors.New("eudiholder: too many redirects")
 
 // newStatusClient is a safehttp client that also enforces policy's scheme
 // rule on every request: a status list URI is issuer-supplied, so no request,
 // the first or a redirect's, may reach a private address or, outside dev, use
 // plain http. Unlike safehttp's default it follows redirects, since an issuer
 // that moves its lists can only redirect: the URI is signed into every
-// credential it issued. Each hop passes policyTransport and the dialer's
+// credential it issued. Each hop passes CheckURL and the dialer's
 // address check like the first, and the list it ends at is verified the same.
 func newStatusClient(policy safehttp.Policy) *http.Client {
-	client := safehttp.NewClient(policy)
-	client.Transport = policyTransport{policy: policy, next: client.Transport}
+	client := safehttp.NewCheckedClient(policy, safehttp.RequestTimeout)
 	client.CheckRedirect = followStatusRedirect
+	return client
+}
+
+// newOfferClient is the status client for an offer's URLs, which its sender
+// chose. It waits longer: an issuer signs a credential within the request.
+func newOfferClient(policy safehttp.Policy) *http.Client {
+	client := newStatusClient(policy)
+	client.Timeout = offerRequestTimeout
 	return client
 }
 
@@ -216,19 +227,6 @@ func followStatusRedirect(_ *http.Request, via []*http.Request) error {
 		return errStatusListRedirects
 	}
 	return nil
-}
-
-// policyTransport refuses a request whose URL policy rejects before it is sent.
-type policyTransport struct {
-	policy safehttp.Policy
-	next   http.RoundTripper
-}
-
-func (t policyTransport) RoundTrip(req *http.Request) (*http.Response, error) {
-	if _, err := t.policy.CheckURL(req.URL.String()); err != nil {
-		return nil, fmt.Errorf("eudiholder: status list %s: %w", req.URL.Redacted(), err)
-	}
-	return t.next.RoundTrip(req)
 }
 
 // RefreshStatuses re-reads the Token Status List of every credential the org

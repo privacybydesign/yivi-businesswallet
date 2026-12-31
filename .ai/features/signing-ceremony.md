@@ -115,6 +115,8 @@ B-LT/B-LTA (validation data, archival timestamp) need a separate DSS augmentatio
 
 ### Local-Docker gotchas baked into the compose (each was a real failure while bringing this up)
 
+- **Plain http and private addresses** work only with `DEV_MODE`: elsewhere a provider an org
+  connects is called over https at a public address. `SIGNING_OAUTH_ISSUER_INTERNAL` is exempt.
 - **CSC base URL** must be the container name `qtsp-signer:8085`, not `localhost` (backend calls
   it server-side).
 - **`VERIFIER-DOMAIN` / `WALLET-SCHEME` / `INTENDED-USE-ID`** are passed to `qtsp-authz` as

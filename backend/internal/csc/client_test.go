@@ -7,7 +7,12 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/privacybydesign/yivi-businesswallet/backend/internal/safehttp"
 )
+
+// devPolicy lets a test reach its own server on loopback.
+var devPolicy = safehttp.Policy{AllowInsecureHTTP: true}
 
 func TestClientInfoParsesProviderInfo(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -19,7 +24,7 @@ func TestClientInfoParsesProviderInfo(t *testing.T) {
 	}))
 	defer server.Close()
 
-	info, err := NewClient().Info(context.Background(), server.URL)
+	info, err := NewClient(devPolicy).Info(context.Background(), server.URL)
 	if err != nil {
 		t.Fatalf("Info: %v", err)
 	}
@@ -37,7 +42,7 @@ func TestClientInfoRejectsEmptyInfo(t *testing.T) {
 			w.Header().Set("Content-Type", "application/json")
 			_, _ = w.Write([]byte(body))
 		}))
-		_, err := NewClient().Info(context.Background(), server.URL)
+		_, err := NewClient(devPolicy).Info(context.Background(), server.URL)
 		server.Close()
 		var testErr *TestError
 		if !errors.As(err, &testErr) {
@@ -56,7 +61,7 @@ func TestClientInfoRedactsNon2xx(t *testing.T) {
 	}))
 	defer server.Close()
 
-	_, err := NewClient().Info(context.Background(), server.URL+secretPath)
+	_, err := NewClient(devPolicy).Info(context.Background(), server.URL+secretPath)
 	var testErr *TestError
 	if !errors.As(err, &testErr) {
 		t.Fatalf("Info error = %v, want *TestError", err)
@@ -78,12 +83,36 @@ func TestClientInfoRedactsUnreachable(t *testing.T) {
 	url := server.URL
 	server.Close() // now unreachable
 
-	_, err := NewClient().Info(context.Background(), url)
+	_, err := NewClient(devPolicy).Info(context.Background(), url)
 	var testErr *TestError
 	if !errors.As(err, &testErr) {
 		t.Fatalf("Info error = %v, want *TestError", err)
 	}
 	if strings.Contains(testErr.Reason, url) {
 		t.Errorf("reason %q leaked the URL", testErr.Reason)
+	}
+}
+
+func TestClientRefusesUnsafeProviders(t *testing.T) {
+	called := false
+	handler := http.HandlerFunc(func(http.ResponseWriter, *http.Request) { called = true })
+	plain, secure := httptest.NewServer(handler), httptest.NewTLSServer(handler)
+	defer plain.Close()
+	defer secure.Close()
+
+	for name, tc := range map[string]struct{ url, reason string }{
+		"plain http":      {plain.URL, "https"},
+		"private address": {secure.URL, "could not be reached"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := NewClient(safehttp.Policy{}).Info(context.Background(), tc.url)
+			var testErr *TestError
+			if !errors.As(err, &testErr) || !strings.Contains(testErr.Reason, tc.reason) {
+				t.Errorf("Info = %v, want a reason with %q", err, tc.reason)
+			}
+		})
+	}
+	if called {
+		t.Error("a refused provider was contacted")
 	}
 }

@@ -4,7 +4,9 @@
 logo image in mail implemented (#132). Per-org/per-recipient locale is still open; see §9.
 **Slice:** `internal/email` composition and the per-org template overrides, plus the editor UI.
 The SMTP transport (`internal/mailer`) grew inline-image (multipart/related) support for the logo;
-the per-org SMTP settings model is untouched.
+the per-org SMTP settings model is untouched. An org's SMTP server must be on a public address
+outside `DEV_MODE`; the deployment's own (`PLATFORM_SMTP_URL`) may be private. Port 465 is TLS from
+the first byte, any other port STARTTLS when offered.
 
 ---
 
