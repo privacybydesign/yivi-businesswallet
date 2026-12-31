@@ -434,6 +434,7 @@ func (s *Server) SessionStatus(ctx context.Context, t pp.Tenant, id, token strin
 		return pp.Result{}, err
 	}
 	res := pp.Result{Status: out.Status, ErrorCode: out.ErrorCode, CompletedAt: out.CompletedAt, ExpiresAt: sess.ExpiresAt}
+	res.ReviewReasons = reviewReasonsOf(sess)
 	fd, err := s.idemFlow(ctx, sess)
 	if err != nil {
 		return pp.Result{}, fmt.Errorf("proofingengine: session status: %w", err)
@@ -466,6 +467,23 @@ func (s *Server) SessionStatus(ctx context.Context, t pp.Tenant, id, token strin
 		res.AssuranceLevel, res.EIDASLevel = out.Assurance.Level, out.Assurance.EIDASLevel
 	}
 	return res, nil
+}
+
+// reviewReasonsOf is why sess waits for review, nil when it does not. For one
+// sent there before its reasons were kept, those of its stored scan.
+func reviewReasonsOf(sess session.Session) []pp.ReviewReason {
+	if sess.Status != session.StatusNeedsReview {
+		return nil
+	}
+	reasons := sess.ReviewReasons
+	if len(reasons) == 0 {
+		_, reasons = documentPhotoOutcome(sess, "")
+	}
+	var out []pp.ReviewReason
+	for _, r := range reasons {
+		out = append(out, pp.ReviewReason(r))
+	}
+	return out
 }
 
 // idemFlow is the flow of a running Idem session, nil for any other session.
@@ -735,6 +753,9 @@ func (s *Server) SessionIdentity(ctx context.Context, t pp.Tenant, id, token str
 	out.Photo, out.Selfie, out.ReferencePhoto = res.Photo.image(), res.Selfie.image(), res.ReferencePhoto.image()
 	out.DocumentImage, out.DocumentImageBack = res.DocumentImage.image(), res.DocumentImageBack.image()
 	out.ZoneDiffs = res.ZoneDiffs
+	addReviewEvidence(&out, sess)
+	sharedDocument := res.Disclosure != nil && shared != flow.DocumentKindPersonalData
+	out.ReadOffPhoto = sess.Status == session.StatusNeedsReview && readOffPhoto(sess, sharedDocument)
 	return out, nil
 }
 
@@ -770,7 +791,7 @@ func addDocumentCheckEvidence(ev *pp.Evidence, c *documentCheckInfo) {
 	}
 	ev.DocumentVerdict, ev.DocumentScore = c.Verdict, c.Score
 	ev.DocumentFields, ev.DocumentZones = checkOf(c.FieldsValid), checkOf(c.ZonesMatch)
-	ev.DocumentZonesMismatch = c.ZonesMismatch
+	ev.DocumentFieldsInvalid, ev.DocumentZonesMismatch = c.FieldsInvalid, c.ZonesMismatch
 	if ev.DocumentKind == "" {
 		ev.DocumentKind = c.DocumentKind
 	}
@@ -884,6 +905,7 @@ func (s *Server) DecideReview(ctx context.Context, t pp.Tenant, id, token string
 		sess.ErrorCode = errorCode
 		sess.Review = &session.ReviewDecision{Reviewer: reviewer, Reason: reason, DecidedAt: now}
 		dropFacePhotos(sess, bsnPolicy, redaction)
+		dropReviewEvidence(sess)
 		return nil
 	})
 	switch {
@@ -1342,7 +1364,7 @@ func documentCheckEvidence(c pp.DocumentCheck) *session.DocumentCheck {
 	d := c.Document
 	return &session.DocumentCheck{
 		Verdict: string(c.Verdict), Score: c.Score, FieldsValid: c.FieldsValid, ZonesMatch: c.ZonesMatch,
-		ZonesMismatch: c.ZonesMismatch, ZoneDiffs: sessionZoneDiffs(c.ZoneDiffs),
+		FieldsInvalid: c.FieldsInvalid, ZonesMismatch: c.ZonesMismatch, ZoneDiffs: sessionZoneDiffs(c.ZoneDiffs),
 		Document: session.ScannedDocument{
 			Kind: d.Kind, IssuingState: flow.IssuingStateCode(d.IssuingState), Nationality: d.Nationality, Number: d.Number,
 			Surname: d.Surname, GivenNames: d.GivenNames, DateOfBirth: d.DateOfBirth, DateOfExpiry: d.DateOfExpiry,

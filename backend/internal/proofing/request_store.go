@@ -58,7 +58,7 @@ const requestColumns = `r.id, r.organization_id, r.requested_by,
 	r.expects_subject, r.expected_birth_date_ciphertext, r.flow_kind, r.data_export_until, r.data_matches_kept,
 	r.data_matches_held, r.data_held_until, r.retention_override_seconds, r.address, r.address_ciphertext, r.address_added_at,
 	` + stepReviewColumns + `,
-	r.employment, r.employment_ciphertext, r.employment_added_at, COALESCE(r.review_reason, ''),
+	r.employment, r.employment_ciphertext, r.employment_added_at, COALESCE(r.review_reason, ''), r.check_review_reasons,
 	r.document_scan, COALESCE(r.document_scan_transaction_id, ''), r.document_scanned_at, ` + purgeAtColumn + `,
 	` + sealChecksColumn + `, r.test, r.brand_id`
 
@@ -260,7 +260,7 @@ func (s *RequestStore) scanRequest(row pgx.Row) (Request, error) {
 		&r.RequiredAssuranceLevel, &r.Hosted, &r.CancelledAt, &r.CancelledBy, &r.PurgedAt, &r.RedirectURL, &r.Language,
 		&r.Diplomas, &r.DiplomasAddedAt, &r.ExpectsSubject, &birthDateCT, &r.FlowKind, &r.DataExportUntil, &r.DataMatchesKept,
 		&heldSessions, &heldUntil, &overrideSeconds,
-		&r.Address, &addressCT, &r.AddressAddedAt, &r.AddressReview, &r.AddressReviewedAt, &r.EmploymentReview, &r.EmploymentReviewedAt, &r.DiplomasReview, &r.DiplomasReviewedAt, &r.StepReviewDueAt, &r.IdentityReviewedAt, &r.Employment, &employmentCT, &r.EmploymentAddedAt, &r.ReviewReason,
+		&r.Address, &addressCT, &r.AddressAddedAt, &r.AddressReview, &r.AddressReviewedAt, &r.EmploymentReview, &r.EmploymentReviewedAt, &r.DiplomasReview, &r.DiplomasReviewedAt, &r.StepReviewDueAt, &r.IdentityReviewedAt, &r.Employment, &employmentCT, &r.EmploymentAddedAt, &r.ReviewReason, &r.CheckReviewReasons,
 		&r.DocumentScan, &r.documentScanTransactionID, &r.DocumentScannedAt, &r.PurgeAt,
 		&sealChecksJSON, &r.Test, &r.BrandID); err != nil {
 		return Request{}, err
@@ -582,32 +582,57 @@ func (s *RequestStore) ListDue(ctx context.Context, now time.Time, limit int) ([
 		SELECT ` + requestColumns + requestFrom + `
 		WHERE r.id IN (SELECT id FROM leased)
 		ORDER BY r.ips_session_expires_at`
-	rows, err := s.db.Query(ctx, query, now, limit, deadlineRetry.Seconds())
+	return s.listReadable(ctx, "due requests", query, now, limit, deadlineRetry.Seconds())
+}
+
+// listReadable returns the requests query selects; what names them in an error.
+// A row whose seal does not open cannot be reconciled: logged and skipped, as
+// ListPurgeDue does, so it does not fail the rows read with it.
+func (s *RequestStore) listReadable(ctx context.Context, what, query string, args ...any) ([]Request, error) {
+	rows, err := s.db.Query(ctx, query, args...)
 	if err != nil {
-		return nil, fmt.Errorf("proofing: list due requests: %w", err)
+		return nil, fmt.Errorf("proofing: list %s: %w", what, err)
 	}
 	defer rows.Close()
 	out := []Request{}
 	for rows.Next() {
 		req, err := s.scanRequest(rows)
-		// A row whose seal does not open cannot be reconciled: logged and
-		// skipped, as ListPurgeDue does, so it does not fail the rows leased
-		// with it. Its lease brings it back, logged again.
 		var bad *unreadableRequestError
 		if errors.As(err, &bad) {
-			slog.ErrorContext(ctx, "identity proofing: cannot open request at its deadline",
+			slog.ErrorContext(ctx, "identity proofing: cannot open request", slog.String("list", what),
 				slog.String("request_id", bad.id.String()), slog.Any("error", bad.err))
 			continue
 		}
 		if err != nil {
-			return nil, fmt.Errorf("proofing: scan due request: %w", err)
+			return nil, fmt.Errorf("proofing: scan %s: %w", what, err)
 		}
 		out = append(out, req)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("proofing: list due requests: %w", err)
+		return nil, fmt.Errorf("proofing: list %s: %w", what, err)
 	}
 	return out, nil
+}
+
+// ListWithoutReviewReasons returns up to limit requests, across every org, that
+// wait in the engine's review without its reasons: from before they were kept.
+func (s *RequestStore) ListWithoutReviewReasons(ctx context.Context, limit int) ([]Request, error) {
+	return s.listReadable(ctx, "requests without review reasons", `SELECT `+requestColumns+requestFrom+`
+		WHERE `+openReviewWhere+` AND r.ips_session_id IS NOT NULL AND r.check_review_reasons IS NULL
+		ORDER BY r.completed_at DESC LIMIT $1`, limit)
+}
+
+// FillReviewReasons keeps reasons for a request still waiting without any; an
+// empty list too, so it is not asked for again.
+func (s *RequestStore) FillReviewReasons(ctx context.Context, req Request, reasons []proofingprovider.ReviewReason) error {
+	if reasons == nil {
+		reasons = []proofingprovider.ReviewReason{}
+	}
+	if _, err := s.db.Exec(ctx, `UPDATE identity_proofing_requests r SET check_review_reasons = $2
+		WHERE r.id = $1 AND `+openReviewWhere+` AND r.check_review_reasons IS NULL`, req.ID, reasons); err != nil {
+		return fmt.Errorf("proofing: fill review reasons request %s: %w", req.ID, err)
+	}
+	return nil
 }
 
 // openLinkWhere is a hosted request whose link was never started and is not
@@ -1541,7 +1566,8 @@ func (s *RequestStore) RecordOutcome(ctx context.Context, req Request, sessionID
 				error_code = NULLIF($6, ''), completed_at = COALESCE($7, now()), updated_at = now(),
 				checked_at = COALESCE(checked_at, CASE WHEN $3 IN ('approved', 'needs_review') THEN COALESCE($7, now()) END),
 				proofed_name_ciphertext = $8, proofed_name_purge_after = now() + make_interval(secs => $9),
-				method = COALESCE(NULLIF($10, ''), method), yivi_transaction_id = NULL,
+				method = COALESCE(NULLIF($10, ''), method),
+				check_review_reasons = COALESCE(NULLIF($11::jsonb, 'null'::jsonb), check_review_reasons), yivi_transaction_id = NULL,
 				expected_birth_date_ciphertext = CASE WHEN $3 IN ('approved', 'rejected') THEN NULL
 					ELSE expected_birth_date_ciphertext END
 			WHERE id = $1 AND ips_session_id = $2 AND purged_at IS NULL
@@ -1549,7 +1575,7 @@ func (s *RequestStore) RecordOutcome(ctx context.Context, req Request, sessionID
 			RETURNING checked_at`
 		var checkedAt *time.Time
 		err := q.QueryRow(ctx, update, req.ID, sessionID, string(status),
-			res.AssuranceLevel, res.EIDASLevel, res.ErrorCode, res.CompletedAt, nameCT, retainSecs, string(res.Method)).Scan(&checkedAt)
+			res.AssuranceLevel, res.EIDASLevel, res.ErrorCode, res.CompletedAt, nameCT, retainSecs, string(res.Method), res.ReviewReasons).Scan(&checkedAt)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil
 		}

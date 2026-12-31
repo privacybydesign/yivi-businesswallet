@@ -12,12 +12,17 @@ import {
   reviewOfStep,
   reviewSteps,
 } from "../lib/proofing-reviews";
-import type { ReviewPart } from "../lib/proofing-reviews";
+import type {
+  EmploymentReviewWhy,
+  ReviewPart,
+  addressReviewWhys,
+  diplomasReviewWhys,
+} from "../lib/proofing-reviews";
 import {
   assuranceLevelLabel,
   proofingMethodLabel,
 } from "../lib/identity-proofing";
-import { Card, StatusText, Stepper } from "../ui";
+import { Card, Icon, StatusText, Stepper } from "../ui";
 
 // A link that looks like Button's primary/md and secondary/md: Button renders
 // only <button>.
@@ -280,5 +285,63 @@ function IdentityFacts({
         ]}
       />
     </div>
+  );
+}
+
+const WARNING_ICON_SIZE = 18;
+
+// Why the check waits for a reviewer: every reason.
+export function WhyItWaits({
+  reasons,
+}: Readonly<{
+  reasons: string[];
+}>): React.JSX.Element {
+  const { t } = useTranslation();
+  return (
+    <section
+      aria-labelledby="review-why"
+      className="border-warning/40 bg-warning-bg text-warning-fg rounded-yivi flex gap-3 border px-[18px] py-4"
+    >
+      <Icon
+        name="warning"
+        size={WARNING_ICON_SIZE}
+        className="mt-0.5 shrink-0"
+      />
+      <div className="flex min-w-0 flex-1 flex-col gap-1 text-[13.5px]">
+        <h2 id="review-why" className="text-[14px] font-semibold">
+          {t("identityProofing.reviews.check.why.title")}
+        </h2>
+        {reasons.length === 1 ? (
+          <p>{reasons[0]}</p>
+        ) : (
+          <ul className="list-disc pl-4">
+            {reasons.map((reason) => (
+              <li key={reason}>{reason}</li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </section>
+  );
+}
+
+// Every reason a step waits, when there is more than the one its hint tells.
+export function StepWhys({
+  whys,
+}: Readonly<{
+  whys: (
+    | EmploymentReviewWhy
+    | ReturnType<typeof addressReviewWhys>[number]
+    | ReturnType<typeof diplomasReviewWhys>[number]
+  )[];
+}>): React.JSX.Element | null {
+  const { t } = useTranslation();
+  if (whys.length < 2) return null;
+  return (
+    <ul className="list-disc pl-4 text-[13.5px]">
+      {whys.map((why) => (
+        <li key={why}>{t(`identityProofing.reviews.why.${why}`)}</li>
+      ))}
+    </ul>
   );
 }

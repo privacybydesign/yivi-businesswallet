@@ -5,6 +5,7 @@ import type { ProofingRequest, ReviewTarget } from "../api/identity-proofing";
 import { useWhenFormatter } from "../lib/format-when";
 import { proofingMethodLabel, requestSubject } from "../lib/identity-proofing";
 import {
+  diplomasReviewWhys,
   ownReview,
   reviewPath,
   STEP_DECIDED_KEYS,
@@ -19,6 +20,7 @@ import {
   ReviewSection,
   ReviewProgress,
   SessionDecisions,
+  StepWhys,
 } from "./proofing-review-parts";
 import { SessionDiplomas } from "./proofing-people";
 
@@ -37,6 +39,7 @@ export function DiplomasReview({
   const own = ownReview(request, me.data);
   const review = request.diplomasReview;
   const unchecked = uncheckedSeals(request, "diplomas") > 0;
+  const whys = diplomasReviewWhys(request);
   const subtitle = [
     requestSubject(request).name,
     request.flowName,
@@ -57,12 +60,9 @@ export function DiplomasReview({
         <ReviewSection
           id="diplomas-review-why"
           title={t("identityProofing.reviews.diplomas.whyTitle")}
-          hint={t(
-            unchecked
-              ? "identityProofing.reviews.seal.why"
-              : "identityProofing.reviews.diplomas.whyAlways",
-          )}
+          hint={t(diplomasWhyKey(unchecked, whys[0]))}
         >
+          <StepWhys whys={whys} />
           <UncheckedSeals
             target={target}
             request={request}
@@ -104,4 +104,14 @@ export function DiplomasReview({
       </div>
     </>
   );
+}
+
+function diplomasWhyKey(
+  unchecked: boolean,
+  why: ReturnType<typeof diplomasReviewWhys>[number] | undefined,
+) {
+  if (unchecked) return "identityProofing.reviews.seal.why" as const;
+  return why === "sealUnchecked"
+    ? ("identityProofing.reviews.why.sealUnchecked" as const)
+    : ("identityProofing.reviews.diplomas.whyAlways" as const);
 }

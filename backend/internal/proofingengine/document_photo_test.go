@@ -4,10 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"maps"
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -291,11 +293,23 @@ func submitPhotoOnly(t *testing.T, photoOnly flow.FlowDefinition, scan pp.Docume
 	return stored
 }
 
+// The result names the fields that differ, never what was read.
+func assertNamesScanFields(t *testing.T, stored session.Session, scan pp.DocumentCheck) {
+	t.Helper()
+	check, _ := stored.Result["documentCheck"].(documentCheckInfo)
+	if !slices.Equal(check.ZonesMismatch, scan.ZonesMismatch) {
+		t.Errorf("zones mismatch %v, want %v", check.ZonesMismatch, scan.ZonesMismatch)
+	}
+	if !slices.Equal(check.FieldsInvalid, scan.FieldsInvalid) {
+		t.Errorf("fields invalid %v, want %v", check.FieldsInvalid, scan.FieldsInvalid)
+	}
+}
+
 // A flow of the document photo alone has no app to submit it: the scan
-// decides the session. A fake document or a field that failed its check
+// decides the session. A fake document, or a failed field without a name,
 // rejects it, as does an expired one (what it read is the session's
-// document); a doubtful one, zones that read differently or no verdict send
-// it to a person; an authentic one approves it, with the read document and
+// document); a doubtful one, a failed field, zones that
+// read differently or no verdict send it to a person; an authentic one approves it, with the read document and
 // the scan's check in the result.
 func TestDocumentPhotoOnlyFlowDecidedByPhoto(t *testing.T) {
 	ctx, tenant := context.Background(), pp.Tenant{ID: "org"}
@@ -304,17 +318,47 @@ func TestDocumentPhotoOnlyFlowDecidedByPhoto(t *testing.T) {
 		scan      func(*pp.DocumentCheck)
 		status    session.Status
 		errorCode string
+		review    string
 	}{
-		"authentic":  {func(*pp.DocumentCheck) {}, session.StatusApproved, ""},
-		"doubtful":   {func(c *pp.DocumentCheck) { c.Verdict = pp.DocumentDoubtful }, session.StatusNeedsReview, ""},
-		"no verdict": {func(c *pp.DocumentCheck) { *c = pp.DocumentCheck{} }, session.StatusNeedsReview, ""},
+		"authentic":                     {func(*pp.DocumentCheck) {}, session.StatusApproved, "", ""},
+		"doubtful, no score":            {func(c *pp.DocumentCheck) { c.Verdict, c.Score = pp.DocumentDoubtful, nil }, session.StatusNeedsReview, "", "document_unchecked"},
+		"doubtful, scan could not tell": {func(c *pp.DocumentCheck) { c.Verdict, c.Score = pp.DocumentDoubtful, new(-1.0) }, session.StatusNeedsReview, "", "document_unchecked"},
+		"doubtful, scored":              {func(c *pp.DocumentCheck) { c.Verdict, c.Score = pp.DocumentDoubtful, new(0.62) }, session.StatusNeedsReview, "", "document_doubtful 0.62"},
+		"no verdict":                    {func(c *pp.DocumentCheck) { *c = pp.DocumentCheck{} }, session.StatusNeedsReview, "", "document_unchecked"},
 		"zones differ": {func(c *pp.DocumentCheck) {
 			c.ZonesMatch, c.ZonesMismatch = new(false), []string{"surname"}
 			c.ZoneDiffs = []pp.ZoneDiff{{Field: "surname", MRZ: "JANSEN", Printed: "Janssen"}}
-		}, session.StatusNeedsReview, ""},
-		"fake":           {func(c *pp.DocumentCheck) { c.Verdict = pp.DocumentFake }, session.StatusRejected, errCodeDocNotAuthentic},
-		"invalid fields": {func(c *pp.DocumentCheck) { c.FieldsValid = new(false) }, session.StatusRejected, errCodeDocFieldsInvalid},
-		"expired":        {func(c *pp.DocumentCheck) { c.Document.DateOfExpiry = "2020-01-01" }, session.StatusRejected, errCodeDocExpired},
+		}, session.StatusNeedsReview, "", "document_zones_mismatch[surname]"},
+		"doubtful, zones differ": {func(c *pp.DocumentCheck) {
+			c.Verdict, c.Score = pp.DocumentDoubtful, new(0.5)
+			c.ZonesMatch, c.ZonesMismatch = new(false), []string{"sex"}
+		}, session.StatusNeedsReview, "", "document_doubtful 0.5, document_zones_mismatch[sex]"},
+		"fake": {func(c *pp.DocumentCheck) { c.Verdict = pp.DocumentFake }, session.StatusRejected, errCodeDocNotAuthentic, ""},
+		"invalid field": {func(c *pp.DocumentCheck) {
+			c.FieldsValid, c.FieldsInvalid = new(false), []string{"date_of_birth"}
+		}, session.StatusNeedsReview, "", "document_fields_invalid[date_of_birth]"},
+		// A misread date: "24 OCT ?201" is no date and not the MRZ's either.
+		"invalid field, zones differ": {func(c *pp.DocumentCheck) {
+			c.FieldsValid, c.FieldsInvalid = new(false), []string{"date_of_birth"}
+			c.ZonesMatch, c.ZonesMismatch = new(false), []string{"date_of_birth"}
+		}, session.StatusNeedsReview, "", "document_fields_invalid[date_of_birth], document_zones_mismatch[date_of_birth]"},
+		"invalid field, doubtful": {func(c *pp.DocumentCheck) {
+			c.Verdict, c.Score = pp.DocumentDoubtful, new(0.62)
+			c.FieldsValid, c.FieldsInvalid = new(false), []string{"date_of_birth"}
+		}, session.StatusNeedsReview, "", "document_doubtful 0.62, document_fields_invalid[date_of_birth]"},
+		"invalid field, scan could not tell": {func(c *pp.DocumentCheck) {
+			c.Verdict, c.Score = pp.DocumentDoubtful, new(-1.0)
+			c.FieldsValid, c.FieldsInvalid = new(false), []string{"date_of_birth"}
+		}, session.StatusNeedsReview, "", "document_unchecked, document_fields_invalid[date_of_birth]"},
+		"invalid field, fake": {func(c *pp.DocumentCheck) {
+			c.Verdict, c.FieldsValid, c.FieldsInvalid = pp.DocumentFake, new(false), []string{"date_of_birth"}
+		}, session.StatusRejected, errCodeDocNotAuthentic, ""},
+		"invalid field, expired": {func(c *pp.DocumentCheck) {
+			c.FieldsValid, c.FieldsInvalid = new(false), []string{"date_of_expiry"}
+			c.Document.DateOfExpiry = "2020-01-01"
+		}, session.StatusRejected, errCodeDocExpired, ""},
+		"invalid, no field named": {func(c *pp.DocumentCheck) { c.FieldsValid = new(false) }, session.StatusRejected, errCodeDocFieldsInvalid, ""},
+		"expired":                 {func(c *pp.DocumentCheck) { c.Document.DateOfExpiry = "2020-01-01" }, session.StatusRejected, errCodeDocExpired, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			scan := authenticScan()
@@ -323,10 +367,10 @@ func TestDocumentPhotoOnlyFlowDecidedByPhoto(t *testing.T) {
 			if stored.Status != tc.status || stored.ErrorCode != tc.errorCode {
 				t.Errorf("status %q, error %q; want %q, %q", stored.Status, stored.ErrorCode, tc.status, tc.errorCode)
 			}
-			// The result names the fields that differ, never what was read.
-			if check, _ := stored.Result["documentCheck"].(documentCheckInfo); !slices.Equal(check.ZonesMismatch, scan.ZonesMismatch) {
-				t.Errorf("zones mismatch %v, want %v", check.ZonesMismatch, scan.ZonesMismatch)
+			if got := reasonsText(stored.ReviewReasons); got != tc.review {
+				t.Errorf("review reasons %q, want %q", got, tc.review)
 			}
+			assertNamesScanFields(t, stored, scan)
 		})
 	}
 
@@ -364,6 +408,67 @@ func TestDocumentPhotoOnlyFlowDecidedByPhoto(t *testing.T) {
 	}
 }
 
+// reasonsText is reasons in one line: each code with its score, fields and
+// what they were compared with.
+func reasonsText(reasons []session.ReviewReason) string {
+	texts := make([]string, 0, len(reasons))
+	for _, r := range reasons {
+		text := r.Code
+		if r.Score != nil {
+			text += fmt.Sprintf(" %v", *r.Score)
+		}
+		if len(r.Fields) > 0 {
+			text += "[" + strings.Join(r.Fields, " ") + "]"
+		}
+		if r.ComparedWith != "" {
+			text += "/" + r.ComparedWith
+		}
+		texts = append(texts, text)
+	}
+	return strings.Join(texts, ", ")
+}
+
+// The wallet reads why a session waits, the check's doubts before its flow's
+// rule; one it does not have to review has no reason.
+func TestSessionStatusTellsReviewReason(t *testing.T) {
+	photoOnly := flow.FlowDefinition{ID: "flow", Version: 1, Name: "Photo", Steps: []flow.Step{flow.StepDocumentPhoto}}
+	always := photoOnly
+	always.AlwaysReview = true
+	doubtful := authenticScan()
+	doubtful.Verdict, doubtful.Score = pp.DocumentDoubtful, new(0.62)
+	for name, tc := range map[string]struct {
+		fd   flow.FlowDefinition
+		scan pp.DocumentCheck
+		want string
+	}{
+		"approved":                   {photoOnly, authenticScan(), ""},
+		"doubtful":                   {photoOnly, doubtful, "document_doubtful 0.62"},
+		"flow reviews all":           {always, authenticScan(), "flow_always_review"},
+		"doubtful, flow reviews all": {always, doubtful, "document_doubtful 0.62, flow_always_review"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx, tenant := context.Background(), pp.Tenant{ID: "org"}
+			sess := inProgress("ps_1")
+			sess.Method, sess.Flow, sess.FlowVersion = session.MethodBrowser, "flow", 1
+			sess.ExpiresAt = time.Now().UTC().Add(time.Hour)
+			s, _ := documentPhotoServer(sess, tc.fd)
+			if err := s.SubmitDocumentPhoto(ctx, tenant, sess.ID, sess.Token, pp.DocumentPhoto{
+				Front: pp.Image{Base64: checkerboardPNG(t), MimeType: "image/png"}, Check: tc.scan,
+			}); err != nil {
+				t.Fatalf("SubmitDocumentPhoto = %v", err)
+			}
+			res, err := s.SessionStatus(ctx, tenant, sess.ID, sess.Token)
+			var got []session.ReviewReason
+			for _, r := range res.ReviewReasons {
+				got = append(got, session.ReviewReason(r))
+			}
+			if text := reasonsText(got); err != nil || text != tc.want {
+				t.Errorf("review reasons %q (status %s), %v; want %q", text, res.Status, err, tc.want)
+			}
+		})
+	}
+}
+
 // A Yivi disclosure binds to the scanned document by its holder, with the
 // claims the disclosure carries (no document number): another person's
 // document is refused, another document of the same person approved, and a
@@ -396,7 +501,65 @@ func TestYiviDisclosureBindsTheScannedHolder(t *testing.T) {
 		"a scan that read no holder": {
 			fd: chipAndPhotoFlow, claims: map[string]string{"firstName": "Anna", "lastName": "Jansen", "dateOfBirth": "1990-03-10"},
 			scan:   func(c *pp.DocumentCheck) { c.Document.Surname, c.Document.GivenNames = "", "" },
-			status: session.StatusNeedsReview,
+			status: session.StatusNeedsReview, review: "document_holder_unread[surname given_names]/document",
+		},
+		"no surname read, other given names": {
+			fd: chipAndPhotoFlow, claims: map[string]string{"firstName": "Pieter", "lastName": "Jansen", "dateOfBirth": "1990-03-10"},
+			scan:   func(c *pp.DocumentCheck) { c.Document.Surname = "" },
+			status: session.StatusRejected, errorCode: errCodeDocMismatch,
+		},
+		"other given names, only the surname invalid": {
+			fd: chipAndPhotoFlow, claims: map[string]string{"firstName": "Pieter", "lastName": "Janssen", "dateOfBirth": "1990-03-10"},
+			scan:   func(c *pp.DocumentCheck) { c.FieldsValid, c.FieldsInvalid = new(false), []string{fieldSurname} },
+			status: session.StatusRejected, errorCode: errCodeDocMismatch,
+		},
+		"other given names, full names differ": {
+			fd: chipAndPhotoFlow, claims: map[string]string{"firstName": "Hanna", "lastName": "Jansen", "dateOfBirth": "1990-03-10"},
+			scan:   func(c *pp.DocumentCheck) { c.ZonesMatch, c.ZonesMismatch = new(false), []string{fieldFullName} },
+			status: session.StatusNeedsReview, review: "document_zones_mismatch[surname_and_given_names], document_holder_unread[given_names]/document",
+		},
+		"other given names, found invalid, MRZ spelling of the surname": {
+			fd: chipAndPhotoFlow, claims: map[string]string{"firstName": "Hanna", "lastName": "Müller", "dateOfBirth": "1990-03-10"},
+			scan: func(c *pp.DocumentCheck) {
+				c.Document.Surname = "MUELLER"
+				c.FieldsValid, c.FieldsInvalid = new(false), []string{fieldGivenNames}
+			},
+			status: session.StatusNeedsReview, review: "document_fields_invalid[given_names], document_holder_unread[given_names]/document",
+		},
+		"no surname read, another date of birth": {
+			fd: chipAndPhotoFlow, claims: map[string]string{"firstName": "Anna", "lastName": "Jansen", "dateOfBirth": "1991-03-10"},
+			scan:   func(c *pp.DocumentCheck) { c.Document.Surname, c.Document.GivenNames = "", "" },
+			status: session.StatusRejected, errorCode: errCodeDocMismatch,
+		},
+		"another date of birth, found invalid": {
+			fd: chipAndPhotoFlow, claims: map[string]string{"firstName": "Anna", "lastName": "Jansen", "dateOfBirth": "1991-03-10"},
+			scan:   func(c *pp.DocumentCheck) { c.FieldsValid, c.FieldsInvalid = new(false), []string{fieldDateOfBirth} },
+			status: session.StatusNeedsReview, review: "document_fields_invalid[date_of_birth], document_holder_unread[date_of_birth]/document",
+		},
+		"another surname, zones differ": {
+			fd: chipAndPhotoFlow, claims: map[string]string{"firstName": "Anna", "lastName": "Janssen", "dateOfBirth": "1990-03-10"},
+			scan:   func(c *pp.DocumentCheck) { c.ZonesMatch, c.ZonesMismatch = new(false), []string{fieldSurname} },
+			status: session.StatusNeedsReview, review: "document_zones_mismatch[surname], document_holder_unread[surname]/document",
+		},
+		"another surname, full names differ": {
+			fd: chipAndPhotoFlow, claims: map[string]string{"firstName": "Anna", "lastName": "Janssen", "dateOfBirth": "1990-03-10"},
+			scan:   func(c *pp.DocumentCheck) { c.ZonesMatch, c.ZonesMismatch = new(false), []string{fieldFullName} },
+			status: session.StatusNeedsReview, review: "document_zones_mismatch[surname_and_given_names], document_holder_unread[surname]/document",
+		},
+		"other given names, found invalid": {
+			fd: chipAndPhotoFlow, claims: map[string]string{"firstName": "Hanna", "lastName": "Jansen", "dateOfBirth": "1990-03-10"},
+			scan:   func(c *pp.DocumentCheck) { c.FieldsValid, c.FieldsInvalid = new(false), []string{fieldGivenNames} },
+			status: session.StatusNeedsReview, review: "document_fields_invalid[given_names], document_holder_unread[given_names]/document",
+		},
+		"another surname, only the given names invalid": {
+			fd: chipAndPhotoFlow, claims: map[string]string{"firstName": "Anna", "lastName": "de Vries", "dateOfBirth": "1990-03-10"},
+			scan:   func(c *pp.DocumentCheck) { c.FieldsValid, c.FieldsInvalid = new(false), []string{fieldGivenNames} },
+			status: session.StatusRejected, errorCode: errCodeDocMismatch,
+		},
+		"another date of birth, only the surname invalid": {
+			fd: chipAndPhotoFlow, claims: map[string]string{"firstName": "Anna", "lastName": "Jansen", "dateOfBirth": "1991-03-10"},
+			scan:   func(c *pp.DocumentCheck) { c.FieldsValid, c.FieldsInvalid = new(false), []string{fieldSurname} },
+			status: session.StatusRejected, errorCode: errCodeDocMismatch,
 		},
 		"age check, same name": {
 			fd: ageCheck, claims: map[string]string{"firstName": "Anna", "lastName": "Jansen", "over18": "Yes"},
@@ -417,6 +580,7 @@ type yiviHolderCase struct {
 	scan      func(*pp.DocumentCheck)
 	status    session.Status
 	errorCode string
+	review    string
 }
 
 // checkYiviHolder submits tc's scan, then its Yivi disclosure, and checks the
@@ -450,6 +614,8 @@ func checkYiviHolder(t *testing.T, tc yiviHolderCase) {
 	}
 	if decided, _ := store.Get("org", sess.ID); decided.Status != tc.status || decided.ErrorCode != tc.errorCode {
 		t.Errorf("status %s, error %q; want %s, %q", decided.Status, decided.ErrorCode, tc.status, tc.errorCode)
+	} else if got := reasonsText(decided.ReviewReasons); got != tc.review {
+		t.Errorf("review reasons %q, want %q", got, tc.review)
 	}
 }
 
@@ -553,6 +719,43 @@ func TestDocumentScanAnswersAgeCheck(t *testing.T) {
 	}
 	if stored, _ := store.Get("org", unread.ID); stored.Status != session.StatusRejected || stored.ErrorCode != errCodeAgeNotDisclosed {
 		t.Errorf("no date of birth: status %q, error %q; want rejected, %s", stored.Status, stored.ErrorCode, errCodeAgeNotDisclosed)
+	}
+}
+
+// An age check whose date of birth the scan finds invalid waits with its
+// answer, on a doubtful document too, and an approval releases that answer.
+func TestMisreadAgeCheckGoesToReview(t *testing.T) {
+	ctx, tenant := context.Background(), pp.Tenant{ID: "org"}
+	ageCheck := flow.FlowDefinition{
+		ID: "flow", Version: 1, Name: "Age", Steps: []flow.Step{flow.StepDocumentPhoto},
+		RequestedAttributes: []string{attrAgeOver}, AgeOver: 18,
+	}
+	for name, verdict := range map[string]pp.DocumentVerdict{"authentic": pp.DocumentAuthentic, "doubtful": pp.DocumentDoubtful} {
+		t.Run(name, func(t *testing.T) {
+			sess := inProgress("ps_1")
+			sess.Method, sess.RequestedAttributes = session.MethodBrowser, ageCheck.RequestedAttributes
+			sess.Flow, sess.FlowVersion, sess.ExpiresAt = "flow", 1, time.Now().UTC().Add(time.Hour)
+			s, _ := documentPhotoServer(sess, ageCheck)
+			scan := authenticScan()
+			scan.Verdict, scan.FieldsValid, scan.FieldsInvalid = verdict, new(false), []string{fieldDateOfBirth}
+			if err := s.SubmitDocumentPhoto(ctx, tenant, sess.ID, sess.Token, pp.DocumentPhoto{
+				Front: pp.Image{Base64: checkerboardPNG(t), MimeType: "image/png"}, BSNRedacted: true, Check: scan,
+			}); err != nil {
+				t.Fatalf("SubmitDocumentPhoto = %v", err)
+			}
+			waiting, err := s.SessionIdentity(ctx, tenant, sess.ID, sess.Token)
+			if err != nil || waiting.Status != pp.StatusNeedsReview || waiting.AgeOver == nil || !waiting.AgeOver.Over ||
+				!waiting.ReadOffPhoto || waiting.ReviewImage == nil || waiting.BirthDate != "" {
+				t.Fatalf("waiting = %+v, %v; want a review with the answer and the photo, no date of birth", waiting, err)
+			}
+			if err := s.DecideReview(ctx, tenant, sess.ID, sess.Token, pp.ReviewDecision{Approve: true, Reason: "ok", Reviewer: "Rev"}); err != nil {
+				t.Fatalf("DecideReview = %v", err)
+			}
+			decided, err := s.SessionIdentity(ctx, tenant, sess.ID, sess.Token)
+			if err != nil || decided.Status != pp.StatusApproved || decided.AgeOver == nil || !decided.AgeOver.Over || decided.ReviewImage != nil {
+				t.Errorf("decided = %+v, %v; want approved with the answer, without the photo", decided, err)
+			}
+		})
 	}
 }
 

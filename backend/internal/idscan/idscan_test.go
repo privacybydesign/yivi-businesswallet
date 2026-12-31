@@ -277,15 +277,38 @@ func TestZoneDiffs(t *testing.T) {
 	var fields []resultField
 	if err := json.Unmarshal([]byte(`[
 		{"field":"surname","comparison":"no_match","values":[{"source":"mrz","value":"JANSEN"},{"source":"visual","value":" Janssen "}]},
+		{"field":"surname_and_given_names","comparison":"no_match","values":[{"source":"mrz","value":"JANSEN ANNA"},{"source":"visual","value":"Janssen Anna Maria"}]},
 		{"field":"personal_number","comparison":"no_match","values":[{"source":"mrz","value":"999999990"},{"source":"visual","value":"999999991"}]},
 		{"field":"given_names","comparison":"match","values":[{"source":"mrz","value":"ANNA"},{"source":"visual","value":"Anna"}]}]`), &fields); err != nil {
 		t.Fatal(err)
 	}
-	if got, want := zoneDiffs(fields), []ZoneDiff{{Field: "surname", MRZ: "JANSEN", Printed: "Janssen"}}; !slices.Equal(got, want) {
+	want := []ZoneDiff{{Field: "surname", MRZ: "JANSEN", Printed: "Janssen"}, {Field: "surname_and_given_names", MRZ: "JANSEN ANNA", Printed: "Janssen Anna Maria"}}
+	if got := zoneDiffs(fields); !slices.Equal(got, want) {
 		t.Errorf("zoneDiffs = %+v, want %+v", got, want)
 	}
-	if got := mismatchedFields(fields); !slices.Equal(got, []string{"surname", "personal_number"}) {
-		t.Errorf("mismatchedFields = %v, want both names", got)
+	if got := mismatchedFields(fields); !slices.Equal(got, []string{"surname", "surname_and_given_names", "personal_number"}) {
+		t.Errorf("mismatchedFields = %v, want every name", got)
+	}
+}
+
+// An invalid field is named and keeps what each zone read of it, but never
+// the personal number or the raw MRZ, which may hold a BSN.
+func TestInvalidFields(t *testing.T) {
+	var fields []resultField
+	if err := json.Unmarshal([]byte(`[
+		{"field":"date_of_birth","validity":"invalid","comparison":"no_match","values":[{"source":"mrz","value":"2001-10-24"},{"source":"visual","value":"24 OCT ?201"}]},
+		{"field":"date_of_expiry","validity":"invalid","comparison":"not_performed","values":[{"source":"visual","value":"?? OCT 2031"}]},
+		{"field":"personal_number","validity":"invalid","values":[{"source":"visual","value":"999999991"}]},
+		{"field":"mrz_strings","validity":"invalid","comparison":"no_match","values":[{"source":"mrz","value":"P<NLD999999990"}]},
+		{"field":"surname","validity":"not_checked","comparison":"match","values":[{"source":"mrz","value":"JANSEN"}]}]`), &fields); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := invalidFields(fields), []string{"date_of_birth", "date_of_expiry", "personal_number", "mrz_strings"}; !slices.Equal(got, want) {
+		t.Errorf("invalidFields = %v, want %v", got, want)
+	}
+	want := []ZoneDiff{{Field: "date_of_birth", MRZ: "2001-10-24", Printed: "24 OCT ?201"}, {Field: "date_of_expiry", Printed: "?? OCT 2031"}}
+	if got := zoneDiffs(fields); !slices.Equal(got, want) {
+		t.Errorf("zoneDiffs = %+v, want %+v", got, want)
 	}
 }
 

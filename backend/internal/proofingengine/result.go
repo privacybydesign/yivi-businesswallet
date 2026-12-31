@@ -175,8 +175,9 @@ type documentCheckInfo struct {
 	Score       *float64 `json:"score,omitempty"`
 	FieldsValid *bool    `json:"fieldsValid,omitempty"`
 	ZonesMatch  *bool    `json:"zonesMatch,omitempty"`
-	// ZonesMismatch names the fields whose zones read differently: the
-	// fields' names, not what was read.
+	// FieldsInvalid names the fields that were not valid, ZonesMismatch those
+	// whose zones read differently: the fields' names, not what was read.
+	FieldsInvalid []string `json:"fieldsInvalid,omitempty"`
 	ZonesMismatch []string `json:"zonesMismatch,omitempty"`
 	DocumentKind  string   `json:"documentKind,omitempty"`
 }
@@ -196,7 +197,7 @@ func addDocumentCheck(result map[string]any, sess session.Session) {
 	}
 	result["documentCheck"] = documentCheckInfo{
 		Verdict: c.Verdict, Score: c.Score, FieldsValid: c.FieldsValid, ZonesMatch: c.ZonesMatch,
-		ZonesMismatch: c.ZonesMismatch, DocumentKind: c.Document.Kind,
+		FieldsInvalid: c.FieldsInvalid, ZonesMismatch: c.ZonesMismatch, DocumentKind: c.Document.Kind,
 	}
 }
 

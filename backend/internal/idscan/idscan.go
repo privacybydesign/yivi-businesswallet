@@ -195,9 +195,11 @@ type Result struct {
 	// text, barcode) read the same; nil when it validated or compared none.
 	FieldsValid *bool
 	ZonesMatch  *bool
+	// FieldsInvalid names the fields that were not valid.
+	FieldsInvalid []string
 	// ZonesMismatch names the fields whose zones read differently, and
-	// ZoneDiffs holds what each zone read of them, the personal number left
-	// out.
+	// ZoneDiffs holds what each zone read of them and of the invalid fields,
+	// the personal number left out.
 	ZonesMismatch []string
 	ZoneDiffs     []ZoneDiff
 	Document      Document
@@ -350,6 +352,7 @@ const (
 	fieldDocumentNumber   = "document_number"
 	fieldSurname          = "surname"
 	fieldGivenNames       = "given_names"
+	fieldFullName         = "surname_and_given_names"
 	fieldDateOfBirth      = "date_of_birth"
 	fieldDateOfExpiry     = "date_of_expiry"
 	fieldIssuingStateCode = "issuing_state_code"
@@ -419,6 +422,7 @@ func (c *Client) Result(ctx context.Context, transactionID, resultID string) (Re
 		Completed: true, Authenticity: scanned, Score: score,
 		FieldsValid:   fieldsAgree(fields, func(f resultField) string { return f.Validity }, validityValid, validityInvalid),
 		ZonesMatch:    fieldsAgree(fields, func(f resultField) string { return f.Comparison }, comparisonMatch, comparisonMismatch),
+		FieldsInvalid: invalidFields(fields),
 		ZonesMismatch: mismatchedFields(fields),
 		ZoneDiffs:     zoneDiffs(fields),
 		Document:      readDocument(fields, front.Type),
@@ -469,21 +473,38 @@ func fieldsAgree(fields []resultField, of func(resultField) string, good, bad st
 // mismatchedFields names the fields whose zones read differently, each once;
 // nil when none.
 func mismatchedFields(fields []resultField) []string {
+	return fieldNames(fields, func(f resultField) bool { return f.Comparison == comparisonMismatch })
+}
+
+// invalidFields names the fields that were not valid, each once; nil when
+// none.
+func invalidFields(fields []resultField) []string {
+	return fieldNames(fields, func(f resultField) bool { return f.Validity == validityInvalid })
+}
+
+func fieldNames(fields []resultField, in func(resultField) bool) []string {
 	var names []string
 	for _, f := range fields {
-		if f.Comparison == comparisonMismatch && !slices.Contains(names, f.Field) {
+		if in(f) && !slices.Contains(names, f.Field) {
 			names = append(names, f.Field)
 		}
 	}
 	return names
 }
 
-// zoneDiffs is what each zone read of the fields whose zones differ, once
-// each; never the personal number, a Dutch document's BSN.
+// shownFields are the fields whose readings zoneDiffs keeps. The personal
+// number is a Dutch document's BSN, and the raw MRZ may hold it too.
+var shownFields = []string{
+	fieldDocumentNumber, fieldSurname, fieldGivenNames, fieldFullName, fieldDateOfBirth, fieldDateOfExpiry,
+	fieldIssuingStateCode, fieldNationalityCode, fieldSex,
+}
+
+// zoneDiffs is what each zone read of the shownFields that are invalid or
+// whose zones differ, once each.
 func zoneDiffs(fields []resultField) []ZoneDiff {
 	var diffs []ZoneDiff
 	for _, f := range fields {
-		if f.Comparison != comparisonMismatch || f.Field == fieldPersonalNumber ||
+		if (f.Comparison != comparisonMismatch && f.Validity != validityInvalid) || !slices.Contains(shownFields, f.Field) ||
 			slices.ContainsFunc(diffs, func(d ZoneDiff) bool { return d.Field == f.Field }) {
 			continue
 		}

@@ -5,6 +5,8 @@ import (
 	"errors"
 	"maps"
 	"net/http"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -109,11 +111,11 @@ func TestYiviOnlyFlowRefusesOtherMethods(t *testing.T) {
 // reviewer, and the document in the result is the photographed one.
 func TestPersonalDataDisclosure(t *testing.T) {
 	for name, tc := range map[string]personalDataCase{
-		"same person":        {"Jansen", "10-03-1990", session.StatusApproved, ""},
-		"prefix and accents": {"Jánsen", "1990-03-10", session.StatusApproved, ""},
-		"another surname":    {"de Vries", "10-03-1990", session.StatusNeedsReview, ""},
-		"another birth date": {"Jansen", "11-03-1990", session.StatusRejected, errCodeDocMismatch},
-		"no birth date":      {"Jansen", "", session.StatusRejected, errCodeDocMismatch},
+		"same person":        {"Jansen", "10-03-1990", session.StatusApproved, "", ""},
+		"prefix and accents": {"Jánsen", "1990-03-10", session.StatusApproved, "", ""},
+		"another surname":    {"de Vries", "10-03-1990", session.StatusNeedsReview, "", "personal_data_mismatch[surname]/personal_data"},
+		"another birth date": {"Jansen", "11-03-1990", session.StatusRejected, errCodeDocMismatch, ""},
+		"no birth date":      {"Jansen", "", session.StatusRejected, errCodeDocMismatch, ""},
 	} {
 		t.Run(name, func(t *testing.T) { checkPersonalDataDisclosure(t, personalDataFlow, tc) })
 	}
@@ -125,8 +127,8 @@ func TestPersonalDataDisclosureAlwaysReview(t *testing.T) {
 	fd := personalDataFlow
 	fd.AlwaysReview = true
 	for name, tc := range map[string]personalDataCase{
-		"same person":        {"Jansen", "10-03-1990", session.StatusNeedsReview, ""},
-		"another birth date": {"Jansen", "11-03-1990", session.StatusRejected, errCodeDocMismatch},
+		"same person":        {"Jansen", "10-03-1990", session.StatusNeedsReview, "", "flow_always_review"},
+		"another birth date": {"Jansen", "11-03-1990", session.StatusRejected, errCodeDocMismatch, ""},
 	} {
 		t.Run(name, func(t *testing.T) { checkPersonalDataDisclosure(t, fd, tc) })
 	}
@@ -136,6 +138,7 @@ type personalDataCase struct {
 	lastName, born string
 	status         session.Status
 	errorCode      string
+	review         string
 }
 
 // checkPersonalDataDisclosure photographs the passport, discloses tc's
@@ -166,8 +169,26 @@ func checkPersonalDataDisclosure(t *testing.T, fd flow.FlowDefinition, tc person
 	if decided.Status != tc.status || decided.ErrorCode != tc.errorCode {
 		t.Fatalf("status %q, error %q; want %q, %q", decided.Status, decided.ErrorCode, tc.status, tc.errorCode)
 	}
+	if got := reasonsText(decided.ReviewReasons); got != tc.review {
+		t.Errorf("review reasons %q, want %q", got, tc.review)
+	}
 	if tc.status == session.StatusRejected {
 		return
+	}
+	// A reviewer sees both surnames, only when they differ.
+	identity, err := s.SessionIdentity(ctx, tenant, sess.ID, sess.Token)
+	if err != nil {
+		t.Fatalf("SessionIdentity = %v", err)
+	}
+	var want []pp.HolderDiff
+	if strings.Contains(tc.review, reasonPersonalDataMismatch) {
+		want = []pp.HolderDiff{{Field: fieldSurname, Document: authenticScan().Document.Surname, Compared: tc.lastName, ComparedWith: comparedPersonalData}}
+	}
+	if waits := tc.status == session.StatusNeedsReview; identity.ReadOffPhoto != waits {
+		t.Errorf("read off the photo %v, want %v: the photographed document is the result's", identity.ReadOffPhoto, waits)
+	}
+	if !slices.Equal(identity.HolderDiffs, want) {
+		t.Errorf("holder diffs %+v, want %+v", identity.HolderDiffs, want)
 	}
 	doc, ok := decided.Result["document"].(documentInfo)
 	if !ok || doc.Number != scannedNumber || doc.Kind != pp.DocumentKindPassport {
@@ -267,5 +288,52 @@ func TestAcceptsDocumentTypeIgnoresPersonalData(t *testing.T) {
 		if got := fd.AcceptsDocumentType("", tc.kind); got != tc.want {
 			t.Errorf("AcceptsDocumentType(%v, %q) = %v, want %v", tc.accepted, tc.kind, got, tc.want)
 		}
+	}
+}
+
+// Another date of birth is for a reviewer when the scan doubts that date, and
+// another person when it doubts something else.
+func TestPersonalDataMatchDoubtsAMisreadDate(t *testing.T) {
+	info := disclosureInfo{Credential: "pbdf.gemeente.personalData", Attributes: map[string]string{"lastName": "Jansen", "dateOfBirth": "10-03-1990"}}
+	for name, tc := range map[string]struct {
+		check      session.DocumentCheck
+		code, want string
+	}{
+		"date invalid":     {session.DocumentCheck{FieldsInvalid: []string{fieldDateOfBirth}}, "", "document_holder_unread[date_of_birth]/personal_data"},
+		"date zones apart": {session.DocumentCheck{ZonesMismatch: []string{fieldDateOfBirth}}, "", "document_holder_unread[date_of_birth]/personal_data"},
+		"surname invalid":  {session.DocumentCheck{FieldsInvalid: []string{fieldSurname}}, errCodeDocMismatch, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			tc.check.Document = session.ScannedDocument{Surname: "Jansen", DateOfBirth: "1991-03-10"}
+			sess := session.Session{}
+			sess.Steps.DocumentPhoto = &session.DocumentPhotoStepEvidence{Check: &tc.check}
+			code, doubts := personalDataMatch(sess, info)
+			if got := reasonsText(doubts); code != tc.code || got != tc.want {
+				t.Errorf("personalDataMatch = %q, %q; want %q, %q", code, got, tc.code, tc.want)
+			}
+		})
+	}
+}
+
+// Every doubt about the holder is told: the date the scan did not read, and
+// the surname that differs from the registered one.
+func TestPersonalDataMatchTellsEveryDoubt(t *testing.T) {
+	info := disclosureInfo{Credential: "pbdf.gemeente.personalData", Attributes: map[string]string{"lastName": "de Vries", "dateOfBirth": "10-03-1990"}}
+	for name, tc := range map[string]struct{ surname, born, want string }{
+		"date unread, other surname": {"Jansen", "", "document_holder_unread[date_of_birth]/personal_data, personal_data_mismatch[surname]/personal_data"},
+		"nothing read":               {"", "", "document_holder_unread[surname date_of_birth]/personal_data"},
+		"surname unread":             {"", "1990-03-10", "document_holder_unread[surname]/personal_data"},
+		"same person":                {"DE<VRIES", "1990-03-10", ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			sess := session.Session{}
+			sess.Steps.DocumentPhoto = &session.DocumentPhotoStepEvidence{Check: &session.DocumentCheck{
+				Document: session.ScannedDocument{Surname: tc.surname, DateOfBirth: tc.born},
+			}}
+			code, doubts := personalDataMatch(sess, info)
+			if got := reasonsText(doubts); code != "" || got != tc.want {
+				t.Errorf("personalDataMatch = %q, %q; want %q", code, got, tc.want)
+			}
+		})
 	}
 }

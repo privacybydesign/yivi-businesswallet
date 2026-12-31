@@ -11,6 +11,7 @@ import (
 	_ "image/jpeg"
 	_ "image/png"
 	"net/http"
+	"slices"
 
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/idscan"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/proofingengine/redact"
@@ -114,6 +115,12 @@ func (r reading) result(pages int, opts idscan.ScanOptions) (idscan.Result, erro
 		},
 	}
 	res.ZonesMatch, res.ZonesMismatch, res.ZoneDiffs = r.zones()
+	res.FieldsInvalid = r.fieldsInvalid()
+	for _, name := range res.FieldsInvalid {
+		if name != zonePersonalNumber && !slices.Contains(res.ZonesMismatch, name) {
+			res.ZoneDiffs = append(res.ZoneDiffs, r.zoneDiff(name))
+		}
+	}
 	if pages > 1 {
 		back, err := r.photo(1, opts)
 		if err != nil {
@@ -155,6 +162,45 @@ func (r reading) fieldsValid() *bool {
 	return valid
 }
 
+// fieldsInvalid names the fields DocReader found invalid; nil when one has no
+// name here, such as a specimen's document status, so the engine rejects it.
+func (r reading) fieldsInvalid() []string {
+	var names []string
+	for _, f := range r.fields {
+		if check(f.ValidityStatus) != checkFailed {
+			continue
+		}
+		name := zoneFieldName(f.FieldType)
+		if name == "" {
+			return nil
+		}
+		if !slices.Contains(names, name) {
+			names = append(names, name)
+		}
+	}
+	return names
+}
+
+func zoneFieldName(fieldType int) string {
+	for _, zf := range zoneFields {
+		if zf.fieldType == fieldType {
+			return zf.name
+		}
+	}
+	return ""
+}
+
+// zoneDiff is what each zone read of the zoneFields field name.
+func (r reading) zoneDiff(name string) idscan.ZoneDiff {
+	d := idscan.ZoneDiff{Field: name}
+	for _, zf := range zoneFields {
+		if f := r.field(zf.fieldType); zf.name == name && f != nil {
+			d.MRZ, d.Printed = f.from(sourceMRZ), f.from(sourceVisual)
+		}
+	}
+	return d
+}
+
 // zones is whether every field read from both the MRZ and the printed text
 // read the same (nil when none was), the fields that did not, and what each
 // zone read of them, the personal number left out.
@@ -175,7 +221,7 @@ func (r reading) zones() (match *bool, mismatch []string, diffs []idscan.ZoneDif
 			}
 			mismatch = append(mismatch, zf.name)
 			if zf.name != zonePersonalNumber {
-				diffs = append(diffs, idscan.ZoneDiff{Field: zf.name, MRZ: f.from(sourceMRZ), Printed: f.from(sourceVisual)})
+				diffs = append(diffs, r.zoneDiff(zf.name))
 			}
 		}
 	}

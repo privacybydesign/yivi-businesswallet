@@ -383,11 +383,10 @@ func TestDataRequestReviewLapses(t *testing.T) {
 		proofingprovider.Result{Status: proofingprovider.StatusApproved, Name: "Anna Jansen"}); err != nil {
 		t.Fatalf("RecordOutcome review: %v", err)
 	}
-	// In review for a month, give or take a minute.
-	inReviewFor := func(offset string) {
+	inReviewFor := func(age string) {
 		t.Helper()
 		if _, err := pool.Exec(ctx, `UPDATE identity_proofing_requests
-			SET completed_at = now() - interval '1 month' + $2::interval WHERE id = $1`, erasure.ID, offset); err != nil {
+			SET completed_at = now() - $2::interval WHERE id = $1`, erasure.ID, age); err != nil {
 			t.Fatalf("age the review: %v", err)
 		}
 		// A raw write: the store would set purge_at in the same transaction.
@@ -396,11 +395,12 @@ func TestDataRequestReviewLapses(t *testing.T) {
 		}
 	}
 
-	inReviewFor("1 minute")
+	// The shortest month has 28 days, so this is before a month on any date.
+	inReviewFor("27 days 23 hours 59 minutes")
 	if due, err := requests.ListPurgeDue(ctx, 10); err != nil || len(due) != 0 {
-		t.Fatalf("purge due a minute before a month in review = %+v, %v; want none", due, err)
+		t.Fatalf("purge due before a month in review = %+v, %v; want none", due, err)
 	}
-	inReviewFor("-1 minute")
+	inReviewFor("1 month 1 minute")
 	due, err := requests.ListPurgeDue(ctx, 10)
 	if err != nil || len(due) != 1 || due[0].ID != erasure.ID || due[0].Status != StatusNeedsReview {
 		t.Fatalf("purge due a minute after a month in review = %+v, %v; want the request, still in review", due, err)

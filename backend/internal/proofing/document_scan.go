@@ -437,7 +437,8 @@ func documentCheck(res idscan.Result, f proofingprovider.Flow) proofingprovider.
 	}
 	return proofingprovider.DocumentCheck{
 		Verdict: documentVerdicts[res.Authenticity], Score: res.Score,
-		FieldsValid: res.FieldsValid, ZonesMatch: res.ZonesMatch, ZonesMismatch: res.ZonesMismatch,
+		FieldsValid: res.FieldsValid, ZonesMatch: res.ZonesMatch,
+		FieldsInvalid: res.FieldsInvalid, ZonesMismatch: res.ZonesMismatch,
 		ZoneDiffs: zoneDiffs(res.ZoneDiffs, f), Document: scanned,
 	}
 }

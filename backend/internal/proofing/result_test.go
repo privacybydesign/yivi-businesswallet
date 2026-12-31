@@ -250,3 +250,35 @@ func TestAPISessionHidesADataRequestsNameInReview(t *testing.T) {
 		t.Errorf("proofedName = %q, want none before the review approves it", got)
 	}
 }
+
+// A reviewer in the wallet gets the document's photo and the values it could
+// not match while the check waits; the API does not, and neither does the
+// wallet once it is decided.
+func TestReviewEvidenceIsTheWalletsWhileWaiting(t *testing.T) {
+	photo := &proofingprovider.Image{MimeType: "image/png", Base64: "aGVsZA=="}
+	identity := proofingprovider.Identity{
+		Result:      proofingprovider.Result{Status: proofingprovider.StatusNeedsReview},
+		ReviewImage: photo, ReviewImageBack: photo,
+		HolderDiffs: []proofingprovider.HolderDiff{{Field: "surname", Document: "JANSEN", Compared: "de Vries", ComparedWith: "personal_data"}},
+		ZoneDiffs:   []proofingprovider.ZoneDiff{{Field: "surname", MRZ: "JANSEN", Printed: "Janssen"}}, ReadOffPhoto: true,
+	}
+	req := Request{Status: StatusNeedsReview}
+	wallet := newAdminResultResponse(req, identity, time.Now())
+	if wallet.DocumentImage == nil || wallet.DocumentImageBack == nil || len(wallet.HolderDiffs) != 1 {
+		t.Errorf("wallet while waiting = %+v, want both photos and the compared surname", wallet)
+	}
+	if len(wallet.ZoneDiffs) != 1 || !wallet.ReadOffPhoto {
+		t.Errorf("wallet while waiting = %+v, want both readings and that they come off the photo", wallet)
+	}
+	api := (&Handler{}).newAPIReviewResponse(ReviewView{Request: req, Identity: &identity}).Result
+	if api.DocumentImage != nil || api.DocumentImageBack != nil || api.HolderDiffs != nil {
+		t.Errorf("review API = %+v, want no photo the flow did not ask for", api)
+	}
+	if api.ZoneDiffs != nil || api.ReadOffPhoto {
+		t.Errorf("review API = %+v, want none of the readings", api)
+	}
+	identity.Status, req.Status = proofingprovider.StatusApproved, StatusApproved
+	if decided := newAdminResultResponse(req, identity, time.Now()); decided.DocumentImage != nil || decided.HolderDiffs != nil || decided.ReadOffPhoto {
+		t.Errorf("wallet once decided = %+v, want neither", decided)
+	}
+}

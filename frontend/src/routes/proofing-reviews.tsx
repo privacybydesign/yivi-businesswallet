@@ -21,8 +21,9 @@ import {
 } from "../lib/identity-proofing";
 import {
   reviewOfStep,
-  addressReviewWhy,
-  employmentReviewWhy,
+  addressReviewWhys,
+  diplomasReviewWhys,
+  employmentReviewWhys,
   DEFAULT_REVIEW_TAB,
   REVIEW_PART_KEYS,
   REVIEW_TABS,
@@ -39,7 +40,8 @@ import {
   decidedParts,
   waitingOldestFirst,
   waitingSince,
-  checkReviewReason,
+  checkReviewReasons,
+  checkReviewText,
 } from "../lib/proofing-reviews";
 import type { ReviewPart, ReviewTab } from "../lib/proofing-reviews";
 import { blockingError } from "../lib/query-state";
@@ -226,22 +228,33 @@ function WaitingTable({
   );
 }
 
-// Why a row waits: its step (the address, the Verzekeringsbericht), or what
-// put the session in review.
-function reviewWhy(request: ProofingRequest, t: TFunction): string {
+// Why a row waits: its step (the address, the Verzekeringsbericht), or every
+// reason that put the session in review.
+function reviewWhy(
+  request: ProofingRequest,
+  locale: string,
+  t: TFunction,
+): string[] {
   const step = stepReviewOf(request);
   if (step === "employment") {
-    return t(`identityProofing.reviews.why.${employmentReviewWhy(request)}`);
-  }
-  if (step === "diplomas") {
-    return t("identityProofing.reviews.why.diplomasAlways");
-  }
-  if (step !== "address") {
-    return t(
-      `identityProofing.reviews.why.${checkReviewReason(request) ?? request.flowKind}`,
+    return employmentReviewWhys(request).map((why) =>
+      t(`identityProofing.reviews.why.${why}`),
     );
   }
-  return t(`identityProofing.reviews.why.${addressReviewWhy(request)}`);
+  if (step === "diplomas") {
+    return diplomasReviewWhys(request).map((why) =>
+      t(`identityProofing.reviews.why.${why}`),
+    );
+  }
+  if (step !== "address") {
+    const reasons = checkReviewReasons(request);
+    return reasons.length === 0
+      ? [t(`identityProofing.reviews.why.${request.flowKind}`)]
+      : reasons.map((reason) => checkReviewText(reason, locale, t));
+  }
+  return addressReviewWhys(request).map((why) =>
+    t(`identityProofing.reviews.why.${why}`),
+  );
 }
 
 // How a data request's person was proven: the app, and the level reached.
@@ -338,7 +351,7 @@ function WaitingRow({
   slug: string;
   request: ProofingRequest;
 }>): React.JSX.Element {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const formatWhen = useWhenFormatter();
   const formatDay = useDayMonthFormatter();
   const due = answerBy(request);
@@ -353,7 +366,11 @@ function WaitingRow({
             })}
       </PersonCell>
       <WhatCell request={request} />
-      <Table.Cell>{reviewWhy(request, t)}</Table.Cell>
+      <Table.Cell>
+        {reviewWhy(request, i18n.language, t).map((why) => (
+          <div key={why}>{why}</div>
+        ))}
+      </Table.Cell>
       <Table.Cell className="whitespace-nowrap">
         {formatWhen(waitingSince(request))}
         {due && (

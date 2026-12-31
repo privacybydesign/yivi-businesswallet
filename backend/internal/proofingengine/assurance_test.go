@@ -288,7 +288,7 @@ func TestSessionOutcome(t *testing.T) {
 			if achieved != tc.wantAchieved {
 				t.Errorf("achieved = %q, want %q", achieved, tc.wantAchieved)
 			}
-			status, code, _ := sessionOutcome(tc.fd, tc.sess, tc.req, tc.checks, achieved, now)
+			status, code, _, _ := sessionOutcome(tc.fd, tc.sess, tc.req, tc.checks, achieved, now)
 			if status != tc.wantStatus || code != tc.wantCode {
 				t.Errorf("sessionOutcome = %s %q, want %s %q", status, code, tc.wantStatus, tc.wantCode)
 			}

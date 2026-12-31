@@ -369,7 +369,7 @@ tags:
       | `DOCUMENT_COUNTRY_NOT_ACCEPTED` | the flow does not accept documents of this country |
       | `DOC_EXPIRED` | the document is past its expiry date |
       | `DOC_NOT_AUTHENTIC` | the document scan judged the document fake |
-      | `DOC_FIELDS_INVALID` | a field on the photographed document failed its check |
+      | `DOC_FIELDS_INVALID` | a field failed its check on a photographed document and the scan did not say which |
       | `DOCUMENT_SCAN_FAILED` | the document could not be photographed within the allowed attempts |
       | `DOC_TAMPERED` | the chip's data does not match its signature |
       | `CHIP_CLONE_DETECTED` | the chip is a copy |
@@ -18142,8 +18142,9 @@ components:
                 description: >-
                   The document scan's result, for a flow that photographs the document
                   (`document_photo`); absent otherwise, null when there is none. A `fake`
-                  document, or `fields` `invalid`, rejected the session; `doubtful`, or `zones`
-                  `invalid`, sent it to review.
+                  document rejected the session, as did `fields` `invalid` with no field named in
+                  `fieldsInvalid`; `doubtful`, `zones` `invalid`, or `fields` `invalid` otherwise
+                  sent it to review.
                 properties:
                   verdict:
                     type: string
@@ -18168,6 +18169,14 @@ components:
                       With `zones` `invalid`, the names of the fields whose MRZ and printed text
                       read differently, such as `surname`, `given_names`, `document_number` or
                       `date_of_birth`. Only the names, never what was read. Absent otherwise.
+                  fieldsInvalid:
+                    type: array
+                    items:
+                      type: string
+                    example: [date_of_birth]
+                    description: >-
+                      With `fields` `invalid`, the names of the invalid fields. Only the names,
+                      never what was read. Absent when the scan service named none.
                 required: [verdict, fields, zones]
             required: [type]
         diplomas:
@@ -19440,6 +19449,37 @@ components:
         flowAlwaysReview:
           type: boolean
           description: Set on a request in `needs_review` whose flow version sends every session to review. Absent otherwise.
+        checkReviewReasons:
+          type: array
+          readOnly: true
+          description: >-
+            Every reason the identity check waits for a reviewer, on a request in `needs_review`,
+            the check's doubts before the flow's own rule. Absent otherwise, and when none is known.
+          items:
+            type: object
+            required: [code]
+            properties:
+              code:
+                type: string
+                enum: [document_doubtful, document_unchecked, document_fields_invalid, document_zones_mismatch, document_holder_unread, personal_data_mismatch, flow_always_review]
+                description: >-
+                  The scan's score is too low to approve the document, the scan could not tell or
+                  ran no authenticity check, the scan found `fields` invalid, the MRZ and the
+                  printed text read differently,
+                  `fields` could not be compared with `comparedWith`, `fields` differ from
+                  `comparedWith`, or the flow sends every session to review.
+              fields:
+                type: array
+                items:
+                  type: string
+                description: The fields it is about (`surname`, `date_of_birth`, …), never their values.
+              comparedWith:
+                type: string
+                enum: [personal_data, document]
+                description: The registered personal data (BRP), or the document shared from the Yivi app.
+              score:
+                type: number
+                description: The document scan's score, 0 to 1.
         documentScan:
           type: string
           enum: [pending, done]
@@ -19885,7 +19925,7 @@ components:
     ProofingAdminResult:
       description: >-
         The API's result plus the sender's reference photo and, in the wallet only, the document
-        zones that read differently (`zoneDiffs`). Through the public review route the photos
+        fields that read differently or are invalid (`zoneDiffs`). Through the public review route the photos
         come only while the session is in review.
       allOf:
         - $ref: '#/components/schemas/ProofingApiResult'
@@ -19897,7 +19937,7 @@ components:
               $ref: '#/components/schemas/ProofingImage'
             zoneDiffs:
               type: array
-              description: The fields the document scan's MRZ and printed zones read differently; in the wallet only, never through an API key.
+              description: What the document scan's MRZ and printed zones read of the fields that differ or are invalid; in the wallet only, never through an API key.
               items:
                 type: object
                 properties:
@@ -19908,6 +19948,32 @@ components:
                   printed:
                     type: string
                 required: [field, mrz, printed]
+            holderDiffs:
+              type: array
+              description: >-
+                The photographed document's fields that could not be matched to what the person
+                shared from the Yivi app, on a request in `needs_review`; in the wallet only, never
+                through an API key. A value nobody read or shared is empty.
+              items:
+                type: object
+                properties:
+                  field:
+                    type: string
+                  document:
+                    type: string
+                    description: What the scan read on the document.
+                  compared:
+                    type: string
+                    description: What the person shared.
+                  comparedWith:
+                    type: string
+                    enum: [personal_data, document]
+                required: [field, document, compared, comparedWith]
+            readOffPhoto:
+              type: boolean
+              description: >-
+                Whether an approval takes the document's data from its photo, not the chip or the Yivi
+                app, on a request in `needs_review`; in the wallet only, never through an API key.
     ProofingPause:
       type: object
       properties:
