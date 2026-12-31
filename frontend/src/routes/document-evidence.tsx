@@ -114,6 +114,8 @@ export function FindingsSection({
         ))}
         {comparisons.map(({ field, read }) => {
           const source = fromRegister(field) ? "personal_data" : "shared";
+          const problem =
+            read?.document && read.compared ? "doubted" : "notCompared";
           return (
             <Finding
               key={`shared-${field}`}
@@ -122,9 +124,7 @@ export function FindingsSection({
                 t(
                   names("personal_data_mismatch", field)
                     ? "identityProofing.reviews.check.findings.otherThanRegistered"
-                    : read?.document && read.compared
-                      ? `identityProofing.reviews.check.findings.doubted.${source}`
-                      : `identityProofing.reviews.check.findings.notCompared.${source}`,
+                    : `identityProofing.reviews.check.findings.${problem}.${source}`,
                 ),
               ]}
               values={

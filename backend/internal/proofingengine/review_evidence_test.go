@@ -49,17 +49,22 @@ func TestReviewShowsTheDocumentUntilDecided(t *testing.T) {
 			if err != nil || waiting.Status != pp.StatusNeedsReview {
 				t.Fatalf("SessionIdentity = %s, %v; want needs_review", waiting.Status, err)
 			}
-			if (waiting.ReviewImage != nil) != tc.want || waiting.DocumentImage != nil {
-				t.Errorf("review image %v, released image %v; want %v, false", waiting.ReviewImage != nil, waiting.DocumentImage != nil, tc.want)
-			}
-			if !waiting.ReadOffPhoto {
-				t.Error("not read off the photo, the only source")
-			}
-			if !slices.Equal(waiting.ZoneDiffs, diffs) {
-				t.Errorf("zone diffs %+v, want %+v", waiting.ZoneDiffs, diffs)
-			}
+			assertReviewEvidence(t, waiting, tc.want, diffs)
 			assertDecisionDropsDocument(t, s, store, sess)
 		})
+	}
+}
+
+func assertReviewEvidence(t *testing.T, waiting pp.Identity, image bool, diffs []pp.ZoneDiff) {
+	t.Helper()
+	if (waiting.ReviewImage != nil) != image || waiting.DocumentImage != nil {
+		t.Errorf("review image %v, released image %v; want %v, false", waiting.ReviewImage != nil, waiting.DocumentImage != nil, image)
+	}
+	if !waiting.ReadOffPhoto {
+		t.Error("not read off the photo, the only source")
+	}
+	if !slices.Equal(waiting.ZoneDiffs, diffs) {
+		t.Errorf("zone diffs %+v, want %+v", waiting.ZoneDiffs, diffs)
 	}
 }
 
