@@ -250,8 +250,7 @@ func (s *Service) completedScan(ctx context.Context, req Request, transactionID,
 	if errors.Is(err, idscan.ErrNoDocumentImage) {
 		return idscan.Result{}, fmt.Errorf("%w: %w", ErrDocumentScanFailed, err)
 	}
-	var cmErr *idscan.APIError
-	if errors.As(err, &cmErr) {
+	if cmErr, ok := errors.AsType[*idscan.APIError](err); ok {
 		slog.ErrorContext(ctx, "identity proofing: the scan service refused a scan's result",
 			slog.String("request_id", req.ID.String()), slog.String("transaction_id", transactionID),
 			slog.String("result_id", resultID), slog.Int("idscan_status", cmErr.Status), slog.String("idscan_message", cmErr.Message))
@@ -501,8 +500,7 @@ func providerImage(img idscan.Image) proofingprovider.Image {
 // failing, and it no longer knowing the session, or answering it gone or
 // decided, as the session being over.
 func documentScanStepError(err error) error {
-	var rejected *proofingprovider.RejectedError
-	if errors.As(err, &rejected) {
+	if rejected, ok := errors.AsType[*proofingprovider.RejectedError](err); ok {
 		switch rejected.Status {
 		case http.StatusBadRequest:
 			return fmt.Errorf("%w: %w", ErrDocumentScanFailed, err)

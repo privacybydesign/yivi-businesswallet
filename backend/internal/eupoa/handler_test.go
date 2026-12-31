@@ -34,8 +34,7 @@ func TestMapError(t *testing.T) {
 			t.Errorf("mapError(%v) = %+v, want %d %s", tc.err, api, tc.status, tc.code)
 		}
 	}
-	var api *respond.APIError
-	if errors.As(mapError(errors.New("db down"), "x"), &api) {
+	if api, ok := errors.AsType[*respond.APIError](mapError(errors.New("db down"), "x")); ok {
 		t.Errorf("an unknown error became API error %+v, want a 500", api)
 	}
 }

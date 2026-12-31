@@ -238,7 +238,7 @@ nowhere. A `-tags wsca` build gets it through a **Go workspace** (`go.work`, git
 ignored, per-developer paths) that `use`s a local wallet-provider clone:
 
 ```
-go 1.26.4
+go 1.27.5
 use .
 use /path/to/wallet-provider
 ```
