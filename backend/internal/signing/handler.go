@@ -119,6 +119,16 @@ func (h *Handler) Register(mux *http.ServeMux) {
 	mux.Handle("POST /signing/external/{token}/decline", respond.HandlerFunc(h.externalDecline))
 }
 
+// PageHeaders lets any site frame an external signee's page: the signing API
+// hands out its link to show in a frame, and does not ask on which site.
+func (h *Handler) PageHeaders(r *http.Request, header http.Header) {
+	token, ok := strings.CutPrefix(r.URL.Path, externalSignPagePrefix)
+	// Anything shorter is a page of an organization whose slug is "sign".
+	if ok && len(token) >= externalTokenBytes && !strings.Contains(token, "/") {
+		header.Set("Content-Security-Policy", "frame-ancestors *")
+	}
+}
+
 // getAvailability reports whether a signing provider is configured for the org,
 // and whether the org can send the mail a new request depends on. Member-safe (no
 // secret), so members — who cannot read the admin-only CSC and e-mail settings —
@@ -592,6 +602,8 @@ func mapStartError(err error) error {
 		return &respond.APIError{Status: http.StatusConflict, Code: "not_configured", Message: "configure a CSC signing provider in settings first"}
 	case errors.Is(err, ErrNoCredential):
 		return &respond.APIError{Status: http.StatusConflict, Code: "no_credential", Message: "link a signing credential before signing"}
+	case errors.Is(err, ErrCredentialMismatch):
+		return &respond.APIError{Status: http.StatusConflict, Code: "credential_mismatch", Message: "the linked signing credential does not carry your name; link it again"}
 	case errors.Is(err, ErrEncryptedPDF):
 		return &respond.APIError{Status: http.StatusBadRequest, Code: "encrypted_pdf", Message: "the PDF is encrypted or protected against changes and cannot be signed; upload a copy without protection"}
 	case errors.Is(err, ErrInvalidPDF):

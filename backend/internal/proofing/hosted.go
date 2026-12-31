@@ -207,7 +207,7 @@ func (s *Service) StartHeadless(ctx context.Context, orgID, id uuid.UUID, method
 	}
 	out := Headless{Request: sent.Request, AppLink: sent.DeepLink, ExpiresAt: sent.Request.session.ExpiresAt}
 	if method == proofingprovider.MethodYivi {
-		started, err := s.startYivi(ctx, sent.Request, sent.Request.session)
+		started, err := s.startYivi(ctx, sent.Request, sent.Request.session, nil)
 		if err != nil {
 			return Headless{}, err
 		}
@@ -281,8 +281,10 @@ func (s *Service) startHosted(ctx context.Context, req Request, method proofingp
 	if takesDocumentPhoto(flow) != req.DocumentScan {
 		return Sent{}, ErrFlowNotCompletable
 	}
-	if takesDocumentPhoto(flow) && s.documentScanner == nil {
-		return Sent{}, ErrNoDocumentScanner
+	if takesDocumentPhoto(flow) {
+		if _, err := s.flowScanner(flow); err != nil {
+			return Sent{}, err
+		}
 	}
 	// The reference photo was held for this start; a flow that needs one
 	// it lacks (the flow changed since the send) cannot run.
@@ -351,18 +353,25 @@ func (s *Service) HostedClaimLink(ctx context.Context, token string) (proofingpr
 }
 
 // HostedStartYivi is StartYivi for a hosted request.
-func (s *Service) HostedStartYivi(ctx context.Context, token string) (YiviStart, error) {
+func (s *Service) HostedStartYivi(ctx context.Context, token, browserKey string) (YiviStart, error) {
 	req, sess, err := s.hostedYiviSession(ctx, token)
 	if err != nil {
 		return YiviStart{}, err
 	}
-	return s.startYivi(ctx, req, sess)
+	browser, err := yiviBrowserHash(req, browserKey)
+	if err != nil {
+		return YiviStart{}, err
+	}
+	return s.startYivi(ctx, req, sess, browser)
 }
 
 // HostedYiviDisclosure is YiviDisclosure for a hosted request.
-func (s *Service) HostedYiviDisclosure(ctx context.Context, token string) (proofingprovider.YiviDisclosure, error) {
+func (s *Service) HostedYiviDisclosure(ctx context.Context, token, browserKey string) (proofingprovider.YiviDisclosure, error) {
 	req, sess, err := s.hostedYiviSession(ctx, token)
 	if err != nil {
+		return proofingprovider.YiviDisclosure{}, err
+	}
+	if err := checkYiviBrowser(req, browserKey); err != nil {
 		return proofingprovider.YiviDisclosure{}, err
 	}
 	return s.yiviDisclosure(ctx, req, sess)

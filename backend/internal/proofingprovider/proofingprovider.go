@@ -45,6 +45,10 @@ type FlowSpec struct {
 	// the browser, with the document photo), or empty for the engine's
 	// default (Regula when configured).
 	FaceProvider string `json:"faceProvider,omitempty"`
+	// DocumentProvider is the document scan service the document_photo step
+	// is taken through: "idscan" (CM.com's ID Scan), "regula" (a self-hosted
+	// Regula DocReader), or empty for the deployment's default.
+	DocumentProvider string `json:"documentProvider,omitempty"`
 	// Apps are the apps a session may run in ("idem", "yivi"); empty allows
 	// every app the flow suits.
 	Apps []string `json:"apps,omitempty"`
@@ -60,8 +64,11 @@ type FlowSpec struct {
 	// KeepFacePhotos keeps the face photos (portrait, selfie, the customer's
 	// photo) in the result and the evidence; nil is off, so none are kept.
 	// BlurBSN covers the BSN region of a document photo; nil is off.
+	// BlurPortrait covers the printed portrait on one; nil covers it unless
+	// KeepFacePhotos is on.
 	KeepFacePhotos           *bool           `json:"keepFacePhotos,omitempty"`
 	BlurBSN                  *bool           `json:"blurBsn,omitempty"`
+	BlurPortrait             *bool           `json:"blurPortrait,omitempty"`
 	RetentionOverrideSeconds int             `json:"retentionOverrideSeconds,omitempty"`
 	AssuranceTiers           []AssuranceTier `json:"assuranceTiers,omitempty"`
 	LegalBasis               string          `json:"legalBasis,omitempty"`

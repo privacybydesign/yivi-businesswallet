@@ -39,6 +39,7 @@ describe("ceremonyEnd", () => {
   it("reads a linked certificate", () => {
     expect(ceremonyEnd("https://wallet.example/acme/signing?link=ok")).toEqual({
       linked: true,
+      mismatch: false,
       requestId: undefined,
     });
   });
@@ -49,9 +50,16 @@ describe("ceremonyEnd", () => {
     ).toBe(false);
   });
 
+  it("tells a certificate naming someone else from other failures", () => {
+    expect(
+      ceremonyEnd("https://wallet.example/acme/signing?link=mismatch"),
+    ).toMatchObject({ linked: false, mismatch: true });
+  });
+
   it("reads the request a signature was for", () => {
     expect(ceremonyEnd("https://wallet.example/sign/tok?request=abc")).toEqual({
       linked: undefined,
+      mismatch: false,
       requestId: "abc",
     });
   });
@@ -59,6 +67,7 @@ describe("ceremonyEnd", () => {
   it("reads nothing from a ceremony the service no longer knew", () => {
     expect(ceremonyEnd("https://wallet.example")).toEqual({
       linked: undefined,
+      mismatch: false,
       requestId: undefined,
     });
   });

@@ -21,6 +21,7 @@ import {
 } from "./api/identity-proofing.queries";
 import { personName } from "./lib/proofing-reviews";
 import { HOSTED_PREVIEW_PATH } from "./lib/hosted-preview";
+import { OWN_DOCUMENT_SCAN_PATH } from "./lib/own-document-scan";
 import { fullName } from "./lib/name";
 import Root from "./routes/root";
 import RootRedirect from "./routes/root-redirect";
@@ -207,6 +208,10 @@ export const router = createBrowserRouter([
       // An external person verifying from a hosted link: public, keyed by
       // the link's token, on the subject's own device.
       { path: "/p/:token", lazy: page(() => import("./routes/proof")) },
+      {
+        path: `${OWN_DOCUMENT_SCAN_PATH}/:id`,
+        lazy: page(() => import("./routes/document-scan")),
+      },
       // The hosted page the branding settings frame, from the page they send.
       {
         path: HOSTED_PREVIEW_PATH,

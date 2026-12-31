@@ -18,11 +18,11 @@ var (
 	errUserNotInvited     = errors.New("user not invited")
 )
 
-// extractEmail reads the disclosed email claim. The verifier has already
-// verified the presentation cryptographically (signature, key binding, trust
-// chain); we only read the disclosed value here.
+// extractEmail reads the address the email credential disclosed, and no other
+// credential's. The verifier has already verified the presentation
+// cryptographically (signature, key binding, trust chain).
 func extractEmail(res openid4vpverifier.Presentation) (user.Email, error) {
-	email, err := user.ParseEmail(res.Claims[openid4vpverifier.ClaimEmail])
+	email, err := user.ParseEmail(res.EmailClaims()[openid4vpverifier.ClaimEmail])
 	if err != nil {
 		return "", errDisclosureInvalid
 	}

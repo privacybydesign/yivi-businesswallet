@@ -211,6 +211,7 @@ func TestComposePassesProofing(t *testing.T) {
 		envIdentityProofingAppLinkURL, envIdentityProofingStubOutcome,
 		envRegulaFaceAPIURL, envRegulaFaceAPIPublicURL, envRegulaFaceMatchThreshold,
 		envIdentityProofingEDLCSCAPaths, envIDScanQualityChecks,
+		envRegulaDocReaderURL, envRegulaDocReaderScenario,
 		envDiplomaValidatorProvider, envDiplomaTrustSource, envDiplomaTrustCacheDir, envDiplomaOCSP,
 		envEmploymentValidatorProvider,
 	} {

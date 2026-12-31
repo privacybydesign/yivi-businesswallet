@@ -4,7 +4,9 @@ import { requestedByLabel } from "./signing-labels";
 
 // Stands in for i18next: the key, and the name it was given.
 const t = ((key: string, options?: { name?: string }) =>
-  options?.name === undefined ? key : `${key}:${options.name}`) as TFunction;
+  options?.name === undefined
+    ? key
+    : `${key}:${options.name}`) as unknown as TFunction;
 
 describe("requestedByLabel", () => {
   it("names the member who made the request", () => {

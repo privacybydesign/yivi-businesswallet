@@ -46,7 +46,7 @@ export interface SignCeremonyOptions<T> {
   // The signature ceremony ended; the request's own status says how.
   onSigned: (target: T, requestId: string | undefined) => void;
   // The certificate was not linked, so nothing was signed.
-  onLinkFailed: () => void;
+  onLinkFailed: (end: CeremonyEnd) => void;
   // A step could not be started.
   onError: (error: Error) => void;
 }
@@ -154,7 +154,7 @@ export function useSignCeremony<T>(
       }
       if (end.linked !== true) {
         setCurrent(null);
-        onLinkFailed();
+        onLinkFailed(end);
         return;
       }
       onLinked();

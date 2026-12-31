@@ -166,6 +166,29 @@ const (
 	FaceProviderIDScan FaceProvider = "idscan"
 )
 
+// DocumentProvider names the document scan service the document_photo step is
+// taken through. Empty is the deployment's default: ID Scan when configured,
+// else Regula DocReader.
+type DocumentProvider string
+
+const (
+	// DocumentProviderIDScan is CM.com's ID Scan, on its own hosted page.
+	DocumentProviderIDScan DocumentProvider = "idscan"
+	// DocumentProviderRegula is a self-hosted Regula DocReader, on the wallet's
+	// own scan page. It runs no face check.
+	DocumentProviderRegula DocumentProvider = "regula"
+)
+
+// ValidDocumentProvider reports whether p is a known DocumentProvider,
+// including "".
+func ValidDocumentProvider(p DocumentProvider) bool {
+	switch p {
+	case "", DocumentProviderIDScan, DocumentProviderRegula:
+		return true
+	}
+	return false
+}
+
 // ValidFaceProvider reports whether p is a known FaceProvider, including "".
 func ValidFaceProvider(p FaceProvider) bool {
 	switch p {
@@ -366,6 +389,11 @@ type FlowDefinition struct {
 	// needs SelfieLocation native: only the Idem app runs a Regula liveness
 	// session. ID Scan needs the document photo and SelfieLocation browser.
 	FaceProvider FaceProvider `json:"FaceProvider"`
+	// DocumentProvider is the document scan service the document photo is
+	// taken through; empty is the deployment default. Validate refuses it
+	// without the document photo, and Regula with FaceProvider ID Scan: only
+	// ID Scan's own page runs its face checks.
+	DocumentProvider DocumentProvider `json:"DocumentProvider,omitempty"`
 	// Apps are the apps a session may run in; empty allows every app.
 	Apps []App `json:"Apps"`
 	// AcceptedDocumentTypes are the document codes ("P", ...) or kinds
@@ -405,6 +433,8 @@ type FlowDefinition struct {
 	BSNPolicy      privacy.BSNPolicy `json:"BSNPolicy"`
 	KeepFacePhotos *bool             `json:"KeepFacePhotos"`
 	BlurBSN        *bool             `json:"BlurBSN"`
+	// BlurPortrait is applied by the document scan service, not the engine.
+	BlurPortrait *bool `json:"BlurPortrait"`
 	// RetentionOverride, when set, is how long the flow's finished sessions are
 	// kept, replacing the customer's retention and the engine default. A session
 	// stamps it at creation, so a later edit does not change it.
@@ -671,6 +701,16 @@ func validate(fd FlowDefinition) error {
 	}
 	if fd.FaceProvider == FaceProviderIDScan && (!seenSteps[StepDocumentPhoto] || fd.EffectiveSelfieLocation() != LocationBrowser) {
 		return errors.New("flow: faceProvider idscan requires document_photo in steps and selfieLocation browser")
+	}
+
+	if !ValidDocumentProvider(fd.DocumentProvider) {
+		return fmt.Errorf("flow: unknown documentProvider %q", fd.DocumentProvider)
+	}
+	if fd.DocumentProvider != "" && !seenSteps[StepDocumentPhoto] {
+		return errors.New("flow: documentProvider set without document_photo in steps")
+	}
+	if fd.DocumentProvider == DocumentProviderRegula && fd.FaceProvider == FaceProviderIDScan {
+		return errors.New("flow: faceProvider idscan requires documentProvider idscan")
 	}
 
 	// A face match without the chip read is valid: it matches against the

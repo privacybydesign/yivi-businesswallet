@@ -57,6 +57,7 @@ import {
 import { placementsIncomplete } from "../lib/placement";
 import { walletNotActive } from "../lib/api-error";
 import { toast } from "../lib/toast";
+import type { CeremonyEnd } from "../lib/signing-authorization-start";
 import { useSignCeremony } from "../lib/use-sign-ceremony";
 import { Avatar, Button, Card, Icon, Input, Modal, Tag, TopBar } from "../ui";
 import { SigningHistoryPanel } from "./signing-history";
@@ -102,6 +103,13 @@ const TABS = [
   { key: "history", labelKey: "signing.tabHistory" },
 ] as const;
 
+// Why a link ceremony ended without a linked certificate.
+function linkError(end: CeremonyEnd, t: TFunction): string {
+  return end.mismatch
+    ? t("signing.linkMismatchToast")
+    : t("signing.linkFailedToast");
+}
+
 // The backend's own message for a rejected start (its APIError), or the transport
 // error when there is none. Mirrors the pattern used by the other settings screens.
 function startError(error: Error, t: TFunction): string {
@@ -116,6 +124,8 @@ function startError(error: Error, t: TFunction): string {
     if (code === "not_configured") return t("signing.notConfigured");
     if (code === "mail_not_configured") return t("signing.mailNotConfigured");
     if (code === "no_credential") return t("signing.noCredentialError");
+    if (code === "credential_mismatch")
+      return t("signing.credentialMismatchError");
     if (code === "already_signed") return t("signing.alreadySigned");
     if (code === "not_your_turn") return t("signing.notYourTurn");
     if (code === "sign_in_progress") return t("signing.signInProgress");
@@ -191,7 +201,7 @@ export default function Signing(): React.JSX.Element {
   // taken straight from the URL (?request=<id>, appended by the callback).
   const requestId = searchParams.get("request");
 
-  // The callback also appends ?link=ok|failed for the credential-link ceremony.
+  // The callback also appends ?link=ok|failed|mismatch for the credential-link ceremony.
   // Announce it once, then strip the flag so a refresh does not re-fire the toast.
   const linkResult = searchParams.get("link");
   useEffect(() => {
@@ -199,6 +209,8 @@ export default function Signing(): React.JSX.Element {
     if (linkResult === "ok") {
       toast.success(t("signing.linkedToast"));
       invalidateCredential();
+    } else if (linkResult === "mismatch") {
+      toast.error(t("signing.linkMismatchToast"));
     } else {
       toast.error(t("signing.linkFailedToast"));
     }
@@ -491,7 +503,7 @@ function ToSignTab({
       invalidateRequests();
       onSigned(requestId ?? id);
     },
-    onLinkFailed: () => toast.error(t("signing.linkFailedToast")),
+    onLinkFailed: (end) => toast.error(linkError(end, t)),
     onError: (error) => toast.error(startError(error, t)),
   });
 
@@ -1732,7 +1744,7 @@ function CredentialTab({
               toast.success(t("signing.linkedToast"));
               onLinked();
             } else {
-              toast.error(t("signing.linkFailedToast"));
+              toast.error(linkError(end, t));
             }
           }}
           onClose={() => setAuthorizing(null)}

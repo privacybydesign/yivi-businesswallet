@@ -42,10 +42,11 @@ export function isRefusal(error: Error | null): error is ApiError {
 // Something that blocks a save, and what opens the place it is fixed.
 export interface Problem {
   text: string;
+  step: WizardStep;
   fix: () => void;
 }
 
-// Opens where an error is fixed: its step or review section, and a field.
+// Opens where an error is fixed: its step, and a field.
 export type Fix = (target: ErrorTarget, field?: string) => void;
 
 // The field an error is fixed in, where it is one field.
@@ -53,11 +54,16 @@ const ERROR_FIELDS: Partial<Record<FlowDraftError, string>> = {
   name: "flow-name",
   ageOver: "flow-age-over",
   issuingCountries: "flow-country-add",
+  assuranceLevel: "flow-level",
+  documentTypes: "flow-documents",
+  apps: "flow-apps",
+  appsNeeded: "flow-apps",
 };
 
-// A setting that does not work, as the problem that names it: the service's
-// refusal first, as saving would refuse the same. Reasons still missing are
-// listed as such (flowProblems), never as the service's raw refusal.
+// A setting that does not work, as the problem that names it: a question the
+// wizard still asks first, as the flow is not built until it is answered; then
+// the service's refusal, as saving would refuse the same. Reasons still missing
+// are listed as such (flowProblems), never as the service's raw refusal.
 function conflictOf(
   resolved: ResolvedFlow,
   invalid: FlowDraftError | null,
@@ -66,22 +72,65 @@ function conflictOf(
   t: TFunction,
   fix: Fix,
 ): Problem[] {
+  if (resolved.methodOpen || resolved.faceWhereOpen) {
+    const question = resolved.methodOpen ? "methodOpen" : "faceWhereOpen";
+    return [
+      {
+        text: t(`identityProofingFlows.wizard.errors.${question}`),
+        step: "how",
+        fix: () =>
+          fix(
+            { step: "how" },
+            resolved.methodOpen ? "flow-needs-how" : "flow-face-where",
+          ),
+      },
+    ];
+  }
+  if (resolved.countriesOpen) {
+    return [
+      {
+        text: t("identityProofingFlows.wizard.errors.countriesOpen"),
+        step: "how",
+        fix: () => fix({ step: "how" }, "flow-countries"),
+      },
+    ];
+  }
   if (refusal !== null && invalid === null) {
-    return [{ text: refusal, fix: () => fix({ step: "review" }) }];
+    return [
+      {
+        text: t("identityProofingFlows.wizard.errors.refused", {
+          reason: refusal,
+        }),
+        step: "review",
+        fix: () => fix({ step: "review" }),
+      },
+    ];
   }
   if (resolved.noApp) {
     return [
       {
         text: t("identityProofingFlows.wizard.errors.noApp"),
-        fix: () => fix({ step: "review", section: "documents" }),
+        step: "how",
+        fix: () => fix({ step: "how" }, "flow-documents"),
       },
     ];
   }
-  if (invalid === null || invalid === "reasons") return [];
+  if (invalid !== null && invalid !== "reasons") {
+    const target = errorTarget(invalid, editing);
+    return [
+      {
+        text: t(`identityProofingFlows.wizard.errors.${invalid}`),
+        step: target.step,
+        fix: () => fix(target, ERROR_FIELDS[invalid]),
+      },
+    ];
+  }
+  if (!resolved.appsOpen) return [];
   return [
     {
-      text: t(`identityProofingFlows.wizard.errors.${invalid}`),
-      fix: () => fix(errorTarget(invalid, editing), ERROR_FIELDS[invalid]),
+      text: t("identityProofingFlows.wizard.errors.appsOpen"),
+      step: "how",
+      fix: () => fix({ step: "how" }, "flow-apps"),
     },
   ];
 }
@@ -118,6 +167,7 @@ export function flowProblems({
         text: t("identityProofingFlows.wizard.review.problemReason", {
           item: lowerFirst(title),
         }),
+        step: "explain",
         fix: () =>
           fix({ step: "explain" }, `flow-reason-${reasonKey}-${locale}`),
       };
@@ -126,6 +176,7 @@ export function flowProblems({
   if (invalid === "reasons" && unexplained.length === 0) {
     unexplained.push({
       text: t("identityProofingFlows.wizard.errors.reasons"),
+      step: "explain",
       fix: () => fix({ step: "explain" }),
     });
   }
@@ -161,10 +212,13 @@ export function noticeViews(
   return flowNotices(state, resolved).map((notice) => views[notice]);
 }
 
-// The step's name: the review is "Check and create" or "Check and save".
+// The step's name: the review is "Check and create" or "Check and save", and
+// an edit starts from no example, which leaves the first step the strength.
 export function useStepLabel(editing: boolean): (id: WizardStep) => string {
   const { t } = useTranslation();
   return (id) => {
+    if (id === "start" && editing)
+      return t("identityProofingFlows.wizard.review.strength.title");
     if (id !== "review")
       return t(`identityProofingFlows.wizard.stepNames.${id}`);
     return t(

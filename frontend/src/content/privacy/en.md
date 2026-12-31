@@ -156,7 +156,7 @@ Business Wallet and can also receive it in its own system.
 | Party                 | What for                                                                                             | Which data                                            |
 | --------------------- | ---------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
 | Scaleway              | The servers the service runs on, in Amsterdam                                                        | All data, encrypted at rest where stated below        |
-| CM.com                | Taking and checking photos of a document, only for checks that ask for them                          | Photos of your document and of your face              |
+| CM.com                | Taking and checking photos of a document, only for checks set up to use CM.com for them              | Photos of your document and of your face              |
 | PDOK (Kadaster)       | Looking up an address from a postal code and house number                                            | Postal code and house number                          |
 | Justis (validatie.nl) | Checking that a VOG is genuine                                                                       | The VOG document                                      |
 | Procolix              | The servers of PostGuard, our own service for sending files encrypted, when the organisation uses it | The encrypted file and the recipient's e-mail address |

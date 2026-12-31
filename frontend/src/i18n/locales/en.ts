@@ -582,6 +582,8 @@ export const en = {
       linkStarted:
         "This check was already opened somewhere else. Carry on there.",
       sessionOver: "This session has ended. Start a new one.",
+      yiviElsewhere:
+        "This check is already open in another browser. Carry on there, or ask for a new link.",
       deviceActive:
         "The Idem app still has this session open: carry on there, or close it first.",
       appFinished: "The Idem app already did its part: carry on on this page.",
@@ -617,7 +619,7 @@ export const en = {
       documentScanPending:
         "Photograph the document first, then share your data from the Yivi app.",
       noDocumentScanner:
-        "This server photographs no documents. Ask your administrator to set ID_SCAN_KEY_ID and ID_SCAN_SECRET.",
+        "This server lacks the document scan service of this flow. Ask your administrator to set up CM.com ID Scan (ID_SCAN_KEY_ID and ID_SCAN_SECRET) or Regula DocReader (REGULA_DOCREADER_URL).",
       employmentNeedsPage:
         "This flow asks for the UWV Verzekeringsbericht, which is uploaded on the page that runs the check. Show it on this screen or send a hosted link.",
       employmentClosed:
@@ -2070,6 +2072,8 @@ export const en = {
       title: "New flow",
     },
     wizard: {
+      unsaved:
+        "Your choices in this flow are not saved yet. If you leave, they are lost.",
       title: {
         new: "New flow",
         edit: "Edit flow",
@@ -2079,11 +2083,12 @@ export const en = {
         hint: "Saving makes version {{next}}, used for every new request. Requests already sent keep version {{version}}.",
       },
       stepsLabel: "Steps",
+      stepOf: "Step {{n}} of {{total}}: {{name}}",
       stepNames: {
-        start: "Start",
-        level: "Strength",
+        start: "Start and strength",
         needs: "What you need",
-        explain: "Explain to the person",
+        how: "How the person does it",
+        explain: "Explain and privacy",
         create: "Check and create",
         save: "Check and save",
       },
@@ -2098,6 +2103,12 @@ export const en = {
       start: {
         title: "What is this flow for?",
         hint: "Pick the example closest to what your customer asked for. It only fills in the next steps: you can change every choice there.",
+        replace: {
+          title: "Pick another example?",
+          message:
+            "This replaces your choices under Strength, What you need and How the person does it. The name, your reasons and Privacy and sending stay.",
+          confirm: "Replace",
+        },
         templates: {
           age: {
             title: "Age check",
@@ -2150,7 +2161,7 @@ export const en = {
       },
       needs: {
         title: "What do you need to know about the person?",
-        hint: "Tick only what you need. You explain each item to the person in the next step.",
+        hint: "Tick only what you need. You explain each item to the person later on.",
         outcome: {
           title: "The outcome",
           hint: "Passed or failed, and which checks passed. Always included.",
@@ -2182,7 +2193,7 @@ export const en = {
           },
           bsn: {
             title: "BSN",
-            hint: "Only when the chip stores it; many do not.",
+            hint: "Only when the document carries it, and many do not. By default you keep only the last 3 digits.",
             example: "To register you with the tax office.",
           },
           address: {
@@ -2217,12 +2228,12 @@ export const en = {
           },
           selfie: {
             title: "The selfie",
-            hint: "The photo taken during the face check. Only this option keeps the selfie; without it the selfie is removed after the face match.",
+            hint: "The photo taken during the face check. Only this option keeps the selfie. Without it the selfie is removed after the face match.",
             example: "To compare it at the desk.",
           },
           docImages: {
             title: "Photos of the document",
-            hint: "Front and back, as photographed. The BSN and signature are blurred unless you turn that off.",
+            hint: "Front and back, as photographed. The face, the BSN and the signature are blurred unless you turn that off under Privacy and sending.",
             example: "To keep a copy for the law.",
           },
         },
@@ -2237,10 +2248,20 @@ export const en = {
           browserStep:
             "Done in the browser after the identity check: the flow can be shown on screen or sent as a link, not by e-mail.",
         },
+        levelSettles: {
+          some: "Your strength already covers: {{list}}. Below you choose what you want on top.",
+          none: "No eIDAS level: nothing is fixed. What you tick decides the steps.",
+          items: {
+            passiveAuth: "the chip data is genuine",
+            chipAuth: "the chip is not a copy",
+            faceMatch: "the face matches the document photo",
+            liveness: "a live person",
+          },
+        },
         changeStrength: "Change strength",
         records: {
           title: "Also keep proof for your records",
-          none: "Chip check results, face scores, the chip photo, the selfie, document photos. Off unless you need them.",
+          hint: "Off unless you need it.",
         },
         decides: {
           legend: "Who decides if the check passes?",
@@ -2262,7 +2283,12 @@ export const en = {
       },
       level: {
         title: "Strength: how sure must you be that it is really this person?",
-        hint: "Each option is an eIDAS level. Your example already picked the usual one. Click ⓘ for what eIDAS asks and what we check.",
+        hint: "Each option is an eIDAS level. Click ⓘ for what eIDAS asks and what we check.",
+        hintExample:
+          "Each option is an eIDAS level. Your example already picked the usual one. Click ⓘ for what eIDAS asks and what we check.",
+        brings: "This comes with this strength",
+        bringsNothing:
+          "Nothing is fixed. An eIDAS level only covers the identity. You choose age, address, diplomas and proof yourself under What you need.",
         asks: "eIDAS asks:",
         does: "We check:",
         whyNot: "Why not yet:",
@@ -2359,31 +2385,57 @@ export const en = {
         },
       },
       how: {
+        title: "How the person does it",
+        hint: "Every choice here decides which app the person needs. The result is at the bottom.",
+        documents: "Which documents do you accept?",
         docFork: {
+          open: "Not chosen yet.",
           legend: "How does the person show their document?",
           chip: {
             title: "Read the chip with their phone",
-            hint: "Scan the document, then hold it to the phone. The strongest proof; needs an app.",
+            app: "Needs an app",
+            hint: "Scan the document, then hold it to the phone. The strongest proof. It needs an app.",
           },
           photo: {
             title: "Photograph it in the browser",
+            app: "No app needed",
             hint: "Front and back, no app needed. Also for documents without a chip.",
           },
           both: {
             title: "Both",
+            app: "Needs an app",
             hint: "Chip read in the app, plus photos of the document in the browser.",
           },
           none: {
             title: "Not at all: compare a selfie with a photo you send",
-            hint: "For people whose photo you already have. You send it with each request through the API; only the Idem app; no document data.",
+            app: "Idem app only",
+            hint: "For people whose photo you already have. You send it with each request through the API. Only the Idem app. No document data.",
           },
           notPossible: "Not possible here: {{reason}}",
           reasons: {
             level: "Needed for the strength you chose.",
             items: "Needed for what you ticked from the chip.",
             chosen: "You chose to read the chip.",
+            example: "Set by the example.",
             photos: "You asked for photos of the document.",
             data: "You asked for data from the document.",
+          },
+        },
+        documentProvider: {
+          legend: "Which service takes the photos?",
+          idscan: {
+            title: "CM.com ID Scan",
+            hint: "CM.com’s hosted scan page. Can also take the selfie in the same scan.",
+          },
+          regula: {
+            title: "Regula DocReader",
+            hint: "A Regula Document Reader this server hosts itself, on the business wallet’s own scan page. Reads the document only.",
+          },
+          notPossible: "Not possible here: {{reason}}",
+          reasons: {
+            selfie:
+              "The selfie is taken in the scan, which only CM.com ID Scan does.",
+            notSetUp: "Not set up on this server.",
           },
         },
         faceFork: {
@@ -2424,14 +2476,23 @@ export const en = {
           },
         },
         worksIn: {
+          appsOpen: "Both apps can do this flow. Choose at least one.",
           both: "People choose the Yivi app or the Idem app.",
+          methodOpen:
+            "Depends on how the person shows the document. Choose that first.",
+          faceWhereOpen:
+            "Depends on where the selfie is taken. Choose that first.",
           browser: "In the browser. No app needed.",
           idemReference:
             "People need the Idem app: only it compares a selfie with your photo.",
           idemAge:
             "People need the Idem app. To allow the Yivi app too, pick 12, 16, 18, 21 or 65 as the age.",
-          idemOff: "People need the Idem app. You turned the Yivi app off.",
-          yiviOff: "People need the Yivi app. You turned the Idem app off.",
+          idemOff: "People need the Idem app. You left the Yivi app off.",
+          idemOffExample:
+            "People need the Idem app. The example turned the Yivi app off.",
+          yiviOff: "People need the Yivi app. You left the Idem app off.",
+          yiviOffExample:
+            "People need the Yivi app. The example turned the Idem app off.",
           yiviOnly:
             "People need the Yivi app: no step of this flow uses the Idem app.",
           yiviPersonalData:
@@ -2441,13 +2502,11 @@ export const en = {
           costLabel: "Then:",
           photoToo: {
             title: "Also photograph the document",
-            hint: "Front and back in the browser, next to the chip read.",
-            cost: "the flow can no longer be sent by e-mail.",
           },
           chipAuth: {
             title: "Check that the chip is not a copy",
             hint: "Active Authentication: refuses a copied chip. Optional in the chip standard, so not every document has it.",
-            cost: "a chip without it still passes; it is only skipped.",
+            cost: "a chip without it still passes. The check is only skipped.",
           },
           review: {
             title: "A colleague approves every identity check",
@@ -2469,14 +2528,29 @@ export const en = {
         },
         retention: "How long do you keep this data?",
         retentionHint: "After this the business wallet erases it.",
-        blur: "Blur the BSN and signature on document photos",
+        photos: "On the document photos",
+        blur: "Blur the BSN and signature",
         blurHint: "Also blurs the MRZ, as it sometimes holds the BSN.",
+        blurPortrait: "Blur the face",
+        blurPortraitHint: "The printed portrait and its smaller copy.",
         retentionDefault: "Organisation default ({{days}} days)",
         lifetime: "How long the QR code and link stay valid",
         lifetimeHint: "After this the request expires and you send a new one.",
         lifetimeDefault: "Organisation default ({{minutes}} minutes)",
       },
+      photoShows: {
+        nothing:
+          "On the document photos the face, the BSN and the signature are blurred.",
+        face: "On the document photos the face is visible. The BSN and the signature are blurred.",
+        bsn: "On the document photos the BSN and the signature are visible. The face is blurred.",
+        both: "On the document photos the face, the BSN and the signature are visible.",
+      },
+      privacy: {
+        title: "Privacy and sending",
+        hint: "Filled in with the defaults. Check them before you go on.",
+      },
       documents: {
+        noCountry: "no country chosen yet",
         hints: {
           passport: "Any country.",
           identity_card: "Any country.",
@@ -2519,7 +2593,7 @@ export const en = {
             title: "Reviews",
             text: "In the wallet: the result and what you asked for.",
             textReview:
-              "In the wallet: the result and what you asked for; every check waits for a colleague.",
+              "In the wallet: the result and what you asked for. Every check waits for a colleague.",
           },
           api: {
             title: "API",
@@ -2570,12 +2644,13 @@ export const en = {
           short: "Photograph the document",
           chosen: "You chose to photograph the document.",
           asked: "You asked for photos of the document.",
-          service: "CM.com ID Scan",
+          services: {
+            idscan: "CM.com ID Scan",
+            regula: "Regula DocReader",
+          },
           serviceInfo: "Checks photos of a document for signs of forgery.",
           gets: "The document photos.",
           returns: "The fields it read and a genuineness score.",
-          returnsBlurred:
-            "The fields it read and a genuineness score; photos with the BSN blurred.",
           checks: "Checks the result.",
           keepsPhotos: "Keeps the photos for you.",
         },
@@ -2671,11 +2746,6 @@ export const en = {
         },
         problems: "Fix this first",
         problemReason: "Give the person a reason for: {{item}}.",
-        problemCount_one: "1 thing to fix before you can create this flow.",
-        problemCount_other:
-          "{{count}} things to fix before you can create this flow.",
-        problemCountEdit_one: "1 thing to fix before you can save.",
-        problemCountEdit_other: "{{count}} things to fix before you can save.",
         change: "Change",
         done: "Done",
         changeLabel: "Change {{part}}",
@@ -2710,8 +2780,7 @@ export const en = {
             faceScores: "The face match score and the liveness result.",
             chipPhoto: "The portrait from the chip.",
             selfie: "The selfie taken during the face check.",
-            docImages:
-              "Front and back of the document, the BSN and signature blurred unless you turn that off.",
+            docImages: "Front and back of the document.",
           },
           apps: { idem: "Idem app:", yivi: "Yivi app:" },
           idem: {
@@ -2753,12 +2822,13 @@ export const en = {
         apps: {
           title: "Apps",
           yiviNoFaceCheck:
-            "The Yivi app runs no face check during the session. Below Substantial a document added to the app before 24 Aug 2026 passes without any face check; choose Substantial or turn the Yivi app off to rule that out.",
+            "The Yivi app runs no face check during the session. Without the Substantial level a document added to the app before 24 Aug 2026 passes without any face check. Choose Substantial or turn the Yivi app off to rule that out.",
           yiviCannot: "The Yivi app does not give you: {{items}}.",
           idemCannot: "The Idem app does not read BRP data.",
         },
         strength: {
           title: "Strength",
+          noneRequired: "A flow without a level forces nothing.",
           required: "Required by the strength",
           passiveAuth: "The chip’s data is genuine and unaltered",
           expired: "Expired documents are refused",
@@ -2802,8 +2872,6 @@ export const en = {
             mask: "Only the last 3 digits of the BSN kept.",
             retrieve: "The full BSN kept.",
           },
-          blurOn: "BSN and signature blurred on Dutch document photos.",
-          blurOff: "Document photos kept as taken, BSN visible.",
           keepFace: "Face photos kept after the match.",
           dropFace: "Face photos removed after the match.",
         },
@@ -2818,6 +2886,12 @@ export const en = {
           qr: "The QR code and link stay valid for {{time}}.",
           qrDefault:
             "The QR code and link stay valid for the organisation default ({{time}}).",
+        },
+        default: "Default",
+        bands: {
+          required: "Required by your strength",
+          choices: "Your choices",
+          settings: "Settings",
         },
         explain: {
           title: "Explain to the person",
@@ -2845,8 +2919,13 @@ export const en = {
       orgDefaultTime: "the organisation default",
       errors: {
         name: "Give the flow a name.",
-        steps:
-          "The flow has no step: tick something under What you need, or pick how the person shows their document.",
+        steps: "Tick what you need.",
+        methodOpen: "Pick how the person shows the document.",
+        faceWhereOpen: "Pick where the selfie is taken.",
+        appsOpen: "Choose which apps the person may use.",
+        countriesOpen: "Choose which countries may issue the document.",
+        refused:
+          "The checking service refuses this flow as it is. The service's reason: {{reason}}",
         identity:
           "A diploma or employment statement needs the name and date of birth: tick Their name and document details.",
         assuranceLevel:
@@ -2855,7 +2934,7 @@ export const en = {
         issuingCountries: "Add at least one country, or accept any country.",
         faceMatchThreshold: "Pick a face match threshold the strength allows.",
         ageOver: "Enter a whole number of years from 1 to 120.",
-        apps: "The Idem app has nothing to do in this flow: untick it under What the person does.",
+        apps: "The Idem app has nothing to do in this flow: untick it under How the person does it.",
         appsNeeded:
           "Reading the chip and a selfie in the app need an app: tick the Yivi app, the Idem app or both.",
         personalDataYivi:
@@ -3106,6 +3185,28 @@ export const en = {
     loadError:
       "The privacy statement could not be loaded. Try again in a moment.",
     link: "Privacy statement",
+  },
+  ownDocumentScan: {
+    title: "Photograph your document",
+    front:
+      "Hold the front of your document inside the frame. For a passport, that is the page with your photo.",
+    back: "Now turn the document over and photograph the other side. For a Dutch passport, that is the page with your BSN.",
+    take: "Take photo",
+    upload: "Upload a photo instead",
+    uploadOnly: "Choose a photo",
+    noCamera:
+      "The camera cannot be used here. Allow the camera, or choose a photo of the document.",
+    reading: "Reading the document…",
+    loading: "Loading…",
+    done: "The photos are taken. You can go on.",
+    noDocument:
+      "No document was found in the photo. Make sure the whole document is in view, sharp and without glare, and try again.",
+    failed: "The document could not be read. This scan has ended.",
+    notFound: "This scan does not exist or has expired. Start the scan again.",
+    error: "The photo could not be read right now. Try again.",
+    video: "Camera view",
+    stepFront: "Front",
+    stepBack: "Other side",
   },
   notFound: {
     title: "Page not found",
@@ -3722,6 +3823,8 @@ export const en = {
     relinkButton: "Re-link credential",
     linkedToast: "Signing credential linked.",
     linkFailedToast: "Linking the signing credential was not completed.",
+    linkMismatchToast:
+      "The name you shared is not the name on your account, so the signing credential was not linked. Use the same document you identified with.",
     credentialLoadError: "Could not load your signing credential.",
     walletHint:
       "You will be redirected to the signing provider to identify with your wallet app, then returned here.",
@@ -3763,6 +3866,8 @@ export const en = {
       "Signers are asked to sign by e-mail, and this organization has no e-mail delivery set up yet. Ask an administrator to set it up in the settings.",
     mailRequiredAction: "Open the e-mail settings",
     noCredentialError: "Link a signing credential before signing.",
+    credentialMismatchError:
+      "The name on your signing credential is not the name on your account. Link it again, with the same document you identified with.",
     startError: "Could not start signing: {{message}}",
     tabToSign: "To sign",
     tabNew: "New request",
@@ -3959,6 +4064,8 @@ export const en = {
         title: "Identify yourself to get your signing certificate",
         choose:
           "In the Yivi app you choose what to share: your passport, identity card or residence permit, or your registered personal data (BRP).",
+        document:
+          "In the Yivi app you share your passport, identity card or residence permit.",
         name: "The name you share is the name on your signature.",
       },
       sign: {

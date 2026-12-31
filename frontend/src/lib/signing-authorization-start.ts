@@ -25,12 +25,15 @@ export function callbackPath(redirectUrl: string): string | undefined {
 export interface CeremonyEnd {
   // A link ceremony: whether the signing certificate was linked.
   linked: boolean | undefined;
+  // The link was refused: the certificate names someone other than the member.
+  mismatch: boolean;
   // A signature: the request it was for. Its status says how it went.
   requestId: string | undefined;
 }
 
 const LINK_PARAM = "link";
 const LINK_OK = "ok";
+const LINK_MISMATCH = "mismatch";
 const REQUEST_PARAM = "request";
 
 export function ceremonyEnd(destination: string): CeremonyEnd {
@@ -38,6 +41,7 @@ export function ceremonyEnd(destination: string): CeremonyEnd {
   const link = params.get(LINK_PARAM);
   return {
     linked: link === null ? undefined : link === LINK_OK,
+    mismatch: link === LINK_MISMATCH,
     requestId: params.get(REQUEST_PARAM) ?? undefined,
   };
 }

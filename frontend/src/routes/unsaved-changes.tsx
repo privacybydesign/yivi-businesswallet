@@ -9,7 +9,8 @@ import * as React from "react";
 // inside the form with `dirty` false while a save is under way.
 export function UnsavedChanges({
   dirty,
-}: Readonly<{ dirty: boolean }>): React.JSX.Element | null {
+  message,
+}: Readonly<{ dirty: boolean; message?: string }>): React.JSX.Element | null {
   const { t } = useTranslation();
   const blocker = useBlocker(dirty);
 
@@ -30,7 +31,7 @@ export function UnsavedChanges({
   return (
     <ConfirmDialog
       title={t("settings.unsaved.title")}
-      message={t("settings.unsaved.message")}
+      message={message ?? t("settings.unsaved.message")}
       confirmLabel={t("settings.unsaved.leave")}
       onClose={() => blocker.reset()}
       onConfirm={() => blocker.proceed()}

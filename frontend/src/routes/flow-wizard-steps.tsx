@@ -7,6 +7,9 @@ import {
   BSN_POLICIES,
   BSN_POLICY_OMIT,
   DOCUMENT_KINDS,
+  DOCUMENT_PROVIDERS,
+  DOCUMENT_PROVIDER_REGULA,
+  draftDocumentProvider,
   FOLLOW_ORG,
   MAX_ATTRIBUTE_REASON_CHARS,
   SESSION_TTL_OPTIONS_SECONDS,
@@ -17,23 +20,31 @@ import {
   ttlMinutes,
   wholeDays,
 } from "../lib/identity-proofing";
-import type { ProofingFlowDraft } from "../lib/identity-proofing";
+import type {
+  DocumentProvider,
+  ProofingFlowDraft,
+} from "../lib/identity-proofing";
 import {
   FLOW_TEMPLATES,
   NEEDS,
   appsChoosable,
+  scanTakesSelfie,
   askedBsnPolicy,
+  choicesEdited,
   flowAddons,
   explainedNeeds,
   needReasonKey,
   needReasonRequired,
+  requiredByLevel,
   templateLevel,
   withTemplate,
+  yiviCheckNotes,
 } from "../lib/flow-wizard";
 import type {
   Addon,
   DocFork,
   FaceWhere,
+  FlowTemplate,
   Need,
   ResolvedFlow,
   WizardChoices,
@@ -46,11 +57,25 @@ import {
 } from "../lib/issuing-countries";
 import { SUPPORTED_LANGUAGES } from "../i18n";
 import type { Language } from "../i18n";
-import { Icon, Input, Select } from "../ui";
+import { ConfirmDialog, Icon, Input, Select } from "../ui";
 import { ERROR, OptionRow } from "./flow-editor-parts";
 import { FaceMatchThreshold } from "./flow-editor-threshold";
+import {
+  countriesText,
+  photoShowsText,
+  thresholdWords,
+  useExtraChecks,
+  worksInText,
+} from "./flow-wizard-journey";
 import type { ExtraCheck } from "./flow-wizard-journey";
-import { BOX, InfoTip, OVERLINE, PILL, SMALL_HINT } from "./flow-wizard-parts";
+import {
+  BOX,
+  InfoTip,
+  LIST,
+  OVERLINE,
+  PILL,
+  SMALL_HINT,
+} from "./flow-wizard-parts";
 
 export interface StepProps {
   state: WizardState;
@@ -63,7 +88,8 @@ export interface StepProps {
   settings: ProofingSettings | undefined;
   // The languages the hosted page offers: a reason is required in each.
   locales: readonly Language[];
-  goTo: (step: WizardStep) => void;
+  // Opens a step from its top, or at one of its parts.
+  goTo: (step: WizardStep, part?: string) => void;
 }
 
 const RADIO = "accent-ink mt-0.5 h-[18px] w-[18px] flex-none";
@@ -80,14 +106,43 @@ function choiceCard(on: boolean, disabled = false): string {
   }`;
 }
 
+// The heading a step move focuses, so a screen reader reads the new step.
+export const STEP_HEADING_ID = "flow-step-heading";
+
 function StepHeading({
   title,
   hint,
 }: Readonly<{ title: string; hint: string }>): React.JSX.Element {
   return (
     <div className="flex flex-col gap-1.5">
-      <h2 className="font-display text-[20px] font-bold">{title}</h2>
+      <h2
+        id={STEP_HEADING_ID}
+        tabIndex={-1}
+        className="font-display text-[20px] font-bold outline-none"
+      >
+        {title}
+      </h2>
       <p className="text-ink-soft leading-[22px]">{hint}</p>
+    </div>
+  );
+}
+
+// The heading of a second part of a step.
+function PartHeading({
+  id,
+  title,
+  hint,
+}: Readonly<{ id: string; title: string; hint: string }>): React.JSX.Element {
+  return (
+    <div className="border-line mt-2 flex flex-col gap-1 border-t pt-6">
+      <h2
+        id={id}
+        tabIndex={-1}
+        className="font-display scroll-mt-28 text-[20px] font-bold outline-none"
+      >
+        {title}
+      </h2>
+      <p className="text-ink-soft text-[13.5px] leading-5">{hint}</p>
     </div>
   );
 }
@@ -145,6 +200,14 @@ export function StartStep({
   const { t } = useTranslation();
   const key = "identityProofingFlows.wizard.start" as const;
   const template = state.template ?? "empty";
+  // The example picked while the choices hold edits, until the maker agrees
+  // to replace them.
+  const [replacing, setReplacing] = useState<FlowTemplate | null>(null);
+
+  function pick(id: FlowTemplate): void {
+    if (choicesEdited(state)) setReplacing(id);
+    else setState((current) => withTemplate(current, id));
+  }
 
   return (
     <>
@@ -163,9 +226,7 @@ export function StartStep({
                 name="flow-template"
                 className={RADIO}
                 checked={state.template === id}
-                onChange={() =>
-                  setState((current) => withTemplate(current, id))
-                }
+                onChange={() => pick(id)}
               />
               <span className="flex flex-col gap-1">
                 <span className="flex flex-wrap items-center gap-2">
@@ -188,14 +249,28 @@ export function StartStep({
         placeholder={t(`${key}.templates.${template}.name`)}
         error={nameError}
       />
+      {replacing !== null && (
+        <ConfirmDialog
+          title={t(`${key}.replace.title`)}
+          message={t(`${key}.replace.message`)}
+          confirmLabel={t(`${key}.replace.confirm`)}
+          onClose={() => setReplacing(null)}
+          onConfirm={() => {
+            setState((current) => withTemplate(current, replacing));
+            setReplacing(null);
+          }}
+        />
+      )}
     </>
   );
 }
 
 const LEVEL_OPTIONS = ["none", "low", "substantial", "high"] as const;
 
-export function LevelStep({
+export function LevelPart({
   state,
+  resolved,
+  draft,
   setChoices,
 }: Readonly<StepProps>): React.JSX.Element {
   const { t, i18n } = useTranslation();
@@ -211,7 +286,15 @@ export function LevelStep({
 
   return (
     <>
-      <StepHeading title={t(`${key}.title`)} hint={t(`${key}.hint`)} />
+      <PartHeading
+        id="flow-level"
+        title={t(`${key}.title`)}
+        hint={t(
+          state.template !== null && state.template !== "empty"
+            ? `${key}.hintExample`
+            : `${key}.hint`,
+        )}
+      />
       <div className="flex flex-col gap-2.5">
         {LEVEL_OPTIONS.map((level) => {
           const disabled = level === "high";
@@ -308,7 +391,59 @@ export function LevelStep({
           );
         })}
       </div>
+      <LevelBrings state={state} resolved={resolved} draft={draft} />
     </>
+  );
+}
+
+// What the picked level makes the flow check, apart from what the flow adds.
+function LevelBrings({
+  state,
+  resolved,
+  draft,
+}: Readonly<
+  Pick<StepProps, "state" | "resolved" | "draft">
+>): React.JSX.Element {
+  const { t, i18n } = useTranslation();
+  const key = "identityProofingFlows.wizard.level" as const;
+  const strength = "identityProofingFlows.wizard.review.strength" as const;
+  const receive = "identityProofingFlows.wizard.review.receive" as const;
+  const required = requiredByLevel(state.choices.level);
+  if (required.length === 0) {
+    return <p className={SMALL_HINT}>{t(`${key}.bringsNothing`)}</p>;
+  }
+  const yivi = yiviCheckNotes(resolved, state.choices.level === "substantial")
+    .map((note) => t(`${receive}.yivi.${note}`))
+    .join(" ");
+  const apps = [
+    ...(resolved.idem
+      ? [{ app: "idem" as const, text: t(`${receive}.idem.checks`) }]
+      : []),
+    ...(resolved.yivi && yivi ? [{ app: "yivi" as const, text: yivi }] : []),
+  ];
+  return (
+    <div className={`${BOX} gap-2 px-4 py-3`}>
+      <span className="font-semibold">{t(`${key}.brings`)}</span>
+      <ul className={LIST}>
+        {required.map((check) => (
+          <li key={check}>
+            {t(`${strength}.${check}`, {
+              threshold: thresholdWords(draft, i18n.language, t),
+            })}{" "}
+            <span className={`${PILL} inline-flex items-center gap-1`}>
+              <Icon name="lock" size={LOCK_SIZE} />
+              {t(`${strength}.required`)}
+            </span>
+          </li>
+        ))}
+      </ul>
+      {apps.map(({ app, text }) => (
+        <span key={app} className="text-ink-soft text-[13px] leading-[19px]">
+          <span className="font-semibold">{t(`${receive}.apps.${app}`)}</span>{" "}
+          {text}
+        </span>
+      ))}
+    </div>
   );
 }
 
@@ -487,7 +622,7 @@ function NeedRow(
             <button
               type="button"
               className="cursor-pointer font-semibold underline"
-              onClick={() => goTo("level")}
+              onClick={() => goTo("start", "flow-level")}
             >
               {t(`${key}.changeStrength`)}
             </button>
@@ -505,13 +640,11 @@ function NeedRow(
 }
 
 export function NeedsStep(props: Readonly<StepProps>): React.JSX.Element {
-  const { state, resolved, setChoices, updateDraft } = props;
+  const { state, resolved, setChoices, updateDraft, goTo } = props;
   const { t } = useTranslation();
   const key = "identityProofingFlows.wizard.needs" as const;
   const { draft } = state;
-  const recordsOn = RECORD_NEEDS.filter((need) => resolved.needs.has(need));
-  const [recordsShown, setRecordsShown] = useState(false);
-  const recordsOpen = recordsShown || recordsOn.length > 0;
+  const settled = requiredByLevel(state.choices.level);
   const stepReviews = flowAddons(state, resolved).filter(
     ({ addon }) => addon !== "review" && addon.startsWith("review"),
   );
@@ -527,6 +660,24 @@ export function NeedsStep(props: Readonly<StepProps>): React.JSX.Element {
   return (
     <>
       <StepHeading title={t(`${key}.title`)} hint={t(`${key}.hint`)} />
+      <p className="bg-highlight text-link flex flex-wrap items-center gap-1 rounded-lg px-3 py-2 text-[13px] leading-[19px]">
+        {settled.length > 0
+          ? t(`${key}.levelSettles.some`, {
+              list: settled
+                .map((item) => t(`${key}.levelSettles.items.${item}`))
+                .join(", "),
+            })
+          : t(`${key}.levelSettles.none`)}
+        {state.choices.level !== "" && (
+          <button
+            type="button"
+            className="cursor-pointer font-semibold underline"
+            onClick={() => goTo("start", "flow-level")}
+          >
+            {t(`${key}.changeStrength`)}
+          </button>
+        )}
+      </p>
       <div className={BOX}>
         <div className="bg-surface-2 rounded-t-yivi flex gap-3 p-4">
           <input
@@ -553,30 +704,15 @@ export function NeedsStep(props: Readonly<StepProps>): React.JSX.Element {
         ))}
       </div>
       <div className={BOX}>
-        <button
-          type="button"
-          aria-expanded={recordsOpen}
-          className="bg-surface-2 rounded-yivi flex min-h-[52px] cursor-pointer items-center justify-between gap-3 px-4 py-3 text-left"
-          onClick={() => setRecordsShown(!recordsOpen)}
-        >
-          <span className="flex flex-col gap-0.5">
-            <span className="font-bold">{t(`${key}.records.title`)}</span>
-            <span className="text-ink-soft text-[13px]">
-              {recordsOn.length > 0
-                ? recordsOn
-                    .map((need) => t(`${key}.items.${need}.title`))
-                    .join(", ")
-                : t(`${key}.records.none`)}
-            </span>
+        <div className="bg-surface-2 rounded-t-yivi flex flex-col gap-0.5 px-4 py-3">
+          <h3 className="font-bold">{t(`${key}.records.title`)}</h3>
+          <span className="text-ink-soft text-[13px]">
+            {t(`${key}.records.hint`)}
           </span>
-          <span aria-hidden="true" className="font-bold">
-            {recordsOpen ? "−" : "+"}
-          </span>
-        </button>
-        {recordsOpen &&
-          RECORD_NEEDS.map((need) => (
-            <NeedRow key={need} {...props} need={need} />
-          ))}
+        </div>
+        {RECORD_NEEDS.map((need) => (
+          <NeedRow key={need} {...props} need={need} />
+        ))}
       </div>
       <fieldset className="border-line rounded-yivi flex flex-col gap-2.5 border p-4">
         <legend className="px-1.5 text-[15px] font-bold">
@@ -745,10 +881,18 @@ export function ExplainStep(
 
 function Fork({
   legend,
+  id,
   children,
-}: Readonly<{ legend: string; children: React.ReactNode }>): React.JSX.Element {
+}: Readonly<{
+  legend: string;
+  id?: string;
+  children: React.ReactNode;
+}>): React.JSX.Element {
   return (
-    <fieldset className="border-line rounded-yivi flex flex-col gap-2.5 border p-4">
+    <fieldset
+      id={id}
+      className="border-line rounded-yivi flex flex-col gap-2.5 border p-4"
+    >
       <legend className="px-1.5 text-[15px] font-bold">{legend}</legend>
       {children}
     </fieldset>
@@ -760,6 +904,7 @@ function RadioRow({
   checked,
   disabled,
   title,
+  tag,
   hint,
   onPick,
 }: Readonly<{
@@ -767,6 +912,7 @@ function RadioRow({
   checked: boolean;
   disabled?: boolean;
   title: string;
+  tag?: string;
   hint: string;
   onPick: () => void;
 }>): React.JSX.Element {
@@ -784,7 +930,10 @@ function RadioRow({
         onChange={onPick}
       />
       <span className="flex flex-col gap-0.5">
-        <span className="font-semibold">{title}</span>
+        <span className="flex flex-wrap items-center gap-2">
+          <span className="font-semibold">{title}</span>
+          {tag && <span className={PILL}>{tag}</span>}
+        </span>
         <span className="text-ink-soft text-[13px] leading-[19px]">{hint}</span>
       </span>
     </label>
@@ -794,12 +943,10 @@ function RadioRow({
 function DocForkChoice({
   resolved,
   setChoices,
-}: Readonly<
-  Pick<StepProps, "resolved" | "setChoices">
->): React.JSX.Element | null {
+}: Readonly<Pick<StepProps, "resolved" | "setChoices">>): React.JSX.Element {
   const { t } = useTranslation();
   const key = "identityProofingFlows.wizard.how.docFork" as const;
-  const { chipForced, photoForced, docDataNeeded, chipReason } = resolved;
+  const { chipForced, photoForced, docDataNeeded, methodOrigin } = resolved;
   const noneReason = t(
     photoForced ? `${key}.reasons.photos` : `${key}.reasons.data`,
   );
@@ -808,28 +955,30 @@ function DocForkChoice({
     {
       id: "photo",
       disabled: chipForced,
-      reason: t(`${key}.reasons.${chipReason}`),
+      reason: t(`${key}.reasons.${methodOrigin}`),
     },
     { id: "both", disabled: false, reason: "" },
     {
       id: "none",
       disabled: chipForced || photoForced || docDataNeeded,
-      reason: chipForced ? t(`${key}.reasons.${chipReason}`) : noneReason,
+      reason: chipForced ? t(`${key}.reasons.${methodOrigin}`) : noneReason,
     },
   ];
-  // With the chip required, photographing the document is an extra check.
-  if (chipForced || forks.filter((fork) => !fork.disabled).length < 2) {
-    return null;
-  }
   return (
-    <Fork legend={t(`${key}.legend`)}>
+    <Fork id="flow-needs-how" legend={t(`${key}.legend`)}>
+      {resolved.methodOpen && <p className={SMALL_HINT}>{t(`${key}.open`)}</p>}
       {forks.map((fork) => (
         <RadioRow
           key={fork.id}
           name="flow-doc-fork"
-          checked={resolved.docFork === fork.id}
+          // A "none" no one chose is no answer: no step, no sender's photo.
+          checked={
+            resolved.docFork === fork.id &&
+            (fork.id !== "none" || resolved.refOnly)
+          }
           disabled={fork.disabled}
           title={t(`${key}.${fork.id}.title`)}
+          tag={t(`${key}.${fork.id}.app`)}
           hint={[
             t(`${key}.${fork.id}.hint`),
             fork.disabled
@@ -845,44 +994,98 @@ function DocForkChoice({
   );
 }
 
-export function AppsChoice({
+// Which service takes the document photo: the ones the deployment has can be
+// picked. Regula DocReader reads the document only, so not when the scan
+// takes the selfie too.
+function DocumentProviderChoice({
+  resolved,
+  draft,
+  updateDraft,
+}: Readonly<
+  Pick<StepProps, "resolved" | "draft" | "updateDraft">
+>): React.JSX.Element {
+  const { t } = useTranslation();
+  const key = "identityProofingFlows.wizard.how.documentProvider" as const;
+  const available = resolved.documentProviders;
+  const picked = draftDocumentProvider(draft, available);
+  function reason(provider: DocumentProvider): string {
+    if (provider === DOCUMENT_PROVIDER_REGULA && scanTakesSelfie(resolved)) {
+      return t(`${key}.reasons.selfie`);
+    }
+    return available !== undefined && !available.includes(provider)
+      ? t(`${key}.reasons.notSetUp`)
+      : "";
+  }
+  return (
+    <Fork id="flow-document-provider" legend={t(`${key}.legend`)}>
+      {DOCUMENT_PROVIDERS.map((provider) => {
+        const why = reason(provider);
+        return (
+          <RadioRow
+            key={provider}
+            name="flow-document-provider"
+            checked={picked === provider}
+            disabled={why !== "" && picked !== provider}
+            title={t(`${key}.${provider}.title`)}
+            hint={[
+              t(`${key}.${provider}.hint`),
+              why ? t(`${key}.notPossible`, { reason: why }) : "",
+            ]
+              .filter(Boolean)
+              .join(" ")}
+            onPick={() => updateDraft({ documentProvider: provider })}
+          />
+        );
+      })}
+    </Fork>
+  );
+}
+
+function AppsChoice({
   state,
   resolved,
   setChoices,
 }: Readonly<
   Pick<StepProps, "state" | "resolved" | "setChoices">
->): React.JSX.Element | null {
+>): React.JSX.Element {
   const { t } = useTranslation();
   const key = "identityProofingFlows.wizard.how.apps" as const;
-  if (!appsChoosable(resolved)) return null;
-  const apps = [
-    { id: "yivi" as const, on: resolved.yivi, other: resolved.idem },
-    { id: "idem" as const, on: resolved.idem, other: resolved.yivi },
-  ];
+  const { choices } = state;
+  // A stored flow that chose no app runs in both.
+  const both = !choices.yivi && !choices.idem && !resolved.appsOpen;
+  const on = { yivi: choices.yivi || both, idem: choices.idem || both };
   return (
-    <Fork legend={t(`${key}.legend`)}>
-      {apps.map((app) => (
-        <OptionRow
-          key={app.id}
-          id={`flow-app-${app.id}`}
-          checked={app.on}
-          disabled={app.on && !app.other}
-          label={t(`${key}.${app.id}.title`)}
-          hint={t(`${key}.${app.id}.hint`)}
-          onChange={() => setChoices({ [app.id]: !state.choices[app.id] })}
-        />
-      ))}
-      <span className={SMALL_HINT}>{t(`${key}.both`)}</span>
+    <Fork id="flow-apps" legend={t(`${key}.legend`)}>
+      <p className="bg-highlight text-link rounded-lg px-3 py-2 text-[13px] leading-[19px]">
+        {worksInText(state, resolved, t)}
+      </p>
+      {appsChoosable(resolved) && !resolved.methodOpen && (
+        <>
+          {(["yivi", "idem"] as const).map((app) => (
+            <OptionRow
+              key={app}
+              id={`flow-app-${app}`}
+              checked={on[app]}
+              disabled={on[app] && !(on.yivi && on.idem)}
+              label={t(`${key}.${app}.title`)}
+              hint={t(`${key}.${app}.hint`)}
+              onChange={() => setChoices({ ...on, [app]: !on[app] })}
+            />
+          ))}
+          <span className={SMALL_HINT}>{t(`${key}.both`)}</span>
+        </>
+      )}
     </Fork>
   );
 }
 
-// The settings under What the person does: how the document is shown, where
-// the selfie is taken, the apps and the face match threshold.
-export function HowEditor(props: Readonly<StepProps>): React.JSX.Element {
+// The step on how the person does it. The document, its kind and the place of
+// the selfie each decide which app can run the flow, so the apps close it.
+export function HowStep(props: Readonly<StepProps>): React.JSX.Element {
   const { state, resolved, draft, setChoices, updateDraft } = props;
   const { t } = useTranslation();
   const key = "identityProofingFlows.wizard.how" as const;
+  const extraChecks = useExtraChecks(props);
   // A stored flow may match the app selfie against the sender's photo instead
   // of the photographed document.
   const photoReference =
@@ -895,14 +1098,31 @@ export function HowEditor(props: Readonly<StepProps>): React.JSX.Element {
   const faceWheres: FaceWhere[] = ["app", "browser"];
   return (
     <>
+      <StepHeading title={t(`${key}.title`)} hint={t(`${key}.hint`)} />
       <DocForkChoice resolved={resolved} setChoices={setChoices} />
+      {resolved.photo && (
+        <DocumentProviderChoice
+          resolved={resolved}
+          draft={draft}
+          updateDraft={updateDraft}
+        />
+      )}
+      <ExtraChecks rows={extraChecks} />
+      {!resolved.refOnly && (
+        <Fork id="flow-documents" legend={t(`${key}.documents`)}>
+          <DocumentsEditor {...props} />
+        </Fork>
+      )}
       {showFaceFork && (
-        <Fork legend={t(`${key}.faceFork.legend`)}>
+        <Fork id="flow-face-where" legend={t(`${key}.faceFork.legend`)}>
+          {resolved.faceWhereOpen && (
+            <p className={SMALL_HINT}>{t(`${key}.docFork.open`)}</p>
+          )}
           {faceWheres.map((where) => (
             <RadioRow
               key={where}
               name="flow-face-where"
-              checked={resolved.faceWhere === where}
+              checked={!resolved.faceWhereOpen && resolved.faceWhere === where}
               title={t(
                 `${key}.faceFork.${where === "app" && photoReference ? "appReference" : where}.title`,
               )}
@@ -919,11 +1139,12 @@ export function HowEditor(props: Readonly<StepProps>): React.JSX.Element {
           <FaceMatchThreshold draft={draft} update={updateDraft} />
         </div>
       )}
+      <AppsChoice state={state} resolved={resolved} setChoices={setChoices} />
     </>
   );
 }
 
-export function ExtraChecks({
+function ExtraChecks({
   rows,
 }: Readonly<{ rows: readonly ExtraCheck[] }>): React.JSX.Element {
   const { t } = useTranslation();
@@ -962,14 +1183,26 @@ export function ExtraChecks({
   );
 }
 
-export function DocumentsEditor({
+// The kinds whose hint names the countries they come from.
+const COUNTRY_KINDS: ReadonlySet<string> = new Set([
+  "passport",
+  "identity_card",
+]);
+
+function DocumentsEditor({
   state,
   resolved,
+  setChoices,
   updateDraft,
 }: Readonly<StepProps>): React.JSX.Element {
   const { t, i18n } = useTranslation();
   const key = "identityProofingFlows.wizard.documents" as const;
   const { draft } = state;
+  const { countriesChosen } = state.choices;
+  function pickScope(countryScope: "any" | "only"): void {
+    updateDraft({ countryScope });
+    setChoices({ countriesChosen: true });
+  }
   const choices = useMemo(
     () => issuingCountryChoices(i18n.language, t),
     [i18n.language, t],
@@ -1009,7 +1242,11 @@ export function DocumentsEditor({
               id={`flow-doc-${kind}`}
               checked={draft.documentKinds.has(kind)}
               label={t(`identityProofingFlows.editor.documents.${kind}`)}
-              hint={t(`${key}.hints.${kind}`)}
+              hint={
+                COUNTRY_KINDS.has(kind) && draft.countryScope === "only"
+                  ? countriesText(draft, i18n.language, t)
+                  : t(`${key}.hints.${kind}`)
+              }
               onChange={() =>
                 updateDraft({
                   documentKinds: toggled(draft.documentKinds, kind),
@@ -1051,15 +1288,15 @@ export function DocumentsEditor({
           )}
         </div>
       </div>
-      <fieldset className="flex flex-col gap-2">
+      <fieldset id="flow-countries" className="flex flex-col gap-2">
         <legend className="mb-1.5 font-semibold">{t(`${key}.issuedBy`)}</legend>
         <label className="flex cursor-pointer items-center gap-2.5">
           <input
             type="radio"
             name="flow-country-scope"
             className={RADIO}
-            checked={draft.countryScope === "any"}
-            onChange={() => updateDraft({ countryScope: "any" })}
+            checked={countriesChosen && draft.countryScope === "any"}
+            onChange={() => pickScope("any")}
           />
           {t("identityProofingFlows.editor.documents.any")}
         </label>
@@ -1068,8 +1305,8 @@ export function DocumentsEditor({
             type="radio"
             name="flow-country-scope"
             className={RADIO}
-            checked={draft.countryScope === "only"}
-            onChange={() => updateDraft({ countryScope: "only" })}
+            checked={countriesChosen && draft.countryScope === "only"}
+            onChange={() => pickScope("only")}
           />
           {t("identityProofingFlows.editor.documents.only")}
         </label>
@@ -1140,7 +1377,60 @@ export function DocumentsEditor({
   );
 }
 
-export function PrivacyEditor({
+// The settings an organisation default fills in, shown before the flow is made.
+export function PrivacyPart(props: Readonly<StepProps>): React.JSX.Element {
+  const { t } = useTranslation();
+  const key = "identityProofingFlows.wizard.privacy" as const;
+  return (
+    <>
+      <PartHeading
+        id="flow-privacy"
+        title={t(`${key}.title`)}
+        hint={t(`${key}.hint`)}
+      />
+      <PrivacyEditor {...props} />
+      <SendingEditor {...props} />
+    </>
+  );
+}
+
+// Whether one thing on the document photos is blurred.
+function BlurChoice({
+  id,
+  label,
+  hint,
+  checked,
+  onChange,
+}: Readonly<{
+  id: string;
+  label: string;
+  hint: string;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+}>): React.JSX.Element {
+  return (
+    <div className="flex items-start gap-3 text-[13px]">
+      <input
+        id={id}
+        type="checkbox"
+        className={CHECKBOX}
+        checked={checked}
+        aria-describedby={`${id}-hint`}
+        onChange={(event) => onChange(event.target.checked)}
+      />
+      <div className="flex flex-col gap-0.5">
+        <label htmlFor={id} className="cursor-pointer font-semibold">
+          {label}
+        </label>
+        <span id={`${id}-hint`} className={SMALL_HINT}>
+          {hint}
+        </span>
+      </div>
+    </div>
+  );
+}
+
+function PrivacyEditor({
   draft,
   resolved,
   updateDraft,
@@ -1185,33 +1475,34 @@ export function PrivacyEditor({
         </span>
       </label>
       {resolved.photo && (
-        <div className="flex items-start gap-3 text-[13px]">
-          <input
+        <fieldset className="flex flex-col gap-3">
+          <legend className="mb-2 text-[13px] font-semibold">
+            {t(`${key}.photos`)}
+          </legend>
+          <BlurChoice
             id="flow-blur-bsn"
-            type="checkbox"
-            className={CHECKBOX}
+            label={t(`${key}.blur`)}
+            hint={t(`${key}.blurHint`)}
             checked={draft.blackOutBsn}
-            aria-describedby="flow-blur-bsn-hint"
-            onChange={() => updateDraft({ blackOutBsn: !draft.blackOutBsn })}
+            onChange={(blackOutBsn) => updateDraft({ blackOutBsn })}
           />
-          <div className="flex flex-col gap-0.5">
-            <label
-              htmlFor="flow-blur-bsn"
-              className="cursor-pointer font-semibold"
-            >
-              {t(`${key}.blur`)}
-            </label>
-            <span id="flow-blur-bsn-hint" className={SMALL_HINT}>
-              {t(`${key}.blurHint`)}
-            </span>
-          </div>
-        </div>
+          <BlurChoice
+            id="flow-blur-portrait"
+            label={t(`${key}.blurPortrait`)}
+            hint={t(`${key}.blurPortraitHint`)}
+            checked={draft.blackOutPortrait}
+            onChange={(blackOutPortrait) => updateDraft({ blackOutPortrait })}
+          />
+          <output className="border-line bg-surface-2 rounded-yivi border px-3 py-2 text-[13px] leading-[19px]">
+            {photoShowsText(draft, t)}
+          </output>
+        </fieldset>
       )}
     </div>
   );
 }
 
-export function SendingEditor({
+function SendingEditor({
   draft,
   updateDraft,
   settings,

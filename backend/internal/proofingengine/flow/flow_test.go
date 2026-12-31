@@ -806,3 +806,34 @@ func TestAppDocumentKinds(t *testing.T) {
 		}
 	}
 }
+
+// The document provider goes with the document photo, and Regula DocReader
+// runs no face check: a flow that checks the face in the scan needs ID Scan.
+func TestValidateDocumentProvider(t *testing.T) {
+	cases := map[string]struct {
+		steps    []Step
+		provider DocumentProvider
+		face     FaceProvider
+		ok       bool
+	}{
+		"none, the deployment's":          {[]Step{StepDocumentPhoto}, "", "", true},
+		"ID Scan":                         {[]Step{StepDocumentPhoto}, DocumentProviderIDScan, "", true},
+		"Regula DocReader":                {[]Step{StepDocumentPhoto}, DocumentProviderRegula, "", true},
+		"unknown":                         {[]Step{StepDocumentPhoto}, "acme", "", false},
+		"without the document photo":      {[]Step{StepDocumentCapture, StepNFCRead}, DocumentProviderRegula, "", false},
+		"ID Scan's face check on ID Scan": {[]Step{StepDocumentPhoto, StepFaceVerification}, DocumentProviderIDScan, FaceProviderIDScan, true},
+		"ID Scan's face check on Regula":  {[]Step{StepDocumentPhoto, StepFaceVerification}, DocumentProviderRegula, FaceProviderIDScan, false},
+	}
+	for name, tc := range cases {
+		fd := validFlow()
+		fd.Steps, fd.DocumentProvider, fd.FaceProvider = tc.steps, tc.provider, tc.face
+		fd.RequiredChecks = nil
+		if tc.face == FaceProviderIDScan {
+			fd.SelfieLocation = LocationBrowser
+			fd.RequiredChecks = []Check{CheckFaceLiveness, CheckFaceMatch}
+		}
+		if err := Validate(fd); (err == nil) != tc.ok {
+			t.Errorf("%s: Validate = %v, want ok %v", name, err, tc.ok)
+		}
+	}
+}

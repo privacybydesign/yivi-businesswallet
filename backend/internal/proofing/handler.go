@@ -325,6 +325,9 @@ type flowCheckResponse struct {
 	BrowserOnly bool `json:"browserOnly"`
 	YiviApp     bool `json:"yiviApp"`
 	IdemApp     bool `json:"idemApp"`
+	// DocumentProviders are the document scan services this deployment has
+	// for the document photo, its default first: the editor offers those.
+	DocumentProviders []string `json:"documentProviders"`
 }
 
 // checkFlow answers what saving the body as a new flow, or as the next
@@ -341,6 +344,7 @@ func (h *Handler) checkFlow(w http.ResponseWriter, r *http.Request) error {
 	}
 	respond.JSON(w, r, http.StatusOK, flowCheckResponse{
 		BrowserOnly: check.Flow.BrowserOnly, YiviApp: check.YiviApp, IdemApp: check.IdemApp,
+		DocumentProviders: append([]string{}, h.service.DocumentProviders()...),
 	})
 	return nil
 }
@@ -1001,12 +1005,17 @@ type yiviStartResponse struct {
 	ExpiresAt  time.Time `json:"expiresAt"`
 }
 
+// yiviBrowserHeader carries the page's own random key, which ties a Yivi
+// disclosure to its browser. Not a cookie: an org may embed the page, and
+// browsers keep a cookie from an embedded one.
+const yiviBrowserHeader = "X-Yivi-Browser"
+
 func (h *Handler) startYivi(w http.ResponseWriter, r *http.Request) error {
 	id, requestedBy, err := sentRequestTarget(r)
 	if err != nil {
 		return err
 	}
-	started, err := h.service.StartYivi(r.Context(), orgFromRequest(r).ID, id, requestedBy)
+	started, err := h.service.StartYivi(r.Context(), orgFromRequest(r).ID, id, requestedBy, r.Header.Get(yiviBrowserHeader))
 	if err != nil {
 		return mapError(err)
 	}
@@ -1031,7 +1040,7 @@ func (h *Handler) yiviDisclosure(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	disclosure, err := h.service.YiviDisclosure(r.Context(), orgFromRequest(r).ID, id, requestedBy)
+	disclosure, err := h.service.YiviDisclosure(r.Context(), orgFromRequest(r).ID, id, requestedBy, r.Header.Get(yiviBrowserHeader))
 	return writeYiviDisclosure(w, r, disclosure, err)
 }
 
@@ -1223,6 +1232,7 @@ var errorResponses = []struct {
 	{ErrDeviceActive, respond.APIError{Status: http.StatusConflict, Code: "device_active", Message: "the Idem app still has this session open; carry on there"}},
 	{ErrAppFinished, respond.APIError{Status: http.StatusConflict, Code: "app_finished", Message: "the Idem app already did its part; carry on on this page"}},
 	{ErrSessionOver, respond.APIError{Status: http.StatusConflict, Code: "session_over", Message: "this session has ended"}},
+	{ErrYiviElsewhere, respond.APIError{Status: http.StatusConflict, Code: "yivi_elsewhere", Message: "this check is open in another browser; carry on there"}},
 	{ErrReviewLinkNotFound, respond.APIError{Status: http.StatusNotFound, Code: reviewLinkNotFoundCode, Message: "this review link is unknown or has expired"}},
 	{ErrNothingToReview, respond.APIError{Status: http.StatusConflict, Code: "nothing_to_review", Message: "nothing of this session waits for a review"}},
 	{ErrNotUnderReview, respond.APIError{Status: http.StatusConflict, Code: "not_under_review", Message: "this request is not under review"}},
@@ -1247,7 +1257,7 @@ var errorResponses = []struct {
 	{diploma.ErrTrustUnavailable, sealCheckUnavailable},
 	{diploma.ErrRevocationUnavailable, sealCheckUnavailable},
 	{ErrDocumentScanNeedsPage, respond.APIError{Status: http.StatusUnprocessableEntity, Code: "document_scan_needs_page", Message: "this flow photographs the document, which is done on a page: show the session on screen or send a hosted link"}},
-	{ErrNoDocumentScanner, respond.APIError{Status: http.StatusConflict, Code: "no_document_scanner", Message: "this deployment takes no document photo; set ID_SCAN_KEY_ID and ID_SCAN_SECRET on the server"}},
+	{ErrNoDocumentScanner, respond.APIError{Status: http.StatusConflict, Code: "no_document_scanner", Message: "this deployment lacks the document scan service of this flow; set ID_SCAN_KEY_ID and ID_SCAN_SECRET (CM.com ID Scan) or REGULA_DOCREADER_URL (Regula DocReader) on the server"}},
 	{ErrDocumentScanNotAsked, respond.APIError{Status: http.StatusConflict, Code: "document_scan_not_asked", Message: "this session takes no document photo"}},
 	{ErrDocumentScanDone, respond.APIError{Status: http.StatusConflict, Code: "document_scan_done", Message: "the document photo is in already"}},
 	{ErrDocumentScanMismatch, respond.APIError{Status: http.StatusConflict, Code: "document_scan_mismatch", Message: "this is not the document scan the session started last"}},
