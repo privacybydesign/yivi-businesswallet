@@ -227,7 +227,7 @@ func (f *fakeDeliverer) DeliverEmail(_ context.Context, _ uuid.UUID, to, _, _, _
 	return nil
 }
 
-func (f *fakeDeliverer) DeliverQERDS(context.Context, uuid.UUID, string, string, string, string, string, []byte) error {
+func (f *fakeDeliverer) DeliverQERDS(context.Context, uuid.UUID, string, string, string, string, []byte) error {
 	return errors.New("not used")
 }
 

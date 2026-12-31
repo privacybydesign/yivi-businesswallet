@@ -505,6 +505,34 @@ func (s *Service) handleErasure(ctx context.Context, req Request) (Request, erro
 	if settings.Session.ErasureHandling != ErasureAutomatic {
 		return req, nil
 	}
+	return s.underReviewLock(ctx, req, func(fresh Request, matches []DataMatch) (Request, error) {
+		now := s.now()
+		sure, unsure := []uuid.UUID{}, false
+		for _, m := range matches {
+			switch {
+			case m.held(now):
+				// The law keeps it: no one erases it yet.
+			case sureMatch(m.Level):
+				sure = append(sure, m.RequestID)
+			case m.PurgedAt == nil:
+				unsure = true
+			}
+		}
+		if !unsure {
+			return s.decideDataRequest(ctx, fresh, automaticReviewer,
+				ReviewInput{Approve: true, RequestIDs: sure, Reason: erasedAutomaticallyReason})
+		}
+		// The sure ones are the person's and go now; the rest wait for a reviewer.
+		if err := s.purgeMatches(ctx, fresh, sure); err != nil {
+			return fresh, err
+		}
+		return s.requests.Reread(ctx, fresh)
+	})
+}
+
+// underReviewLock gives decide the request as it is now and its matches, holding
+// the review lock. A request no longer waiting for review is returned as it is.
+func (s *Service) underReviewLock(ctx context.Context, req Request, decide func(fresh Request, matches []DataMatch) (Request, error)) (Request, error) {
 	release, err := s.requests.LockReview(ctx, req.ID)
 	if err != nil {
 		return req, err
@@ -521,27 +549,7 @@ func (s *Service) handleErasure(ctx context.Context, req Request) (Request, erro
 	if err != nil {
 		return fresh, err
 	}
-	now := s.now()
-	sure, unsure := []uuid.UUID{}, false
-	for _, m := range matches {
-		switch {
-		case m.held(now):
-			// The law keeps it: no one erases it yet.
-		case sureMatch(m.Level):
-			sure = append(sure, m.RequestID)
-		case m.PurgedAt == nil:
-			unsure = true
-		}
-	}
-	if !unsure {
-		return s.decideDataRequest(ctx, fresh, automaticReviewer,
-			ReviewInput{Approve: true, RequestIDs: sure, Reason: erasedAutomaticallyReason})
-	}
-	// The sure ones are the person's and go now; the rest wait for a reviewer.
-	if err := s.purgeMatches(ctx, fresh, sure); err != nil {
-		return fresh, err
-	}
-	return s.requests.Reread(ctx, fresh)
+	return decide(fresh, matches)
 }
 
 // declineHeldErasure declines a proven "delete my data" request at once when
@@ -560,27 +568,13 @@ func (s *Service) declineHeldErasure(ctx context.Context, req Request) (Request,
 	if err != nil || !settings.LegalRetention.set() {
 		return req, err
 	}
-	release, err := s.requests.LockReview(ctx, req.ID)
-	if err != nil {
-		return req, err
-	}
-	defer release()
-	fresh, err := s.requests.Reread(ctx, req)
-	if err != nil {
-		return req, err
-	}
-	if fresh.Status != StatusNeedsReview || fresh.session == nil || fresh.session.EndedAt != nil || fresh.PurgedAt != nil {
-		return fresh, nil
-	}
-	matches, err := s.dataRequests.Matches(ctx, fresh)
-	if err != nil {
-		return fresh, err
-	}
-	if !allHeld(matches, s.now()) {
-		return fresh, nil
-	}
-	return s.decideDataRequest(ctx, fresh, automaticReviewer,
-		ReviewInput{ErrorCode: ErrorLegalRetention, Reason: keptByLawReason})
+	return s.underReviewLock(ctx, req, func(fresh Request, matches []DataMatch) (Request, error) {
+		if !allHeld(matches, s.now()) {
+			return fresh, nil
+		}
+		return s.decideDataRequest(ctx, fresh, automaticReviewer,
+			ReviewInput{ErrorCode: ErrorLegalRetention, Reason: keptByLawReason})
+	})
 }
 
 // allHeld reports matches with at least one identity check still found, each

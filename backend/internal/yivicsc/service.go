@@ -98,6 +98,8 @@ const (
 	errInvalidToken       = "invalid_token"
 )
 
+const unknownCredentialMessage = "unknown credentialID"
+
 // Error is a failure the far side is told about: an OAuth2 or CSC error code,
 // the HTTP status it travels with, and a description written here (it never
 // repeats a secret, a token or a verifier's bytes).
@@ -427,11 +429,11 @@ func (s *Service) parseAuthorize(ctx context.Context, client Client, req Authori
 	}
 	credentialID, err := uuid.Parse(req.CredentialID)
 	if err != nil {
-		return nil, badRequest(errInvalidRequest, "unknown credentialID")
+		return nil, badRequest(errInvalidRequest, unknownCredentialMessage)
 	}
 	cred, err := s.store.credentialByID(ctx, credentialID)
 	if errors.Is(err, ErrCredentialNotFound) {
-		return nil, badRequest(errInvalidRequest, "unknown credentialID")
+		return nil, badRequest(errInvalidRequest, unknownCredentialMessage)
 	}
 	if err != nil {
 		return nil, err
@@ -816,7 +818,7 @@ func (s *Service) CredentialInfo(ctx context.Context, accessToken, credentialID,
 // ownCredential returns the credential a grant may read or sign with: one that
 // belongs to the grant's subject. Another person's reads as unknown.
 func (s *Service) ownCredential(ctx context.Context, g grant, credentialID string) (credential, error) {
-	unknown := badRequest(errInvalidRequest, "unknown credentialID")
+	unknown := badRequest(errInvalidRequest, unknownCredentialMessage)
 	id, err := uuid.Parse(credentialID)
 	if err != nil {
 		return credential{}, unknown

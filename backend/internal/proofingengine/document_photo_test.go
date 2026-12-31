@@ -80,7 +80,7 @@ func TestRedactedDocumentPhotoKept(t *testing.T) {
 		Front: session.DocumentPhotoSide{Image: photo, MimeType: "image/png", BSNRedacted: true},
 	}}}
 	redactStepsForStorage(&sess, privacy.BSNPolicyOmit, policy)
-	if stored := sess.Steps.DocumentPhoto.Front.Image; stored != photo {
+	if sess.Steps.DocumentPhoto.Front.Image != photo {
 		t.Error("dropped or changed a redacted photo in storage, want it kept as taken")
 	}
 }

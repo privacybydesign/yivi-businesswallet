@@ -46,7 +46,9 @@ func (s *Service) CreateAPIRequest(ctx context.Context, orgID, apiKeyID uuid.UUI
 		return Request{}, nil, err
 	}
 	origin := APIOrigin(apiKeyID, in.SendMail, returnURL)
-	id, links, err := s.createRequest(ctx, orgID, origin, slug, in.Filename, in.PDF, in.Signers, in.Mode, in.Recipient)
+	id, links, err := s.createRequest(ctx, orgID, origin, slug, NewRequest{
+		Filename: in.Filename, PDF: in.PDF, Mode: in.Mode, Signers: in.Signers, Recipient: in.Recipient,
+	})
 	if err != nil {
 		return Request{}, nil, err
 	}

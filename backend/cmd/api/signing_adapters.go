@@ -125,7 +125,7 @@ func (d signingDeliverer) DeliverEmail(ctx context.Context, orgID uuid.UUID, to,
 	return d.email.SendSignedDocument(ctx, orgID, to, org.Name, coverMessage, filename, pdf)
 }
 
-func (d signingDeliverer) DeliverQERDS(ctx context.Context, orgID uuid.UUID, to, _ /*recipientName*/, subject, coverMessage, filename string, pdf []byte) error {
+func (d signingDeliverer) DeliverQERDS(ctx context.Context, orgID uuid.UUID, to, subject, coverMessage, filename string, pdf []byte) error {
 	// Empty "from" uses the org's default QERDS address.
 	_, err := d.qerds.Send(ctx, orgID, "", to, subject, coverMessage, []qerdsprovider.Attachment{{
 		Filename:    filename,

@@ -260,24 +260,26 @@ func (s *Service) startLink(ctx context.Context, orgID uuid.UUID, ref signerRef,
 // parallel mode. slug is used to build the signing link in the notifications sent to
 // the member signers.
 func (s *Service) CreateRequest(ctx context.Context, orgID, createdBy uuid.UUID, slug, filename string, pdf []byte, in []SignerInput, mode string, rec RecipientInput) (uuid.UUID, error) {
-	id, _, err := s.createRequest(ctx, orgID, MemberOrigin(createdBy), slug, filename, pdf, in, mode, rec)
+	id, _, err := s.createRequest(ctx, orgID, MemberOrigin(createdBy), slug, NewRequest{
+		Filename: filename, PDF: pdf, Mode: mode, Signers: in, Recipient: rec,
+	})
 	return id, err
 }
 
 // createRequest is CreateRequest for either origin. It also returns the signing
 // links of the external signees it asked without mailing them (an API request made
 // with no mail), keyed by signer id; the caller is who hands those out.
-func (s *Service) createRequest(ctx context.Context, orgID uuid.UUID, origin Origin, slug, filename string, pdf []byte, in []SignerInput, mode string, rec RecipientInput) (uuid.UUID, map[uuid.UUID]string, error) {
+func (s *Service) createRequest(ctx context.Context, orgID uuid.UUID, origin Origin, slug string, in NewRequest) (uuid.UUID, map[uuid.UUID]string, error) {
 	if _, err := s.connection(ctx, orgID); err != nil {
 		return uuid.Nil, nil, err
 	}
-	if mode != ModeParallel && mode != ModeSequential {
+	if in.Mode != ModeParallel && in.Mode != ModeSequential {
 		return uuid.Nil, nil, ErrInvalidRequest
 	}
-	if err := validateRecipient(rec); err != nil {
+	if err := validateRecipient(in.Recipient); err != nil {
 		return uuid.Nil, nil, err
 	}
-	if needsMail(origin, rec) {
+	if needsMail(origin, in.Recipient) {
 		configured, err := s.MailConfigured(ctx, orgID)
 		if err != nil {
 			return uuid.Nil, nil, err
@@ -290,7 +292,7 @@ func (s *Service) createRequest(ctx context.Context, orgID uuid.UUID, origin Ori
 	// measured is one the signing pass could not open either. The placements are
 	// validated against it here, before the request exists — a rectangle off the page
 	// or past the last page would otherwise only surface when that signer signs.
-	geometry, err := readGeometry(pdf)
+	geometry, err := readGeometry(in.PDF)
 	if err != nil {
 		return uuid.Nil, nil, err
 	}
@@ -298,11 +300,11 @@ func (s *Service) createRequest(ctx context.Context, orgID uuid.UUID, origin Ori
 	if err != nil {
 		return uuid.Nil, nil, err
 	}
-	signers, err := validateSigners(in, members, geometry)
+	in.Signers, err = validateSigners(in.Signers, members, geometry)
 	if err != nil {
 		return uuid.Nil, nil, err
 	}
-	requestID, created, err := s.store.CreateRequestFrom(ctx, orgID, origin, filename, pdf, mode, signers, rec)
+	requestID, created, err := s.store.CreateRequestFrom(ctx, orgID, origin, in)
 	if err != nil {
 		return uuid.Nil, nil, err
 	}
@@ -310,13 +312,13 @@ func (s *Service) createRequest(ctx context.Context, orgID uuid.UUID, origin Ori
 	// (lowest order) in sequential mode — later signers are notified as their turn
 	// comes (see finishSign). Best-effort; a mail failure must not fail the create.
 	notify := created
-	if mode == ModeSequential {
+	if in.Mode == ModeSequential {
 		notify = created[:1]
 	}
 	links := map[uuid.UUID]string{}
 	for _, sg := range notify {
 		if origin.notifySigners {
-			s.notifySigner(ctx, orgID, slug, filename, requestID, sg, members)
+			s.notifySigner(ctx, orgID, slug, in.Filename, requestID, sg, members)
 			continue
 		}
 		// No mail was asked for: the caller hands the signee their link, so it is
@@ -723,7 +725,7 @@ func (s *Service) deliver(ctx context.Context, orgID, requestID uuid.UUID) {
 	case ChannelEmail:
 		err = s.deliverer.DeliverEmail(ctx, orgID, req.RecipientAddress, req.RecipientName, req.Message, filename, doc)
 	case ChannelQERDS:
-		err = s.deliverer.DeliverQERDS(ctx, orgID, req.RecipientAddress, req.RecipientName, filename, req.Message, filename, doc)
+		err = s.deliverer.DeliverQERDS(ctx, orgID, req.RecipientAddress, filename, req.Message, filename, doc)
 	case ChannelSigners:
 		err = s.deliverToSigners(ctx, orgID, req, filename, doc)
 	default:
