@@ -18142,9 +18142,9 @@ components:
                 description: >-
                   The document scan's result, for a flow that photographs the document
                   (`document_photo`); absent otherwise, null when there is none. A `fake`
-                  document rejected the session, as did `fields` `invalid` on one that is not
-                  `authentic`; `doubtful`, `zones` `invalid`, or `fields` `invalid` on an
-                  `authentic` one sent it to review.
+                  document rejected the session, as did `fields` `invalid` with no field named in
+                  `fieldsInvalid`; `doubtful`, `zones` `invalid`, or `fields` `invalid` otherwise
+                  sent it to review.
                 properties:
                   verdict:
                     type: string

@@ -265,16 +265,7 @@ func (s *Server) decideByDocumentPhoto(sess session.Session, fd *flow.FlowDefini
 // another person.
 func scannedHolderOf(doc documentInfo, check session.DocumentCheck) (same bool, uncompared []string) {
 	scanned := check.Document
-	surnamesKnown := strings.TrimSpace(scanned.Surname) != "" && strings.TrimSpace(doc.LastName) != ""
-	switch {
-	case !surnamesKnown:
-		uncompared = append(uncompared, fieldSurname)
-	case diploma.SameName(doc.FirstName+" "+doc.LastName, scanned.GivenNames+" "+scanned.Surname):
-	case scanDoubts(check, fieldSurname) || scanDoubts(check, fieldFullName):
-		uncompared = append(uncompared, fieldSurname)
-	case scanDoubts(check, fieldGivenNames) && sameSurname(doc.LastName, scanned.Surname):
-		uncompared = append(uncompared, fieldGivenNames)
-	default:
+	if same, uncompared = scannedNamesOf(doc, check); !same {
 		return false, nil
 	}
 	if doc.DateOfBirth == "" || scanned.DateOfBirth == "" {
@@ -291,6 +282,31 @@ func scannedHolderOf(doc documentInfo, check session.DocumentCheck) (same bool, 
 		}
 	}
 	return true, append(uncompared, fieldDateOfBirth)
+}
+
+// scannedNamesOf is scannedHolderOf for the name: the surname and the given
+// names each on their own, unless the full names are the same.
+func scannedNamesOf(doc documentInfo, check session.DocumentCheck) (same bool, uncompared []string) {
+	scanned := check.Document
+	unread := func(disclosed, read string) bool {
+		return strings.TrimSpace(disclosed) == "" || strings.TrimSpace(read) == ""
+	}
+	if !unread(doc.LastName, scanned.Surname) && diploma.SameName(doc.FirstName+" "+doc.LastName, scanned.GivenNames+" "+scanned.Surname) {
+		return true, nil
+	}
+	for _, name := range []struct{ field, disclosed, read string }{
+		{fieldSurname, doc.LastName, scanned.Surname},
+		{fieldGivenNames, doc.FirstName, scanned.GivenNames},
+	} {
+		switch {
+		case !unread(name.disclosed, name.read) && diploma.SameName(name.disclosed, name.read):
+		case unread(name.disclosed, name.read), scanDoubts(check, name.field), scanDoubts(check, fieldFullName):
+			uncompared = append(uncompared, name.field)
+		default:
+			return false, nil
+		}
+	}
+	return true, uncompared
 }
 
 // scanDoubts is whether the scan found its own reading of field invalid, or

@@ -501,7 +501,30 @@ func TestYiviDisclosureBindsTheScannedHolder(t *testing.T) {
 		"a scan that read no holder": {
 			fd: chipAndPhotoFlow, claims: map[string]string{"firstName": "Anna", "lastName": "Jansen", "dateOfBirth": "1990-03-10"},
 			scan:   func(c *pp.DocumentCheck) { c.Document.Surname, c.Document.GivenNames = "", "" },
-			status: session.StatusNeedsReview, review: "document_holder_unread[surname]/document",
+			status: session.StatusNeedsReview, review: "document_holder_unread[surname given_names]/document",
+		},
+		"no surname read, other given names": {
+			fd: chipAndPhotoFlow, claims: map[string]string{"firstName": "Pieter", "lastName": "Jansen", "dateOfBirth": "1990-03-10"},
+			scan:   func(c *pp.DocumentCheck) { c.Document.Surname = "" },
+			status: session.StatusRejected, errorCode: errCodeDocMismatch,
+		},
+		"other given names, only the surname invalid": {
+			fd: chipAndPhotoFlow, claims: map[string]string{"firstName": "Pieter", "lastName": "Janssen", "dateOfBirth": "1990-03-10"},
+			scan:   func(c *pp.DocumentCheck) { c.FieldsValid, c.FieldsInvalid = new(false), []string{fieldSurname} },
+			status: session.StatusRejected, errorCode: errCodeDocMismatch,
+		},
+		"other given names, full names differ": {
+			fd: chipAndPhotoFlow, claims: map[string]string{"firstName": "Hanna", "lastName": "Jansen", "dateOfBirth": "1990-03-10"},
+			scan:   func(c *pp.DocumentCheck) { c.ZonesMatch, c.ZonesMismatch = new(false), []string{fieldFullName} },
+			status: session.StatusNeedsReview, review: "document_zones_mismatch[surname_and_given_names], document_holder_unread[given_names]/document",
+		},
+		"other given names, found invalid, MRZ spelling of the surname": {
+			fd: chipAndPhotoFlow, claims: map[string]string{"firstName": "Hanna", "lastName": "Müller", "dateOfBirth": "1990-03-10"},
+			scan: func(c *pp.DocumentCheck) {
+				c.Document.Surname = "MUELLER"
+				c.FieldsValid, c.FieldsInvalid = new(false), []string{fieldGivenNames}
+			},
+			status: session.StatusNeedsReview, review: "document_fields_invalid[given_names], document_holder_unread[given_names]/document",
 		},
 		"no surname read, another date of birth": {
 			fd: chipAndPhotoFlow, claims: map[string]string{"firstName": "Anna", "lastName": "Jansen", "dateOfBirth": "1991-03-10"},

@@ -108,7 +108,10 @@ func TestReviewKeepsTheSharedValueUntilDecided(t *testing.T) {
 		t.Fatalf("SubmitReference = %v", err)
 	}
 	waiting, err := s.SessionIdentity(ctx, tenant, sess.ID, sess.Token)
-	want := []pp.HolderDiff{{Field: fieldSurname, Compared: "Jansen", ComparedWith: comparedDocument}}
+	want := []pp.HolderDiff{
+		{Field: fieldSurname, Compared: "Jansen", ComparedWith: comparedDocument},
+		{Field: fieldGivenNames, Compared: "Anna", ComparedWith: comparedDocument},
+	}
 	if err == nil && waiting.ReadOffPhoto {
 		t.Error("read off the photo, want the shared document's")
 	}
