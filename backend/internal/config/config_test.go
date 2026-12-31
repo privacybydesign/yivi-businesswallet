@@ -756,3 +756,96 @@ func TestLoadRevocationPolicyURL(t *testing.T) {
 		t.Fatal("Load with a relative URL succeeded, want an error")
 	}
 }
+
+// stagingEnv and productionEnv are what the ops repo sets on each deployment for
+// the settings the startup checks look at.
+func stagingEnv() map[string]string {
+	return map[string]string{
+		envEudiCredentialScheme:            "pbdf-staging",
+		envEudiIssuerChain:                 "a PEM chain",
+		envOpenID4VPPresenterAutoPresent:   "true",
+		envAttestationHolder:               HolderIrmago,
+		envAttestationHolderStorageDir:     "/var/lib/holder",
+		envAttestationHolderMasterKey:      strings.Repeat("ab", 32),
+		envAttestationHolderStagingAnchors: "true",
+		envAttestationHolderWSCAURL:        "https://wallet-provider.example.org",
+		envAttestationHolderWSCAInsecure:   "false",
+	}
+}
+
+func productionEnv() map[string]string {
+	return map[string]string{
+		envEudiCredentialScheme: "pbdf",
+		envEudiIssuerChain:      "a PEM chain",
+		envAttestationHolder:    ProviderStub,
+		envAttestationIssuer:    ProviderStub,
+		envQerdsProvider:        ProviderStub,
+	}
+}
+
+func TestDeployedSettingsStart(t *testing.T) {
+	for name, env := range map[string]map[string]string{"staging": stagingEnv(), "production": productionEnv()} {
+		t.Run(name, func(t *testing.T) {
+			cfg, err := loadWith(t, env)
+			if err != nil {
+				t.Fatalf("Load: %v", err)
+			}
+			if err := cfg.CheckServing(); err != nil {
+				t.Errorf("CheckServing: %v", err)
+			}
+		})
+	}
+}
+
+func TestLoadRefusesWeakenedSecurity(t *testing.T) {
+	for name, tc := range map[string]struct {
+		base     map[string]string
+		key, val string
+	}{
+		"unverified requests on staging":    {stagingEnv(), envOpenID4VPPresenterAllowUnverifiedRequests, "true"},
+		"unverified requests in production": {productionEnv(), envOpenID4VPPresenterAllowUnverifiedRequests, "true"},
+		"insecure WSCA on staging":          {stagingEnv(), envAttestationHolderWSCAInsecure, "true"},
+		"irmago without WSCA":               {stagingEnv(), envAttestationHolderWSCAURL, ""},
+		"auto-present in production":        {productionEnv(), envOpenID4VPPresenterAutoPresent, "true"},
+		"staging anchors in production":     {productionEnv(), envAttestationHolderStagingAnchors, "true"},
+		"auto-present without a scheme":     {map[string]string{}, envOpenID4VPPresenterAutoPresent, "true"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			env := maps.Clone(tc.base)
+			env[tc.key] = tc.val
+			if _, err := loadWith(t, env); err == nil || !strings.Contains(err.Error(), tc.key) {
+				t.Errorf("Load = %v, want an error naming %s", err, tc.key)
+			}
+			env[envDevMode], env[envAppBaseURL] = "true", localStack
+			if _, err := loadWith(t, env); err != nil {
+				t.Errorf("Load on a local stack: %v", err)
+			}
+		})
+	}
+}
+
+// cmd/migrate and cmd/seed load the config without the verifier's settings, so
+// only the API's own check may ask for them.
+func TestCheckServingNeedsTheVerifierSettings(t *testing.T) {
+	for _, missing := range []string{envEudiCredentialScheme, envEudiIssuerChain} {
+		t.Run(missing, func(t *testing.T) {
+			env := productionEnv()
+			env[missing] = ""
+			cfg, err := loadWith(t, env)
+			if err != nil {
+				t.Fatalf("Load: %v", err)
+			}
+			if err := cfg.CheckServing(); err == nil || !strings.Contains(err.Error(), missing) {
+				t.Errorf("CheckServing = %v, want an error naming %s", err, missing)
+			}
+			env[envDevMode], env[envAppBaseURL] = "true", localStack
+			cfg, err = loadWith(t, env)
+			if err != nil {
+				t.Fatalf("Load on a local stack: %v", err)
+			}
+			if err := cfg.CheckServing(); err != nil {
+				t.Errorf("CheckServing on a local stack: %v", err)
+			}
+		})
+	}
+}
