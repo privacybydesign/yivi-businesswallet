@@ -543,11 +543,14 @@ export interface FlowFacts {
   reasons: string;
 }
 
+// stored is the flow as stored, for its own threshold: the wizard drops one
+// ID Scan does not offer.
 export function flowFacts(
   state: WizardState,
   settings: ProofingSettings | undefined,
   t: TFunction,
   language: string,
+  stored?: ProofingFlowDraft,
 ): FlowFacts {
   const resolved = resolveFlow(state);
   const draft = wizardDraft(state, resolved);
@@ -581,7 +584,13 @@ export function flowFacts(
     lifetime: lifetimeText(draft, settings, t),
     threshold: resolved.face
       ? t("identityProofingFlows.wizard.review.strength.faceMatch", {
-          threshold: thresholdWords(draft, language, t),
+          threshold: thresholdWords(
+            stored
+              ? { ...draft, faceMatchThreshold: stored.faceMatchThreshold }
+              : draft,
+            language,
+            t,
+          ),
         })
       : null,
     reasons: JSON.stringify(draft.attributeReasons),

@@ -243,7 +243,7 @@ export function FlowWizard({
     (saving.started || wizardChanged(opened, state));
   const changes = editing
     ? flowChanges(
-        flowFacts(original, settings.data, t, i18n.language),
+        flowFacts(original, settings.data, t, i18n.language, original.draft),
         flowFacts(state, settings.data, t, i18n.language),
         t,
       )
