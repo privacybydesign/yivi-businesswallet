@@ -19969,6 +19969,11 @@ components:
                     type: string
                     enum: [personal_data, document]
                 required: [field, document, compared, comparedWith]
+            readOffPhoto:
+              type: boolean
+              description: >-
+                Whether an approval takes the document's data from its photo, not the chip or the Yivi
+                app, on a request in `needs_review`; in the wallet only, never through an API key.
     ProofingPause:
       type: object
       properties:

@@ -284,25 +284,24 @@ const (
 // scannedHolderOf compares the holder of the disclosed document doc with the
 // one the scan read: the same full name (diploma.SameName), and the same date
 // of birth when both carry one. An age check withholds the date on both
-// sides, so the name alone decides there. A scan that read no surname, or a
-// date that does not parse, cannot tell.
+// sides, so the name alone decides there. Another date is another person,
+// whatever the surname; a scan that read no surname, or a date that does not
+// parse, cannot tell.
 func scannedHolderOf(doc documentInfo, scanned session.ScannedDocument) scannedHolder {
+	disclosed, errDisclosed := diploma.ParseDate(doc.DateOfBirth)
+	read, errRead := diploma.ParseDate(scanned.DateOfBirth)
+	datesRead := errDisclosed == nil && errRead == nil
+	if datesRead && !disclosed.Equal(read) {
+		return holderOther
+	}
 	if strings.TrimSpace(scanned.Surname) == "" || strings.TrimSpace(doc.LastName) == "" {
 		return holderUnknown
 	}
 	if !diploma.SameName(doc.FirstName+" "+doc.LastName, scanned.GivenNames+" "+scanned.Surname) {
 		return holderOther
 	}
-	if doc.DateOfBirth == "" || scanned.DateOfBirth == "" {
-		return holderSame
-	}
-	disclosed, errDisclosed := diploma.ParseDate(doc.DateOfBirth)
-	read, errRead := diploma.ParseDate(scanned.DateOfBirth)
-	switch {
-	case errDisclosed != nil || errRead != nil:
+	if doc.DateOfBirth != "" && scanned.DateOfBirth != "" && !datesRead {
 		return holderUnknown
-	case !disclosed.Equal(read):
-		return holderOther
 	}
 	return holderSame
 }

@@ -1722,8 +1722,9 @@ decides, of a `kind` (`identity`, `address`, `employment`, `data_request`) in a
     (`addReviewEvidence`, from the stored step); the decision ends that. In the
     wallet only: the review API gets the photos the flow requests. One whose
     BSN the scan service did not black out is not shown.
-  - Where the document photo is the only source, each value names what an
-    approval uses (`valueOnceApproved`), for an age check the answer.
+  - Where the document's data comes off its photo (`readOffPhoto`: no chip or
+    Yivi document, the BRP's data included), each value names what an approval
+    uses (`valueOnceApproved`), for an age check the answer.
   - A flow that does not request `document_image` always has the BSN blacked
     out on the photo (`redactsDocumentBSN`).
 

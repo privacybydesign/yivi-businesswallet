@@ -776,6 +776,7 @@ func newAdminResultResponse(req Request, identity proofingprovider.Identity, now
 		if out.DocumentImageBack == nil {
 			out.DocumentImageBack = newAdminImage(identity.ReviewImageBack)
 		}
+		out.ReadOffPhoto = identity.ReadOffPhoto
 		for _, d := range identity.HolderDiffs {
 			out.HolderDiffs = append(out.HolderDiffs, adminHolderDiff(d))
 		}
@@ -803,6 +804,9 @@ type adminResultResponse struct {
 	// HolderDiffs are the document's fields that could not be matched to the
 	// shared data: for the wallet only, never the API.
 	HolderDiffs []adminHolderDiff `json:"holderDiffs,omitempty"`
+	// ReadOffPhoto is whether an approval takes the document's data from its
+	// photo: for the wallet only, never the API.
+	ReadOffPhoto bool `json:"readOffPhoto,omitempty"`
 }
 
 type adminHolderDiff struct {

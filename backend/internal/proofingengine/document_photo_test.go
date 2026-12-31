@@ -499,6 +499,11 @@ func TestYiviDisclosureBindsTheScannedHolder(t *testing.T) {
 			scan:   func(c *pp.DocumentCheck) { c.Document.Surname, c.Document.GivenNames = "", "" },
 			status: session.StatusNeedsReview, review: "document_holder_unread[surname]/document",
 		},
+		"no surname read, another date of birth": {
+			fd: chipAndPhotoFlow, claims: map[string]string{"firstName": "Anna", "lastName": "Jansen", "dateOfBirth": "1991-03-10"},
+			scan:   func(c *pp.DocumentCheck) { c.Document.Surname, c.Document.GivenNames = "", "" },
+			status: session.StatusRejected, errorCode: errCodeDocMismatch,
+		},
 		"age check, same name": {
 			fd: ageCheck, claims: map[string]string{"firstName": "Anna", "lastName": "Jansen", "over18": "Yes"},
 			status: session.StatusApproved,

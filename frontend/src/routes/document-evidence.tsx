@@ -146,12 +146,17 @@ export function FindingsSection({
                 ]
               }
               note={read ? undefined : notShown}
+              onceApproved={
+                readings.some((r) => r.field === field)
+                  ? undefined
+                  : valueOnceApproved(field, result, t)
+              }
             />
           );
         })}
       </ul>
       {expectedSubject &&
-        readings.some(
+        [...readings, ...comparisons].some(
           ({ field }) => valueOnceApproved(field, result, t) !== undefined,
         ) && (
           <p className={REVIEW_HINT}>
@@ -172,10 +177,12 @@ function ReadingNote({
 }>): React.JSX.Element | null {
   const { t } = useTranslation();
   const { relation, missing } = compareReadings(read.mrz, read.printed);
-  if (relation === "same") {
+  if (relation === "same" && read.mrz !== read.printed) {
     return <>{t("identityProofing.reviews.check.findings.same")}</>;
   }
-  if (relation === "different" || missing === "") return null;
+  if (relation === "different" || relation === "same" || missing === "") {
+    return null;
+  }
   return (
     <>
       {t(`identityProofing.reviews.check.findings.${relation}`, { missing })}

@@ -511,13 +511,13 @@ export function checkReviewReasons(
 // released.
 export function valueOnceApproved(
   field: string,
-  result: Pick<ProofingResult, "identity"> & {
+  result: Pick<ProofingResult, "identity" | "readOffPhoto"> & {
     evidence: Pick<Evidence, "type" | "expiryDate">[];
   },
   t: TFunction,
 ): string | undefined {
+  if (result.readOffPhoto !== true) return undefined;
   const evidence = result.evidence.at(0);
-  if (evidence?.type !== "document_photo") return undefined;
   const { identity } = result;
   switch (field) {
     case "surname":
@@ -532,9 +532,11 @@ export function valueOnceApproved(
     case "nationality_code":
       return identity?.nationality || undefined;
     case "date_of_expiry":
-      return evidence.expiryDate || undefined;
+      return evidence?.expiryDate || undefined;
     case "date_of_birth": {
       const age = ageOverFact(identity, t);
+      // The registered data answers the age, not the photo.
+      if (age && evidence?.type === "yivi_disclosure") return undefined;
       return age
         ? `${age.label}: ${age.value}`
         : identity?.birthDate || undefined;
@@ -631,7 +633,7 @@ function plainText(value: string): string {
   return value
     .normalize("NFD")
     .toUpperCase()
-    .replaceAll(/[^A-Z0-9]/g, "");
+    .replaceAll(/[^\p{L}\p{N}]/gu, "");
 }
 
 // The words of longer that shorter does not have, or has only a part of.

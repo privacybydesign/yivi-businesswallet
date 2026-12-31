@@ -777,6 +777,9 @@ describe("checkReviewReasons", () => {
       missing: "MARIA",
     });
     expect(compareReadings("DE VRIES", "de Vriés").relation).toBe("same");
+    // Letters the MRZ spells differently are not cut off.
+    expect(compareReadings("MICHAL", "Michał").relation).toBe("different");
+    expect(compareReadings("SOERENSEN", "Sørensen").relation).toBe("different");
     expect(compareReadings("2001-10-24", "24 OCT ?201").relation).toBe(
       "different",
     );
@@ -785,32 +788,37 @@ describe("checkReviewReasons", () => {
 
   it("tells the value an approval takes off a document photo", () => {
     const photo = {
-      identity: { familyName: "JANSEN", birthDate: "2001-10-24" },
+      readOffPhoto: true,
+      identity: {
+        givenName: "ANNA",
+        familyName: "JANSEN",
+        birthDate: "2001-10-24",
+      },
       evidence: [{ type: "document_photo", expiryDate: "2031-07-14" }],
     };
     expect(valueOnceApproved("surname", photo, t)).toBe("JANSEN");
     expect(valueOnceApproved("date_of_birth", photo, t)).toBe("2001-10-24");
     expect(valueOnceApproved("date_of_expiry", photo, t)).toBe("2031-07-14");
+    // With the registered data the document is still the photographed one.
+    const registered = { ...photo, evidence: [{ type: "yivi_disclosure" }] };
+    expect(valueOnceApproved("given_names", registered, t)).toBe("ANNA");
     // Nothing released, or a value read off the chip or shared from Yivi.
     expect(valueOnceApproved("sex", photo, t)).toBeUndefined();
     expect(
       valueOnceApproved("surname", { ...photo, identity: undefined }, t),
     ).toBeUndefined();
     expect(
-      valueOnceApproved(
-        "surname",
-        { ...photo, evidence: [{ type: "emrtd" }] },
-        t,
-      ),
+      valueOnceApproved("surname", { ...photo, readOffPhoto: undefined }, t),
     ).toBeUndefined();
-    // An age check keeps the answer, not the date.
+    // An age check keeps the answer, not the date; the registered data's
+    // answer does not come off the photo.
+    const identity = { ageOver: { age: 18, over: true } };
     expect(
-      valueOnceApproved(
-        "date_of_birth",
-        { ...photo, identity: { ageOver: { age: 18, over: true } } },
-        t,
-      ),
+      valueOnceApproved("date_of_birth", { ...photo, identity }, t),
     ).toMatch(/18.*: Yes/);
+    expect(
+      valueOnceApproved("date_of_birth", { ...registered, identity }, t),
+    ).toBeUndefined();
   });
 
   it("shows once what was read of each field a reason names", () => {

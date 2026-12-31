@@ -754,6 +754,8 @@ func (s *Server) SessionIdentity(ctx context.Context, t pp.Tenant, id, token str
 	out.DocumentImage, out.DocumentImageBack = res.DocumentImage.image(), res.DocumentImageBack.image()
 	out.ZoneDiffs = res.ZoneDiffs
 	addReviewEvidence(&out, sess)
+	sharedDocument := res.Disclosure != nil && shared != flow.DocumentKindPersonalData
+	out.ReadOffPhoto = sess.Status == session.StatusNeedsReview && readOffPhoto(sess, sharedDocument)
 	return out, nil
 }
 

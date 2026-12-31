@@ -246,6 +246,9 @@ type Identity struct {
 	// HolderDiffs are the fields of the photographed document a session waiting
 	// for a reviewer could not match to what was shared from the Yivi app.
 	HolderDiffs []HolderDiff
+	// ReadOffPhoto is whether approving a session that waits for a reviewer
+	// takes the document's data from its photo, not the chip or the Yivi app.
+	ReadOffPhoto bool
 	// ReviewImage and ReviewImageBack are the document's photos while the
 	// session waits for a reviewer, whether or not its flow releases them:
 	// for the wallet only, never the API.

@@ -1550,6 +1550,9 @@ const proofingResultSchema = z.object({
       }),
     )
     .optional(),
+  // Whether approving a check that waits takes the document's data from its
+  // photo, not the chip or the Yivi app.
+  readOffPhoto: z.boolean().optional(),
 });
 
 export type ProofingResult = z.infer<typeof proofingResultSchema>;

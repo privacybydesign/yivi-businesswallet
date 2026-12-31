@@ -184,6 +184,9 @@ func checkPersonalDataDisclosure(t *testing.T, fd flow.FlowDefinition, tc person
 	if strings.Contains(tc.review, reasonPersonalDataMismatch) {
 		want = []pp.HolderDiff{{Field: fieldSurname, Document: authenticScan().Document.Surname, Compared: tc.lastName, ComparedWith: comparedPersonalData}}
 	}
+	if waits := tc.status == session.StatusNeedsReview; identity.ReadOffPhoto != waits {
+		t.Errorf("read off the photo %v, want %v: the photographed document is the result's", identity.ReadOffPhoto, waits)
+	}
 	if !slices.Equal(identity.HolderDiffs, want) {
 		t.Errorf("holder diffs %+v, want %+v", identity.HolderDiffs, want)
 	}

@@ -33,6 +33,14 @@ func addReviewEvidence(out *pp.Identity, sess session.Session) {
 	}
 }
 
+// readOffPhoto is whether sess's document is the photographed one: no chip, MRZ
+// or Yivi document gave it. Personal data shared from the Yivi app is no
+// document, so the photo's stays (personalDataDocument).
+func readOffPhoto(sess session.Session, sharedDocument bool) bool {
+	p := sess.Steps.DocumentPhoto
+	return p != nil && p.Check != nil && sess.Steps.Document == nil && !sharedDocument
+}
+
 func reviewImage(side session.DocumentPhotoSide) *pp.Image {
 	if !side.BSNRedacted {
 		return nil
