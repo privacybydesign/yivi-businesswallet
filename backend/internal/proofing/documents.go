@@ -14,19 +14,23 @@ import (
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/diploma"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/diploma/trust"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/diploma/verify"
+	"github.com/privacybydesign/yivi-businesswallet/backend/internal/vog"
 )
 
-// DocumentKind is what an uploaded document is, read from who sealed it.
+// DocumentKind is what an uploaded document is, read from who sealed it, or,
+// for a VOG, which carries no seal, from what it says.
 type DocumentKind string
 
 const (
 	DocumentDiploma    DocumentKind = "diploma"
 	DocumentEmployment DocumentKind = "employment"
+	DocumentVOG        DocumentKind = "vog"
 )
 
 // Reasons a file of a document upload is refused besides its own check's.
 const (
-	// DocumentReasonNotSupported is a file sealed by no issuer the step takes.
+	// DocumentReasonNotSupported is a file sealed by no issuer the step takes,
+	// and, where the request asks for a VOG, that does not read as one.
 	DocumentReasonNotSupported = "not_supported"
 	// DocumentReasonNotAsked is a document the step takes but this request
 	// does not ask for.
@@ -42,8 +46,8 @@ const (
 // uploadErrors end a whole upload rather than one file's check: the request
 // no longer takes documents, or the deployment checks none.
 var uploadErrors = []error{
-	ErrSessionOver, ErrDiplomasClosed, ErrEmploymentClosed, ErrNoDiplomaChecker, ErrNoEmploymentChecker,
-	ErrNoEncryptionKey,
+	ErrSessionOver, ErrDiplomasClosed, ErrEmploymentClosed, ErrVOGClosed, ErrNoDiplomaChecker, ErrNoEmploymentChecker,
+	ErrNoVOGChecker, ErrNoEncryptionKey,
 }
 
 // fileCheckFailed is an error that breaks one file's check only: the
@@ -52,9 +56,13 @@ func fileCheckFailed(err error) bool {
 	return !slices.ContainsFunc(uploadErrors, func(target error) bool { return errors.Is(err, target) })
 }
 
+// singleDocuments are the documents a request keeps one of: the statement
+// and the VOG.
+const singleDocuments = 2
+
 // MaxDocumentsPerUpload is how many files one upload takes: every diploma a
-// request keeps, and its one statement.
-const MaxDocumentsPerUpload = MaxDiplomasPerRequest + 1
+// request keeps, its one statement and its one VOG.
+const MaxDocumentsPerUpload = MaxDiplomasPerRequest + singleDocuments
 
 // ErrDocumentsNotAsked is an upload on a request that asks for no document.
 var ErrDocumentsNotAsked = errors.New("proofing: the request asks for no document")
@@ -82,7 +90,7 @@ func sealedDocument(pdf []byte) DocumentKind {
 }
 
 // DocumentVerdict is what became of one file of a document upload: the
-// document it is, and Diploma or Employment when kept, else Reason (a
+// document it is, and Diploma, Employment or VOG when kept, else Reason (a
 // DocumentReason*, or that document's own) and, for a seal that did not
 // verify, the first FailedCheck.
 type DocumentVerdict struct {
@@ -90,6 +98,7 @@ type DocumentVerdict struct {
 	Kind        DocumentKind
 	Diploma     *Diploma
 	Employment  *Employment
+	VOG         *VOG
 	Reason      string
 	FailedCheck string
 }
@@ -124,8 +133,11 @@ func (s *Service) HostedDocumentsOpen(ctx context.Context, token string) (int, e
 	if s.employmentOpen(req) == nil {
 		slots++
 	}
+	if s.vogOpen(req) == nil {
+		slots++
+	}
 	if slots == 0 {
-		return 0, fmt.Errorf("%w: a session holds at most %d extracts and one Verzekeringsbericht", ErrInvalidInput, MaxDiplomasPerRequest)
+		return 0, fmt.Errorf("%w: a session holds at most %d extracts, one Verzekeringsbericht and one VOG", ErrInvalidInput, MaxDiplomasPerRequest)
 	}
 	return slots, nil
 }
@@ -140,7 +152,8 @@ func (s *Service) HostedAddDocuments(ctx context.Context, token string, files []
 }
 
 // documentsOpen reports whether req takes a document now: one it asks for is
-// open (diplomasOpen, employmentOpen). Else it is the first one's error.
+// open (diplomasOpen, employmentOpen, vogOpen). Else it is the first one's
+// error.
 func (s *Service) documentsOpen(req Request) error {
 	var first error
 	if req.Diplomas.asked() {
@@ -150,6 +163,13 @@ func (s *Service) documentsOpen(req Request) error {
 	}
 	if req.Employment.asked() {
 		err := s.employmentOpen(req)
+		if err == nil {
+			return nil
+		}
+		first = cmp.Or(first, err)
+	}
+	if req.VOG.asked() {
+		err := s.vogOpen(req)
 		if err == nil {
 			return nil
 		}
@@ -172,20 +192,23 @@ func (s *Service) diplomaSlots(ctx context.Context, req Request) (int, error) {
 }
 
 // documentUpload is what one upload still takes while its files are checked:
-// how many extracts, and whether the statement (employmentErr nil).
+// how many extracts, whether the statement (employmentErr nil) and whether
+// the VOG (vogErr nil).
 type documentUpload struct {
 	req           Request
 	holder        diploma.Person
 	diplomasErr   error
 	diplomas      int
 	employmentErr error
+	vogErr        error
 	seal          *sealCheck
 }
 
 // addDocuments checks each file as the document its seal names, with that
 // document's own check (checkDiploma, checkEmployment), against the identity
-// the engine approved for req. A file sealed by no issuer the step takes, or
-// by one req does not ask for, is refused without a check. A file whose check
+// the engine approved for req. A file sealed by no issuer the step takes is a
+// VOG when req asks for one (checkVOG), else refused without a check, as is
+// one sealed by an issuer req does not ask for. A file whose check
 // breaks on the server's side is DocumentReasonCheckFailed, and the others
 // keep their verdicts.
 func (s *Service) addDocuments(ctx context.Context, req Request, files []DiplomaFile) ([]DocumentVerdict, error) {
@@ -196,10 +219,13 @@ func (s *Service) addDocuments(ctx context.Context, req Request, files []Diploma
 		return nil, fmt.Errorf("%w: upload one to %d files", ErrInvalidInput, MaxDocumentsPerUpload)
 	}
 	if req.session == nil {
-		if req.Diplomas.asked() {
+		switch {
+		case req.Diplomas.asked():
 			return nil, ErrDiplomasClosed
+		case req.Employment.asked():
+			return nil, ErrEmploymentClosed
 		}
-		return nil, ErrEmploymentClosed
+		return nil, ErrVOGClosed
 	}
 	holder, err := s.sessionHolder(ctx, req)
 	if err != nil {
@@ -212,7 +238,7 @@ func (s *Service) addDocuments(ctx context.Context, req Request, files []Diploma
 	up := &documentUpload{
 		req: req, holder: holder,
 		diplomasErr: s.diplomasOpen(req), diplomas: slots, employmentErr: s.employmentOpen(req),
-		seal: s.newSealCheck(false),
+		vogErr: s.vogOpen(req), seal: s.newSealCheck(false),
 	}
 
 	detect := s.detectDocument
@@ -222,6 +248,9 @@ func (s *Service) addDocuments(ctx context.Context, req Request, files []Diploma
 	verdicts := make([]DocumentVerdict, 0, len(files))
 	for _, f := range files {
 		kind := detect(f.Bytes)
+		if kind == "" && req.VOG.asked() {
+			kind = DocumentVOG
+		}
 		verdict, err := s.checkDocument(ctx, up, kind, f)
 		// The files decided before it are kept already: their verdicts must
 		// still reach the page, or it asks for them again.
@@ -247,6 +276,8 @@ func (s *Service) checkDocument(ctx context.Context, up *documentUpload, kind Do
 		return s.checkDiplomaFile(ctx, up, f)
 	case DocumentEmployment:
 		return s.checkEmploymentFile(ctx, up, f)
+	case DocumentVOG:
+		return s.checkVOGFile(ctx, up, f)
 	default:
 		return DocumentVerdict{FileName: f.Name, Kind: kind, Reason: DocumentReasonNotSupported}, nil
 	}
@@ -303,5 +334,38 @@ func (s *Service) checkEmploymentFile(ctx context.Context, up *documentUpload, f
 		up.employmentErr = ErrEmploymentClosed
 	}
 	out.Employment, out.Reason, out.FailedCheck = v.Employment, v.Reason, v.FailedCheck
+	return out, nil
+}
+
+// checkVOGFile reads f as a VOG inside the wallet, then checks it (checkVOG).
+// A file that does not read as one is DocumentReasonNotSupported: it never
+// leaves the wallet.
+func (s *Service) checkVOGFile(ctx context.Context, up *documentUpload, f DiplomaFile) (DocumentVerdict, error) {
+	if up.vogErr != nil && !errors.Is(up.vogErr, ErrVOGClosed) {
+		return DocumentVerdict{}, up.vogErr
+	}
+	doc, readErr := s.vogReader.Parse(f.Bytes)
+	if errors.Is(readErr, vog.ErrNotAVOG) {
+		return DocumentVerdict{FileName: f.Name, Reason: DocumentReasonNotSupported}, nil
+	}
+	out := DocumentVerdict{FileName: f.Name, Kind: DocumentVOG}
+	// The windows are the same, so a closed one is a VOG held.
+	if up.vogErr != nil {
+		out.Reason = DiplomaReasonDuplicate
+		return out, nil
+	}
+	kept, reason, err := s.checkVOG(ctx, up.req, up.holder, f.Bytes, doc, readErr)
+	if errors.Is(err, ErrVOGClosed) {
+		up.vogErr = err
+		out.Reason = DiplomaReasonDuplicate
+		return out, nil
+	}
+	if err != nil {
+		return DocumentVerdict{}, err
+	}
+	if kept != nil {
+		up.vogErr = ErrVOGClosed
+	}
+	out.VOG, out.Reason = kept, reason
 	return out, nil
 }

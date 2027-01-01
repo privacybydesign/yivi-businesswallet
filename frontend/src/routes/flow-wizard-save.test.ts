@@ -9,6 +9,7 @@ describe("saveModes", () => {
       address: "off",
       diplomas: "off",
       employment: "off",
+      vog: "off",
     };
     const state = { addressDown, held, finished: 0 };
     const save = (modes: FlowModes, saved: FlowModes): FlowModes => {
@@ -36,6 +37,7 @@ describe("saveModes", () => {
     address: "off",
     diplomas: "off",
     employment: "off",
+    vog: "off",
   };
 
   it("turns a setting off again after a later one failed", () => {

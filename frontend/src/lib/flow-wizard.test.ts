@@ -209,6 +209,26 @@ describe("what the needs force", () => {
     expect(wizardDraft(odd).yiviApp).toBe(false);
   });
 
+  it("a VOG reads the name, asks no review and uploads after the chip", () => {
+    const state = withNeeds(empty, ["vog"]);
+    const resolved = resolveFlow(state);
+    expect(resolved.needs.has("details")).toBe(true);
+    expect(wizardModes(state).vog).toBe("required");
+    expect(wizardModes(empty).vog).toBe("off");
+    expect(flowJourney(resolved)).toContainEqual({
+      kind: "upload",
+      document: "vog",
+    });
+    expect(flowChecks(resolved)).toContain("vog");
+  });
+
+  it("reads a stored VOG back as the need", () => {
+    const state = withNeeds(empty, ["vog"]);
+    const again = wizardStateFromDraft(wizardDraft(state), wizardModes(state));
+    expect(again.choices.needs.has("vog")).toBe(true);
+    expect(wizardModes(again).vog).toBe("required");
+  });
+
   it("the steps after the identity check follow the chip read", () => {
     const state = withNeeds(empty, ["details", "address", "employment"]);
     const resolved = resolveFlow({
@@ -390,6 +410,7 @@ describe("an empty flow asks what an example fills in", () => {
         address: "off",
         diplomas: "off",
         employment: "off",
+        vog: "off",
       }),
     );
     expect([stored.appsOpen, stored.countriesOpen]).toEqual([false, false]);
@@ -450,6 +471,7 @@ describe("a stored browser-only flow", () => {
     address: "off",
     diplomas: "off",
     employment: "off",
+    vog: "off",
   } as const;
 
   it("runs in both apps once Substantial adds an app step", () => {
@@ -469,6 +491,7 @@ describe("a stored flow keeps its steps when opened", () => {
     address: "off",
     diplomas: "off",
     employment: "off",
+    vog: "off",
   } as const;
 
   it("adds no chip read to a photo flow that asks the BSN", () => {
@@ -532,6 +555,7 @@ describe("a stored photo flow matched against the sender's photo", () => {
     address: "off",
     diplomas: "off",
     employment: "off",
+    vog: "off",
   } as const;
   const stored = wizardStateFromDraft(draft, modes);
 
@@ -799,7 +823,7 @@ describe("one setting per item", () => {
         keepFacePhotos: true,
         blackOutPortrait: false,
       },
-      { address: "off", diplomas: "off", employment: "off" },
+      { address: "off", diplomas: "off", employment: "off", vog: "off" },
     );
     expect(wizardDraft(opened)).toMatchObject({
       keepFacePhotos: false,
@@ -817,7 +841,7 @@ describe("one setting per item", () => {
             bsnPolicy,
             blackOutBsn,
           },
-          { address: "off", diplomas: "off", employment: "off" },
+          { address: "off", diplomas: "off", employment: "off", vog: "off" },
         ),
       ).blackOutBsn;
     expect(opened("retrieve", true)).toBe(true);
@@ -840,6 +864,7 @@ describe("one setting per item", () => {
         address: "off",
         diplomas: "off",
         employment: "off",
+        vog: "off",
       }),
     );
     expect(saved.documentAndChip).toBe(false);
@@ -851,6 +876,7 @@ describe("one setting per item", () => {
       address: "off",
       diplomas: "off",
       employment: "off",
+      vog: "off",
     } as const;
     const stored = {
       ...emptyFlowDraft(),
@@ -879,6 +905,7 @@ describe("one setting per item", () => {
       address: "off",
       diplomas: "off",
       employment: "off",
+      vog: "off",
     });
     expect(opened.choices.needs.has("bsn")).toBe(true);
     expect(wizardDraft(opened).bsnPolicy).toBe("retrieve");
@@ -895,6 +922,7 @@ describe("one setting per item", () => {
       address: "off",
       diplomas: "off",
       employment: "off",
+      vog: "off",
     });
     const saved = wizardDraft(opened);
     expect(saved.bsnPolicy).toBe("retrieve");
@@ -908,7 +936,7 @@ describe("one setting per item", () => {
     );
     const opened = wizardStateFromDraft(
       { ...stored, bsnPolicy: "omit" },
-      { address: "off", diplomas: "off", employment: "off" },
+      { address: "off", diplomas: "off", employment: "off", vog: "off" },
     );
     expect(opened.choices.needs.has("bsn")).toBe(false);
   });
@@ -1213,6 +1241,7 @@ describe("a saved flow keeps what its maker ticked apart from what that brought"
       address: "off",
       diplomas: "off",
       employment: "off",
+      vog: "off",
     } as const;
     const opened = wizardStateFromDraft({ ...draft, chosen: undefined }, modes);
     expect(opened.choices.needs.has("holder")).toBe(true);
@@ -1232,7 +1261,7 @@ describe("a saved flow keeps what its maker ticked apart from what that brought"
           chipAuthentication: false,
         },
       },
-      { address: "off", diplomas: "off", employment: "off" },
+      { address: "off", diplomas: "off", employment: "off", vog: "off" },
     );
     expect(steps(opened)).toEqual(draftSteps(draft));
   });

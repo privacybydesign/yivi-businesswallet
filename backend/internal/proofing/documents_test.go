@@ -129,8 +129,8 @@ func TestHostedDocumentsOpenCountsTheSlots(t *testing.T) {
 	d.requests.stored.Status, d.requests.stored.CompletedAt, d.requests.stored.CheckedAt = StatusApproved, &checked, &checked
 	ctx := context.Background()
 
-	if slots, err := d.svc.HostedDocumentsOpen(ctx, token); err != nil || slots != MaxDocumentsPerUpload {
-		t.Errorf("slots = %d, %v; want %d", slots, err, MaxDocumentsPerUpload)
+	if slots, err := d.svc.HostedDocumentsOpen(ctx, token); err != nil || slots != MaxDiplomasPerRequest+1 {
+		t.Errorf("slots = %d, %v; want %d", slots, err, MaxDiplomasPerRequest+1)
 	}
 	d.requests.stored.SubjectEmployment = &Employment{StatementDate: "2026-10-15"}
 	if slots, err := d.svc.HostedDocumentsOpen(ctx, token); err != nil || slots != MaxDiplomasPerRequest {
