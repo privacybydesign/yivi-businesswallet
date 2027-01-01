@@ -270,6 +270,9 @@ var (
 	ErrWrongMethod = errors.New("proofing: the request does not run in the Yivi app")
 	// ErrSessionOver is a call on a request whose session can no longer run.
 	ErrSessionOver = errors.New("proofing: the request's session is over")
+	// ErrYiviElsewhere is a Yivi step from another browser than the one whose
+	// disclosure is running.
+	ErrYiviElsewhere = errors.New("proofing: the Yivi disclosure runs in another browser")
 	// ErrReferencePhotoRequired is a request on a flow that matches the face
 	// against the sender's own photo (flowNeedsReferencePhoto) sent without one:
 	// only the API can carry it.
@@ -450,6 +453,9 @@ type Request struct {
 	// ReviewReason is why the kept statement went to review
 	// (Employment.reviewReason); "" for none.
 	ReviewReason string
+	// CheckReviewReasons is every reason the engine sent the identity check to
+	// review; nil until known (fillReviewReasons).
+	CheckReviewReasons []proofingprovider.ReviewReason
 	// EmploymentReview is the statement's review item; empty for none.
 	EmploymentReview ReviewState
 	// EmploymentReviewedAt is when it was decided or lapsed; nil while it waits.
@@ -473,10 +479,13 @@ type Request struct {
 	expectedBirthDate string
 	// session is the live the engine session, decrypted; nil when none is attached.
 	session *ipsSession
-	// yiviTransactionID is the verifier's transaction of a Yivi request's
-	// latest OpenID4VP disclosure; empty before one is started. Server-side
-	// only: it reads the disclosed claims.
-	yiviTransactionID string
+	// yiviTransactions are the verifier's transactions of a Yivi request's
+	// OpenID4VP disclosures, newest first; empty before one is started and once
+	// one was handed on. Server-side only: they read the disclosed claims.
+	yiviTransactions []string
+	// yiviBrowser is the hash of the key of the browser that started them; nil
+	// when the org's own server did (StartHeadless).
+	yiviBrowser []byte
 	// DocumentScan is whether the request's flow photographs the document,
 	// in the browser (stepDocumentPhoto), when it was sent; DocumentScannedAt
 	// when the photos reached the engine, nil before.
@@ -1159,18 +1168,24 @@ func scansFace(f proofingprovider.Flow) bool {
 	return f.FaceProvider == faceProviderIDScan && takesDocumentPhoto(f)
 }
 
-// keepsFacePhotos reports whether f keeps the face photos, so the printed
-// portrait stays visible on its document photos.
-func keepsFacePhotos(f proofingprovider.Flow) bool {
-	return f.KeepFacePhotos != nil && *f.KeepFacePhotos
+// redactsDocumentPortrait reports whether f's document photos have the printed
+// portrait covered. A flow that does not say covers it unless it keeps the
+// face photos.
+func redactsDocumentPortrait(f proofingprovider.Flow) bool {
+	if f.BlurPortrait != nil {
+		return *f.BlurPortrait
+	}
+	return f.KeepFacePhotos == nil || !*f.KeepFacePhotos
 }
 
 // redactsDocumentBSN reports whether f's document photo has its BSN covered:
-// only when the flow's "Black out the BSN" is on (BlurBSN), as the engine's
-// coversDocumentBSN. The scan service covers it on any document, Dutch or
+// when the flow's "Black out the BSN" is on (BlurBSN), as the engine's
+// coversDocumentBSN, or when the flow does not ask for the photo, which then
+// only a reviewer sees. The scan service covers it on any document, Dutch or
 // not.
 func redactsDocumentBSN(f proofingprovider.Flow) bool {
-	return f.BlurBSN != nil && *f.BlurBSN
+	asksPhoto := len(f.RequestedAttributes) == 0 || slices.Contains(f.RequestedAttributes, attributeDocumentImage)
+	return !asksPhoto || (f.BlurBSN != nil && *f.BlurBSN)
 }
 
 // flowCompletable reports whether a recipient can finish flow f with only the

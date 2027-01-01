@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { Language } from "../i18n/language";
 import { absoluteApiUrl, request } from "./http";
+import { browserKey } from "../lib/browser-key";
 import { auditEventSchema } from "./organization";
 import type { AuditEvent } from "./organization";
 
@@ -255,6 +256,17 @@ export type AttributeReasons = z.infer<typeof attributeReasonsSchema>;
 
 // A flow version as the proofing service stores it. The id is stable across
 // versions; exactly one version is active, the one new requests run.
+// What the maker of a flow picked themselves, next to what its level and items
+// bring; "" is a document method nobody picked.
+const flowChosenSchema = z.object({
+  details: z.boolean(),
+  holder: z.boolean(),
+  documentMethod: z.enum(["", "chip", "photo", "both", "none"]),
+  chipAuthentication: z.boolean(),
+});
+
+export type FlowChosen = z.infer<typeof flowChosenSchema>;
+
 const proofingFlowSchema = z.object({
   id: z.string(),
   version: z.number(),
@@ -287,12 +299,14 @@ const proofingFlowSchema = z.object({
   bsnPolicy: z.string().optional(),
   keepFacePhotos: z.boolean().optional(),
   blurBsn: z.boolean().optional(),
+  blurPortrait: z.boolean().optional(),
   retentionOverrideSeconds: z.number().optional(),
   sessionTtlSeconds: z.number().optional(),
   assuranceTiers: z.array(assuranceTierSchema).optional(),
   legalBasis: z.string().optional(),
   processingPurpose: z.string().optional(),
   alwaysReview: z.boolean().optional(),
+  chosen: flowChosenSchema.optional(),
   createdAt: z.string(),
   // False for a flow a recipient cannot finish with only the vcmrtd app.
   completable: z.boolean(),
@@ -445,6 +459,18 @@ const proofingRequestSchema = z.object({
   steps: z.array(proofingStepSchema).optional(),
   // A request in review whose flow version sends every session to review.
   flowAlwaysReview: z.boolean().optional(),
+  // Every reason the engine sent a request in review there; absent for one
+  // that went there before they were kept.
+  checkReviewReasons: z
+    .array(
+      z.object({
+        code: z.string(),
+        fields: z.array(z.string()).optional(),
+        comparedWith: z.string().optional(),
+        score: z.number().optional(),
+      }),
+    )
+    .optional(),
   // A request for one known person: only subjectName, born on the date it
   // was sent with, is approved (IDENTITY_MISMATCH otherwise).
   expectedSubject: z.boolean(),
@@ -491,12 +517,14 @@ export interface ProofingFlowSpec {
   bsnPolicy?: string;
   keepFacePhotos?: boolean;
   blurBsn?: boolean;
+  blurPortrait?: boolean;
   retentionOverrideSeconds?: number;
   sessionTtlSeconds?: number;
   assuranceTiers?: ProofingAssuranceTier[];
   legalBasis?: string;
   processingPurpose?: string;
   alwaysReview?: boolean;
+  chosen?: FlowChosen;
 }
 
 export interface ProofingFlowSelection {
@@ -1537,7 +1565,9 @@ const proofingResultSchema = z.object({
       // asked and got nothing.
       passiveAuth: z.string().nullable().optional(),
       activeAuth: z.string().nullable().optional(),
+      // The score, only for a flow that asks for it; faceMatched is the outcome.
       faceMatch: z.number().nullable().optional(),
+      faceMatched: z.boolean().nullable().optional(),
       liveness: z.string().nullable().optional(),
       // The document scan's result on a photographed document.
       documentCheck: z
@@ -1547,6 +1577,7 @@ const proofingResultSchema = z.object({
           fields: z.string(),
           zones: z.string(),
           zonesMismatch: z.array(z.string()).optional(),
+          fieldsInvalid: z.array(z.string()).optional(),
         })
         .nullable()
         .optional(),
@@ -1560,12 +1591,27 @@ const proofingResultSchema = z.object({
   documentImage: proofingImageSchema.optional(),
   documentImageBack: proofingImageSchema.optional(),
   // What the document scan's MRZ and printed text read of the fields that
-  // differ; the wallet's view only.
+  // differ or are invalid; the wallet's view only.
   zoneDiffs: z
     .array(
       z.object({ field: z.string(), mrz: z.string(), printed: z.string() }),
     )
     .optional(),
+  // The document's fields that could not be matched to what was shared from
+  // the Yivi app, while a check waits; an empty value was not read or shared.
+  holderDiffs: z
+    .array(
+      z.object({
+        field: z.string(),
+        document: z.string(),
+        compared: z.string(),
+        comparedWith: z.string(),
+      }),
+    )
+    .optional(),
+  // Whether approving a check that waits takes the document's data from its
+  // photo, not the chip or the Yivi app.
+  readOffPhoto: z.boolean().optional(),
 });
 
 export type ProofingResult = z.infer<typeof proofingResultSchema>;
@@ -1728,6 +1774,7 @@ export function startProofingYivi(
 ): Promise<ProofingYiviStart> {
   return request(`${verifyPath(target)}/yivi/start`, {
     schema: proofingYiviStartSchema,
+    headers: { "X-Yivi-Browser": browserKey() },
     method: "POST",
     signal,
   });
@@ -1815,6 +1862,7 @@ export function getProofingYiviDisclosure(
 ): Promise<ProofingYiviDisclosure> {
   return request(`${verifyPath(target)}/yivi/disclosure`, {
     schema: proofingYiviDisclosureSchema,
+    headers: { "X-Yivi-Browser": browserKey() },
     signal,
   });
 }

@@ -6,7 +6,7 @@ MARKER="node_modules/.lockhash"
 
 if [ "$LOCK_HASH" != "$(cat "$MARKER" 2>/dev/null)" ]; then
   echo "Lockfile changed — installing dependencies…"
-  npm ci
+  npm ci --ignore-scripts
   echo "$LOCK_HASH" > "$MARKER"
 fi
 

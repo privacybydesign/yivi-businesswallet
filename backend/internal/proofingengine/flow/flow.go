@@ -433,6 +433,8 @@ type FlowDefinition struct {
 	BSNPolicy      privacy.BSNPolicy `json:"BSNPolicy"`
 	KeepFacePhotos *bool             `json:"KeepFacePhotos"`
 	BlurBSN        *bool             `json:"BlurBSN"`
+	// BlurPortrait is applied by the document scan service, not the engine.
+	BlurPortrait *bool `json:"BlurPortrait"`
 	// RetentionOverride, when set, is how long the flow's finished sessions are
 	// kept, replacing the customer's retention and the engine default. A session
 	// stamps it at creation, so a later edit does not change it.
@@ -444,6 +446,9 @@ type FlowDefinition struct {
 	// AlwaysReview sends a session that would be approved to review instead;
 	// a rejection stays a rejection.
 	AlwaysReview bool `json:"AlwaysReview"`
+	// Chosen is what the flow's maker picked themselves, kept for the editor;
+	// the engine never reads it.
+	Chosen *Chosen `json:"Chosen,omitempty"`
 	// AssuranceTiers override DefaultAssuranceTiers: the percentage-of-checks
 	// ladder a session's achieved score maps onto, as opposed to the eIDAS level
 	// RequiredAssuranceLevel demands. Empty uses the default.
@@ -456,6 +461,14 @@ type FlowDefinition struct {
 	// flow.
 	Active    bool      `json:"Active"`
 	CreatedAt time.Time `json:"CreatedAt"`
+}
+
+// Chosen is what a flow's maker picked in the editor (pp.FlowChosen).
+type Chosen struct {
+	Details            bool   `json:"Details"`
+	Holder             bool   `json:"Holder"`
+	DocumentMethod     string `json:"DocumentMethod"`
+	ChipAuthentication bool   `json:"ChipAuthentication"`
 }
 
 // AssuranceTier is one rung of a percentage-to-level ladder.

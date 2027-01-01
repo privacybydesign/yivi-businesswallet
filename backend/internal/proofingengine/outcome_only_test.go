@@ -45,3 +45,27 @@ func TestAttributesDefaultToSteps(t *testing.T) {
 		t.Errorf("outcome only: requestedAttributesOf = %v, want %v", got, outcomeOnly)
 	}
 }
+
+// Whether the face matched and was live is released with every face check, its
+// score only when the flow requests biometrics.
+func TestFaceScoreOnlyWhenRequested(t *testing.T) {
+	sess := session.Session{RequestedAttributes: []string{attrDocument}}
+	sess.Steps.Selfie = &session.SelfieStepEvidence{
+		Provider: faceProviderIDScan, LivenessPassed: true, FaceMatchScore: new(0.95), FaceVerified: new(true),
+	}
+	faceCheck := func() faceCheckInfo {
+		t.Helper()
+		info, ok := buildResult(sess, appResultRequest{}, nil, nil, privacy.BSNPolicyOmit, privacy.RedactionPolicy{})["faceCheck"].(faceCheckInfo)
+		if !ok || info.FaceVerified == nil || !*info.FaceVerified || info.LivenessResult != livenessPassed {
+			t.Fatalf("face check = %+v (present %v), want matched and live", info, ok)
+		}
+		return info
+	}
+	if score := faceCheck().FaceMatchScore; score != nil {
+		t.Errorf("score = %v without biometrics requested, want none", *score)
+	}
+	sess.RequestedAttributes = append(sess.RequestedAttributes, attrBiometrics)
+	if faceCheck().FaceMatchScore == nil {
+		t.Error("no score with biometrics requested")
+	}
+}

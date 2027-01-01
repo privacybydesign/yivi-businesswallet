@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/email"
+	"github.com/privacybydesign/yivi-businesswallet/backend/internal/identity"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/organization"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/proofing"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/qerds"
@@ -67,11 +68,16 @@ func (m signingMembers) ListMembers(ctx context.Context, orgID uuid.UUID) ([]sig
 	}
 	out := make([]signing.OrgMember, 0, len(members))
 	for _, mem := range members {
+		var verified *identity.Name
+		if mem.Verified {
+			verified = &identity.Name{GivenNames: mem.GivenNames, LastName: mem.LastName}
+		}
 		out = append(out, signing.OrgMember{
 			UserID:          mem.UserID,
 			Name:            memberDisplayName(mem),
 			Email:           mem.Email,
 			IdentityBlocked: blocked[mem.UserID],
+			VerifiedName:    verified,
 		})
 	}
 	return out, nil
@@ -119,7 +125,7 @@ func (d signingDeliverer) DeliverEmail(ctx context.Context, orgID uuid.UUID, to,
 	return d.email.SendSignedDocument(ctx, orgID, to, org.Name, coverMessage, filename, pdf)
 }
 
-func (d signingDeliverer) DeliverQERDS(ctx context.Context, orgID uuid.UUID, to, _ /*recipientName*/, subject, coverMessage, filename string, pdf []byte) error {
+func (d signingDeliverer) DeliverQERDS(ctx context.Context, orgID uuid.UUID, to, subject, coverMessage, filename string, pdf []byte) error {
 	// Empty "from" uses the org's default QERDS address.
 	_, err := d.qerds.Send(ctx, orgID, "", to, subject, coverMessage, []qerdsprovider.Attachment{{
 		Filename:    filename,

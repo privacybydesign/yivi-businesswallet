@@ -208,8 +208,8 @@ var ErrInvalidBaseURL = errors.New("csc: the base URL must be an http or https U
 //
 // Unlike the Teams/Slack webhook, the host is not pinned: a QTSP is any endpoint
 // the tenant chose, the same admin-configured egress as the SMTP host and the
-// directory tenant. The reachability of that endpoint is the admin's decision;
-// the route that saves it is org-admin only.
+// directory tenant. Client and the signing ceremony only call it over https at a
+// public address outside a local stack; the route that saves it is org-admin only.
 func NormalizeBaseURL(raw string) (string, error) {
 	trimmed := strings.TrimSpace(raw)
 	if trimmed == "" {

@@ -6,7 +6,6 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
-	"strconv"
 	"time"
 
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/openid4vciissuer"
@@ -85,23 +84,5 @@ func (h *Handler) take(w http.ResponseWriter, r *http.Request) {
 
 // statusList serves a Status List Token, unauthenticated (CS-10 ISS-RV-04).
 func (h *Handler) statusList(w http.ResponseWriter, r *http.Request) {
-	list, err := strconv.ParseInt(r.PathValue("list"), 10, 64)
-	if err != nil {
-		http.NotFound(w, r)
-		return
-	}
-	token, err := h.lists.StatusList(r.Context(), list)
-	if errors.Is(err, ErrUnknownList) {
-		http.NotFound(w, r)
-		return
-	}
-	if err != nil {
-		slog.ErrorContext(r.Context(), "issuerstatus: status list", slog.Int64("list", list), slog.Any("error", err))
-		http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
-		return
-	}
-	w.Header().Set("Content-Type", statuslist.ContentType)
-	if _, err := w.Write([]byte(token)); err != nil {
-		slog.ErrorContext(r.Context(), "issuerstatus: write status list", slog.Any("error", err))
-	}
+	statuslist.Serve(w, r, "issuerstatus", h.lists.StatusList, ErrUnknownList)
 }

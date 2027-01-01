@@ -89,6 +89,24 @@ func TestAlwaysReviewRoundTrips(t *testing.T) {
 	}
 }
 
+func TestFlowKeepsBlurPortrait(t *testing.T) {
+	spec := pp.FlowSpec{Name: "Photo", BlurPortrait: new(false)}
+	if got := toFlow(toDefinition("org", "f1", spec)).BlurPortrait; got == nil || *got {
+		t.Errorf("blur portrait = %v, want false kept", got)
+	}
+}
+
+func TestFlowKeepsWhatItsMakerChose(t *testing.T) {
+	chosen := &pp.FlowChosen{Details: true, Holder: true, DocumentMethod: "photo", ChipAuthentication: true}
+	got := toFlow(toDefinition("org", "f1", pp.FlowSpec{Name: "x", Chosen: chosen})).Chosen
+	if got == nil || *got != *chosen {
+		t.Errorf("chosen = %+v, want %+v", got, chosen)
+	}
+	if got := toFlow(toDefinition("org", "f1", pp.FlowSpec{Name: "x"})).Chosen; got != nil {
+		t.Errorf("chosen = %+v for a flow that stored none, want nil", got)
+	}
+}
+
 // A session's retention changes to a positive one, never to the engine's
 // default: 0 would drop the flow's own.
 func TestSetSessionsRetention(t *testing.T) {

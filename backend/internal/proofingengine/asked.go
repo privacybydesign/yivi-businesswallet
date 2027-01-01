@@ -57,6 +57,7 @@ func askedOf(fd flow.FlowDefinition, sess session.Session, shared string) *pp.As
 	if sess.Method == session.MethodBiometricBoundLogin {
 		yiviShareAsked(asked, fd, sess, shared, photo, keepsBSN)
 	}
+	asked.FaceScore = asked.Face && attrRequested(sess, attrBiometrics)
 	return asked
 }
 

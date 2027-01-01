@@ -202,8 +202,9 @@ function FlowView({
             >
               {tab === "check" && (
                 <FlowWizard
-                  // A fresh editor per version, seeded from it.
-                  key={`${flow.id}@${flow.version}`}
+                  // Not per version: its own save makes one, and must finish
+                  // the address, diploma and employment settings after it.
+                  key={flow.id}
                   slug={slug}
                   mode={{ kind: "edit", flow }}
                   onDone={() => setEditing(false)}

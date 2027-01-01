@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/http/cookiejar"
 	"net/http/httptest"
 	"net/url"
 	"slices"
@@ -20,7 +21,9 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/privacybydesign/yivi-businesswallet/backend/internal/browserbind"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/openid4vpverifier"
+	"github.com/privacybydesign/yivi-businesswallet/backend/internal/safehttp"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/signingprovider"
 )
 
@@ -159,14 +162,26 @@ type bench struct {
 	store    *memoryStore
 	server   *httptest.Server
 	client   *signingprovider.Client
+	browser  *http.Client
 	now      time.Time
+}
+
+// newBrowser keeps cookies and does not follow redirects.
+func newBrowser(t *testing.T) *http.Client {
+	t.Helper()
+	jar, err := cookiejar.New(nil)
+	if err != nil {
+		t.Fatalf("cookiejar: %v", err)
+	}
+	return &http.Client{Jar: jar, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 }
 
 func newBench(t *testing.T) *bench {
 	t.Helper()
 	b := &bench{t: t, verifier: &fakeVerifier{disclosed: map[string]openid4vpverifier.Presentation{}}, store: newMemoryStore(), now: time.Now()}
 	mux := http.NewServeMux()
-	b.server = httptest.NewServer(mux)
+	b.server = httptest.NewServer(browserbind.Middleware(mux))
+	b.browser = newBrowser(t)
 	t.Cleanup(b.server.Close)
 	b.svc = newService(b.store, b.verifier, []byte("subject-secret"), Config{
 		PublicURL:  b.server.URL,
@@ -174,7 +189,7 @@ func newBench(t *testing.T) *bench {
 		Clients:    []Client{{ID: ClientID, Secret: testClientSecret, RedirectURI: testRedirectURI}},
 	}, func() time.Time { return b.now })
 	NewHandler(b.svc).Register(mux)
-	b.client = signingprovider.NewClient()
+	b.client = signingprovider.NewClient(safehttp.Policy{AllowInsecureHTTP: true}, "")
 	return b
 }
 
@@ -187,8 +202,7 @@ func (b *bench) authorize(params signingprovider.AuthorizeParams) *url.URL {
 
 func (b *bench) get(rawURL string) *url.URL {
 	b.t.Helper()
-	noFollow := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	resp, err := noFollow.Get(rawURL)
+	resp, err := b.browser.Get(rawURL)
 	if err != nil {
 		b.t.Fatalf("GET authorize: %v", err)
 	}
@@ -215,7 +229,7 @@ func (b *bench) pageID(page *url.URL) string {
 // view reads the authorization as its page does.
 func (b *bench) view(id string) AuthorizationView {
 	b.t.Helper()
-	resp, err := http.Get(b.svc.BaseURL() + "/authorizations/" + id)
+	resp, err := b.browser.Get(b.svc.BaseURL() + "/authorizations/" + id)
 	if err != nil {
 		b.t.Fatalf("GET authorization: %v", err)
 	}
@@ -412,7 +426,7 @@ func TestAuthorizeAnswersAPageWithTheAuthorizationID(t *testing.T) {
 			t.Fatalf("new request: %v", err)
 		}
 		req.Header.Set(headerAccept, mediaTypeJSON)
-		resp, err := http.DefaultClient.Do(req)
+		resp, err := b.browser.Do(req)
 		if err != nil {
 			t.Fatalf("GET authorize: %v", err)
 		}
@@ -511,9 +525,14 @@ func TestADisclosureWithoutABirthDateIsRefused(t *testing.T) {
 func TestCancelDeniesAPendingAuthorization(t *testing.T) {
 	b := newBench(t)
 	id := b.pageID(b.authorize(serviceParams(newPKCE(t))))
-	v, err := b.svc.Cancel(id)
+	resp, err := b.browser.Post(b.svc.BaseURL()+"/authorizations/"+id+"/cancel", "", nil)
 	if err != nil {
 		t.Fatalf("cancel: %v", err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	var v AuthorizationView
+	if err := json.NewDecoder(resp.Body).Decode(&v); err != nil {
+		t.Fatalf("decode cancelled authorization: %v", err)
 	}
 	if v.Status != StatusDenied || v.Reason != ReasonCancelled || !strings.Contains(v.RedirectURL, "error="+errAccessDenied) {
 		t.Fatalf("cancelled view = %+v, want denied with an access_denied callback", v)
@@ -525,12 +544,87 @@ func TestCancelDeniesAPendingAuthorization(t *testing.T) {
 	}
 }
 
+// The id alone, from a log or a shared screen, is not enough.
+func TestAnAuthorizationWorksOnlyInTheBrowserThatStartedIt(t *testing.T) {
+	b := newBench(t)
+	id := b.pageID(b.authorize(serviceParams(newPKCE(t))))
+	b.disclose(id, passport("Jan", "Jansen", "1980-01-02"))
+
+	other, page := newBrowser(t), b.svc.BaseURL()+"/authorizations/"+id
+	read, err := other.Get(page)
+	if err != nil {
+		t.Fatalf("GET authorization: %v", err)
+	}
+	_ = read.Body.Close()
+	cancel, err := other.Post(page+"/cancel", "", nil)
+	if err != nil {
+		t.Fatalf("POST cancel: %v", err)
+	}
+	_ = cancel.Body.Close()
+	if read.StatusCode != http.StatusNotFound || cancel.StatusCode != http.StatusNotFound {
+		t.Errorf("another browser got %d and %d, want 404", read.StatusCode, cancel.StatusCode)
+	}
+	if v := b.view(id); v.Status != StatusApproved {
+		t.Errorf("status = %q, want it approved in its own browser", v.Status)
+	}
+}
+
+// The signing page may be framed by a customer's site, where no cookie comes back.
+func TestAnAuthorizationNeedsNoCookieFromAPageThatSendsItsKey(t *testing.T) {
+	b := newBench(t)
+	b.browser.Jar = nil
+	send := func(method, target, key string, out any) int {
+		t.Helper()
+		req, err := http.NewRequestWithContext(t.Context(), method, target, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Accept", "application/json")
+		req.Header.Set(browserbind.KeyHeader, key)
+		resp, err := b.browser.Do(req)
+		if err != nil {
+			t.Fatalf("%s %s: %v", method, target, err)
+		}
+		defer func() { _ = resp.Body.Close() }()
+		if err := json.NewDecoder(resp.Body).Decode(out); err != nil {
+			t.Fatalf("decode: %v", err)
+		}
+		return resp.StatusCode
+	}
+	const own, another = "browser-key-0123456789", "another-browser-key-0123456789"
+
+	var started authorizeStarted
+	send(http.MethodGet, b.client.AuthorizeURL(b.svc.BaseURL(), serviceParams(newPKCE(t))), own, &started)
+	page := b.svc.BaseURL() + "/authorizations/" + started.AuthorizationID
+
+	var view AuthorizationView
+	for _, key := range []string{another, ""} {
+		if code := send(http.MethodGet, page, key, &view); code != http.StatusNotFound {
+			t.Errorf("read with key %q = %d, want 404", key, code)
+		}
+		if code := send(http.MethodPost, page+"/cancel", key, &view); code != http.StatusNotFound {
+			t.Errorf("cancel with key %q = %d, want 404", key, code)
+		}
+	}
+	if code := send(http.MethodGet, page, own, &view); code != http.StatusOK || view.Status != StatusPending {
+		t.Errorf("own browser = %d %q, want it pending", code, view.Status)
+	}
+	if code := send(http.MethodPost, page+"/cancel", own, &view); code != http.StatusOK || view.Status != StatusDenied {
+		t.Errorf("own cancel = %d %q, want it denied", code, view.Status)
+	}
+}
+
 func TestAnAuthorizationExpires(t *testing.T) {
 	b := newBench(t)
 	id := b.pageID(b.authorize(serviceParams(newPKCE(t))))
 	b.now = b.now.Add(AuthorizationTTL + time.Second)
-	if _, err := b.svc.Authorization(context.Background(), id); !errors.Is(err, ErrAuthorizationNotFound) {
-		t.Fatalf("error = %v, want the authorization gone after its window", err)
+	resp, err := b.browser.Get(b.svc.BaseURL() + "/authorizations/" + id)
+	if err != nil {
+		t.Fatalf("GET authorization: %v", err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("status = %d, want the authorization gone after its window", resp.StatusCode)
 	}
 }
 
@@ -798,5 +892,22 @@ func TestSubjectKeySeparatesTheFamilies(t *testing.T) {
 	}
 	if bytes.Equal(subjectKey(secret, mrtd), subjectKey([]byte("other"), mrtd)) {
 		t.Error("the subject key must depend on the deployment's secret")
+	}
+}
+
+// An external signee's page may be framed by any site and can move on to this one.
+func TestOnlyTheAuthorizationPageMayBeFramedAnywhere(t *testing.T) {
+	h := NewHandler(nil)
+	for path, want := range map[string]string{
+		AuthorizePagePath + "abc123":   "frame-ancestors *",
+		AuthorizePagePath:              "",
+		AuthorizePagePath + "abc123/x": "",
+		"/signing/members":             "",
+	} {
+		header := http.Header{}
+		h.PageHeaders(httptest.NewRequest(http.MethodGet, path, nil), header)
+		if got := header.Get("Content-Security-Policy"); got != want {
+			t.Errorf("%s: CSP = %q, want %q", path, got, want)
+		}
 	}
 }

@@ -24,6 +24,7 @@ import type {
   ProofingFlow,
   ProofingFlowHosted,
   ProofingFlowSelection,
+  FlowChosen,
   ProofingFlowSpec,
   ProofingImage,
   ProofingAppMethod,
@@ -183,6 +184,8 @@ export const FACE_MATCH_STEP = 0.01;
 // Regula's default (regula.DefaultMatchThreshold): what a flow with no
 // threshold gets, and the lowest one recommended.
 export const FACE_MATCH_RECOMMENDED = 0.75;
+// What a selfie in the browser is held to instead (idScanFaceMatchThreshold).
+export const FACE_MATCH_ID_SCAN = 0.9;
 // The lowest threshold a flow requiring Substantial may set
 // (flow.SubstantialMinFaceMatch).
 export const SUBSTANTIAL_FACE_MATCH_FLOOR = 0.75;
@@ -471,6 +474,8 @@ export interface ProofingFlowDraft {
   assuranceLevel: Inherit<AssuranceLevel>;
   bsnPolicy: BsnPolicy;
   blackOutBsn: boolean;
+  // The printed portrait on the document photos.
+  blackOutPortrait: boolean;
   keepFacePhotos: boolean;
   // A session the checks would approve waits for a reviewer instead.
   alwaysReview: boolean;
@@ -478,6 +483,8 @@ export interface ProofingFlowDraft {
   retentionSeconds: number;
   // How long a session of the flow runs; 0 follows the org's.
   sessionTtlSeconds: number;
+  // What the maker picked themselves; undefined for a version saved without.
+  chosen?: FlowChosen;
   // Settings the service's editor does not show, carried over unchanged from
   // the version being edited.
   carried: Pick<
@@ -544,9 +551,14 @@ export function faceMatchFloor(level: Inherit<AssuranceLevel>): number {
     : FACE_MATCH_MIN;
 }
 
-// The threshold the slider shows: the draft's, else Regula's default.
+// The recommended threshold: the default of the service that matches the face.
+export function faceMatchRecommended(draft: ProofingFlowDraft): number {
+  return scansFace(draft) ? FACE_MATCH_ID_SCAN : FACE_MATCH_RECOMMENDED;
+}
+
+// The threshold a flow matches at: the draft's, else the recommended one.
 export function faceMatchValue(draft: ProofingFlowDraft): number {
-  return draft.faceMatchThreshold ?? FACE_MATCH_RECOMMENDED;
+  return draft.faceMatchThreshold ?? faceMatchRecommended(draft);
 }
 
 const faceMatchFormats = new Map<string, Intl.NumberFormat>();
@@ -719,6 +731,7 @@ export function emptyFlowDraft(): ProofingFlowDraft {
     assuranceLevel: "",
     bsnPolicy: NEW_FLOW_BSN_POLICY,
     blackOutBsn: true,
+    blackOutPortrait: true,
     keepFacePhotos: false,
     alwaysReview: false,
     retentionSeconds: FOLLOW_ORG,
@@ -787,10 +800,13 @@ export function draftFromFlow(flow: EditableFlow): ProofingFlowDraft {
     assuranceLevel: oneOf(ASSURANCE_LEVELS, flow.requiredAssuranceLevel),
     bsnPolicy: oneOf(BSN_POLICIES, flow.bsnPolicy) || UNSET_BSN_POLICY,
     blackOutBsn: flow.blurBsn ?? false,
+    // As the backend reads a flow that does not say.
+    blackOutPortrait: flow.blurPortrait ?? !flow.keepFacePhotos,
     keepFacePhotos: flow.keepFacePhotos ?? false,
     alwaysReview: flow.alwaysReview ?? false,
     retentionSeconds: flow.retentionOverrideSeconds ?? FOLLOW_ORG,
     sessionTtlSeconds: flow.sessionTtlSeconds ?? FOLLOW_ORG,
+    chosen: flow.chosen,
     carried: {
       legalBasis: flow.legalBasis,
       processingPurpose: flow.processingPurpose,
@@ -983,8 +999,10 @@ export function flowSpecFromDraft(
         : [],
     bsnPolicy: draft.bsnPolicy,
     blurBsn: draft.blackOutBsn,
+    blurPortrait: draft.blackOutPortrait,
     keepFacePhotos: draft.keepFacePhotos,
     alwaysReview: draft.alwaysReview,
+    chosen: draft.chosen,
   };
   applyDraftOverrides(spec, draft, [...requestedAttributes, ...askedSteps]);
   return spec;
@@ -2060,6 +2078,7 @@ const PROOFING_ERROR_KEYS = {
   webhook_not_found: "identityProofing.errors.webhookNotFound",
   link_started: "identityProofing.errors.linkStarted",
   session_over: "identityProofing.errors.sessionOver",
+  yivi_elsewhere: "identityProofing.errors.yiviElsewhere",
   device_active: "identityProofing.errors.deviceActive",
   app_finished: "identityProofing.errors.appFinished",
   diplomas_need_page: "identityProofing.errors.diplomasNeedPage",
@@ -2133,6 +2152,7 @@ export function hostedErrorMessage(error: unknown, t: TFunction): string {
       return t("identityProofing.errors.generic");
     case "link_started":
     case "device_active":
+    case "yivi_elsewhere":
     case "app_finished":
     case "diplomas_closed":
     case "employment_closed":
@@ -2922,6 +2942,7 @@ export function isDocumentVerdict(
 export const ZONE_FIELDS = [
   "surname",
   "given_names",
+  "surname_and_given_names",
   "document_number",
   "date_of_birth",
   "date_of_expiry",
@@ -2935,6 +2956,13 @@ export function isZoneField(
   value: string,
 ): value is (typeof ZONE_FIELDS)[number] {
   return (ZONE_FIELDS as readonly string[]).includes(value);
+}
+
+// A compared field in words; an unknown one shows its name.
+export function zoneFieldName(field: string, t: TFunction): string {
+  return isZoneField(field)
+    ? t(`identityProofing.sessions.identity.zoneFields.${field}`)
+    : field.replaceAll("_", " ");
 }
 
 export const CHECK_OUTCOMES = [

@@ -13,6 +13,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/privacybydesign/yivi-businesswallet/backend/internal/safehttp"
 )
 
 // DefaultTimeout bounds a single QTSP/OAuth HTTP call.
@@ -25,11 +27,21 @@ const maxBody = 4 << 20 // 4 MiB
 // front of it. It is safe for concurrent use.
 type Client struct {
 	http *http.Client
+	// internalIssuer is the one OAuth issuer that may be internal, and trusted
+	// the client it is called with.
+	internalIssuer string
+	trusted        *http.Client
 }
 
-// NewClient returns a Client whose requests are bounded by DefaultTimeout.
-func NewClient() *Client {
-	return &Client{http: &http.Client{Timeout: DefaultTimeout}}
+// NewClient returns a Client whose requests are bounded by DefaultTimeout and
+// held to policy, since an organization chooses its provider. internalIssuer
+// (SIGNING_OAUTH_ISSUER_INTERNAL, may be empty) is exempt.
+func NewClient(policy safehttp.Policy, internalIssuer string) *Client {
+	return &Client{
+		http:           safehttp.NewCheckedClient(policy, DefaultTimeout),
+		internalIssuer: internalIssuer,
+		trusted:        safehttp.NewTrustedClient(DefaultTimeout),
+	}
 }
 
 // Discover reads the QTSP's unauthenticated /csc/v2/info: the OAuth2 issuer to
@@ -57,6 +69,9 @@ func (c *Client) AuthorizeURL(issuer string, p AuthorizeParams) string {
 	q.Set("state", p.State)
 	q.Set("code_challenge", p.CodeChallenge)
 	q.Set("code_challenge_method", "S256")
+	if p.TravelDocument {
+		q.Set("travel_document", "true")
+	}
 	if p.Scope == ScopeCredential {
 		q.Set("credentialID", p.CredentialID)
 		q.Set("numSignatures", strconv.Itoa(p.NumSignatures))
@@ -95,7 +110,11 @@ func (c *Client) ExchangeToken(ctx context.Context, issuer, clientID, clientSecr
 		TokenType   string `json:"token_type"`
 		ExpiresIn   int    `json:"expires_in"`
 	}
-	if err := c.do(req, &out); err != nil {
+	client := c.http
+	if c.internalIssuer != "" && issuer == c.internalIssuer {
+		client = c.trusted
+	}
+	if err := do(client, req, &out); err != nil {
 		return Token{}, err
 	}
 	if out.AccessToken == "" {
@@ -178,13 +197,13 @@ func (c *Client) postJSON(ctx context.Context, endpoint, bearer string, body, ou
 	if bearer != "" {
 		req.Header.Set("Authorization", "Bearer "+bearer)
 	}
-	return c.do(req, out)
+	return do(c.http, req, out)
 }
 
 // do executes req and decodes a successful JSON response into out. Every failure
 // is mapped to a *RequestError that repeats no URL, credential, or far-side byte.
-func (c *Client) do(req *http.Request, out any) error {
-	resp, err := c.http.Do(req)
+func do(client *http.Client, req *http.Request, out any) error {
+	resp, err := client.Do(req)
 	if err != nil {
 		// net/http embeds the URL in this error; drop it entirely.
 		return &RequestError{Reason: "the signing provider could not be reached"}

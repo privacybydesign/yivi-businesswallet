@@ -26,6 +26,13 @@ import * as React from "react";
 
 const COLUMNS = 6;
 
+// The row opens the org; the pause cell's button and dialog must not.
+function isInPauseCell(target: EventTarget): boolean {
+  return (
+    target instanceof Element && target.closest("[data-pause-cell]") !== null
+  );
+}
+
 export default function AllOrganizations(): React.JSX.Element {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -125,7 +132,11 @@ export default function AllOrganizations(): React.JSX.Element {
                   filtered.map((org) => (
                     <Table.Row
                       key={org.id}
-                      onClick={() => void navigate(`/${org.slug}`)}
+                      onClick={(event) => {
+                        if (!isInPauseCell(event.target)) {
+                          void navigate(`/${org.slug}`);
+                        }
+                      }}
                       className="hover:bg-surface-3 cursor-pointer transition-colors"
                     >
                       <Table.Cell>
@@ -221,11 +232,7 @@ function ProofingPauseCell({
   const byPlatform = pause?.platformPausedAt !== undefined;
 
   return (
-    <div
-      className="flex flex-wrap items-center gap-2"
-      // The row opens the org; this cell's button must not.
-      onClick={(event) => event.stopPropagation()}
-    >
+    <div className="flex flex-wrap items-center gap-2" data-pause-cell>
       {byPlatform ? (
         <Tag tone="amber">
           {pause?.platformPausedBy

@@ -1,11 +1,18 @@
 import { z } from "zod";
 import { request } from "./http";
+import { browserKey } from "../lib/browser-key";
 import { authorizePath } from "../lib/signing-authorization-start";
 
 // The built-in signing service's authorization page. A signing ceremony sends
 // the signer's browser here with an authorization id: the signer approves it in
 // the Yivi app, and the page follows the service's redirect back into the
-// ceremony. The id is the only key: there is no session and no organization.
+// ceremony. The id and the browser's key are all it needs: there is no session
+// and no organization.
+
+// Not a cookie: a customer's site may frame the signing page.
+function browserHeader(): Record<string, string> {
+  return { "X-Yivi-Browser": browserKey() };
+}
 
 export const AUTHORIZATION_STATUS = {
   pending: "pending",
@@ -72,6 +79,7 @@ export function startYiviCscAuthorization(
 ): Promise<YiviCscAuthorizationStart> {
   return request(authorizePath(authorizeUrl), {
     schema: yiviCscAuthorizationStartSchema,
+    headers: browserHeader(),
     signal,
   });
 }
@@ -87,6 +95,7 @@ export function getYiviCscAuthorization(
 ): Promise<YiviCscAuthorization> {
   return request(base(id), {
     schema: yiviCscAuthorizationSchema,
+    headers: browserHeader(),
     signal,
   });
 }
@@ -97,6 +106,7 @@ export function cancelYiviCscAuthorization(
 ): Promise<YiviCscAuthorization> {
   return request(`${base(id)}/cancel`, {
     schema: yiviCscAuthorizationSchema,
+    headers: browserHeader(),
     method: "POST",
   });
 }

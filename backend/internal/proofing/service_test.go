@@ -406,7 +406,7 @@ func (f *fakeRequests) recordOutcome(ctx context.Context, status Status, res pro
 		checked := time.Now()
 		f.stored.CheckedAt = &checked
 	}
-	f.stored.ProofedName = res.Name
+	f.stored.ProofedName, f.stored.CheckReviewReasons = res.Name, res.ReviewReasons
 	f.stored.AssuranceLevel, f.stored.EIDASLevel, f.stored.ErrorCode = res.AssuranceLevel, res.EIDASLevel, res.ErrorCode
 	if status == StatusApproved || status == StatusRejected {
 		f.stored.expectedBirthDate = ""
@@ -439,6 +439,18 @@ func (f *fakeRequests) ListDue(_ context.Context, now time.Time, _ int) ([]Reque
 	return []Request{*f.stored}, nil
 }
 
+func (f *fakeRequests) ListWithoutReviewReasons(context.Context, int) ([]Request, error) {
+	if f.stored == nil || f.stored.Status != StatusNeedsReview || f.stored.CheckReviewReasons != nil {
+		return nil, nil
+	}
+	return []Request{*f.stored}, nil
+}
+
+func (f *fakeRequests) FillReviewReasons(_ context.Context, _ Request, reasons []proofingprovider.ReviewReason) error {
+	f.stored.CheckReviewReasons = append([]proofingprovider.ReviewReason{}, reasons...)
+	return nil
+}
+
 func (f *fakeRequests) NextDeadline(_ context.Context, now time.Time) (time.Time, error) {
 	if f.stored == nil || !f.stored.stillOpen() || !now.Before(f.stored.session.ExpiresAt) {
 		return time.Time{}, nil
@@ -453,8 +465,17 @@ func (f *fakeRequests) GetBySession(_ context.Context, sessionID string) (Reques
 	return *f.stored, nil
 }
 
-func (f *fakeRequests) SetYiviTransaction(_ context.Context, _ Request, _, transactionID string) error {
-	f.stored.yiviTransactionID = transactionID
+// testBrowser is the key the test subject's browser sends.
+const testBrowser = "test-browser-key-0123456789"
+
+func (f *fakeRequests) SetYiviTransaction(_ context.Context, _ Request, _, transactionID string, browser []byte) error {
+	f.stored.yiviBrowser = browser
+	f.stored.yiviTransactions = append([]string{transactionID}, f.stored.yiviTransactions...)
+	return nil
+}
+
+func (f *fakeRequests) ClearYiviTransactions(_ context.Context, _ Request) error {
+	f.stored.yiviTransactions = nil
 	return nil
 }
 
@@ -750,10 +771,16 @@ func (f *fakeIPS) SubmitDocumentPhoto(_ context.Context, _ proofingprovider.Tena
 
 // fakeVerifier is the OpenID4VP verifier: a presentation stays pending until
 // presentation is set.
+var errUnusable = errors.New("unusable presentation")
+
 type fakeVerifier struct {
 	started      int
 	presentation *openid4vpverifier.Presentation
-	polled       []string
+	// finished is the one transaction presentation answers; empty for any.
+	finished string
+	// failed is the one transaction that cannot be used.
+	failed string
+	polled []string
 	// claims are each start's extra claims, requests each start.
 	claims   [][]string
 	requests []openid4vpverifier.ProofingRequest
@@ -768,7 +795,10 @@ func (f *fakeVerifier) StartProofing(_ context.Context, req openid4vpverifier.Pr
 
 func (f *fakeVerifier) Result(_ context.Context, transactionID string) (openid4vpverifier.Presentation, error) {
 	f.polled = append(f.polled, transactionID)
-	if f.presentation == nil {
+	if transactionID == f.failed {
+		return openid4vpverifier.Presentation{}, errUnusable
+	}
+	if f.presentation == nil || (f.finished != "" && f.finished != transactionID) {
 		return openid4vpverifier.Presentation{}, openid4vpverifier.ErrPending
 	}
 	return *f.presentation, nil
@@ -816,8 +846,8 @@ func testFlow(id, name string, steps []string, selfieLocation string) proofingpr
 		attributes = []string{attributeDocument}
 	}
 	return proofingprovider.Flow{
-		FlowSpec: proofingprovider.FlowSpec{Name: name, Steps: steps, SelfieLocation: selfieLocation, RequestedAttributes: attributes},
-		ID:       id, Version: 1, Active: true,
+		Name: name, Steps: steps, SelfieLocation: selfieLocation, RequestedAttributes: attributes,
+		ID: id, Version: 1, Active: true,
 	}
 }
 
@@ -1070,6 +1100,21 @@ func TestUndecidedEndExpiresRequest(t *testing.T) {
 				t.Errorf("ended = %d, sessions = %d; want the end recorded once and no new session", f.requests.ended, len(f.ips.sessions))
 			}
 		})
+	}
+}
+
+// Why the engine sent a check to review shows while it waits, not after.
+func TestCheckReviewReasonsShownWhileInReview(t *testing.T) {
+	f := newFixture()
+	f.send(t)
+	f.ips.result = proofingprovider.Result{Status: proofingprovider.StatusNeedsReview, ReviewReasons: []proofingprovider.ReviewReason{{Code: "document_zones_mismatch", Fields: []string{"surname"}}}}
+	req := f.reconcile(t)
+	if got := newRequestResponse(req, time.Now()).CheckReviewReasons; len(got) != 1 || got[0].Code != "document_zones_mismatch" || !slices.Equal(got[0].Fields, []string{"surname"}) {
+		t.Errorf("in review: reasons %+v, want the engine's", got)
+	}
+	req.Status = StatusApproved
+	if got := newRequestResponse(req, time.Now()).CheckReviewReasons; got != nil {
+		t.Errorf("approved: reasons %+v, want none", got)
 	}
 }
 
@@ -1863,10 +1908,10 @@ func TestYiviAgeCheckAsksAgeClaim(t *testing.T) {
 	f := newFixture()
 	sent := f.sendYivi(t)
 	f.ips.flowVersions = []proofingprovider.Flow{{
-		FlowSpec: proofingprovider.FlowSpec{RequestedAttributes: []string{attributeDocument, attributeAgeOver}, AgeOver: 18},
-		ID:       sent.Request.FlowID, Version: sent.Request.FlowVersion, Active: true,
+		RequestedAttributes: []string{attributeDocument, attributeAgeOver}, AgeOver: 18,
+		ID: sent.Request.FlowID, Version: sent.Request.FlowVersion, Active: true,
 	}}
-	if _, err := f.svc.StartYivi(context.Background(), testOrg.ID, sent.Request.ID, nil); err != nil {
+	if _, err := f.svc.StartYivi(context.Background(), testOrg.ID, sent.Request.ID, nil, testBrowser); err != nil {
 		t.Fatalf("StartYivi: %v", err)
 	}
 	if got := f.verifier.claims[len(f.verifier.claims)-1]; !slices.Equal(got, []string{"over18"}) {
@@ -1889,10 +1934,10 @@ func TestYiviChipCheckAsksActiveAuthentication(t *testing.T) {
 		f := newFixture()
 		sent := f.sendYivi(t)
 		f.ips.flowVersions = []proofingprovider.Flow{{
-			FlowSpec: proofingprovider.FlowSpec{RequestedAttributes: tc.attrs, RequiredChecks: tc.checks},
-			ID:       sent.Request.FlowID, Version: sent.Request.FlowVersion, Active: true,
+			RequestedAttributes: tc.attrs, RequiredChecks: tc.checks,
+			ID: sent.Request.FlowID, Version: sent.Request.FlowVersion, Active: true,
 		}}
-		if _, err := f.svc.StartYivi(context.Background(), testOrg.ID, sent.Request.ID, nil); err != nil {
+		if _, err := f.svc.StartYivi(context.Background(), testOrg.ID, sent.Request.ID, nil, testBrowser); err != nil {
 			t.Fatalf("%s: StartYivi: %v", name, err)
 		}
 		if got := f.verifier.claims[len(f.verifier.claims)-1]; !slices.Equal(got, tc.want) {
@@ -1908,7 +1953,7 @@ func TestAlwaysReviewed(t *testing.T) {
 	sent := f.sendYivi(t)
 	req := sent.Request
 	req.Status = StatusNeedsReview
-	pinned := proofingprovider.Flow{FlowSpec: proofingprovider.FlowSpec{AlwaysReview: true}, ID: req.FlowID, Version: req.FlowVersion}
+	pinned := proofingprovider.Flow{AlwaysReview: true, ID: req.FlowID, Version: req.FlowVersion}
 	later := proofingprovider.Flow{ID: req.FlowID, Version: req.FlowVersion + 1, Active: true}
 	laterReviews := proofingprovider.Flow{FlowSpec: pinned.FlowSpec, ID: req.FlowID, Version: req.FlowVersion + 2}
 	for name, tc := range map[string]struct {
@@ -1946,7 +1991,7 @@ func TestYiviAsksPhotoOnlyWhenKept(t *testing.T) {
 		f := newFixture()
 		sent := f.sendYivi(t)
 		f.ips.flowVersions = []proofingprovider.Flow{{FlowSpec: tc.spec, ID: sent.Request.FlowID, Version: sent.Request.FlowVersion, Active: true}}
-		if _, err := f.svc.StartYivi(context.Background(), testOrg.ID, sent.Request.ID, nil); err != nil {
+		if _, err := f.svc.StartYivi(context.Background(), testOrg.ID, sent.Request.ID, nil, testBrowser); err != nil {
 			t.Fatalf("%s: StartYivi: %v", name, err)
 		}
 		if got := f.verifier.claims[len(f.verifier.claims)-1]; !slices.Equal(got, tc.want) {
@@ -1963,7 +2008,7 @@ func TestYiviAsksBSNOnlyWhenKept(t *testing.T) {
 		sent := f.sendYivi(t)
 		spec := proofingprovider.FlowSpec{RequestedAttributes: []string{attributeDocument}, BSNPolicy: policy}
 		f.ips.flowVersions = []proofingprovider.Flow{{FlowSpec: spec, ID: sent.Request.FlowID, Version: sent.Request.FlowVersion, Active: true}}
-		if _, err := f.svc.StartYivi(context.Background(), testOrg.ID, sent.Request.ID, nil); err != nil {
+		if _, err := f.svc.StartYivi(context.Background(), testOrg.ID, sent.Request.ID, nil, testBrowser); err != nil {
 			t.Fatalf("%q: StartYivi: %v", policy, err)
 		}
 		if got := f.verifier.requests[len(f.verifier.requests)-1].BSN; got != want {
@@ -1979,18 +2024,18 @@ func TestYiviDisclosureOpenID4VP(t *testing.T) {
 	ctx := context.Background()
 	sent := f.sendYivi(t)
 
-	started, err := f.svc.StartYivi(ctx, testOrg.ID, sent.Request.ID, nil)
+	started, err := f.svc.StartYivi(ctx, testOrg.ID, sent.Request.ID, nil, testBrowser)
 	if err != nil {
 		t.Fatalf("StartYivi: %v", err)
 	}
 	if !strings.HasPrefix(started.WalletLink, "openid4vp://") || !started.ExpiresAt.Equal(f.ips.sessionExpires) {
 		t.Fatalf("started = %+v", started)
 	}
-	if f.requests.stored.yiviTransactionID != "tx-1" {
-		t.Fatalf("transaction = %q, want it kept on the request", f.requests.stored.yiviTransactionID)
+	if got := f.requests.stored.yiviTransactions; !slices.Equal(got, []string{"tx-1"}) {
+		t.Fatalf("transactions = %q, want it kept on the request", got)
 	}
 
-	if _, err := f.svc.YiviDisclosure(ctx, testOrg.ID, sent.Request.ID, nil); !errors.Is(err, ErrDisclosurePending) {
+	if _, err := f.svc.YiviDisclosure(ctx, testOrg.ID, sent.Request.ID, nil, testBrowser); !errors.Is(err, ErrDisclosurePending) {
 		t.Fatalf("before the subject finished: %v, want ErrDisclosurePending", err)
 	}
 	if len(f.ips.references) != 0 {
@@ -2001,7 +2046,7 @@ func TestYiviDisclosureOpenID4VP(t *testing.T) {
 	f.verifier.presentation = &openid4vpverifier.Presentation{ByCredential: map[string]map[string]string{
 		"idcard": {openid4vpverifier.ClaimGivenNames: "Anna", openid4vpverifier.ClaimPhoto: "cGhvdG8="},
 	}, IdentityIssuedAt: issuedAt}
-	disclosure, err := f.svc.YiviDisclosure(ctx, testOrg.ID, sent.Request.ID, nil)
+	disclosure, err := f.svc.YiviDisclosure(ctx, testOrg.ID, sent.Request.ID, nil, testBrowser)
 	if err != nil || !disclosure.OK {
 		t.Fatalf("YiviDisclosure = %+v, %v", disclosure, err)
 	}
@@ -2019,10 +2064,73 @@ func TestYiviDisclosureOpenID4VP(t *testing.T) {
 	}
 }
 
+// A page refresh starts a new transaction; the one the subject already scanned
+// still counts.
+func TestYiviRestartKeepsTheRunningDisclosure(t *testing.T) {
+	f := newFixture()
+	ctx := context.Background()
+	sent := f.sendYivi(t)
+	for range 2 {
+		if _, err := f.svc.StartYivi(ctx, testOrg.ID, sent.Request.ID, nil, testBrowser); err != nil {
+			t.Fatalf("StartYivi: %v", err)
+		}
+	}
+	f.verifier.finished = "tx-1"
+	f.verifier.presentation = &openid4vpverifier.Presentation{ByCredential: map[string]map[string]string{
+		"idcard": {openid4vpverifier.ClaimGivenNames: "Anna"},
+	}}
+
+	disclosure, err := f.svc.YiviDisclosure(ctx, testOrg.ID, sent.Request.ID, nil, testBrowser)
+	if err != nil || !disclosure.OK {
+		t.Fatalf("YiviDisclosure = %+v, %v; want the first transaction's", disclosure, err)
+	}
+	if got := f.requests.stored.yiviTransactions; len(got) != 0 {
+		t.Errorf("transactions = %q, want none kept once the disclosure was handed on", got)
+	}
+}
+
+// An unusable disclosure is reported, but no longer once a retry runs.
+func TestYiviRetryOutlivesAnUnusableDisclosure(t *testing.T) {
+	f := newFixture()
+	ctx := context.Background()
+	sent := f.sendYivi(t)
+	f.verifier.failed = "tx-1"
+	for _, want := range []error{errUnusable, ErrDisclosurePending} {
+		if _, err := f.svc.StartYivi(ctx, testOrg.ID, sent.Request.ID, nil, testBrowser); err != nil {
+			t.Fatalf("StartYivi: %v", err)
+		}
+		if _, err := f.svc.YiviDisclosure(ctx, testOrg.ID, sent.Request.ID, nil, testBrowser); !errors.Is(err, want) {
+			t.Errorf("YiviDisclosure = %v, want %v", err, want)
+		}
+	}
+}
+
+// Only the browser that started a disclosure gets its result.
+func TestYiviDisclosureRefusesAnotherBrowser(t *testing.T) {
+	f := newFixture()
+	ctx := context.Background()
+	sent := f.sendYivi(t)
+	if _, err := f.svc.StartYivi(ctx, testOrg.ID, sent.Request.ID, nil, testBrowser); err != nil {
+		t.Fatalf("StartYivi: %v", err)
+	}
+	f.verifier.presentation = &openid4vpverifier.Presentation{ByCredential: map[string]map[string]string{
+		"idcard": {openid4vpverifier.ClaimGivenNames: "Anna"},
+	}}
+	if _, err := f.svc.YiviDisclosure(ctx, testOrg.ID, sent.Request.ID, nil, "another-browser-key-0123456789"); !errors.Is(err, ErrYiviElsewhere) {
+		t.Errorf("another browser: %v, want ErrYiviElsewhere", err)
+	}
+	if len(f.ips.references) != 0 {
+		t.Error("another browser's poll handed the disclosure on")
+	}
+	if _, err := f.svc.StartYivi(ctx, testOrg.ID, sent.Request.ID, nil, ""); !errors.Is(err, ErrInvalidInput) {
+		t.Errorf("a start without a browser key: %v, want ErrInvalidInput", err)
+	}
+}
+
 func TestYiviStepsRefuseIdem(t *testing.T) {
 	f := newFixture()
 	sent := f.send(t)
-	if _, err := f.svc.StartYivi(context.Background(), testOrg.ID, sent.Request.ID, nil); !errors.Is(err, ErrWrongMethod) {
+	if _, err := f.svc.StartYivi(context.Background(), testOrg.ID, sent.Request.ID, nil, testBrowser); !errors.Is(err, ErrWrongMethod) {
 		t.Fatalf("StartYivi on an Idem request: %v, want ErrWrongMethod", err)
 	}
 	if f.verifier.started != 0 {
@@ -2195,9 +2303,15 @@ func TestHostedLinkRunsYiviApp(t *testing.T) {
 	if _, err := f.svc.StartHosted(context.Background(), token, proofingprovider.MethodYivi); err != nil {
 		t.Fatalf("StartHosted(yivi): %v", err)
 	}
-	started, err := f.svc.HostedStartYivi(context.Background(), token)
+	started, err := f.svc.HostedStartYivi(context.Background(), token, testBrowser)
 	if err != nil || started.WalletLink == "" || f.verifier.started != 1 {
 		t.Errorf("HostedStartYivi = %+v, %v; want a started presentation", started, err)
+	}
+	if _, err := f.svc.HostedYiviDisclosure(context.Background(), token, "another-browser-key-0123456789"); !errors.Is(err, ErrYiviElsewhere) {
+		t.Errorf("another browser's HostedYiviDisclosure = %v, want ErrYiviElsewhere", err)
+	}
+	if _, err := f.svc.HostedYiviDisclosure(context.Background(), token, testBrowser); !errors.Is(err, ErrDisclosurePending) {
+		t.Errorf("HostedYiviDisclosure = %v, want ErrDisclosurePending", err)
 	}
 }
 

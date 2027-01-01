@@ -17,16 +17,7 @@ import (
 func TestDeclineFromRecipientMarksOfferDeclined(t *testing.T) {
 	e := setup(t)
 	ctx := context.Background()
-	_, tmpl := rulebookTemplate(t, ctx, e, "lei")
-	rb, _ := rulebook.Get("lei")
-	result, err := e.service.Issue(ctx, e.orgID, &e.actorID, "Caesar", attestation.IssueInput{
-		TemplateID: tmpl.ID,
-		Recipient:  attestation.Recipient{Kind: attestation.RecipientOrganization, Ref: "supplier@qerds.example"},
-		Attributes: rb.Sample(),
-	})
-	if err != nil {
-		t.Fatalf("Issue: %v", err)
-	}
+	result := issueRulebookSample(t, ctx, e, "lei")
 	receiver := attestation.NewDeclineReceiver(e.store)
 	deliver := func(offerURI string) {
 		t.Helper()

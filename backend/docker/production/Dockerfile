@@ -10,7 +10,7 @@ FROM --platform=$BUILDPLATFORM node:24-alpine AS frontend
 WORKDIR /app/frontend
 
 COPY frontend/package.json frontend/package-lock.json ./
-RUN npm ci
+RUN npm ci --ignore-scripts
 
 COPY frontend/ ./
 # Same-origin deployment: the SPA calls the API via relative /api/v1 paths, so
@@ -18,7 +18,7 @@ COPY frontend/ ./
 RUN npm run build
 
 # ---------- Backend build ----------
-FROM --platform=$BUILDPLATFORM golang:1.26-alpine AS build
+FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS build
 
 WORKDIR /app
 

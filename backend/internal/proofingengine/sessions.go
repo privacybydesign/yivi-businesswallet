@@ -117,7 +117,7 @@ func (s *Server) resolveSessionFlow(ctx context.Context, sess session.Session) (
 // (flowComplianceFailure) and an achieved eIDAS level below the flow's
 // required one (sessionOutcome). A document scan (documentPhotoOutcome)
 // rejects with errCodeDocNotAuthentic for a document judged fake,
-// errCodeDocFieldsInvalid for a field that failed its check and
+// errCodeDocFieldsInvalid for a failed field without a name and
 // errCodeDocMismatch for a document other than the one the session read, and
 // errCodeDocScanFailed for a scan that used up its attempts (FailDocumentScan).
 const (

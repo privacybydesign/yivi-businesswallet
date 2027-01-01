@@ -77,7 +77,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	// The wallet must trust this root: with checked-in certificates it is
+	// The wallet must trust this root: with generated certificates it is
 	// already in OPENID4VP_VERIFIER_TRUST_CHAIN; with an ephemeral one the
 	// operator pastes it from this log.
 	fmt.Printf("dev verifier client_id: %s\nroot certificate (OPENID4VP_VERIFIER_TRUST_CHAIN):\n%s", identity.ClientID(), identity.RootPEM())

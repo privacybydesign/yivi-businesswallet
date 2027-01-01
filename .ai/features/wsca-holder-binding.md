@@ -214,7 +214,10 @@ rotate.
 - `ATTESTATION_HOLDER_WSCA_KEYSTORE_DIR` — parent dir for per-org walletmobile
   keystores (a persistent volume in prod).
 - `ATTESTATION_HOLDER_WSCA_INSECURE` — trust the wallet-provider dev TLS cert
-  (local/staging only).
+  (local only: refused outside `DEV_MODE`).
+
+Outside `DEV_MODE` the backend refuses to start with `ATTESTATION_HOLDER=irmago` and no
+`ATTESTATION_HOLDER_WSCA_URL`: the org keys would lie unprotected in the database.
 
 ## Build tag + dependency isolation
 
@@ -235,7 +238,7 @@ nowhere. A `-tags wsca` build gets it through a **Go workspace** (`go.work`, git
 ignored, per-developer paths) that `use`s a local wallet-provider clone:
 
 ```
-go 1.26.4
+go 1.27.5
 use .
 use /path/to/wallet-provider
 ```

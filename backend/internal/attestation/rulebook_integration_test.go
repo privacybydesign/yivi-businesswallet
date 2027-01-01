@@ -96,14 +96,11 @@ func TestIssueRulebookAttestationKeepsNestedClaims(t *testing.T) {
 	}
 }
 
-// TestIssuedToOrganizationClaimedOnceRedeemed: the issuer's ledger shows an offer
-// to another organization as offered until that organization's wallet redeems it.
-func TestIssuedToOrganizationClaimedOnceRedeemed(t *testing.T) {
-	e := setup(t)
-	ctx := context.Background()
-	_, tmpl := rulebookTemplate(t, ctx, e, "vat-id")
-	rb, _ := rulebook.Get("vat-id")
-
+// issueRulebookSample offers a rulebook's sample credential to the supplier's wallet.
+func issueRulebookSample(t *testing.T, ctx context.Context, e env, id string) attestation.IssueResult {
+	t.Helper()
+	_, tmpl := rulebookTemplate(t, ctx, e, id)
+	rb, _ := rulebook.Get(id)
 	result, err := e.service.Issue(ctx, e.orgID, &e.actorID, "Caesar", attestation.IssueInput{
 		TemplateID: tmpl.ID,
 		Recipient:  attestation.Recipient{Kind: attestation.RecipientOrganization, Ref: "supplier@qerds.example"},
@@ -112,6 +109,15 @@ func TestIssuedToOrganizationClaimedOnceRedeemed(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Issue: %v", err)
 	}
+	return result
+}
+
+// TestIssuedToOrganizationClaimedOnceRedeemed: the issuer's ledger shows an offer
+// to another organization as offered until that organization's wallet redeems it.
+func TestIssuedToOrganizationClaimedOnceRedeemed(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	result := issueRulebookSample(t, ctx, e, "vat-id")
 	statusOf := func() string {
 		t.Helper()
 		list, err := e.service.ListIssued(ctx, e.orgID)

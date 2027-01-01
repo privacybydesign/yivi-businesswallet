@@ -369,7 +369,7 @@ tags:
       | `DOCUMENT_COUNTRY_NOT_ACCEPTED` | the flow does not accept documents of this country |
       | `DOC_EXPIRED` | the document is past its expiry date |
       | `DOC_NOT_AUTHENTIC` | the document scan judged the document fake |
-      | `DOC_FIELDS_INVALID` | a field on the photographed document failed its check |
+      | `DOC_FIELDS_INVALID` | a field failed its check on a photographed document and the scan did not say which |
       | `DOCUMENT_SCAN_FAILED` | the document could not be photographed within the allowed attempts |
       | `DOC_TAMPERED` | the chip's data does not match its signature |
       | `CHIP_CLONE_DETECTED` | the chip is a copy |
@@ -1171,9 +1171,9 @@ paths:
                 description: Response payload; shape depends on the endpoint.
         '400':
           $ref: '#/components/responses/BadRequest'
-  /api/v1/auth/session/{id}/claim:
+  /api/v1/auth/session/{sessionToken}/claim:
     parameters:
-      - name: id
+      - name: sessionToken
         in: path
         required: true
         schema:
@@ -1201,9 +1201,9 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '404':
           $ref: '#/components/responses/NotFound'
-  /api/v1/auth/session/{id}/status:
+  /api/v1/auth/session/{sessionToken}/status:
     parameters:
-      - name: id
+      - name: sessionToken
         in: path
         required: true
         schema:
@@ -3778,6 +3778,8 @@ paths:
                     type: string
         '400':
           $ref: '#/components/responses/BadRequest'
+        '429':
+          description: Too many presentations started from this address (`rate_limited`); `Retry-After` says when to try again.
         '502':
           description: The request_uri could not be fetched.
           content:
@@ -6111,7 +6113,7 @@ paths:
         `document_photo` step; anything else is refused),
         `requestedAttributes`, `attributeReasons`, `acceptedDocumentTypes`, `acceptedIssuingCountries`,
         `requiredChecks`, `checkThresholds`, `requiredAssuranceLevel`, `bsnPolicy`, `keepFacePhotos`,
-        `blurBsn`, `retentionOverrideSeconds`, `sessionTtlSeconds` and `alwaysReview` (a session the checks would approve
+        `blurBsn`, `blurPortrait`, `retentionOverrideSeconds`, `sessionTtlSeconds` and `alwaysReview` (a session the checks would approve
         goes to `needs_review` instead; a rejection stays one). Face capture is always set to the app (`selfieLocation` is
         overwritten). An empty `name` or `steps`, an unknown `faceProvider`, any choice the wallet's flow wizard does not offer (see `POST /proofing/flows`), or a missing `attributeReasons` entry, is 400
         `invalid_input`. The proofing engine validates the combination (including `regula` on a
@@ -7116,6 +7118,13 @@ paths:
         schema:
           type: string
         description: Request id, the UUID or the `ps_…` id the API and webhooks show.
+      - name: X-Yivi-Browser
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 20
+        description: The page's own random key. The disclosure belongs to the browser that started it; another one is refused (`yivi_elsewhere`).
     post:
       tags: [identity-proofing-internal]
       summary: Start an on-screen request's Yivi disclosure
@@ -7149,7 +7158,7 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          description: The request does not run in the Yivi app (`wrong_method`), or its session has ended (`session_over`).
+          description: The request does not run in the Yivi app (`wrong_method`), or its session has ended (`session_over`), or another browser runs its disclosure (`yivi_elsewhere`).
           content:
             application/json:
               schema:
@@ -7168,6 +7177,13 @@ paths:
         schema:
           type: string
         description: Request id, the UUID or the `ps_…` id the API and webhooks show.
+      - name: X-Yivi-Browser
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 20
+        description: The page's own random key. The disclosure belongs to the browser that started it; another one is refused (`yivi_elsewhere`).
     get:
       tags: [identity-proofing-internal]
       summary: Redeem an on-screen request's Yivi disclosure
@@ -7221,7 +7237,7 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          description: The request does not run in the Yivi app (`wrong_method`), or its session has ended (`session_over`). A disclosure finished before the flow's document photo answers 200 with `waitsForDocumentScan`, and is decided as the scan finishes.
+          description: The request does not run in the Yivi app (`wrong_method`), or its session has ended (`session_over`), or another browser runs its disclosure (`yivi_elsewhere`). A disclosure finished before the flow's document photo answers 200 with `waitsForDocumentScan`, and is decided as the scan finishes.
           content:
             application/json:
               schema:
@@ -8297,6 +8313,7 @@ paths:
                         expiryDate: "2031-05-02"
                         passiveAuth: valid
                         activeAuth: valid
+                        faceMatched: true
                         faceMatch: 0.97
                         liveness: passed
                     photo:
@@ -9528,7 +9545,7 @@ paths:
                   value:
                     - id: 5e4d3c2b-1a09-4f8e-8d7c-6b5a49382716
                       name: Production backend
-                      prefix: yp_live_3kq7
+                      prefix: yp_live_EXAM
                       scopes: [sessions:write, sessions:read, results:read, flows:read, flows:write, settings:read, settings:write, webhooks:write, reviews:read, reviews:write]
                       createdByName: Sam de Vries
                       createdAt: "2026-09-01T10:05:00Z"
@@ -9577,10 +9594,10 @@ paths:
                   value:
                     id: 5e4d3c2b-1a09-4f8e-8d7c-6b5a49382716
                     name: Production backend
-                    prefix: yp_live_3kq7
+                    prefix: yp_live_EXAM
                     scopes: [sessions:write, sessions:read, results:read, flows:read, flows:write, settings:read, settings:write, webhooks:write, reviews:read, reviews:write]
                     createdAt: "2026-09-01T10:05:00Z"
-                    secret: yp_live_3kq7Vb9xR2mT8nW4cZ6hJ1pL5sD0fG7a
+                    secret: yp_live_EXAMPLE_NOT_A_REAL_KEY
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -9622,7 +9639,7 @@ paths:
                   value:
                     id: 5e4d3c2b-1a09-4f8e-8d7c-6b5a49382716
                     name: Production backend
-                    prefix: yp_live_3kq7
+                    prefix: yp_live_EXAM
                     scopes: [sessions:write, sessions:read, results:read, flows:read, flows:write, settings:read, settings:write, webhooks:write, reviews:read, reviews:write]
                     createdAt: "2026-09-01T10:05:00Z"
                     lastUsedAt: "2026-10-02T09:30:00Z"
@@ -9719,7 +9736,7 @@ paths:
                     configured: true
                     url: https://portal.acme.example/hooks/yivi
                     events: [session.verified, session.failed, session.review_opened, session.expired]
-                    secretLast4: x9Qa
+                    secretLast4: CRET
                     health:
                       state: delivering
                       lastStatusCode: 200
@@ -9792,14 +9809,14 @@ paths:
                     configured: true
                     url: https://portal.acme.example/hooks/yivi
                     events: [session.verified, session.failed, session.review_opened, session.expired]
-                    secretLast4: x9Qa
+                    secretLast4: CRET
                     health:
                       state: delivering
                       lastStatusCode: 200
                       pendingRetries: 0
                     availableEvents: [session.created, session.started, session.handover, session.verified, session.failed, session.review_opened, session.expired, session.cancelled, session.purged, session.diploma_added, session.address_added, session.address_reviewed, session.employment_added, session.step_reviewed]
                     maxAttempts: 8
-                    secret: whsec_4tY8mK2qN6vB1xC9zR3wP7sL5dF0gH8jA2eU6iO4x9Qa
+                    secret: whsec_EXAMPLE_NOT_A_REAL_SECRET
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -12730,6 +12747,13 @@ paths:
         schema:
           type: string
         description: Opaque hosted-link token from the `hostedUrl` of a hosted proofing session.
+      - name: X-Yivi-Browser
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 20
+        description: The page's own random key. The disclosure belongs to the browser that started it; another one is refused (`yivi_elsewhere`).
     post:
       tags: [identity-proofing-internal]
       summary: Start the Yivi disclosure of a hosted link
@@ -12749,6 +12773,8 @@ paths:
                   value:
                     walletLink: openid4vp://?client_id=verifier.example.nl&request_uri=https%3A%2F%2Fverifier.example.nl%2Fr%2F8f3k
                     expiresAt: "2026-10-02T09:40:00Z"
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '403':
           $ref: '#/components/responses/ProofingForbidden'
         '404':
@@ -12756,7 +12782,7 @@ paths:
         '429':
           $ref: '#/components/responses/HostedTooManyRequests'
         '409':
-          description: The link does not run in the Yivi app (`wrong_method`) or its session has ended (`session_over`).
+          description: The link does not run in the Yivi app (`wrong_method`) or its session has ended (`session_over`), or another browser runs its disclosure (`yivi_elsewhere`).
           content:
             application/json:
               schema:
@@ -12769,6 +12795,13 @@ paths:
         schema:
           type: string
         description: Opaque hosted-link token from the `hostedUrl` of a hosted proofing session.
+      - name: X-Yivi-Browser
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 20
+        description: The page's own random key. The disclosure belongs to the browser that started it; another one is refused (`yivi_elsewhere`).
     get:
       tags: [identity-proofing-internal]
       summary: Poll the Yivi disclosure of a hosted link
@@ -12788,6 +12821,8 @@ paths:
                   value:
                     done: true
                     ok: true
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '403':
           $ref: '#/components/responses/ProofingForbidden'
         '404':
@@ -12801,7 +12836,7 @@ paths:
         '429':
           $ref: '#/components/responses/HostedTooManyRequests'
         '409':
-          description: The link does not run in the Yivi app (`wrong_method`), or its session has ended (`session_over`). A disclosure finished before the flow's document photo answers 200 with `waitsForDocumentScan`, and is decided as the scan finishes.
+          description: The link does not run in the Yivi app (`wrong_method`), or its session has ended (`session_over`), or another browser runs its disclosure (`yivi_elsewhere`). A disclosure finished before the flow's document photo answers 200 with `waitsForDocumentScan`, and is decided as the scan finishes.
           content:
             application/json:
               schema:
@@ -12939,9 +12974,9 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-  /api/v1/document-scans/{id}:
+  /api/v1/document-scans/{scanToken}:
     parameters:
-      - name: id
+      - name: scanToken
         in: path
         required: true
         schema:
@@ -12974,9 +13009,9 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-  /api/v1/document-scans/{id}/photos:
+  /api/v1/document-scans/{scanToken}/photos:
     parameters:
-      - name: id
+      - name: scanToken
         in: path
         required: true
         schema:
@@ -14026,8 +14061,8 @@ paths:
         `bsn` for a flow that keeps it, and `ageOver` in place of the birth date
         for a flow that requests `age_over`), and `evidence` (`type` `emrtd`, `yivi_disclosure`, `reference_photo` or `document_photo`, the
         document's type (`documentType`, `documentKind`), issuing state and expiry, `passiveAuth` and `activeAuth`
-        `valid`/`invalid`/`not_performed`, `faceMatch`, `liveness`, and `documentCheck` for a
-        photographed document). For an approved session
+        `valid`/`invalid`/`not_performed`, `faceMatched`, `faceMatch` (the score, for a flow that
+        requests `biometrics`), `liveness`, and `documentCheck` for a photographed document). For an approved session
         also the document's images the engine still holds, each `{mimeType, data}` with `data`
         base64: `photo` (the portrait), `documentImage` and `documentImageBack` (the photos of
         its front and back), and `selfie` (the live face) for a flow that keeps the face photos
@@ -14101,6 +14136,7 @@ paths:
                         expiryDate: "2031-05-02"
                         passiveAuth: valid
                         activeAuth: valid
+                        faceMatched: true
                         faceMatch: 0.97
                         liveness: passed
                     diplomas:
@@ -14158,6 +14194,7 @@ paths:
                         expiryDate: "2029-11-20"
                         passiveAuth: valid
                         activeAuth: valid
+                        faceMatched: false
                         faceMatch: 0.21
                         liveness: passed
         '401':
@@ -15342,7 +15379,7 @@ paths:
         '403':
           $ref: '#/components/responses/Forbidden'
         '409':
-          description: No credential linked, already signed, not your turn, or a signature is in progress.
+          description: No credential linked, or one that names someone else (`credential_mismatch`), already signed, not your turn, or a signature is in progress.
   /api/v1/orgs/{slug}/signing/requests/{id}/decline:
     parameters:
       - name: slug
@@ -17102,6 +17139,14 @@ paths:
         `redirectUrl` is then `redirect_uri` carrying the error.
       security: []
       parameters:
+        - name: X-Yivi-Browser
+          in: header
+          schema:
+            type: string
+            minLength: 20
+          description: >-
+            A page's own random key, which ties the authorization to its browser. Without it
+            the browser gets a cookie for that, which does not work in another site's frame.
         - name: response_type
           in: query
           required: true
@@ -17161,6 +17206,13 @@ paths:
           schema:
             type: string
           description: A short name for what is signed, shown to the signer.
+        - name: travel_document
+          in: query
+          schema:
+            type: boolean
+          description: >-
+            For `scope=service`: `true` leaves out the registered personal data (BRP), so
+            the signer identifies with a passport, identity card or residence permit.
       responses:
         '302':
           description: To the authorization page, or to `redirect_uri` with an OAuth error.
@@ -17357,23 +17409,31 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/YiviCscError'
-  /api/v1/yivi-csc/authorizations/{id}:
+  /api/v1/yivi-csc/authorizations/{authorizationToken}:
     parameters:
-      - name: id
+      - name: authorizationToken
         in: path
         required: true
         schema:
           type: string
         description: The authorization's id, from the page the browser was redirected to.
+      - name: X-Yivi-Browser
+        in: header
+        schema:
+          type: string
+          minLength: 20
+        description: >-
+          The page's own random key, when it started the authorization with one. Without it
+          the browser's cookie is checked.
     get:
       tags: [yivi-csc]
       summary: Read an authorization (the authorization page)
       description: >-
         What the authorization page shows, and its poll: `status` (`pending`, `approved`,
         `denied`), `purpose` (`link` or `sign`), the `walletLink` for the Yivi app while
-        pending, and once settled the `redirectUrl` the browser goes on to. Unauthenticated:
-        the unguessable id is the signer's whole authorization. 404 once it has expired
-        (five minutes).
+        pending, and once settled the `redirectUrl` the browser goes on to. No login:
+        the unguessable id works only in the browser that started the authorization. 404 in
+        any other, and once it has expired (five minutes).
       security: []
       responses:
         '200':
@@ -17384,14 +17444,22 @@ paths:
                 $ref: '#/components/schemas/YiviCscAuthorization'
         '404':
           $ref: '#/components/responses/NotFound'
-  /api/v1/yivi-csc/authorizations/{id}/cancel:
+  /api/v1/yivi-csc/authorizations/{authorizationToken}/cancel:
     parameters:
-      - name: id
+      - name: authorizationToken
         in: path
         required: true
         schema:
           type: string
         description: The authorization's id.
+      - name: X-Yivi-Browser
+        in: header
+        schema:
+          type: string
+          minLength: 20
+        description: >-
+          The page's own random key, when it started the authorization with one. Without it
+          the browser's cookie is checked.
     post:
       tags: [yivi-csc]
       summary: Cancel an authorization (the authorization page)
@@ -17622,9 +17690,9 @@ components:
           type: string
           enum: [mrtd, brp]
           description: >-
-            For `sign`: where the signer's certificate got its name, which is what they
-            must disclose again: a passport, identity card or residence permit (`mrtd`)
-            or the registered personal data (`brp`).
+            What the signer must disclose: a passport, identity card or residence permit
+            (`mrtd`) or the registered personal data (`brp`). For `sign` it is where their
+            certificate got its name; for `link` it is absent when they may choose.
         walletLink:
           type: string
           description: The OpenID4VP request for the Yivi app; only while pending.
@@ -18170,8 +18238,14 @@ components:
                 type: number
                 nullable: true
                 description: >-
-                  The face match score, 0 to 1, for a flow that checks the face; absent
-                  otherwise, null when no face was matched.
+                  The face match score, 0 to 1, for a flow that checks the face and requests
+                  `biometrics`; absent otherwise, null when no face was matched.
+              faceMatched:
+                type: boolean
+                nullable: true
+                description: >-
+                  Whether the face matched, for a flow that checks the face; absent otherwise,
+                  null when no face was matched.
               liveness:
                 type: string
                 nullable: true
@@ -18183,8 +18257,9 @@ components:
                 description: >-
                   The document scan's result, for a flow that photographs the document
                   (`document_photo`); absent otherwise, null when there is none. A `fake`
-                  document, or `fields` `invalid`, rejected the session; `doubtful`, or `zones`
-                  `invalid`, sent it to review.
+                  document rejected the session, as did `fields` `invalid` with no field named in
+                  `fieldsInvalid`; `doubtful`, `zones` `invalid`, or `fields` `invalid` otherwise
+                  sent it to review.
                 properties:
                   verdict:
                     type: string
@@ -18209,6 +18284,14 @@ components:
                       With `zones` `invalid`, the names of the fields whose MRZ and printed text
                       read differently, such as `surname`, `given_names`, `document_number` or
                       `date_of_birth`. Only the names, never what was read. Absent otherwise.
+                  fieldsInvalid:
+                    type: array
+                    items:
+                      type: string
+                    example: [date_of_birth]
+                    description: >-
+                      With `fields` `invalid`, the names of the invalid fields. Only the names,
+                      never what was read. Absent when the scan service named none.
                 required: [verdict, fields, zones]
             required: [type]
         diplomas:
@@ -18842,6 +18925,11 @@ components:
           type: boolean
           default: false
           description: Optional. `true` covers the BSN on a document photo.
+        blurPortrait:
+          type: boolean
+          description: >-
+            Optional. `true` covers the printed portrait on a document photo, `false` shows it.
+            Left out, it is covered unless `keepFacePhotos` is `true`.
         retentionOverrideSeconds:
           type: integer
           minimum: 0
@@ -18878,6 +18966,25 @@ components:
           description: >-
             Optional. `true` sends a session the checks would approve to `needs_review`
             instead. A rejection stays a rejection.
+        chosen:
+          type: object
+          description: >-
+            Optional. What the flow's maker picked in the editor themselves, next to what the
+            level and the items bring. Only the editor reads it; it changes no step or check.
+          properties:
+            details:
+              type: boolean
+              description: The name and document details were picked.
+            holder:
+              type: boolean
+              description: The face check of the document's holder was picked.
+            documentMethod:
+              type: string
+              enum: ['', chip, photo, both, none]
+              description: How the person shows their document; empty when nobody picked.
+            chipAuthentication:
+              type: boolean
+              description: The chip's copy check was picked.
       required: [name]
     ProofingFlow:
       description: >-
@@ -19521,6 +19628,37 @@ components:
         flowAlwaysReview:
           type: boolean
           description: Set on a request in `needs_review` whose flow version sends every session to review. Absent otherwise.
+        checkReviewReasons:
+          type: array
+          readOnly: true
+          description: >-
+            Every reason the identity check waits for a reviewer, on a request in `needs_review`,
+            the check's doubts before the flow's own rule. Absent otherwise, and when none is known.
+          items:
+            type: object
+            required: [code]
+            properties:
+              code:
+                type: string
+                enum: [document_doubtful, document_unchecked, document_fields_invalid, document_zones_mismatch, document_holder_unread, personal_data_mismatch, flow_always_review]
+                description: >-
+                  The scan's score is too low to approve the document, the scan could not tell or
+                  ran no authenticity check, the scan found `fields` invalid, the MRZ and the
+                  printed text read differently,
+                  `fields` could not be compared with `comparedWith`, `fields` differ from
+                  `comparedWith`, or the flow sends every session to review.
+              fields:
+                type: array
+                items:
+                  type: string
+                description: The fields it is about (`surname`, `date_of_birth`, …), never their values.
+              comparedWith:
+                type: string
+                enum: [personal_data, document]
+                description: The registered personal data (BRP), or the document shared from the Yivi app.
+              score:
+                type: number
+                description: The document scan's score, 0 to 1.
         documentScan:
           type: string
           enum: [pending, done]
@@ -19966,7 +20104,7 @@ components:
     ProofingAdminResult:
       description: >-
         The API's result plus the sender's reference photo and, in the wallet only, the document
-        zones that read differently (`zoneDiffs`). Through the public review route the photos
+        fields that read differently or are invalid (`zoneDiffs`). Through the public review route the photos
         come only while the session is in review.
       allOf:
         - $ref: '#/components/schemas/ProofingApiResult'
@@ -19978,7 +20116,7 @@ components:
               $ref: '#/components/schemas/ProofingImage'
             zoneDiffs:
               type: array
-              description: The fields the document scan's MRZ and printed zones read differently; in the wallet only, never through an API key.
+              description: What the document scan's MRZ and printed zones read of the fields that differ or are invalid; in the wallet only, never through an API key.
               items:
                 type: object
                 properties:
@@ -19989,6 +20127,32 @@ components:
                   printed:
                     type: string
                 required: [field, mrz, printed]
+            holderDiffs:
+              type: array
+              description: >-
+                The photographed document's fields that could not be matched to what the person
+                shared from the Yivi app, on a request in `needs_review`; in the wallet only, never
+                through an API key. A value nobody read or shared is empty.
+              items:
+                type: object
+                properties:
+                  field:
+                    type: string
+                  document:
+                    type: string
+                    description: What the scan read on the document.
+                  compared:
+                    type: string
+                    description: What the person shared.
+                  comparedWith:
+                    type: string
+                    enum: [personal_data, document]
+                required: [field, document, compared, comparedWith]
+            readOffPhoto:
+              type: boolean
+              description: >-
+                Whether an approval takes the document's data from its photo, not the chip or the Yivi
+                app, on a request in `needs_review`; in the wallet only, never through an API key.
     ProofingPause:
       type: object
       properties:

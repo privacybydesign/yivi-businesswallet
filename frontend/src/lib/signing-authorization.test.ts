@@ -46,17 +46,17 @@ describe("authorizationAutoRedirect", () => {
   });
 
   it("waits for the signer to read why a denial happened", () => {
-    expect(authorizationAutoRedirect(denied("identity_mismatch"))).toBe(
-      undefined,
-    );
-    expect(authorizationAutoRedirect(denied("identity_incomplete"))).toBe(
-      undefined,
-    );
+    expect(
+      authorizationAutoRedirect(denied("identity_mismatch")),
+    ).toBeUndefined();
+    expect(
+      authorizationAutoRedirect(denied("identity_incomplete")),
+    ).toBeUndefined();
   });
 
   it("goes nowhere while pending or unread", () => {
-    expect(authorizationAutoRedirect(pending)).toBe(undefined);
-    expect(authorizationAutoRedirect(undefined)).toBe(undefined);
+    expect(authorizationAutoRedirect(pending)).toBeUndefined();
+    expect(authorizationAutoRedirect(undefined)).toBeUndefined();
   });
 });
 

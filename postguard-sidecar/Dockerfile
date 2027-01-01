@@ -3,8 +3,8 @@
 
 FROM node:26-slim AS build
 WORKDIR /app
-COPY package.json package-lock.json* ./
-RUN npm install --no-audit --no-fund
+COPY package.json package-lock.json ./
+RUN npm ci --ignore-scripts --no-audit --no-fund
 COPY tsconfig.json ./
 COPY src ./src
 RUN npm run build
@@ -20,13 +20,13 @@ RUN apt-get update \
     && apt-get upgrade -y \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
-COPY package.json package-lock.json* ./
+COPY package.json package-lock.json ./
 # The runtime only ever runs `node dist/server.js`, never npm. npm ships its own
 # bundled node_modules (tar, sigstore, brace-expansion, …) which repeatedly carry
 # critical/high CVEs and fail the delivery scan even though nothing here uses
 # them. Install prod deps, then delete npm/npx in the same layer so those bundled
 # packages never reach the shipped image.
-RUN npm install --omit=dev --no-audit --no-fund \
+RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund \
     && npm cache clean --force \
     && rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
 COPY --from=build /app/dist ./dist

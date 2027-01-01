@@ -3,7 +3,10 @@ package safehttp
 import (
 	"errors"
 	"net"
+	"net/http"
+	"net/http/httptest"
 	"testing"
+	"time"
 )
 
 func TestIsPublic(t *testing.T) {
@@ -54,5 +57,81 @@ func TestPolicyCheckURL(t *testing.T) {
 				t.Fatalf("CheckURL(%q) = %v, want %v", tc.url, err, tc.wantErr)
 			}
 		})
+	}
+}
+
+func get(t *testing.T, client *http.Client, url string) error {
+	t.Helper()
+	resp, err := client.Get(url)
+	if err == nil {
+		_ = resp.Body.Close()
+	}
+	return err
+}
+
+func TestClientsRefuseWhatTheyMust(t *testing.T) {
+	ok := http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})
+	plain, secure := httptest.NewServer(ok), httptest.NewTLSServer(ok)
+	defer plain.Close()
+	defer secure.Close()
+	dev := Policy{AllowInsecureHTTP: true}
+
+	if err := get(t, NewCheckedClient(Policy{}, time.Second), plain.URL); !errors.Is(err, ErrNotHTTPS) {
+		t.Errorf("checked client over http = %v, want ErrNotHTTPS", err)
+	}
+	if err := get(t, NewCheckedClient(Policy{}, time.Second), secure.URL); !errors.Is(err, ErrPrivateNetwork) {
+		t.Errorf("checked client to loopback = %v, want ErrPrivateNetwork", err)
+	}
+	if err := get(t, NewCheckedClient(dev, time.Second), plain.URL); err != nil {
+		t.Errorf("checked client in dev = %v", err)
+	}
+	// The process-wide transport keeps http: certificates name http revocation URLs.
+	if err := get(t, &http.Client{Transport: NewTransport(Policy{})}, plain.URL); !errors.Is(err, ErrPrivateNetwork) {
+		t.Errorf("guarded transport to loopback = %v, want ErrPrivateNetwork", err)
+	}
+	if err := get(t, NewTrustedClient(time.Second), plain.URL); err != nil {
+		t.Errorf("trusted client to loopback = %v, want nil", err)
+	}
+}
+
+// A configured service may be internal, whatever the process-wide default is.
+func TestTrustedClientIgnoresAGuardedDefault(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	defer srv.Close()
+	before := http.DefaultTransport
+	t.Cleanup(func() { http.DefaultTransport = before })
+	http.DefaultTransport = NewTransport(Policy{})
+
+	if err := get(t, NewTrustedClient(time.Second), srv.URL); err != nil {
+		t.Errorf("trusted client = %v, want nil", err)
+	}
+	if err := get(t, &http.Client{}, srv.URL); !errors.Is(err, ErrPrivateNetwork) {
+		t.Errorf("default client = %v, want ErrPrivateNetwork", err)
+	}
+}
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(req *http.Request) (*http.Response, error) { return f(req) }
+
+// A redirect is checked like the first request: https that redirects to plain
+// http is refused before that hop is sent.
+func TestCheckedTransportChecksEachRedirect(t *testing.T) {
+	var sent []string
+	server := roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		sent = append(sent, req.URL.String())
+		return &http.Response{
+			StatusCode: http.StatusFound,
+			Header:     http.Header{"Location": {"http://issuer.example/list"}},
+			Body:       http.NoBody,
+			Request:    req,
+		}, nil
+	})
+	client := &http.Client{Transport: checkedTransport{policy: Policy{}, next: server}}
+	if err := get(t, client, "https://issuer.example/list"); !errors.Is(err, ErrNotHTTPS) {
+		t.Errorf("downgrading redirect = %v, want ErrNotHTTPS", err)
+	}
+	if len(sent) != 1 {
+		t.Errorf("sent %v, want only the https request", sent)
 	}
 }

@@ -1,7 +1,10 @@
 package signing
 
 import (
+	"cmp"
 	"context"
+	"crypto/x509"
+	"encoding/asn1"
 	"encoding/base64"
 	"errors"
 	"fmt"
@@ -15,6 +18,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/privacybydesign/yivi-businesswallet/backend/internal/identity"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/signingprovider"
 )
 
@@ -212,6 +216,18 @@ func (s *Service) startLink(ctx context.Context, orgID uuid.UUID, ref signerRef,
 	if err != nil {
 		return Start{}, err
 	}
+	// The name to match was proven with a travel document, which spells it otherwise
+	// than the population register.
+	var verified *identity.Name
+	if conn.hosted && ref.subj.userID != uuid.Nil {
+		member, err := s.member(ctx, orgID, ref.subj.userID)
+		if err != nil {
+			return Start{}, err
+		}
+		if member != nil {
+			verified = member.VerifiedName
+		}
+	}
 	info, err := s.provider.Discover(ctx, conn.baseURL)
 	if err != nil {
 		return Start{}, err
@@ -221,11 +237,12 @@ func (s *Service) startLink(ctx context.Context, orgID uuid.UUID, ref signerRef,
 		return Start{}, err
 	}
 	authURL := s.provider.AuthorizeURL(info.OAuth2, signingprovider.AuthorizeParams{
-		ClientID:      conn.clientID,
-		RedirectURI:   conn.redirectURI,
-		State:         state,
-		CodeChallenge: pkce.Challenge,
-		Scope:         signingprovider.ScopeService,
+		ClientID:       conn.clientID,
+		RedirectURI:    conn.redirectURI,
+		State:          state,
+		CodeChallenge:  pkce.Challenge,
+		Scope:          signingprovider.ScopeService,
+		TravelDocument: verified != nil,
 	})
 	s.put(state, &ceremony{
 		flow: flowLink, orgID: orgID, signer: ref, slug: slug,
@@ -243,24 +260,26 @@ func (s *Service) startLink(ctx context.Context, orgID uuid.UUID, ref signerRef,
 // parallel mode. slug is used to build the signing link in the notifications sent to
 // the member signers.
 func (s *Service) CreateRequest(ctx context.Context, orgID, createdBy uuid.UUID, slug, filename string, pdf []byte, in []SignerInput, mode string, rec RecipientInput) (uuid.UUID, error) {
-	id, _, err := s.createRequest(ctx, orgID, MemberOrigin(createdBy), slug, filename, pdf, in, mode, rec)
+	id, _, err := s.createRequest(ctx, orgID, MemberOrigin(createdBy), slug, NewRequest{
+		Filename: filename, PDF: pdf, Mode: mode, Signers: in, Recipient: rec,
+	})
 	return id, err
 }
 
 // createRequest is CreateRequest for either origin. It also returns the signing
 // links of the external signees it asked without mailing them (an API request made
 // with no mail), keyed by signer id; the caller is who hands those out.
-func (s *Service) createRequest(ctx context.Context, orgID uuid.UUID, origin Origin, slug, filename string, pdf []byte, in []SignerInput, mode string, rec RecipientInput) (uuid.UUID, map[uuid.UUID]string, error) {
+func (s *Service) createRequest(ctx context.Context, orgID uuid.UUID, origin Origin, slug string, in NewRequest) (uuid.UUID, map[uuid.UUID]string, error) {
 	if _, err := s.connection(ctx, orgID); err != nil {
 		return uuid.Nil, nil, err
 	}
-	if mode != ModeParallel && mode != ModeSequential {
+	if in.Mode != ModeParallel && in.Mode != ModeSequential {
 		return uuid.Nil, nil, ErrInvalidRequest
 	}
-	if err := validateRecipient(rec); err != nil {
+	if err := validateRecipient(in.Recipient); err != nil {
 		return uuid.Nil, nil, err
 	}
-	if needsMail(origin, rec) {
+	if needsMail(origin, in.Recipient) {
 		configured, err := s.MailConfigured(ctx, orgID)
 		if err != nil {
 			return uuid.Nil, nil, err
@@ -273,7 +292,7 @@ func (s *Service) createRequest(ctx context.Context, orgID uuid.UUID, origin Ori
 	// measured is one the signing pass could not open either. The placements are
 	// validated against it here, before the request exists — a rectangle off the page
 	// or past the last page would otherwise only surface when that signer signs.
-	geometry, err := readGeometry(pdf)
+	geometry, err := readGeometry(in.PDF)
 	if err != nil {
 		return uuid.Nil, nil, err
 	}
@@ -281,11 +300,11 @@ func (s *Service) createRequest(ctx context.Context, orgID uuid.UUID, origin Ori
 	if err != nil {
 		return uuid.Nil, nil, err
 	}
-	signers, err := validateSigners(in, members, geometry)
+	in.Signers, err = validateSigners(in.Signers, members, geometry)
 	if err != nil {
 		return uuid.Nil, nil, err
 	}
-	requestID, created, err := s.store.CreateRequestFrom(ctx, orgID, origin, filename, pdf, mode, signers, rec)
+	requestID, created, err := s.store.CreateRequestFrom(ctx, orgID, origin, in)
 	if err != nil {
 		return uuid.Nil, nil, err
 	}
@@ -293,13 +312,13 @@ func (s *Service) createRequest(ctx context.Context, orgID uuid.UUID, origin Ori
 	// (lowest order) in sequential mode — later signers are notified as their turn
 	// comes (see finishSign). Best-effort; a mail failure must not fail the create.
 	notify := created
-	if mode == ModeSequential {
+	if in.Mode == ModeSequential {
 		notify = created[:1]
 	}
 	links := map[uuid.UUID]string{}
 	for _, sg := range notify {
 		if origin.notifySigners {
-			s.notifySigner(ctx, orgID, slug, filename, requestID, sg, members)
+			s.notifySigner(ctx, orgID, slug, in.Filename, requestID, sg, members)
 			continue
 		}
 		// No mail was asked for: the caller hands the signee their link, so it is
@@ -440,6 +459,10 @@ func (s *Service) startSign(ctx context.Context, orgID uuid.UUID, req Request, r
 		s.release(requestID)
 		return Start{}, err
 	}
+	if ok, err := s.certifiesMember(ctx, orgID, ref.subj, conn.baseURL, cred.Certificate); err != nil || !ok {
+		s.release(requestID)
+		return Start{}, cmp.Or(err, ErrCredentialMismatch)
+	}
 	doc, _, err := s.store.GetLatestDocument(ctx, orgID, requestID)
 	if err != nil {
 		s.release(requestID)
@@ -530,10 +553,67 @@ func (s *Service) finishLink(ctx context.Context, c *ceremony, accessToken strin
 	if err != nil {
 		return s.failCeremony(ctx, c, "could not read the credential", err)
 	}
+	switch ok, err := s.certifiesMember(ctx, c.orgID, c.signer.subj, c.baseURL, cred.Certificate); {
+	case err != nil:
+		return s.failCeremony(ctx, c, "could not check whose credential it is", err)
+	case !ok:
+		slog.WarnContext(ctx, "signing: credential refused, it names someone other than the member",
+			slog.String("user_id", c.signer.subj.userID.String()))
+		return s.resultURL(c, "link=mismatch")
+	}
 	if err := s.store.UpsertCredential(ctx, c.orgID, c.signer.subj, c.baseURL, cred); err != nil {
 		return s.failCeremony(ctx, c, "could not store the credential", err)
 	}
 	return s.resultURL(c, "link=ok")
+}
+
+// certifiesMember reports whether a certificate of the wallet's own signing
+// service names the member it is linked to. True when there is nothing to compare: an
+// external signee and a member who never proved their name have none, and another
+// provider writes names its own way.
+func (s *Service) certifiesMember(ctx context.Context, orgID uuid.UUID, subj subject, baseURL string, cert *x509.Certificate) (bool, error) {
+	if baseURL != s.hostedBaseURL || subj.userID == uuid.Nil {
+		return true, nil
+	}
+	member, err := s.member(ctx, orgID, subj.userID)
+	if err != nil || member == nil {
+		return false, err
+	}
+	return member.VerifiedName == nil || member.VerifiedName.Key() == certifiedName(cert).Key(), nil
+}
+
+// member is the org's member userID, nil when they are none.
+func (s *Service) member(ctx context.Context, orgID, userID uuid.UUID) (*OrgMember, error) {
+	members, err := s.members.ListMembers(ctx, orgID)
+	if err != nil {
+		return nil, err
+	}
+	i := slices.IndexFunc(members, func(m OrgMember) bool { return m.UserID == userID })
+	if i < 0 {
+		return nil, nil
+	}
+	return &members[i], nil
+}
+
+// oidGivenName and oidSurname are the X.520 attributes a certificate names its
+// subject with.
+var (
+	oidGivenName = asn1.ObjectIdentifier{2, 5, 4, 42}
+	oidSurname   = asn1.ObjectIdentifier{2, 5, 4, 4}
+)
+
+func certifiedName(cert *x509.Certificate) identity.Name {
+	var n identity.Name
+	for _, attr := range cert.Subject.Names {
+		value, _ := attr.Value.(string)
+		switch {
+		case attr.Type.Equal(oidGivenName):
+			n.GivenNames = value
+		case attr.Type.Equal(oidSurname):
+			n.LastName = value
+		}
+	}
+	return n
 }
 
 func (s *Service) finishSign(ctx context.Context, c *ceremony, accessToken string) string {
@@ -645,7 +725,7 @@ func (s *Service) deliver(ctx context.Context, orgID, requestID uuid.UUID) {
 	case ChannelEmail:
 		err = s.deliverer.DeliverEmail(ctx, orgID, req.RecipientAddress, req.RecipientName, req.Message, filename, doc)
 	case ChannelQERDS:
-		err = s.deliverer.DeliverQERDS(ctx, orgID, req.RecipientAddress, req.RecipientName, filename, req.Message, filename, doc)
+		err = s.deliverer.DeliverQERDS(ctx, orgID, req.RecipientAddress, filename, req.Message, filename, doc)
 	case ChannelSigners:
 		err = s.deliverToSigners(ctx, orgID, req, filename, doc)
 	default:

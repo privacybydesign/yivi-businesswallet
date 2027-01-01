@@ -26,11 +26,12 @@ export function SigningAuthorizationDialog({
   // Where the browser has to go after all: to the service's own page when this
   // one could not start the authorization, or on to the ceremony's callback
   // when the service refused to start one. Either shows what went wrong.
-  const fallbackUrl = started.isError
-    ? start.authorizeUrl
-    : started.data !== undefined && started.data.authorizationId === undefined
-      ? started.data.redirectUrl
-      : undefined;
+  let fallbackUrl: string | undefined;
+  if (started.isError) {
+    fallbackUrl = start.authorizeUrl;
+  } else if (started.data?.authorizationId === undefined) {
+    fallbackUrl = started.data?.redirectUrl;
+  }
   useEffect(() => {
     if (fallbackUrl !== undefined) window.location.assign(fallbackUrl);
   }, [fallbackUrl]);

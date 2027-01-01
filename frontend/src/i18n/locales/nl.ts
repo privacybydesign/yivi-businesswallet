@@ -604,6 +604,8 @@ export const nl: Translation<typeof en> = {
         "Het webhook-endpoint bestaat niet meer: misschien heeft iemand het verwijderd. Laad de pagina opnieuw.",
       linkStarted: "Deze controle is al ergens anders geopend. Ga daar verder.",
       sessionOver: "Deze sessie is afgelopen. Start een nieuwe.",
+      yiviElsewhere:
+        "Deze controle is al open in een andere browser. Ga daar verder, of vraag om een nieuwe link.",
       deviceActive:
         "De Idem-app heeft deze sessie nog open: ga daar verder, of sluit hem eerst.",
       appFinished:
@@ -1170,6 +1172,7 @@ export const nl: Translation<typeof en> = {
         audited:
           "Het openen van een afgeronde sessie wordt vastgelegd in het auditlog.",
         reveal: "Tonen",
+        enlargePhoto: "{{name}} vergroten",
         revealPhoto: "{{name}} tonen",
         conceal: "Verbergen",
         photo: "Documentfoto",
@@ -1209,6 +1212,7 @@ export const nl: Translation<typeof en> = {
         zoneFields: {
           surname: "achternaam",
           given_names: "voornamen",
+          surname_and_given_names: "achternaam en voornamen",
           document_number: "documentnummer",
           date_of_birth: "geboortedatum",
           date_of_expiry: "vervaldatum",
@@ -1666,7 +1670,22 @@ export const nl: Translation<typeof en> = {
         unknown: "Bewezen",
       },
       why: {
-        identity: "Een deel is niet ondertekend of uit een bron gehaald",
+        identity: "De automatische controles konden het niet goedkeuren",
+        document_doubtful:
+          "De documentscan is {{score}} zeker dat het document echt is; voor goedkeuring is {{needed}} nodig",
+        document_unchecked:
+          "De documentscan kon niet bepalen of het document echt is",
+        document_fields_invalid:
+          "De documentscan vond een ongeldige waarde: {{fields}}",
+        document_zones_mismatch:
+          "De MRZ en de gedrukte tekst op het document verschillen: {{fields}}",
+        zonesDiffer: "De MRZ en de gedrukte tekst op het document verschillen",
+        unreadRegistered:
+          "Kon niet worden vergeleken met de geregistreerde gegevens (BRP): {{fields}}",
+        unreadShared:
+          "Kon niet worden vergeleken met het document uit de Yivi-app: {{fields}}",
+        personal_data_mismatch:
+          "De achternaam op het document wijkt af van de BRP",
         address: "Zelf opgegeven adres, geen register bevestigt het",
         addressMismatch: "Wijkt af van het woonadres (BRP)",
         data_access:
@@ -1681,6 +1700,8 @@ export const nl: Translation<typeof en> = {
         addressAlways: "De flow laat elk adres beoordelen",
         employmentAlways: "De flow laat elk Verzekeringsbericht beoordelen",
         diplomasAlways: "De flow laat de diploma's beoordelen",
+        sealUnchecked:
+          "Het digitale zegel kon bij het uploaden niet worden gecontroleerd",
         current_other_income:
           "In het Verzekeringsbericht staat ander lopend inkomen zonder gewerkte uren",
       },
@@ -1715,13 +1736,56 @@ export const nl: Translation<typeof en> = {
         other: "Dit verzoek wacht niet meer op een besluit.",
       },
       check: {
+        findings: {
+          title: "Wat je moet controleren",
+          hint: "Vergelijk dit met de foto's hieronder.",
+          printed: "Gedrukt op het document",
+          mrz: "In de MRZ (de codestrook)",
+          document: "Op het document",
+          personal_data: "Geregistreerd (BRP)",
+          shared: "Gedeeld vanuit de Yivi-app",
+          nothingRead: "Niets gelezen",
+          nothingShared: "Niet beschikbaar",
+          notShown: "De waarden worden hier niet getoond.",
+          authenticity: "Is het document echt?",
+          uncheckedNote:
+            "De scan gaf geen score en geen reden. Beoordeel op de foto of het document echt lijkt.",
+          onceApproved:
+            "Als je goedkeurt, wordt dit gebruikt: {{value}}. Wijs de controle af als dat niet is wat er op het document staat.",
+          expectedSubject:
+            "Deze controle is voor één bepaalde persoon. Als de gebruikte naam of geboortedatum niet van die persoon is, wordt de controle na je goedkeuring alsnog afgewezen.",
+          unnamed: "Gegevens op het document",
+          unnamedNote: "De scan gaf niet aan bij welk veld.",
+          invalid: "De scan vindt deze waarde ongeldig.",
+          mismatch: "De gedrukte tekst en de MRZ zijn niet gelijk.",
+          otherThanRegistered:
+            "Op het document staat iets anders dan in de geregistreerde gegevens (BRP).",
+          doubted: {
+            personal_data:
+              "Dit wijkt af van de geregistreerde gegevens (BRP), maar de scan heeft het misschien verkeerd gelezen.",
+            shared:
+              "Dit wijkt af van het document uit de Yivi-app, maar de scan heeft het misschien verkeerd gelezen.",
+          },
+          notCompared: {
+            personal_data:
+              "Dit kon niet worden vergeleken met de geregistreerde gegevens (BRP).",
+            shared:
+              "Dit kon niet worden vergeleken met het document uit de Yivi-app.",
+          },
+          same: "Alleen de schrijfwijze verschilt: hoofdletters, accenten, spaties of leestekens.",
+          mrzShorter: "Ontbreekt of is afgekapt in de MRZ: {{missing}}.",
+          printedShorter:
+            "Ontbreekt of is afgekapt in de gedrukte tekst: {{missing}}.",
+          longName:
+            "Dat kan bij een lange naam, omdat de MRZ weinig ruimte heeft.",
+        },
         photosTitle: "Foto's",
         title: "Een identiteitscontrole beoordelen",
         why: {
           title: "Waarom dit op jou wacht",
           alwaysReview:
             "Deze flow laat elk identiteitsbewijs door een beoordelaar goedkeuren. Bekijk de automatische controles hieronder voordat je beslist.",
-          body: "Geen handtekening of register staat in voor een deel van deze controle, dus een persoon moet het nakijken.",
+          body: "De automatische controles konden deze identiteitscontrole niet zelf goedkeuren. Bekijk de uitkomsten hieronder voordat je beslist.",
           no_current_employment:
             "De identiteit is geverifieerd, maar in het Verzekeringsbericht staat geen huidige baan. Bekijk het dienstverband hieronder.",
           current_benefit:
@@ -1732,6 +1796,10 @@ export const nl: Translation<typeof en> = {
         auto: {
           title: "Automatisch gecontroleerd",
           none: "Er is geen automatische controle gemeld.",
+          documentGenuine: "Het document is echt",
+          documentFields: "De gedrukte gegevens zijn geldig",
+          documentZones: "De MRZ is gelijk aan de gedrukte tekst",
+          doubtful: "Twijfelachtig",
           chipGenuine: "De gegevens op de chip zijn echt en ongewijzigd",
           chipNotCopy: "De chip is geen kopie",
           livePerson: "Een echte persoon, geen foto of video",
@@ -2321,7 +2389,7 @@ export const nl: Translation<typeof en> = {
           },
           docImages: {
             title: "Foto's van het document",
-            hint: "Voor- en achterkant, zoals gefotografeerd. Het BSN en de handtekening zijn vervaagd, tenzij je dat uitzet.",
+            hint: "Voor- en achterkant, zoals gefotografeerd. Het gezicht, het BSN en de handtekening zijn vervaagd, tenzij je dat uitzet onder Privacy en versturen.",
             example: "Om een kopie te bewaren voor de wet.",
           },
         },
@@ -2618,12 +2686,22 @@ export const nl: Translation<typeof en> = {
         },
         retention: "Hoe lang bewaar je deze gegevens?",
         retentionHint: "Daarna wist de business wallet ze.",
-        blur: "Het BSN en de handtekening op documentfoto's vervagen",
+        photos: "Op de foto's van het document",
+        blur: "Het BSN en de handtekening vervagen",
         blurHint: "Vervaagt ook de MRZ, omdat daar soms het BSN in staat.",
+        blurPortrait: "Het gezicht vervagen",
+        blurPortraitHint: "De gedrukte pasfoto en de kleinere kopie ervan.",
         retentionDefault: "Standaard van de organisatie ({{days}} dagen)",
         lifetime: "Hoe lang de QR-code en link geldig blijven",
         lifetimeHint: "Daarna verloopt het verzoek en stuur je een nieuw.",
         lifetimeDefault: "Standaard van de organisatie ({{minutes}} minuten)",
+      },
+      photoShows: {
+        nothing:
+          "Op de foto's van het document zijn het gezicht, het BSN en de handtekening vervaagd.",
+        face: "Op de foto's van het document is het gezicht zichtbaar. Het BSN en de handtekening zijn vervaagd.",
+        bsn: "Op de foto's van het document zijn het BSN en de handtekening zichtbaar. Het gezicht is vervaagd.",
+        both: "Op de foto's van het document zijn het gezicht, het BSN en de handtekening zichtbaar.",
       },
       privacy: {
         title: "Privacy en versturen",
@@ -2735,8 +2813,6 @@ export const nl: Translation<typeof en> = {
             "Controleert foto's van een document op tekenen van vervalsing.",
           gets: "De foto's van het document.",
           returns: "De gelezen velden en een score voor echtheid.",
-          returnsBlurred:
-            "De gelezen velden en een score voor echtheid. Foto's met het BSN vervaagd.",
           checks: "Controleert de uitkomst.",
           keepsPhotos: "Bewaart de foto's voor jou.",
         },
@@ -2880,8 +2956,7 @@ export const nl: Translation<typeof en> = {
               "De score van de gezichtsvergelijking en de uitkomst van de levendheidscontrole.",
             chipPhoto: "De foto uit de chip.",
             selfie: "De selfie die tijdens de gezichtscontrole is gemaakt.",
-            docImages:
-              "Voor- en achterkant van het document, het BSN en de handtekening vervaagd, tenzij je dat uitzet.",
+            docImages: "Voor- en achterkant van het document.",
           },
           apps: { idem: "Idem-app:", yivi: "Yivi-app:" },
           idem: {
@@ -2974,10 +3049,6 @@ export const nl: Translation<typeof en> = {
             mask: "Alleen de laatste 3 cijfers van het BSN bewaard.",
             retrieve: "Het volledige BSN bewaard.",
           },
-          blurOn:
-            "BSN en handtekening vervaagd op foto's van Nederlandse documenten.",
-          blurOff:
-            "Foto's van het document bewaard zoals gemaakt, BSN zichtbaar.",
           keepFace: "Gezichtsfoto's bewaard na de vergelijking.",
           dropFace: "Gezichtsfoto's verwijderd na de vergelijking.",
         },
@@ -3955,6 +4026,8 @@ export const nl: Translation<typeof en> = {
     linkedToast: "Ondertekencertificaat gekoppeld.",
     linkFailedToast:
       "Het koppelen van het ondertekencertificaat is niet voltooid.",
+    linkMismatchToast:
+      "De naam die je hebt gedeeld is niet de naam van je account. Het ondertekencertificaat is daarom niet gekoppeld. Gebruik hetzelfde document waarmee je je hebt geïdentificeerd.",
     credentialLoadError: "Kon je ondertekencertificaat niet laden.",
     walletHint:
       "Je wordt doorgestuurd naar de ondertekenprovider om je te identificeren met je wallet-app en daarna teruggebracht.",
@@ -3996,6 +4069,8 @@ export const nl: Translation<typeof en> = {
     mailRequiredAction: "Open de e-mailinstellingen",
     noCredentialError:
       "Koppel een ondertekencertificaat voordat je ondertekent.",
+    credentialMismatchError:
+      "De naam op je ondertekencertificaat is niet de naam van je account. Koppel het opnieuw, met hetzelfde document waarmee je je hebt geïdentificeerd.",
     startError: "Kon het ondertekenen niet starten: {{message}}",
     tabToSign: "Te ondertekenen",
     tabNew: "Nieuw verzoek",
@@ -4199,6 +4274,8 @@ export const nl: Translation<typeof en> = {
         title: "Identificeer je om je ondertekencertificaat te krijgen",
         choose:
           "In de Yivi-app kies je wat je deelt: je paspoort, identiteitskaart of verblijfsvergunning, of je geregistreerde persoonsgegevens (BRP).",
+        document:
+          "In de Yivi-app deel je je paspoort, identiteitskaart of verblijfsvergunning.",
         name: "De naam die je deelt is de naam bij je handtekening.",
       },
       sign: {
@@ -4858,9 +4935,9 @@ export const nl: Translation<typeof en> = {
     username: "Gebruikersnaam",
     usernameOAuthHint:
       "De mailbox waarvandaan wordt verstuurd. Laat leeg om het afzenderadres te gebruiken.",
-    password: "Wachtwoord",
-    passwordPlaceholder: "SMTP-wachtwoord",
-    passwordUnchanged: "Laat leeg om het huidige wachtwoord te behouden",
+    secret: "Wachtwoord",
+    secretPlaceholder: "SMTP-wachtwoord",
+    secretUnchanged: "Laat leeg om het huidige wachtwoord te behouden",
     authMechanism: "Authenticatie",
     authMechanisms: {
       plain: "Gebruikersnaam en wachtwoord",

@@ -13,12 +13,11 @@ import { ApiError } from "../api/http";
 import { Button, Card, Icon, Select, TopBar } from "../ui";
 import { PostguardNotReady } from "./postguard-not-ready";
 import * as React from "react";
+import { isPlausibleEmail } from "../lib/plausible-email";
 
 const FORM_ID = "postguard-send-form";
 const CONFLICT_STATUS = 409;
 const PAYLOAD_TOO_LARGE_STATUS = 413;
-// Plausible address check only; the PostGuard PKG is the authority.
-const ADDRESS_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 const EXPIRY_OPTIONS = ["7d", "30d", "never"] as const;
 type Expiry = (typeof EXPIRY_OPTIONS)[number];
@@ -101,9 +100,7 @@ export default function PostguardSend(): React.JSX.Element {
   const trimmedRecipients = recipients
     .map((r) => r.trim())
     .filter((r) => r !== "");
-  const validRecipients = trimmedRecipients.filter((r) =>
-    ADDRESS_PATTERN.test(r),
-  );
+  const validRecipients = trimmedRecipients.filter((r) => isPlausibleEmail(r));
   const filesError = attempted && files.length === 0;
   const recipientsError =
     attempted &&

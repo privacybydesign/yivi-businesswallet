@@ -64,59 +64,74 @@ function cells(row: string): PolicyInline[][] {
     .map((cell) => policyInline(cell.trim()));
 }
 
+// A block as its source lines, before the text inside them is read.
+type RawBlock =
+  | { kind: "heading"; level: 1 | 2 | 3; text: string }
+  | { kind: "paragraph"; text: string }
+  | { kind: "list"; items: string[] }
+  | { kind: "table"; head: string; rows: string[] };
+
+// The block a line belongs to: open, now holding the line, or a new one. A
+// paragraph or list item runs on over the lines that follow it.
+function addLine(open: RawBlock | null, line: string): RawBlock {
+  const heading = HEADING.exec(line);
+  if (heading) {
+    const level = heading[1].length as 1 | 2 | 3;
+    return { kind: "heading", level, text: heading[2] };
+  }
+  const bullet = BULLET.exec(line);
+  if (bullet) {
+    if (open?.kind !== "list") return { kind: "list", items: [bullet[1]] };
+    open.items.push(bullet[1]);
+    return open;
+  }
+  if (TABLE_ROW.test(line)) {
+    if (open?.kind !== "table") return { kind: "table", head: line, rows: [] };
+    if (!TABLE_RULE.test(line)) open.rows.push(line);
+    return open;
+  }
+  if (open?.kind === "paragraph") {
+    open.text += ` ${line}`;
+    return open;
+  }
+  if (open?.kind === "list") {
+    open.items[open.items.length - 1] += ` ${line}`;
+    return open;
+  }
+  return { kind: "paragraph", text: line };
+}
+
+function policyBlock(raw: RawBlock): PolicyBlock {
+  switch (raw.kind) {
+    case "heading":
+      return { ...raw, id: policyHeadingId(raw.text) };
+    case "paragraph":
+      return { kind: "paragraph", content: policyInline(raw.text) };
+    case "list":
+      return { kind: "list", items: raw.items.map(policyInline) };
+    case "table":
+      return {
+        kind: "table",
+        head: cells(raw.head),
+        rows: raw.rows.map(cells),
+      };
+  }
+}
+
 export function parsePolicy(source: string): PolicyBlock[] {
-  const blocks: PolicyBlock[] = [];
-  // A paragraph or list item runs on over the lines that follow it.
-  let open: "paragraph" | "list" | "table" | null = null;
-  let text = "";
-  const flush = (): void => {
-    const block = blocks.at(-1);
-    if (open === "paragraph" && block?.kind === "paragraph") {
-      block.content = policyInline(text);
-    } else if (open === "list" && block?.kind === "list") {
-      block.items.push(policyInline(text));
-    }
-    text = "";
-  };
+  const blocks: RawBlock[] = [];
+  let open: RawBlock | null = null;
   for (const raw of source.replaceAll("\r\n", "\n").split("\n")) {
     const line = raw.trim();
-    const heading = HEADING.exec(line);
-    const bullet = BULLET.exec(line);
-    if (line === "" || heading) {
-      flush();
+    if (line === "") {
       open = null;
-      if (heading) {
-        blocks.push({
-          kind: "heading",
-          level: heading[1].length as 1 | 2 | 3,
-          id: policyHeadingId(heading[2]),
-          text: heading[2],
-        });
-      }
-    } else if (bullet) {
-      flush();
-      if (open !== "list") blocks.push({ kind: "list", items: [] });
-      open = "list";
-      text = bullet[1];
-    } else if (TABLE_ROW.test(line)) {
-      flush();
-      const table = blocks.at(-1);
-      if (open === "table" && table?.kind === "table") {
-        if (!TABLE_RULE.test(line)) table.rows.push(cells(line));
-      } else {
-        blocks.push({ kind: "table", head: cells(line), rows: [] });
-      }
-      open = "table";
-    } else if (open === "paragraph" || open === "list") {
-      text += ` ${line}`;
-    } else {
-      blocks.push({ kind: "paragraph", content: [] });
-      open = "paragraph";
-      text = line;
+      continue;
     }
+    const block = addLine(open, line);
+    if (block !== open) blocks.push(block);
+    open = block;
   }
-  flush();
-  return blocks;
+  return blocks.map(policyBlock);
 }
 
 // Where the privacy statement is served.

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/audit"
+	"github.com/privacybydesign/yivi-businesswallet/backend/internal/proofingprovider"
 )
 
 // SessionChannel is the Postgres channel that wakes ReconcileDue early.
@@ -76,6 +77,9 @@ func (s *Service) ReconcileDue(ctx context.Context) (time.Time, error) {
 	if len(due) == maxReconcilePerRound && settled > 0 {
 		return now, nil
 	}
+	if err := s.fillReviewReasons(ctx); err != nil {
+		return time.Time{}, err
+	}
 	next, err := s.requests.NextDeadline(ctx, now)
 	if err != nil {
 		return time.Time{}, err
@@ -89,6 +93,27 @@ func (s *Service) ReconcileDue(ctx context.Context) (time.Time, error) {
 		next = earliest(next, now.Add(deadlineRetry))
 	}
 	return earliest(next, now.Add(deadlineSafetyNet)), nil
+}
+
+// fillReviewReasons asks the engine why a check waits that went to review
+// before its reasons were kept.
+func (s *Service) fillReviewReasons(ctx context.Context) error {
+	reqs, err := s.requests.ListWithoutReviewReasons(ctx, maxReconcilePerRound)
+	if err != nil {
+		return err
+	}
+	for _, req := range reqs {
+		res, err := s.ips.SessionStatus(ctx, requestTenant(req), req.session.ID, req.session.Token)
+		if err != nil && !errors.Is(err, proofingprovider.ErrNotFound) {
+			slog.WarnContext(ctx, "identity proofing: read review reasons failed",
+				slog.String("request_id", req.ID.String()), slog.Any("error", err))
+			continue
+		}
+		if err := s.requests.FillReviewReasons(ctx, req, res.ReviewReasons); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // earliest is the earlier of a and b, a zero time standing for none.

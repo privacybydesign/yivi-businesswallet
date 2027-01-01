@@ -3,9 +3,9 @@ import type { TFunction } from "i18next";
 import type { ProofingSettings } from "../api/identity-proofing";
 import {
   DOCUMENT_KINDS,
-  FACE_MATCH_RECOMMENDED,
   FOLLOW_ORG,
   draftDocumentProvider,
+  faceMatchRecommended,
   faceMatchValue,
   formatFaceMatch,
   ttlMinutes,
@@ -192,11 +192,7 @@ function photoView(ctx: JourneyContext): Omit<JourneyView, "n"> {
       ),
       info: t(`${key}.photo.serviceInfo`),
       gets: t(`${key}.photo.gets`),
-      returns: t(
-        draft.blackOutBsn
-          ? `${key}.photo.returnsBlurred`
-          : `${key}.photo.returns`,
-      ),
+      returns: sentences(t(`${key}.photo.returns`), photoShowsText(draft, t)),
     },
     server: sentences(
       t(`${key}.photo.checks`),
@@ -366,6 +362,15 @@ export function lifetimeText(
     : t(`${key}.qrDefault`, { time: minutes(org) });
 }
 
+// Whether the face and the BSN can be seen on the flow's document photos.
+export function photoShowsText(draft: ProofingFlowDraft, t: TFunction): string {
+  const key = "identityProofingFlows.wizard.photoShows" as const;
+  if (draft.blackOutPortrait) {
+    return t(draft.blackOutBsn ? `${key}.nothing` : `${key}.bsn`);
+  }
+  return t(draft.blackOutBsn ? `${key}.face` : `${key}.both`);
+}
+
 // What the flow keeps and hides, a line each.
 export function privacyLines(
   resolved: ResolvedFlow,
@@ -377,7 +382,7 @@ export function privacyLines(
   const lines: (string | false)[] = [
     t(`${key}.retention`, { keep }),
     resolved.needs.has("bsn") && t(`${key}.bsn.${draft.bsnPolicy}`),
-    resolved.photo && t(draft.blackOutBsn ? `${key}.blurOn` : `${key}.blurOff`),
+    resolved.photo && photoShowsText(draft, t),
     resolved.face &&
       t(draft.keepFacePhotos ? `${key}.keepFace` : `${key}.dropFace`),
   ];
@@ -397,6 +402,20 @@ export function appsText(resolved: ResolvedFlow, t: TFunction): string {
     .join(t(`${key}.or`));
 }
 
+// Why only the Idem app runs the flow.
+function idemOnlyText(
+  state: WizardState,
+  resolved: ResolvedFlow,
+  t: TFunction,
+): string {
+  const key = "identityProofingFlows.wizard.how.worksIn" as const;
+  if (resolved.yiviBlock === "reference") return t(`${key}.idemReference`);
+  if (resolved.yiviBlock === "age") return t(`${key}.idemAge`);
+  return t(
+    matchesTemplate(state, "yivi") ? `${key}.idemOffExample` : `${key}.idemOff`,
+  );
+}
+
 // Which apps the person needs, said as the effect, with how to widen it.
 export function worksInText(
   state: WizardState,
@@ -409,15 +428,7 @@ export function worksInText(
   if (resolved.browserOnly) return t(`${key}.browser`);
   if (resolved.appsOpen) return t(`${key}.appsOpen`);
   if (resolved.yivi && resolved.idem) return t(`${key}.both`);
-  if (resolved.idem) {
-    if (resolved.yiviBlock === "reference") return t(`${key}.idemReference`);
-    if (resolved.yiviBlock === "age") return t(`${key}.idemAge`);
-    return t(
-      matchesTemplate(state, "yivi")
-        ? `${key}.idemOffExample`
-        : `${key}.idemOff`,
-    );
-  }
+  if (resolved.idem) return idemOnlyText(state, resolved, t);
   if (resolved.idemBlock === null) {
     return t(
       matchesTemplate(state, "idem")
@@ -441,9 +452,10 @@ export function thresholdWords(
 ): string {
   const key = "identityProofingFlows.wizard.review.threshold" as const;
   const value = faceMatchValue(draft);
+  const recommended = faceMatchRecommended(draft);
   let word: "looser" | "standard" | "stricter" = "standard";
-  if (value < FACE_MATCH_RECOMMENDED) word = "looser";
-  else if (value > FACE_MATCH_RECOMMENDED) word = "stricter";
+  if (value < recommended) word = "looser";
+  else if (value > recommended) word = "stricter";
   return t(`${key}.${word}`, { value: formatFaceMatch(value, language) });
 }
 
@@ -544,11 +556,14 @@ export interface FlowFacts {
   reasons: string;
 }
 
+// stored is the flow as stored, for its own threshold: the wizard drops one
+// ID Scan does not offer.
 export function flowFacts(
   state: WizardState,
   settings: ProofingSettings | undefined,
   t: TFunction,
   language: string,
+  stored?: ProofingFlowDraft,
 ): FlowFacts {
   const resolved = resolveFlow(state);
   const draft = wizardDraft(state, resolved);
@@ -582,7 +597,13 @@ export function flowFacts(
     lifetime: lifetimeText(draft, settings, t),
     threshold: resolved.face
       ? t("identityProofingFlows.wizard.review.strength.faceMatch", {
-          threshold: thresholdWords(draft, language, t),
+          threshold: thresholdWords(
+            stored
+              ? { ...draft, faceMatchThreshold: stored.faceMatchThreshold }
+              : draft,
+            language,
+            t,
+          ),
         })
       : null,
     reasons: JSON.stringify(draft.attributeReasons),

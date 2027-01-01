@@ -8,6 +8,7 @@ import {
   flowFacts,
   journeyViews,
   lowerFirst,
+  photoShowsText,
   worksInText,
 } from "./flow-wizard-journey";
 
@@ -39,6 +40,23 @@ describe("what an edit changes", () => {
         "The person also does: Type or share the address",
         "Strength: eIDAS Substantial · The document is genuine, and the person is its holder → eIDAS Low · The document is genuine",
       ]),
+    );
+  });
+
+  it("names a stored ID Scan threshold the next save drops", () => {
+    const browser = newWizardState("browser");
+    const stored: WizardState = {
+      ...browser,
+      draft: { ...browser.draft, faceMatchThreshold: 0.98 },
+    };
+    const renamed: WizardState = {
+      ...stored,
+      draft: { ...stored.draft, name: "Renamed" },
+    };
+    const before = flowFacts(stored, undefined, t, "en", stored.draft);
+    expect(before.threshold).toContain("stricter · 0.98");
+    expect(flowChanges(before, facts(renamed), t)).toContain(
+      "The face matches the document photo (standard · 0.90)",
     );
   });
 });
@@ -114,6 +132,22 @@ describe("the steps, per app", () => {
       draft: { ...kyc.draft, personalData: true, documentKinds: new Set() },
     };
     expect(worksInText(state, resolveFlow(state), t)).toContain("BRP data");
+  });
+});
+
+describe("what the document photos show", () => {
+  it.each([
+    [true, true, "the face, the BSN and the signature are blurred"],
+    [true, false, "the face is visible"],
+    [false, true, "the BSN and the signature are visible"],
+    [false, false, "the face, the BSN and the signature are visible"],
+  ])("BSN blurred %s, face blurred %s", (bsn, portrait, says) => {
+    const draft = {
+      ...wizardDraft(newWizardState("kyc")),
+      blackOutBsn: bsn,
+      blackOutPortrait: portrait,
+    };
+    expect(photoShowsText(draft, t)).toContain(says);
   });
 });
 
@@ -248,6 +282,21 @@ describe("who picked a method", () => {
     const state = stateWith("kyc", { yivi: false });
     expect(worksInText(state, resolveFlow(state), t)).toBe(
       "People need the Idem app. You left the Yivi app off.",
+    );
+  });
+
+  it("says why the Yivi app cannot run the flow", () => {
+    const reference = stateWith("empty", {
+      needs: new Set(["holder"]),
+      docFork: "none",
+    });
+    expect(worksInText(reference, resolveFlow(reference), t)).toBe(
+      t("identityProofingFlows.wizard.how.worksIn.idemReference"),
+    );
+    const kyc = stateWith("kyc", { needs: new Set(["age"]) });
+    const age = { ...kyc, draft: { ...kyc.draft, ageOver: "17" } };
+    expect(worksInText(age, resolveFlow(age), t)).toBe(
+      t("identityProofingFlows.wizard.how.worksIn.idemAge"),
     );
   });
 });

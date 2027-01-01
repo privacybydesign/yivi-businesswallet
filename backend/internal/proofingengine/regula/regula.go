@@ -16,6 +16,8 @@ import (
 	"net/url"
 	"strings"
 	"time"
+
+	"github.com/privacybydesign/yivi-businesswallet/backend/internal/safehttp"
 )
 
 // DefaultMatchThreshold is the similarity a match must reach when none is configured.
@@ -73,7 +75,7 @@ type Client struct {
 func New(baseURL string) *Client {
 	return &Client{
 		baseURL:    strings.TrimRight(baseURL, "/"),
-		httpClient: &http.Client{Timeout: DefaultTimeout},
+		httpClient: safehttp.NewTrustedClient(DefaultTimeout),
 	}
 }
 
@@ -229,8 +231,7 @@ func (c *Client) do(ctx context.Context, method, target string, body []byte) (*h
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
 		// *url.Error prints the full URL, whose query holds the transaction id.
-		var urlErr *url.Error
-		if errors.As(err, &urlErr) {
+		if urlErr, ok := errors.AsType[*url.Error](err); ok {
 			err = urlErr.Err
 		}
 		return nil, fmt.Errorf("regula: %s %s: %w", method, req.URL.Path, err)

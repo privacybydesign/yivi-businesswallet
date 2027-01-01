@@ -9,6 +9,7 @@ import (
 	"mime"
 	"net/http"
 	"os"
+	"path"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -44,24 +45,25 @@ type spaHandler struct {
 	indexPath  string
 	// pageHeaderers set headers on the index document per client-side route.
 	pageHeaderers []PageHeaderer
+	// contentPolicy is sent on every index document, next to its frame policy.
+	contentPolicy string
 	// gzipped holds each hashed asset compressed once, by request path.
 	gzipped *sync.Map
 }
 
 func newSPAHandler(staticPath string, pageHeaderers []PageHeaderer) spaHandler {
-	return spaHandler{staticPath: staticPath, indexPath: spaIndex, pageHeaderers: pageHeaderers, gzipped: &sync.Map{}}
+	return spaHandler{
+		staticPath: staticPath, indexPath: spaIndex, pageHeaderers: pageHeaderers,
+		contentPolicy: contentPolicy(filepath.Join(staticPath, spaIndex)), gzipped: &sync.Map{},
+	}
 }
 
 func (h spaHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	// The joined path is only used to decide whether a matching file exists; it
-	// is never served from directly. Every actual read below re-derives from
-	// r.URL.Path through http.ServeFile / http.FileServer(http.Dir(...)), both of
-	// which reject "..". ServeMux does not clean CONNECT paths, so the path is
-	// cleaned from "/" here: otherwise the stat could probe outside staticPath and
-	// the status would tell which server paths exist.
-	path := filepath.Join(h.staticPath, filepath.Clean("/"+r.URL.Path))
+	w.Header().Set(headerReferrerPolicy, noReferrer)
 
-	fi, err := os.Stat(path)
+	// The stat only decides whether a matching file exists; the reads below
+	// re-derive from r.URL.Path and reject "..".
+	fi, err := h.stat(r.URL.Path)
 	if os.IsNotExist(err) && strings.HasPrefix(r.URL.Path, hashedAssetsPrefix) && filepath.Ext(r.URL.Path) != "" {
 		// A hashed file that is gone (a tab from before a deploy asks for its old
 		// chunk) is never a client route; /assets/<page> without an extension
@@ -73,9 +75,12 @@ func (h spaHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if os.IsNotExist(err) || (err == nil && fi.IsDir()) {
 		// Unknown path or a directory: hand it to the SPA, which resolves the
 		// route client-side.
+		w.Header().Set(headerCSP, defaultFramePolicy)
 		for _, ph := range h.pageHeaderers {
 			ph.PageHeaders(r, w.Header())
 		}
+		// A second policy: a browser enforces both.
+		w.Header().Add(headerCSP, h.contentPolicy)
 		w.Header().Set(headerCacheControl, revalidateCache)
 		http.ServeFile(w, r, filepath.Join(h.staticPath, h.indexPath))
 		return
@@ -94,7 +99,7 @@ func (h spaHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	if strings.HasPrefix(r.URL.Path, hashedAssetsPrefix) {
 		w.Header().Set(headerCacheControl, immutableCache)
-		if h.serveGzipped(w, r, path) {
+		if h.serveGzipped(w, r) {
 			return
 		}
 	} else {
@@ -104,11 +109,23 @@ func (h spaHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	http.FileServer(http.Dir(h.staticPath)).ServeHTTP(w, r)
 }
 
+// stat looks urlPath up through the static root, which refuses a name or symlink
+// that leaves it. ServeMux does not clean CONNECT paths, so ".." is cleaned here:
+// an outside file then answers like a missing one.
+func (h spaHandler) stat(urlPath string) (os.FileInfo, error) {
+	root, err := os.OpenRoot(h.staticPath)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = root.Close() }()
+	return root.Stat("." + path.Clean("/"+urlPath))
+}
+
 // serveGzipped answers a hashed asset compressed and reports whether it did.
 // It leaves range requests, clients without gzip and formats that do not
-// shrink to the file server. path is only read for its extension.
-func (h spaHandler) serveGzipped(w http.ResponseWriter, r *http.Request, path string) bool {
-	contentType := mime.TypeByExtension(filepath.Ext(path))
+// shrink to the file server.
+func (h spaHandler) serveGzipped(w http.ResponseWriter, r *http.Request) bool {
+	contentType := mime.TypeByExtension(filepath.Ext(r.URL.Path))
 	if r.Method != http.MethodGet || r.Header.Get("Range") != "" || !compressible(contentType) {
 		return false
 	}

@@ -51,14 +51,14 @@ const requestColumns = `r.id, r.organization_id, r.requested_by,
 	r.ips_session_id, r.ips_session_token_ciphertext, r.ips_session_expires_at, r.ips_session_ended_at,
 	COALESCE(r.ips_session_ttl_seconds, 0), r.subject_user_id, COALESCE(r.flow_version, 0),
 	r.subject_kind, r.proofed_name_ciphertext, st.data_retention_days, st.legal_retention_months,
-	r.api_key_id, COALESCE(k.name, ''), COALESCE(r.method, ''), COALESCE(r.yivi_transaction_id, ''),
+	r.api_key_id, COALESCE(k.name, ''), COALESCE(r.method, ''), string_to_array(COALESCE(r.yivi_transaction_id, ''), ' '), r.yivi_browser_hash,
 	COALESCE(r.required_assurance_level, ''), r.link_token_hash IS NOT NULL,
 	r.cancelled_at, COALESCE(r.cancelled_by, ''), r.purged_at, COALESCE(r.redirect_url, ''), COALESCE(r.language, ''), r.diplomas,
 	(SELECT min(d.created_at) FROM identity_proofing_request_diplomas d WHERE d.request_id = r.id),
 	r.expects_subject, r.expected_birth_date_ciphertext, r.flow_kind, r.data_export_until, r.data_matches_kept,
 	r.data_matches_held, r.data_held_until, r.retention_override_seconds, r.address, r.address_ciphertext, r.address_added_at,
 	` + stepReviewColumns + `,
-	r.employment, r.employment_ciphertext, r.employment_added_at, COALESCE(r.review_reason, ''),
+	r.employment, r.employment_ciphertext, r.employment_added_at, COALESCE(r.review_reason, ''), r.check_review_reasons,
 	r.document_scan, COALESCE(r.document_scan_transaction_id, ''), r.document_scanned_at, ` + purgeAtColumn + `,
 	` + sealChecksColumn + `, r.test, r.brand_id, r.vog, r.vog_ciphertext, r.vog_added_at`
 
@@ -256,11 +256,11 @@ func (s *RequestStore) scanRequest(row pgx.Row) (Request, error) {
 		&r.SubjectName, &r.SubjectEmail, &r.FlowID, &r.FlowName, &r.Status, &r.LinkExpiresAt,
 		&r.AssuranceLevel, &r.EIDASLevel, &r.ErrorCode, &r.CreatedAt, &r.UpdatedAt, &r.CompletedAt, &r.CheckedAt,
 		&sessionID, &tokenCT, &sessionExpiresAt, &sessionEndedAt, &sessionTTLSeconds, &r.SubjectUserID, &r.FlowVersion,
-		&r.SubjectKind, &nameCT, &retentionDays, &legalMonths, &r.APIKeyID, &r.APIKeyName, &r.Method, &r.yiviTransactionID,
+		&r.SubjectKind, &nameCT, &retentionDays, &legalMonths, &r.APIKeyID, &r.APIKeyName, &r.Method, &r.yiviTransactions, &r.yiviBrowser,
 		&r.RequiredAssuranceLevel, &r.Hosted, &r.CancelledAt, &r.CancelledBy, &r.PurgedAt, &r.RedirectURL, &r.Language,
 		&r.Diplomas, &r.DiplomasAddedAt, &r.ExpectsSubject, &birthDateCT, &r.FlowKind, &r.DataExportUntil, &r.DataMatchesKept,
 		&heldSessions, &heldUntil, &overrideSeconds,
-		&r.Address, &addressCT, &r.AddressAddedAt, &r.AddressReview, &r.AddressReviewedAt, &r.EmploymentReview, &r.EmploymentReviewedAt, &r.DiplomasReview, &r.DiplomasReviewedAt, &r.StepReviewDueAt, &r.IdentityReviewedAt, &r.Employment, &employmentCT, &r.EmploymentAddedAt, &r.ReviewReason,
+		&r.Address, &addressCT, &r.AddressAddedAt, &r.AddressReview, &r.AddressReviewedAt, &r.EmploymentReview, &r.EmploymentReviewedAt, &r.DiplomasReview, &r.DiplomasReviewedAt, &r.StepReviewDueAt, &r.IdentityReviewedAt, &r.Employment, &employmentCT, &r.EmploymentAddedAt, &r.ReviewReason, &r.CheckReviewReasons,
 		&r.DocumentScan, &r.documentScanTransactionID, &r.DocumentScannedAt, &r.PurgeAt,
 		&sealChecksJSON, &r.Test, &r.BrandID, &r.VOG, &vogCT, &r.VOGAddedAt); err != nil {
 		return Request{}, err
@@ -595,32 +595,56 @@ func (s *RequestStore) ListDue(ctx context.Context, now time.Time, limit int) ([
 		SELECT ` + requestColumns + requestFrom + `
 		WHERE r.id IN (SELECT id FROM leased)
 		ORDER BY r.ips_session_expires_at`
-	rows, err := s.db.Query(ctx, query, now, limit, deadlineRetry.Seconds())
+	return s.listReadable(ctx, "due requests", query, now, limit, deadlineRetry.Seconds())
+}
+
+// listReadable returns the requests query selects; what names them in an error.
+// A row whose seal does not open cannot be reconciled: logged and skipped, as
+// ListPurgeDue does, so it does not fail the rows read with it.
+func (s *RequestStore) listReadable(ctx context.Context, what, query string, args ...any) ([]Request, error) {
+	rows, err := s.db.Query(ctx, query, args...)
 	if err != nil {
-		return nil, fmt.Errorf("proofing: list due requests: %w", err)
+		return nil, fmt.Errorf("proofing: list %s: %w", what, err)
 	}
 	defer rows.Close()
 	out := []Request{}
 	for rows.Next() {
 		req, err := s.scanRequest(rows)
-		// A row whose seal does not open cannot be reconciled: logged and
-		// skipped, as ListPurgeDue does, so it does not fail the rows leased
-		// with it. Its lease brings it back, logged again.
-		var bad *unreadableRequestError
-		if errors.As(err, &bad) {
-			slog.ErrorContext(ctx, "identity proofing: cannot open request at its deadline",
+		if bad, ok := errors.AsType[*unreadableRequestError](err); ok {
+			slog.ErrorContext(ctx, "identity proofing: cannot open request", slog.String("list", what),
 				slog.String("request_id", bad.id.String()), slog.Any("error", bad.err))
 			continue
 		}
 		if err != nil {
-			return nil, fmt.Errorf("proofing: scan due request: %w", err)
+			return nil, fmt.Errorf("proofing: scan %s: %w", what, err)
 		}
 		out = append(out, req)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("proofing: list due requests: %w", err)
+		return nil, fmt.Errorf("proofing: list %s: %w", what, err)
 	}
 	return out, nil
+}
+
+// ListWithoutReviewReasons returns up to limit requests, across every org, that
+// wait in the engine's review without its reasons: from before they were kept.
+func (s *RequestStore) ListWithoutReviewReasons(ctx context.Context, limit int) ([]Request, error) {
+	return s.listReadable(ctx, "requests without review reasons", `SELECT `+requestColumns+requestFrom+`
+		WHERE `+openReviewWhere+` AND r.ips_session_id IS NOT NULL AND r.check_review_reasons IS NULL
+		ORDER BY r.completed_at DESC LIMIT $1`, limit)
+}
+
+// FillReviewReasons keeps reasons for a request still waiting without any; an
+// empty list too, so it is not asked for again.
+func (s *RequestStore) FillReviewReasons(ctx context.Context, req Request, reasons []proofingprovider.ReviewReason) error {
+	if reasons == nil {
+		reasons = []proofingprovider.ReviewReason{}
+	}
+	if _, err := s.db.Exec(ctx, `UPDATE identity_proofing_requests r SET check_review_reasons = $2
+		WHERE r.id = $1 AND `+openReviewWhere+` AND r.check_review_reasons IS NULL`, req.ID, reasons); err != nil {
+		return fmt.Errorf("proofing: fill review reasons request %s: %w", req.ID, err)
+	}
+	return nil
 }
 
 // openLinkWhere is a hosted request whose link was never started and is not
@@ -1078,18 +1102,47 @@ func (s *RequestStore) AttachSession(ctx context.Context, req Request, sess proo
 	return attached, err
 }
 
+// maxYiviTransactions bounds how many disclosures of one request stay valid.
+const maxYiviTransactions = 10
+
 // SetYiviTransaction keeps the verifier transaction of a Yivi request's
-// disclosure, replacing a previous one (a restart). ErrSessionOver once the
-// request moved to another session or settled.
-func (s *RequestStore) SetYiviTransaction(ctx context.Context, req Request, sessionID, transactionID string) error {
-	const update = `UPDATE identity_proofing_requests SET yivi_transaction_id = $3, updated_at = now()
-		WHERE id = $1 AND ips_session_id = $2 AND status IN ('pending', 'in_progress') AND purged_at IS NULL`
-	tag, err := s.db.Exec(ctx, update, req.ID, sessionID, transactionID)
+// disclosure beside the same browser's previous ones: a page refresh must not
+// undo what the subject is doing in their app. The column holds them
+// space-separated, newest first. ErrYiviElsewhere while another browser's runs;
+// ErrSessionOver once the request moved to another session or settled.
+func (s *RequestStore) SetYiviTransaction(ctx context.Context, req Request, sessionID, transactionID string, browser []byte) error {
+	const update = `UPDATE identity_proofing_requests SET
+			yivi_transaction_id = array_to_string((string_to_array(concat_ws(' ', $3::text,
+				CASE WHEN yivi_browser_hash IS NOT DISTINCT FROM $5 THEN yivi_transaction_id END), ' '))[1:$4::int], ' '),
+			yivi_browser_hash = $5, updated_at = now()
+		WHERE id = $1 AND ips_session_id = $2 AND status IN ('pending', 'in_progress') AND purged_at IS NULL
+			AND (yivi_transaction_id IS NULL OR yivi_browser_hash IS NOT DISTINCT FROM $5)`
+	tag, err := s.db.Exec(ctx, update, req.ID, sessionID, transactionID, maxYiviTransactions, browser)
 	if err != nil {
 		return fmt.Errorf("proofing: set yivi transaction request %s: %w", req.ID, err)
 	}
-	if tag.RowsAffected() == 0 {
-		return ErrSessionOver
+	if tag.RowsAffected() > 0 {
+		return nil
+	}
+	const running = `SELECT EXISTS (SELECT 1 FROM identity_proofing_requests
+		WHERE id = $1 AND ips_session_id = $2 AND status IN ('pending', 'in_progress') AND purged_at IS NULL)`
+	var elsewhere bool
+	if err := s.db.QueryRow(ctx, running, req.ID, sessionID).Scan(&elsewhere); err != nil {
+		return fmt.Errorf("proofing: read yivi session request %s: %w", req.ID, err)
+	}
+	if elsewhere {
+		return ErrYiviElsewhere
+	}
+	return ErrSessionOver
+}
+
+// ClearYiviTransactions forgets the transactions req was read with, unless a
+// new one was started since.
+func (s *RequestStore) ClearYiviTransactions(ctx context.Context, req Request) error {
+	const update = `UPDATE identity_proofing_requests SET yivi_transaction_id = NULL, updated_at = now()
+		WHERE id = $1 AND yivi_transaction_id = $2`
+	if _, err := s.db.Exec(ctx, update, req.ID, strings.Join(req.yiviTransactions, " ")); err != nil {
+		return fmt.Errorf("proofing: clear yivi transactions request %s: %w", req.ID, err)
 	}
 	return nil
 }
@@ -1376,7 +1429,7 @@ func (s *RequestStore) Purge(ctx context.Context, req Request, endSession func(c
 			SET purged_at = now(), subject_name = '', subject_email = '',
 				proofed_name_ciphertext = NULL, proofed_name_purge_after = NULL, expected_birth_date_ciphertext = NULL,
 				reference_photo_ciphertext = NULL, reference_photo_mime = NULL, data_export_until = NULL,
-				redirect_url = NULL, yivi_transaction_id = NULL, document_scan_transaction_id = NULL,
+				redirect_url = NULL, yivi_transaction_id = NULL, yivi_browser_hash = NULL, document_scan_transaction_id = NULL,
 				identity_match_key = NULL, address_ciphertext = NULL,
 				employment_ciphertext = NULL, vog_ciphertext = NULL,
 				registered_address_ciphertext = NULL,
@@ -1526,6 +1579,7 @@ func (s *RequestStore) RecordOutcome(ctx context.Context, req Request, sessionID
 				checked_at = COALESCE(checked_at, CASE WHEN $3 IN ('approved', 'needs_review') THEN COALESCE($7, now()) END),
 				proofed_name_ciphertext = $8, proofed_name_purge_after = now() + make_interval(secs => $9),
 				method = COALESCE(NULLIF($10, ''), method),
+				check_review_reasons = COALESCE(NULLIF($11::jsonb, 'null'::jsonb), check_review_reasons), yivi_transaction_id = NULL,
 				expected_birth_date_ciphertext = CASE WHEN $3 IN ('approved', 'rejected') THEN NULL
 					ELSE expected_birth_date_ciphertext END
 			WHERE id = $1 AND ips_session_id = $2 AND purged_at IS NULL
@@ -1533,7 +1587,7 @@ func (s *RequestStore) RecordOutcome(ctx context.Context, req Request, sessionID
 			RETURNING checked_at`
 		var checkedAt *time.Time
 		err := q.QueryRow(ctx, update, req.ID, sessionID, string(status),
-			res.AssuranceLevel, res.EIDASLevel, res.ErrorCode, res.CompletedAt, nameCT, retainSecs, string(res.Method)).Scan(&checkedAt)
+			res.AssuranceLevel, res.EIDASLevel, res.ErrorCode, res.CompletedAt, nameCT, retainSecs, string(res.Method), res.ReviewReasons).Scan(&checkedAt)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil
 		}
@@ -1619,8 +1673,7 @@ func (s *RequestStore) ListPurgeDue(ctx context.Context, limit int) ([]Request, 
 	var unreadable []*unreadableRequestError
 	for rows.Next() {
 		req, err := s.scanRequest(rows)
-		var bad *unreadableRequestError
-		if errors.As(err, &bad) {
+		if bad, ok := errors.AsType[*unreadableRequestError](err); ok {
 			unreadable = append(unreadable, bad)
 			continue
 		}

@@ -349,15 +349,15 @@ export default function Login(): React.JSX.Element {
                 </p>
               </>
             )}
+            <p className="mt-3 text-center text-[13px]">
+              <Link
+                to={PRIVACY_PATH}
+                className="text-ink-soft font-medium hover:underline"
+              >
+                {t("privacy.link")}
+              </Link>
+            </p>
           </Card>
-          <p className="mt-4 text-center text-[12.5px]">
-            <Link
-              to={PRIVACY_PATH}
-              className="text-ink-soft font-medium hover:underline"
-            >
-              {t("privacy.link")}
-            </Link>
-          </p>
         </div>
       </div>
     </div>

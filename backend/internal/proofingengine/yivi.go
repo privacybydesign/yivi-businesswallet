@@ -123,7 +123,7 @@ func (s *Server) acceptReference(ctx context.Context, sess session.Session, ref 
 		s.boundLoginFinish(sess, session.StatusRejected, errCodeAgeNotDisclosed, nil, details, docRedaction)
 		return proofingprovider.YiviDisclosure{OK: false, Code: disclosureCodeAgeNotDisclosed}, nil
 	}
-	decided, err := s.decideByDocumentPhoto(sess, fd, info, doc, details, docRedaction)
+	decided, doubts, err := s.decideByDocumentPhoto(sess, fd, info, doc, details, docRedaction)
 	switch {
 	case err != nil:
 		return proofingprovider.YiviDisclosure{}, err
@@ -141,9 +141,10 @@ func (s *Server) acceptReference(ctx context.Context, sess session.Session, ref 
 		return proofingprovider.YiviDisclosure{OK: false, Code: disclosureCodeFaceNotVerified}, nil
 	}
 
-	if decided == session.StatusApproved && alwaysReviews(fd) {
+	if sess.ReviewReasons = withFlowRule(doubts, fd); len(sess.ReviewReasons) > 0 {
 		decided = session.StatusNeedsReview
-		details[detailReason] = reasonFlowAlwaysReview
+		details[detailReason] = sess.ReviewReasons[0].Code
+		sess.HolderDiffs = holderDiffs(sess, info)
 	}
 
 	result := buildBoundLoginResult(sess, info, doc, s.disclosedPhoto(sess, ref.Photo, redaction), ageOver)
@@ -221,77 +222,97 @@ func scannedFaceFailure(fd *flow.FlowDefinition, biometrics *biometricsInfo) (bo
 // browser's document photo: an error while the photo is not in yet, rejected
 // (sess is decided so) when the scanned document is refused or its holder is
 // not doc's (scannedHolderOf) or, for personal data, not the registered
-// person (personalDataMatch), needs_review when the scan was doubtful or read
-// no holder, else approved. The holder, not the document number, binds the
+// person (personalDataMatch), else approved, with every doubt that sends it to
+// a reviewer (a doubtful scan, a holder that could not be compared). The holder, not the document number, binds the
 // two: the disclosure carries no number, and a holder may photograph another
 // document of theirs than the one in the Yivi app.
-func (s *Server) decideByDocumentPhoto(sess session.Session, fd *flow.FlowDefinition, info disclosureInfo, doc documentInfo, details map[string]any, docRedaction privacy.RedactionPolicy) (session.Status, error) {
+func (s *Server) decideByDocumentPhoto(sess session.Session, fd *flow.FlowDefinition, info disclosureInfo, doc documentInfo, details map[string]any, docRedaction privacy.RedactionPolicy) (session.Status, []session.ReviewReason, error) {
 	if fd != nil && slices.Contains(fd.Steps, flow.StepDocumentPhoto) && sess.Steps.DocumentPhoto == nil {
-		return "", &proofingprovider.RejectedError{
+		return "", nil, &proofingprovider.RejectedError{
 			Status: http.StatusConflict, Code: proofingprovider.CodeDocumentPhotoMissing,
 			Message: "the document photo is taken in the browser and has not come in yet",
 		}
 	}
-	scanCode, doubtful := documentPhotoOutcome(sess, "")
-	reviewReason := reasonDocumentDoubtful
+	scanCode, doubts := documentPhotoOutcome(sess, "")
 	if scanCode == "" && disclosesPersonalData(info) {
-		var mismatch bool
-		if scanCode, mismatch = personalDataMatch(sess, info); mismatch && !doubtful {
-			doubtful, reviewReason = true, reasonPersonalDataMismatch
-		}
+		var holder []session.ReviewReason
+		scanCode, holder = personalDataMatch(sess, info)
+		doubts = append(doubts, holder...)
 	} else if p := sess.Steps.DocumentPhoto; scanCode == "" && p != nil && p.Check != nil {
-		switch scannedHolderOf(doc, p.Check.Document) {
-		case holderOther:
+		same, uncompared := scannedHolderOf(doc, *p.Check)
+		switch {
+		case !same:
 			scanCode = errCodeDocMismatch
-		case holderUnknown:
-			doubtful = true
+		case len(uncompared) > 0:
+			doubts = append(doubts, session.ReviewReason{
+				Code: reasonDocumentHolderUnread, Fields: uncompared, ComparedWith: comparedDocument,
+			})
 		}
 	}
-	switch {
-	case scanCode != "":
+	if scanCode != "" {
 		details[detailReason] = disclosureCodeDocumentRefused
 		s.boundLoginFinish(sess, session.StatusRejected, scanCode, nil, details, docRedaction)
-		return session.StatusRejected, nil
-	case doubtful:
-		details[detailReason] = reviewReason
-		return session.StatusNeedsReview, nil
+		return session.StatusRejected, nil, nil
 	}
-	return session.StatusApproved, nil
+	return session.StatusApproved, doubts, nil
 }
-
-// scannedHolder is whether a document scan read the disclosed holder.
-type scannedHolder int
-
-const (
-	holderSame scannedHolder = iota
-	holderOther
-	holderUnknown
-)
 
 // scannedHolderOf compares the holder of the disclosed document doc with the
 // one the scan read: the same full name (diploma.SameName), and the same date
 // of birth when both carry one. An age check withholds the date on both
-// sides, so the name alone decides there. A scan that read no surname, or a
-// date that does not parse, cannot tell.
-func scannedHolderOf(doc documentInfo, scanned session.ScannedDocument) scannedHolder {
-	if strings.TrimSpace(scanned.Surname) == "" || strings.TrimSpace(doc.LastName) == "" {
-		return holderUnknown
-	}
-	if !diploma.SameName(doc.FirstName+" "+doc.LastName, scanned.GivenNames+" "+scanned.Surname) {
-		return holderOther
+// sides, so the name alone decides there. A field that was not read, or that
+// differs where the scan doubts it, is in uncompared; any other difference is
+// another person.
+func scannedHolderOf(doc documentInfo, check session.DocumentCheck) (same bool, uncompared []string) {
+	scanned := check.Document
+	if same, uncompared = scannedNamesOf(doc, check); !same {
+		return false, nil
 	}
 	if doc.DateOfBirth == "" || scanned.DateOfBirth == "" {
-		return holderSame
+		return true, uncompared
 	}
 	disclosed, errDisclosed := diploma.ParseDate(doc.DateOfBirth)
 	read, errRead := diploma.ParseDate(scanned.DateOfBirth)
-	switch {
-	case errDisclosed != nil || errRead != nil:
-		return holderUnknown
-	case !disclosed.Equal(read):
-		return holderOther
+	if errDisclosed == nil && errRead == nil {
+		if disclosed.Equal(read) {
+			return true, uncompared
+		}
+		if !scanDoubts(check, fieldDateOfBirth) {
+			return false, nil
+		}
 	}
-	return holderSame
+	return true, append(uncompared, fieldDateOfBirth)
+}
+
+// scannedNamesOf is scannedHolderOf for the name: the surname and the given
+// names each on their own, unless the full names are the same.
+func scannedNamesOf(doc documentInfo, check session.DocumentCheck) (same bool, uncompared []string) {
+	scanned := check.Document
+	unread := func(disclosed, read string) bool {
+		return strings.TrimSpace(disclosed) == "" || strings.TrimSpace(read) == ""
+	}
+	if !unread(doc.LastName, scanned.Surname) && diploma.SameName(doc.FirstName+" "+doc.LastName, scanned.GivenNames+" "+scanned.Surname) {
+		return true, nil
+	}
+	for _, name := range []struct{ field, disclosed, read string }{
+		{fieldSurname, doc.LastName, scanned.Surname},
+		{fieldGivenNames, doc.FirstName, scanned.GivenNames},
+	} {
+		switch {
+		case !unread(name.disclosed, name.read) && diploma.SameName(name.disclosed, name.read):
+		case unread(name.disclosed, name.read), scanDoubts(check, name.field), scanDoubts(check, fieldFullName):
+			uncompared = append(uncompared, name.field)
+		default:
+			return false, nil
+		}
+	}
+	return true, uncompared
+}
+
+// scanDoubts is whether the scan found its own reading of field invalid, or
+// read it differently in the MRZ and the printed text.
+func scanDoubts(check session.DocumentCheck, field string) bool {
+	return slices.Contains(check.FieldsInvalid, field) || slices.Contains(check.ZonesMismatch, field)
 }
 
 // disclosedPhoto is the disclosed photo as the result releases it: only when
@@ -462,12 +483,16 @@ func addDocumentPhoto(result map[string]any, sess session.Session, docRedaction 
 // in_progress), stores result and error code, and reports it. The stored
 // evidence takes docRedaction (heldForReview) in the same write: the BSN
 // covered in the document photo, and the selfie dropped unless kept.
-func (s *Server) boundLoginFinish(sess session.Session, to session.Status, errorCode string, result map[string]any, details map[string]any, docRedaction privacy.RedactionPolicy) (session.Session, bool) {
+func (s *Server) boundLoginFinish(sess session.Session, to session.Status, errorCode string, result, details map[string]any, docRedaction privacy.RedactionPolicy) (session.Session, bool) {
+	reviewReasons, compared := sess.ReviewReasons, sess.HolderDiffs
 	updated, err := s.sessions.Update(sess.TenantID, sess.ID, func(sess *session.Session) error {
 		if err := settleBoundLogin(sess, to, time.Now().UTC()); err != nil {
 			return err
 		}
 		sess.ErrorCode = errorCode
+		if to == session.StatusNeedsReview {
+			sess.ReviewReasons, sess.HolderDiffs = reviewReasons, compared
+		}
 		if result != nil {
 			sess.Result = result
 		}

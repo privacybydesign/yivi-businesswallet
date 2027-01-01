@@ -5,6 +5,7 @@ import {
   flowAddons,
   wizardChanged,
   withBuiltDraft,
+  withLevel,
   withTemplate,
   errorTarget,
   flowChecks,
@@ -31,10 +32,12 @@ import type { Need, WizardState } from "./flow-wizard";
 import {
   FACE_PROVIDERS,
   FACE_PROVIDER_ID_SCAN,
+  draftFromFlow,
   draftSteps,
   emptyFlowDraft,
   flowSpecFromDraft,
 } from "./identity-proofing";
+import type { EditableFlow } from "./identity-proofing";
 
 const LOCALES = ["en", "nl"];
 // Starting from scratch with nothing ticked gives no step to save.
@@ -557,9 +560,10 @@ describe("a stored photo flow matched against the sender's photo", () => {
   const stored = wizardStateFromDraft(draft, modes);
 
   it("saves back unchanged", () => {
-    expect(flowSpecFromDraft(wizardDraft(stored))).toEqual(
-      flowSpecFromDraft(draft),
-    );
+    expect({
+      ...flowSpecFromDraft(wizardDraft(stored)),
+      chosen: undefined,
+    }).toEqual(flowSpecFromDraft(draft));
     expect(resolveFlow(stored).reference).toBe(true);
   });
 
@@ -785,6 +789,46 @@ describe("one setting per item", () => {
       draft: { ...photos.draft, blackOutBsn: false },
     };
     expect(wizardDraft(shown).blackOutBsn).toBe(false);
+  });
+
+  it("blurs the portrait on document photos as set, whatever face photos it keeps", () => {
+    const selfie = withNeeds(newWizardState("kyc"), [
+      "details",
+      "holder",
+      "docImages",
+      "selfie",
+    ]);
+    expect(wizardDraft(selfie)).toMatchObject({
+      keepFacePhotos: true,
+      blackOutPortrait: true,
+    });
+    const photos = withNeeds(newWizardState("kyc"), ["details", "docImages"]);
+    const shown: WizardState = {
+      ...photos,
+      draft: { ...photos.draft, blackOutPortrait: false },
+    };
+    expect(wizardDraft(shown)).toMatchObject({
+      keepFacePhotos: false,
+      blackOutPortrait: false,
+    });
+  });
+
+  it("keeps the portrait of a stored photo flow visible without keeping face photos", () => {
+    const opened = wizardStateFromDraft(
+      {
+        ...wizardDraft(newWizardState("kyc")),
+        documentAndChip: false,
+        faceVerification: false,
+        documentPhoto: true,
+        keepFacePhotos: true,
+        blackOutPortrait: false,
+      },
+      { address: "off", diplomas: "off", employment: "off", vog: "off" },
+    );
+    expect(wizardDraft(opened)).toMatchObject({
+      keepFacePhotos: false,
+      blackOutPortrait: false,
+    });
   });
 
   it("keeps the blur of a stored photo flow", () => {
@@ -1072,6 +1116,11 @@ describe("untouchedSettings", () => {
     expect(untouchedSettings(draft)).toEqual(new Set(["documents", "sending"]));
   });
 
+  it("drops privacy when the portrait is shown", () => {
+    const draft = { ...emptyFlowDraft(), blackOutPortrait: false };
+    expect(untouchedSettings(draft)).toEqual(new Set(["documents", "sending"]));
+  });
+
   it("drops documents when a country is added", () => {
     const draft = {
       ...emptyFlowDraft(),
@@ -1099,5 +1148,171 @@ describe("untouchedSettings", () => {
   it("drops sending when the link lifetime changes", () => {
     const draft = { ...emptyFlowDraft(), sessionTtlSeconds: 600 };
     expect(untouchedSettings(draft)).toEqual(new Set(["documents", "privacy"]));
+  });
+});
+
+// state saved and opened again, through the body the service stores.
+function reopened(state: WizardState): WizardState {
+  const spec = flowSpecFromDraft(wizardDraft(state));
+  return wizardStateFromDraft(
+    draftFromFlow(spec as unknown as EditableFlow),
+    wizardModes(state),
+  );
+}
+
+function withoutNeed(state: WizardState, need: Need): WizardState {
+  return withNeeds(
+    state,
+    [...state.choices.needs].filter((kept) => kept !== need),
+  );
+}
+
+describe("a saved flow keeps what its maker ticked apart from what that brought", () => {
+  const base = newWizardState("empty");
+  const flow = (
+    needs: Need[],
+    choices: Partial<WizardState["choices"]> = {},
+  ): WizardState =>
+    explained(
+      withNeeds(
+        {
+          ...base,
+          choices: { ...base.choices, countriesChosen: true, ...choices },
+        },
+        needs,
+      ),
+    );
+  const steps = (state: WizardState): string[] =>
+    draftSteps(wizardDraft(state));
+
+  it.each(["selfie", "faceScores"] as const)(
+    "unticking %s drops the face check it brought",
+    (need) => {
+      const opened = reopened(flow(["details", need], { docFork: "photo" }));
+      expect(opened.choices.needs.has("holder")).toBe(false);
+      expect(steps(withoutNeed(opened, need))).toEqual(["document_photo"]);
+    },
+  );
+
+  it("unticking the diploma drops the details it brought, not ticked ones", () => {
+    const left = (needs: Need[]): Need[] => [
+      ...withoutNeed(reopened(flow(needs, { docFork: "photo" })), "diploma")
+        .choices.needs,
+    ];
+    expect(left(["diploma", "address"])).toEqual(["address"]);
+    expect(left(["diploma", "details"])).toEqual(["details"]);
+  });
+
+  it("keeps the face check of a ticked holder", () => {
+    const opened = reopened(
+      flow(["details", "selfie", "holder"], { docFork: "photo" }),
+    );
+    expect(steps(withoutNeed(opened, "selfie"))).toEqual([
+      "document_photo",
+      "face_verification",
+    ]);
+  });
+
+  it("unticking the document photos drops the photo they brought", () => {
+    const opened = reopened(flow(["docImages", "chipChecks"]));
+    expect(steps(withoutNeed(opened, "docImages"))).toEqual([
+      "document_capture",
+      "nfc_read",
+    ]);
+  });
+
+  it("lowering the level drops only what the level brought", () => {
+    const bare = reopened(flow([], { level: "substantial" }));
+    const low = wizardDraft(withLevel(bare, "low"));
+    expect(draftSteps(low)).toEqual(["document_capture", "nfc_read"]);
+    expect(low.chipAuthentication).toBe(false);
+
+    const chosen = reopened(
+      flow(["holder"], { level: "substantial", chipAuth: true }),
+    );
+    const kept = wizardDraft(withLevel(chosen, "low"));
+    expect(kept.faceVerification).toBe(true);
+    expect(kept.chipAuthentication).toBe(true);
+  });
+
+  it("reads a version that stored no choices as before", () => {
+    const draft = wizardDraft(flow(["selfie"], { docFork: "photo" }));
+    const modes = {
+      address: "off",
+      diplomas: "off",
+      employment: "off",
+      vog: "off",
+    } as const;
+    const opened = wizardStateFromDraft({ ...draft, chosen: undefined }, modes);
+    expect(opened.choices.needs.has("holder")).toBe(true);
+    expect(opened.choices.docFork).toBe("photo");
+    expect(wizardChanged(opened, opened)).toBe(false);
+  });
+
+  it("keeps the stored steps when the stored choices do not explain them", () => {
+    const draft = wizardDraft(flow(["holder"], { docFork: "photo" }));
+    const opened = wizardStateFromDraft(
+      {
+        ...draft,
+        chosen: {
+          details: false,
+          holder: false,
+          documentMethod: "",
+          chipAuthentication: false,
+        },
+      },
+      { address: "off", diplomas: "off", employment: "off", vog: "off" },
+    );
+    expect(steps(opened)).toEqual(draftSteps(draft));
+  });
+
+  it("counts ticking the holder next to the selfie as a change", () => {
+    const opened = reopened(flow(["selfie"], { docFork: "photo" }));
+    expect(wizardChanged(opened, opened)).toBe(false);
+    expect(wizardChanged(opened, withNeeds(opened, ["selfie", "holder"]))).toBe(
+      true,
+    );
+  });
+
+  it.each(["low", "substantial"] as const)(
+    "keeps the face check of a flow on the sender's photo when raised to %s",
+    (level) => {
+      const compare = flow([], { docFork: "none", idem: true });
+      expect(steps(compare)).toEqual(["face_verification"]);
+      expect(steps(withLevel(reopened(compare), level))).toEqual([
+        "document_capture",
+        "nfc_read",
+        "face_verification",
+      ]);
+    },
+  );
+});
+
+describe("the face match threshold of a selfie ID Scan matches", () => {
+  const browser = newWizardState("browser");
+  const set: WizardState = {
+    ...browser,
+    draft: { ...browser.draft, faceMatchThreshold: 0.4 },
+  };
+
+  it("is ID Scan's own: one set before is not saved", () => {
+    expect(wizardDraft(set).faceMatchThreshold).toBeNull();
+    expect(flowSpecFromDraft(wizardDraft(set)).checkThresholds).toBeUndefined();
+  });
+
+  it("comes back once the app takes the selfie", () => {
+    const app: WizardState = {
+      ...set,
+      choices: { ...set.choices, docFork: "chip" },
+    };
+    expect(wizardDraft(app).faceMatchThreshold).toBe(0.4);
+  });
+
+  it("shows dropping a stored one as a change", () => {
+    const opened = wizardStateFromDraft(
+      { ...wizardDraft(browser), faceMatchThreshold: 0.4 },
+      wizardModes(browser),
+    );
+    expect(wizardChanged(opened, opened)).toBe(true);
   });
 });

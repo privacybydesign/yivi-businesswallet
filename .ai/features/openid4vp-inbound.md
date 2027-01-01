@@ -31,7 +31,7 @@ file also covers the sending side, where an organization is the relying party
 | `Present` on the holder engine (DCQL match, selective disclosure, KB-JWT) | `eudiholder.Engine.Present` (`engine_present.go`), `eudiholder.Formats()` |
 | Verifier / issuer trust without per-org storage | `eudiholder.NewVerifierTrust`, `eudiholder.NewIssuerTrust` (`verifiertrust.go`) |
 | Relying-party crypto (JAR signing, response verification), shared with the org-to-org sender | `internal/relyingparty` |
-| Local relying party for dev and tests | `internal/devverifier` (identity), `cmd/devverifier` (HTTP), `dev-setup/devverifier/` (checked-in dev chain) |
+| Local relying party for dev and tests | `internal/devverifier` (identity), `cmd/devverifier` (HTTP), `dev-setup/devverifier/` (generated dev chain) |
 | Audit vocabulary | `audit.Presentation*`, `audit.TargetPresentationTransaction` |
 | Admin approval queue (#113) | `Service.PendingApprovals` / `Approve` / `Deny`, `GET\|POST /orgs/{slug}/openid4vp/requests…` |
 | Wallet metadata | `GET /.well-known/oauth-authorization-server` (root mux, via `server.RootRegisterer`) |
@@ -117,6 +117,9 @@ at 1 MiB (over-cap is an error, not a truncation), 10 s per round trip, header c
 rule, because a local verifier is plain http on loopback. Transport errors are stripped of
 their URL before they can reach a log line.
 
+`POST /openid4vp/start` takes no credential, so it is limited per source address (`startLimit`,
+30 a minute): over it, 429 `rate_limited` with `Retry-After`.
+
 `request_uri_method`: absent or `get` → GET; `post` → GET too, per OpenID4VP 1.0 §5.10 ("Wallets
 not supporting the post method will send a GET request"); anything else →
 `invalid_request_uri_method`. A by-value `request`, both, or neither → `invalid_request`.
@@ -188,8 +191,8 @@ signs with, which is what `vp_formats_supported` publishes.
 |---|---|---|
 | `OPENID4VP_TRANSACTION_TTL` | `5m` | Invocation → response; shorter than the outbound 15 m on purpose |
 | `OPENID4VP_PRESENTER_ALLOW_INSECURE_HTTP` | `false` | Dev: http + private-network verifier URLs |
-| `OPENID4VP_PRESENTER_ALLOW_UNVERIFIED_REQUEST_OBJECTS` | `false` | Dev: `UnverifiedDecoder` instead of `RefusingValidator` |
-| `OPENID4VP_PRESENTER_AUTO_PRESENT` | `false` | Dev: complete right after selection, skipping even the admin approval queue (#113, §5) |
+| `OPENID4VP_PRESENTER_ALLOW_UNVERIFIED_REQUEST_OBJECTS` | `false` | Dev: `UnverifiedDecoder` instead of `RefusingValidator`; the backend refuses to start with it outside `DEV_MODE` |
+| `OPENID4VP_PRESENTER_AUTO_PRESENT` | `false` | Dev: complete right after selection, skipping even the admin approval queue (#113, §5); outside `DEV_MODE` only with `EUDI_CREDENTIAL_SCHEME=pbdf-staging` |
 | `OPENID4VP_VERIFIER_TRUST_CHAIN` | empty | Extra relying-party root(s), PEM content, on top of the pinned Yivi anchors |
 
 `compose.override.yaml` turns on insecure-http and auto-present for the dev stack, keeps
@@ -219,7 +222,8 @@ each dev flag that is on.
 1. Hold a real credential: `ATTESTATION_HOLDER=irmago` (+ master key) in `.env`, and have an
    org receive a credential through the existing attestation flow (issue from another org
    over QERDS, accept the offer) — the stub holder cannot present anything real.
-2. `COMPOSE_PROFILES=verifier` in `.env` (or `docker compose --profile verifier up
+2. Create the verifier's certificates once (`dev-setup/devverifier/README.md`). Then
+   `COMPOSE_PROFILES=verifier` in `.env` (or `docker compose --profile verifier up
    devverifier` beside `npm run dev`). Open http://localhost:8091, enter the held
    credential's vct and the claims to ask for, pick `direct_post` or `direct_post.jwt`.
 3. Follow the "Share with the business wallet" link: it lands on `/openid4vp?…`, redirects
@@ -235,8 +239,8 @@ staging wallet-provider WSCA. Two things bit on the way and are listed under §9
 
 The wallet backend fetches `request_uri` and posts the response at
 `http://devverifier:8090` (container DNS, allowed by the insecure-http flag); the browser
-uses `localhost:8091`. The dev chain is checked in under `dev-setup/devverifier/` (SAN
-`devverifier`, root inlined in `compose.override.yaml`); without files `cmd/devverifier`
+uses `localhost:8091`. The dev chain is generated into `dev-setup/devverifier/` (SAN `devverifier`, not in git)
+and its root goes in `.env`, see the README there; without files `cmd/devverifier`
 mints an ephemeral identity and prints the root to paste into
 `OPENID4VP_VERIFIER_TRUST_CHAIN`.
 

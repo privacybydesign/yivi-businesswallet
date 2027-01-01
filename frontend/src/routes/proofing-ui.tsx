@@ -40,11 +40,12 @@ const OPEN_LINK_BUTTON =
   "rounded-yivi font-display border-line-strong bg-surface text-ink hover:bg-surface-3 mr-auto inline-flex h-9 items-center justify-center border px-3.5 text-[13.5px] font-semibold whitespace-nowrap transition-colors duration-150";
 
 function markColor(name: string): string {
-  let hash = 0;
-  for (let i = 0; i < name.length; i++) {
-    hash = (hash * MARK_HASH_MULTIPLIER + name.charCodeAt(i)) | 0;
+  // An Int32Array element wraps at 32 bits.
+  const hash = new Int32Array(1);
+  for (const char of name) {
+    hash[0] = hash[0] * MARK_HASH_MULTIPLIER + (char.codePointAt(0) ?? 0);
   }
-  return MARK_PALETTE[Math.abs(hash) % MARK_PALETTE.length];
+  return MARK_PALETTE[Math.abs(hash[0]) % MARK_PALETTE.length];
 }
 
 // A logo address already absolute: the settings preview's, a picked file's

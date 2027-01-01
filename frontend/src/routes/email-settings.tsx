@@ -19,14 +19,13 @@ import { Button, Card, Input, Select } from "../ui";
 import * as React from "react";
 import { draftChanged } from "../lib/form-draft";
 import { UnsavedChanges } from "./unsaved-changes";
+import { isPlausibleEmail } from "../lib/plausible-email";
 
 const DECIMAL_RADIX = 10;
 const CONFLICT_STATUS = 409;
 const DEFAULT_SMTP_PORT = 587;
 const LABEL = "text-ink-soft text-[12px] font-semibold";
 const HINT = "text-ink-soft text-[12px]";
-// Plausible address check only; the backend is the authority.
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 // A mechanism this frontend has no copy for still renders, as its raw id, the
 // way the directory-sync screen renders an unknown source.
@@ -295,7 +294,7 @@ function SmtpForm({
         ) : (
           <div className="flex flex-col gap-1">
             <label htmlFor="email-password" className={LABEL}>
-              {t("emailSettings.password")}
+              {t("emailSettings.secret")}
             </label>
             <Input
               id="email-password"
@@ -305,8 +304,8 @@ function SmtpForm({
               autoComplete="new-password"
               placeholder={
                 initial.hasPassword
-                  ? t("emailSettings.passwordUnchanged")
-                  : t("emailSettings.passwordPlaceholder")
+                  ? t("emailSettings.secretUnchanged")
+                  : t("emailSettings.secretPlaceholder")
               }
             />
           </div>
@@ -378,7 +377,7 @@ function TestForm({ slug }: Readonly<{ slug: string }>): React.JSX.Element {
   function handleTest(event: React.FormEvent<HTMLFormElement>): void {
     event.preventDefault();
     const to = testTo.trim();
-    if (!EMAIL_PATTERN.test(to) || test.isPending) {
+    if (!isPlausibleEmail(to) || test.isPending) {
       return;
     }
     test.mutate({ to });
@@ -407,7 +406,7 @@ function TestForm({ slug }: Readonly<{ slug: string }>): React.JSX.Element {
           type="submit"
           icon="email"
           loading={test.isPending}
-          disabled={!EMAIL_PATTERN.test(testTo.trim())}
+          disabled={!isPlausibleEmail(testTo.trim())}
         >
           {t("emailSettings.sendTest")}
         </Button>

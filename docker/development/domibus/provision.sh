@@ -21,6 +21,9 @@ if [ -z "$HOST" ]; then
   exit 2
 fi
 
+# A busy Domibus sometimes drops a connection without answering.
+curl() { command curl --retry 5 --retry-delay 3 --retry-all-errors "$@"; }
+
 # Domibus uses CSRF double-submit: the XSRF-TOKEN cookie set at login must be
 # echoed in the X-XSRF-TOKEN header on every write.
 curl -s -c /tmp/cj.txt -o /dev/null -H "Content-Type: application/json" \

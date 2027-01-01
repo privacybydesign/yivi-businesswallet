@@ -19,7 +19,7 @@ import {
 } from "../lib/identity-proofing";
 import { toast } from "../lib/toast";
 import {
-  addressReviewWhy,
+  addressReviewWhys,
   nextPart,
   ownReview,
   reasonProblem,
@@ -37,6 +37,7 @@ import {
   ReviewSection,
   ReviewProgress,
   SessionDecisions,
+  StepWhys,
 } from "./proofing-review-parts";
 import { useAfterDecision } from "../lib/use-after-decision";
 import { PostalAddress } from "./proofing-ui";
@@ -64,6 +65,7 @@ export function AddressReview({
   // reviewer's.
   const own = ownReview(request, me.data);
   const address = request.address;
+  const whys = addressReviewWhys(request);
   const review = request.addressReview;
   const subtitle = [
     requestSubject(request).name,
@@ -85,8 +87,9 @@ export function AddressReview({
         <ReviewSection
           id="address-review-why"
           title={t("identityProofing.reviews.address.whyTitle")}
-          hint={t(ADDRESS_WHY_HINT[addressReviewWhy(request)])}
+          hint={t(ADDRESS_WHY_HINT[whys[0] ?? "address"])}
         >
+          <StepWhys whys={whys} />
           {address === undefined ? (
             <p className={REVIEW_HINT}>
               {t("identityProofing.sessions.address.none")}

@@ -54,12 +54,14 @@ jobs:
       # wallet-provider module, which only a Go workspace supplies (go-wsca
       # below), so it cannot run on a plain checkout.
       check-go-mod-tidy: false
+      golangci-lint-version: v2.14.0 # as in go.mod; older versions cannot lint Go 1.27.5
       test-command: |
         go build ./...
         docker run --detach --name postgres --publish 5432:5432 --env POSTGRES_HOST_AUTH_METHOD=trust \
           --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 3s --health-retries 5 \
           postgres:17-alpine
-        docker compose -f ../docker/ci/domibus.yml up -d --wait
+        DOMIBUS_DB_PASSWORD=$(openssl rand -hex 16) \
+          docker compose -f ../docker/ci/domibus.yml up -d --wait
         for _ in $(seq 60); do
           [ "$(docker inspect --format '{{.State.Health.Status}}' postgres)" = healthy ] && break
           sleep 2

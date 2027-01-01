@@ -71,7 +71,7 @@ func TestEmploymentReviewResult(t *testing.T) {
 func TestAPIResultSelfie(t *testing.T) {
 	req := Request{ID: uuid.New(), Status: StatusApproved}
 	selfie := &proofingprovider.Image{MimeType: "image/png", Base64: "c2VsZmll"}
-	identity := proofingprovider.Identity{Result: proofingprovider.Result{Status: proofingprovider.StatusApproved}, Selfie: selfie}
+	identity := proofingprovider.Identity{Status: proofingprovider.StatusApproved, Selfie: selfie}
 	if out := newAPIResultResponse(req, identity, time.Now()); out.Selfie == nil || out.Selfie.Data != selfie.Base64 {
 		t.Errorf("approved selfie = %+v, want the released one", out.Selfie)
 	}
@@ -86,7 +86,7 @@ func TestAPIResultSelfie(t *testing.T) {
 func TestAPIResultAgeOver(t *testing.T) {
 	req := Request{ID: uuid.New(), Status: StatusApproved}
 	identity := proofingprovider.Identity{
-		Result:  proofingprovider.Result{Status: proofingprovider.StatusApproved},
+		Status:  proofingprovider.StatusApproved,
 		AgeOver: &proofingprovider.AgeOver{Age: 18, Over: true},
 	}
 	out := newAPIResultResponse(req, identity, time.Now())
@@ -118,7 +118,7 @@ func TestAPIResultLeavesOutWhatTheFlowHasNot(t *testing.T) {
 		proofingprovider.EvidenceDocumentPhoto: false,
 	} {
 		identity := proofingprovider.Identity{
-			Result: proofingprovider.Result{Status: proofingprovider.StatusApproved},
+			Status: proofingprovider.StatusApproved,
 			Evidence: &proofingprovider.Evidence{
 				Type: evidenceType, PassiveAuth: proofingprovider.CheckNotPerformed, ActiveAuth: proofingprovider.CheckNotPerformed,
 			},
@@ -153,8 +153,8 @@ func TestAPIResultLeavesOutWhatTheFlowHasNot(t *testing.T) {
 func TestAPIResultShowsWhatTheFlowAskedFor(t *testing.T) {
 	req := Request{ID: uuid.New(), Status: StatusApproved}
 	identity := proofingprovider.Identity{
-		Result:   proofingprovider.Result{Status: proofingprovider.StatusApproved},
-		Asked:    &proofingprovider.Asked{Nationality: true, BSN: false, Face: true, DocumentCheck: true},
+		Status:   proofingprovider.StatusApproved,
+		Asked:    &proofingprovider.Asked{Nationality: true, BSN: false, Face: true, FaceScore: true, DocumentCheck: true},
 		Evidence: &proofingprovider.Evidence{Type: proofingprovider.EvidenceDocumentPhoto, Liveness: "passed"},
 	}
 	raw, err := json.Marshal(newAPIResultResponse(req, identity, time.Now()))
@@ -167,7 +167,7 @@ func TestAPIResultShowsWhatTheFlowAskedFor(t *testing.T) {
 	}
 	person := got["identity"].(map[string]any)
 	entry := got["evidence"].([]any)[0].(map[string]any)
-	for key, want := range map[string]any{"nationality": nil, "faceMatch": nil, "liveness": "passed", "documentCheck": nil} {
+	for key, want := range map[string]any{"nationality": nil, "faceMatch": nil, "faceMatched": nil, "liveness": "passed", "documentCheck": nil} {
 		fields := entry
 		if key == "nationality" {
 			fields = person
@@ -188,11 +188,37 @@ func TestAPIResultShowsWhatTheFlowAskedFor(t *testing.T) {
 	}
 }
 
+// A flow that asks no face score gets whether the face matched, never the
+// score, not even one an older session still holds.
+func TestAPIResultHidesAnUnaskedFaceScore(t *testing.T) {
+	identity := proofingprovider.Identity{
+		Status: proofingprovider.StatusApproved,
+		Asked:  &proofingprovider.Asked{Face: true},
+		Evidence: &proofingprovider.Evidence{
+			Type: proofingprovider.EvidenceDocumentPhoto, FaceMatch: new(0.95), FaceMatched: new(true), Liveness: "passed",
+		},
+	}
+	raw, err := json.Marshal(newAPIResultResponse(Request{ID: uuid.New(), Status: StatusApproved}, identity, time.Now()).Evidence[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	var entry map[string]any
+	if err := json.Unmarshal(raw, &entry); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := entry["faceMatch"]; ok {
+		t.Errorf("faceMatch = %v, the flow never asked for the score", entry["faceMatch"])
+	}
+	if entry["faceMatched"] != true {
+		t.Errorf("faceMatched = %v, want true", entry["faceMatched"])
+	}
+}
+
 // A Yivi document carries the chip check its issuer ran, shown as a chip
 // read's when the session asked for it.
 func TestAPIResultShowsTheYiviChipCheck(t *testing.T) {
 	identity := proofingprovider.Identity{
-		Result: proofingprovider.Result{Status: proofingprovider.StatusApproved},
+		Status: proofingprovider.StatusApproved,
 		Asked:  &proofingprovider.Asked{ChipChecks: true},
 		Evidence: &proofingprovider.Evidence{
 			Type: proofingprovider.EvidenceYivi, PassiveAuth: proofingprovider.CheckValid, ActiveAuth: proofingprovider.CheckValid,
@@ -248,5 +274,37 @@ func TestAPISessionHidesADataRequestsNameInReview(t *testing.T) {
 	req := Request{ID: uuid.New(), Status: StatusNeedsReview, FlowKind: FlowDataAccess, ProofedName: "Anna Jansen"}
 	if got := newAPISessionResponse(req, time.Now()).ProofedName; got != "" {
 		t.Errorf("proofedName = %q, want none before the review approves it", got)
+	}
+}
+
+// A reviewer in the wallet gets the document's photo and the values it could
+// not match while the check waits; the API does not, and neither does the
+// wallet once it is decided.
+func TestReviewEvidenceIsTheWalletsWhileWaiting(t *testing.T) {
+	photo := &proofingprovider.Image{MimeType: "image/png", Base64: "aGVsZA=="}
+	identity := proofingprovider.Identity{
+		Status:      proofingprovider.StatusNeedsReview,
+		ReviewImage: photo, ReviewImageBack: photo,
+		HolderDiffs: []proofingprovider.HolderDiff{{Field: "surname", Document: "JANSEN", Compared: "de Vries", ComparedWith: "personal_data"}},
+		ZoneDiffs:   []proofingprovider.ZoneDiff{{Field: "surname", MRZ: "JANSEN", Printed: "Janssen"}}, ReadOffPhoto: true,
+	}
+	req := Request{Status: StatusNeedsReview}
+	wallet := newAdminResultResponse(req, identity, time.Now())
+	if wallet.DocumentImage == nil || wallet.DocumentImageBack == nil || len(wallet.HolderDiffs) != 1 {
+		t.Errorf("wallet while waiting = %+v, want both photos and the compared surname", wallet)
+	}
+	if len(wallet.ZoneDiffs) != 1 || !wallet.ReadOffPhoto {
+		t.Errorf("wallet while waiting = %+v, want both readings and that they come off the photo", wallet)
+	}
+	api := (&Handler{}).newAPIReviewResponse(ReviewView{Request: req, Identity: &identity}).Result
+	if api.DocumentImage != nil || api.DocumentImageBack != nil || api.HolderDiffs != nil {
+		t.Errorf("review API = %+v, want no photo the flow did not ask for", api)
+	}
+	if api.ZoneDiffs != nil || api.ReadOffPhoto {
+		t.Errorf("review API = %+v, want none of the readings", api)
+	}
+	identity.Status, req.Status = proofingprovider.StatusApproved, StatusApproved
+	if decided := newAdminResultResponse(req, identity, time.Now()); decided.DocumentImage != nil || decided.HolderDiffs != nil || decided.ReadOffPhoto {
+		t.Errorf("wallet once decided = %+v, want neither", decided)
 	}
 }

@@ -582,6 +582,8 @@ export const en = {
       linkStarted:
         "This check was already opened somewhere else. Carry on there.",
       sessionOver: "This session has ended. Start a new one.",
+      yiviElsewhere:
+        "This check is already open in another browser. Carry on there, or ask for a new link.",
       deviceActive:
         "The Idem app still has this session open: carry on there, or close it first.",
       appFinished: "The Idem app already did its part: carry on on this page.",
@@ -1146,6 +1148,7 @@ export const en = {
       identity: {
         audited: "Opening a settled session is recorded in the audit log.",
         reveal: "Show",
+        enlargePhoto: "Enlarge {{name}}",
         revealPhoto: "Show {{name}}",
         conceal: "Hide",
         photo: "Document photo",
@@ -1185,6 +1188,7 @@ export const en = {
         zoneFields: {
           surname: "surname",
           given_names: "given names",
+          surname_and_given_names: "surname and given names",
           document_number: "document number",
           date_of_birth: "date of birth",
           date_of_expiry: "expiry date",
@@ -1638,7 +1642,22 @@ export const en = {
         unknown: "Proven",
       },
       why: {
-        identity: "Part of it is not signed or sourced",
+        identity: "The automatic checks could not approve it",
+        document_doubtful:
+          "The document scan is {{score}} sure the document is genuine; it takes {{needed}} to approve it",
+        document_unchecked:
+          "The document scan could not tell whether the document is genuine",
+        document_fields_invalid:
+          "The document scan found an invalid value: {{fields}}",
+        document_zones_mismatch:
+          "The MRZ and the printed text on the document differ: {{fields}}",
+        zonesDiffer: "The MRZ and the printed text on the document differ",
+        unreadRegistered:
+          "Could not be compared with the registered data (BRP): {{fields}}",
+        unreadShared:
+          "Could not be compared with the document shared from the Yivi app: {{fields}}",
+        personal_data_mismatch:
+          "The surname on the document differs from the registered one (BRP)",
         address: "Self-declared address, no register confirms it",
         addressMismatch: "Differs from the registered address (BRP)",
         data_access: "A reviewer approves every request to see data",
@@ -1649,6 +1668,7 @@ export const en = {
         addressAlways: "The flow sends every address to review",
         employmentAlways: "The flow sends every Verzekeringsbericht to review",
         diplomasAlways: "The flow sends the diplomas to review",
+        sealUnchecked: "The digital seal could not be checked at upload",
         current_other_income:
           "The Verzekeringsbericht lists other current income without hours worked",
       },
@@ -1682,13 +1702,56 @@ export const en = {
         other: "This request no longer waits for a decision.",
       },
       check: {
+        findings: {
+          title: "What to check",
+          hint: "Compare this with the photos below.",
+          printed: "Printed on the document",
+          mrz: "In the MRZ (the code strip)",
+          document: "On the document",
+          personal_data: "Registered (BRP)",
+          shared: "Shared from the Yivi app",
+          nothingRead: "Nothing read",
+          nothingShared: "Not available",
+          notShown: "The values are not shown here.",
+          authenticity: "Is the document genuine?",
+          uncheckedNote:
+            "The scan gave no score and no reason. Judge from the photo whether the document looks genuine.",
+          onceApproved:
+            "If you approve, this is used: {{value}}. Reject the check if that is not what the document says.",
+          expectedSubject:
+            "This check is for one specific person. If the name or date of birth used is not theirs, it is still rejected after you approve.",
+          unnamed: "Data on the document",
+          unnamedNote: "The scan did not say which field.",
+          invalid: "The scan finds this value invalid.",
+          mismatch: "The printed text and the MRZ are not the same.",
+          otherThanRegistered:
+            "The document says something else than the registered data (BRP).",
+          doubted: {
+            personal_data:
+              "This differs from the registered data (BRP), but the scan may have misread it.",
+            shared:
+              "This differs from the document shared from the Yivi app, but the scan may have misread it.",
+          },
+          notCompared: {
+            personal_data:
+              "This could not be compared with the registered data (BRP).",
+            shared:
+              "This could not be compared with the document shared from the Yivi app.",
+          },
+          same: "Only the spelling differs: capitals, accents, spaces or punctuation.",
+          mrzShorter: "Missing or cut off in the MRZ: {{missing}}.",
+          printedShorter:
+            "Missing or cut off in the printed text: {{missing}}.",
+          longName:
+            "That can happen with a long name, as the MRZ has limited room.",
+        },
         photosTitle: "Photos",
         title: "Review an identity check",
         why: {
           title: "Why this waits for you",
           alwaysReview:
             "This flow has a reviewer approve every identity proof. Look at the automatic checks below before you decide.",
-          body: "No signature or register vouches for part of this check, so a person has to check it.",
+          body: "The automatic checks could not approve this identity check by themselves. Look at their results below before you decide.",
           no_current_employment:
             "The identity is verified, but the Verzekeringsbericht lists no current job. Check the employment below.",
           current_benefit:
@@ -1699,6 +1762,10 @@ export const en = {
         auto: {
           title: "Checked automatically",
           none: "No automatic check was reported.",
+          documentGenuine: "The document is genuine",
+          documentFields: "The printed data is valid",
+          documentZones: "The MRZ matches the printed text",
+          doubtful: "Doubtful",
           chipGenuine: "The chip's data is genuine and unaltered",
           chipNotCopy: "The chip is not a copy",
           livePerson: "A live person, not a photo or video",
@@ -2276,7 +2343,7 @@ export const en = {
           },
           docImages: {
             title: "Photos of the document",
-            hint: "Front and back, as photographed. The BSN and signature are blurred unless you turn that off.",
+            hint: "Front and back, as photographed. The face, the BSN and the signature are blurred unless you turn that off under Privacy and sending.",
             example: "To keep a copy for the law.",
           },
         },
@@ -2571,12 +2638,22 @@ export const en = {
         },
         retention: "How long do you keep this data?",
         retentionHint: "After this the business wallet erases it.",
-        blur: "Blur the BSN and signature on document photos",
+        photos: "On the document photos",
+        blur: "Blur the BSN and signature",
         blurHint: "Also blurs the MRZ, as it sometimes holds the BSN.",
+        blurPortrait: "Blur the face",
+        blurPortraitHint: "The printed portrait and its smaller copy.",
         retentionDefault: "Organisation default ({{days}} days)",
         lifetime: "How long the QR code and link stay valid",
         lifetimeHint: "After this the request expires and you send a new one.",
         lifetimeDefault: "Organisation default ({{minutes}} minutes)",
+      },
+      photoShows: {
+        nothing:
+          "On the document photos the face, the BSN and the signature are blurred.",
+        face: "On the document photos the face is visible. The BSN and the signature are blurred.",
+        bsn: "On the document photos the BSN and the signature are visible. The face is blurred.",
+        both: "On the document photos the face, the BSN and the signature are visible.",
       },
       privacy: {
         title: "Privacy and sending",
@@ -2684,8 +2761,6 @@ export const en = {
           serviceInfo: "Checks photos of a document for signs of forgery.",
           gets: "The document photos.",
           returns: "The fields it read and a genuineness score.",
-          returnsBlurred:
-            "The fields it read and a genuineness score. Photos with the BSN blurred.",
           checks: "Checks the result.",
           keepsPhotos: "Keeps the photos for you.",
         },
@@ -2827,8 +2902,7 @@ export const en = {
             faceScores: "The face match score and the liveness result.",
             chipPhoto: "The portrait from the chip.",
             selfie: "The selfie taken during the face check.",
-            docImages:
-              "Front and back of the document, the BSN and signature blurred unless you turn that off.",
+            docImages: "Front and back of the document.",
           },
           apps: { idem: "Idem app:", yivi: "Yivi app:" },
           idem: {
@@ -2920,8 +2994,6 @@ export const en = {
             mask: "Only the last 3 digits of the BSN kept.",
             retrieve: "The full BSN kept.",
           },
-          blurOn: "BSN and signature blurred on Dutch document photos.",
-          blurOff: "Document photos kept as taken, BSN visible.",
           keepFace: "Face photos kept after the match.",
           dropFace: "Face photos removed after the match.",
         },
@@ -3877,6 +3949,8 @@ export const en = {
     relinkButton: "Re-link credential",
     linkedToast: "Signing credential linked.",
     linkFailedToast: "Linking the signing credential was not completed.",
+    linkMismatchToast:
+      "The name you shared is not the name on your account, so the signing credential was not linked. Use the same document you identified with.",
     credentialLoadError: "Could not load your signing credential.",
     walletHint:
       "You will be redirected to the signing provider to identify with your wallet app, then returned here.",
@@ -3917,6 +3991,8 @@ export const en = {
       "Signers are asked to sign by e-mail, and this organization has no e-mail delivery set up yet. Ask an administrator to set it up in the settings.",
     mailRequiredAction: "Open the e-mail settings",
     noCredentialError: "Link a signing credential before signing.",
+    credentialMismatchError:
+      "The name on your signing credential is not the name on your account. Link it again, with the same document you identified with.",
     startError: "Could not start signing: {{message}}",
     tabToSign: "To sign",
     tabNew: "New request",
@@ -4112,6 +4188,8 @@ export const en = {
         title: "Identify yourself to get your signing certificate",
         choose:
           "In the Yivi app you choose what to share: your passport, identity card or residence permit, or your registered personal data (BRP).",
+        document:
+          "In the Yivi app you share your passport, identity card or residence permit.",
         name: "The name you share is the name on your signature.",
       },
       sign: {
@@ -4754,9 +4832,9 @@ export const en = {
     username: "Username",
     usernameOAuthHint:
       "The mailbox to send as. Leave blank to use the from address.",
-    password: "Password",
-    passwordPlaceholder: "SMTP password",
-    passwordUnchanged: "Leave blank to keep the current password",
+    secret: "Password",
+    secretPlaceholder: "SMTP password",
+    secretUnchanged: "Leave blank to keep the current password",
     authMechanism: "Authentication",
     authMechanisms: {
       plain: "Username and password",

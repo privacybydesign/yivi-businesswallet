@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -21,6 +22,7 @@ import (
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/attestation"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/audit"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/auth"
+	"github.com/privacybydesign/yivi-businesswallet/backend/internal/browserbind"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/clientip"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/config"
 	"github.com/privacybydesign/yivi-businesswallet/backend/internal/crypto"
@@ -266,7 +268,7 @@ func newVogValidatorProvider(cfg config.Config) (vogValidatorProvider, error) {
 	case config.ProviderStub:
 		return vog.StubValidator{Code: vog.ResponseAuthentic}, nil
 	case config.ProviderValidatieNL:
-		return vog.NewHTTPClient(cfg.VogValidatorURL, &http.Client{Timeout: vogHTTPTimeout}), nil
+		return vog.NewHTTPClient(cfg.VogValidatorURL, safehttp.NewTrustedClient(vogHTTPTimeout)), nil
 	default:
 		return nil, fmt.Errorf("vog validator provider %q is not implemented", cfg.VogValidatorProvider)
 	}
@@ -396,7 +398,7 @@ func newAttestationIssuer(cfg config.Config, entries openid4vciissuer.StatusEntr
 	if err != nil {
 		return nil, fmt.Errorf("rulebook issuer offer signer: %w", err)
 	}
-	rulebooks := openid4vciissuer.NewEudiIssuer(cfg.AttestationRulebookIssuerURL, offerSigner, &http.Client{Timeout: issuerHTTPTimeout})
+	rulebooks := openid4vciissuer.NewEudiIssuer(cfg.AttestationRulebookIssuerURL, offerSigner, safehttp.NewTrustedClient(issuerHTTPTimeout))
 	if entries != nil {
 		rulebooks = rulebooks.WithStatusList(entries)
 	}
@@ -426,7 +428,7 @@ func newDefaultAttestationIssuer(cfg config.Config) (attestationIssuer, error) {
 			cfg.AttestationIssuerInstance,
 			openid4vciissuer.NewBearerAuthenticator(cfg.AttestationIssuerToken),
 			cfg.AttestationPingCredential,
-			&http.Client{Timeout: issuerHTTPTimeout},
+			safehttp.NewTrustedClient(issuerHTTPTimeout),
 		), nil
 	default:
 		return nil, fmt.Errorf("attestation issuer %q is not implemented", cfg.AttestationIssuer)
@@ -551,7 +553,7 @@ func newQerdsProvider(cfg config.Config) (qerdsProvider, error) {
 				ServiceType: cfg.QerdsDomibusServiceType,
 				Action:      cfg.QerdsDomibusAction,
 			},
-			&http.Client{Timeout: qerdsHTTPTimeout},
+			safehttp.NewTrustedClient(qerdsHTTPTimeout),
 		), nil
 	default:
 		return nil, fmt.Errorf("qerds provider %q is not implemented", cfg.QerdsProvider)
@@ -733,6 +735,10 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	if err := cfg.CheckServing(); err != nil {
+		return err
+	}
+	guardDefaultClients(cfg.DevMode)
 
 	logging.Setup(cfg.LogLevel, cfg.LogFormat, cfg.LogSource)
 
@@ -853,8 +859,8 @@ type wiring struct {
 }
 
 func (w *wiring) close() {
-	for i := len(w.closers) - 1; i >= 0; i-- {
-		w.closers[i]()
+	for _, v := range slices.Backward(w.closers) {
+		v()
 	}
 }
 
@@ -878,7 +884,7 @@ func (w *wiring) buildAuth(ctx context.Context) error {
 		cfg.EudiIntendedUseID,
 		cfg.EudiRegistrationCertificate,
 		cfg.EudiCredentialScheme,
-		&http.Client{Timeout: verifierHTTPTimeout},
+		safehttp.NewTrustedClient(verifierHTTPTimeout),
 	)
 
 	// Fatal startup readiness gate: fail the process at boot rather than let a
@@ -959,13 +965,13 @@ func (w *wiring) buildOrganizations(ctx context.Context) error {
 	// AUTH), so the mail service needs a token source. It holds no deployment
 	// configuration of its own: the app registration is per-org, on the same
 	// settings row as the host and port.
-	w.emailService = email.NewService(w.emailStore, mailer.New(),
+	w.emailService = email.NewService(w.emailStore, mailer.New(cfg.DevMode),
 		mailoauth.NewMicrosoft(&http.Client{Timeout: mailOAuthHTTPTimeout}),
 		mailBranding{theme: w.themeSettingsStore}, mailLocale)
 	if p := cfg.PlatformSMTP; p.Host != "" {
 		w.emailService.UsePlatformSMTP(mailer.Config{
 			Host: p.Host, Port: p.Port, Username: p.Username, Password: p.Password,
-			FromName: email.YiviFromName, FromAddress: p.From,
+			FromName: email.YiviFromName, FromAddress: p.From, Trusted: true,
 		})
 	}
 
@@ -1081,7 +1087,7 @@ func (w *wiring) buildMessaging(ctx context.Context) error {
 		return err
 	}
 	postguardStore := postguard.NewStore(w.pool, w.recorder, postguardCipher)
-	postguardClient := postguard.NewClient(cfg.PostGuardSidecarURL, cfg.PostGuardSharedSecret, &http.Client{Timeout: postguardHTTPTimeout})
+	postguardClient := postguard.NewClient(cfg.PostGuardSidecarURL, cfg.PostGuardSharedSecret, safehttp.NewTrustedClient(postguardHTTPTimeout))
 	postguardService := postguard.NewService(postguardStore, postguardClient, postguardNotifier{email: w.emailService}, cfg.PostGuardWebsiteURL)
 	w.postguardHandler = postguard.NewHandler(postguardService, w.requireUser, w.orgHandler.Authorize)
 	slog.Info("postguard environment",
@@ -1423,7 +1429,7 @@ func (w *wiring) buildIntegrations(ctx context.Context) error {
 		return err
 	}
 	cscStore := csc.NewStore(w.pool, w.recorder, cscCipher, hosted.builtIn)
-	w.cscHandler = csc.NewHandler(cscStore, csc.NewClient(), hosted.builtIn, w.requireUser, w.orgHandler.Authorize)
+	w.cscHandler = csc.NewHandler(cscStore, csc.NewClient(safehttp.Policy{AllowInsecureHTTP: cfg.DevMode}), hosted.builtIn, w.requireUser, w.orgHandler.Authorize)
 
 	// Qualified document signing: the business wallet as the RP-centric SCA driving
 	// the per-org CSC provider (base URL + OAuth client from cscStore). A request is
@@ -1475,7 +1481,7 @@ type hostedSigning struct {
 // ceremony drives remote providers only. A key that does not open the service's
 // certificate authority fails the boot, as every provider's probe does.
 func (w *wiring) buildHostedSigning(ctx context.Context, cscCipher *crypto.Cipher) (hostedSigning, error) {
-	remote := signingprovider.NewClient()
+	remote := signingprovider.NewClient(safehttp.Policy{AllowInsecureHTTP: w.cfg.DevMode}, w.cfg.SigningOAuthIssuerInternal)
 	if cscCipher == nil {
 		slog.WarnContext(ctx, "the built-in signing service is off: CSC_ENCRYPTION_KEY is not set, so organisations can only sign with a provider they connect themselves")
 		return hostedSigning{provider: remote}, nil
@@ -1543,7 +1549,7 @@ func (w *wiring) buildProofing(ctx context.Context) error {
 		return err
 	}
 	// The address step checks a Dutch address against the BAG.
-	addressLookup := addresslookup.NewPDOK(cfg.AddressLookupURL, &http.Client{Timeout: addressLookupHTTPTimeout})
+	addressLookup := addresslookup.NewPDOK(cfg.AddressLookupURL, safehttp.NewTrustedClient(addressLookupHTTPTimeout))
 	if err := probe(ctx, addressLookupProbeTimeout, addressLookup); err != nil {
 		return fmt.Errorf("address lookup ping: %w", err)
 	}
@@ -1551,7 +1557,7 @@ func (w *wiring) buildProofing(ctx context.Context) error {
 	// A flow's document photo is taken in the browser through ID Scan; without
 	// its key no such flow is sent.
 	if cfg.IDScanKeyID != "" {
-		scanner := idscan.New(cfg.IDScanKeyID, cfg.IDScanSecret, cfg.IDScanAPIURL, &http.Client{Timeout: idScanHTTPTimeout})
+		scanner := idscan.New(cfg.IDScanKeyID, cfg.IDScanSecret, cfg.IDScanAPIURL, safehttp.NewTrustedClient(idScanHTTPTimeout))
 		proofingService.SetDocumentScanner(proofing.DocumentProviderIDScan, scanner)
 		// Scans still run on the account's current checks if CM can't be reached.
 		if cfg.SetIDScanQualityChecks {
@@ -1567,7 +1573,7 @@ func (w *wiring) buildProofing(ctx context.Context) error {
 		if proofingCipher == nil {
 			return errors.New("REGULA_DOCREADER_URL needs IDENTITY_PROOFING_ENCRYPTION_KEY: it seals a document scan's result")
 		}
-		reader := regulascan.NewClient(cfg.RegulaDocReaderURL, cfg.RegulaDocReaderScenario, &http.Client{Timeout: regulaDocReaderHTTPTimeout})
+		reader := regulascan.NewClient(cfg.RegulaDocReaderURL, cfg.RegulaDocReaderScenario, safehttp.NewTrustedClient(regulaDocReaderHTTPTimeout))
 		// DocReader loads its databases for a while after it starts: a scan
 		// taken before it answers fails, the API does not wait for it.
 		if err := probe(ctx, regulaDocReaderProbeTimeout, reader); err != nil {
@@ -1699,7 +1705,7 @@ func (w *wiring) httpServer() *http.Server {
 		features = append(features, w.issuerStatusHandler)
 	}
 	features = append(features, w.ebwoidStatusHandler)
-	handler := server.New(w.pool, w.cfg.StaticDir, features...)
+	handler := browserbind.Middleware(server.New(w.pool, w.cfg.StaticDir, features...))
 	// Outermost, so every route and the SPA's page headers see the client
 	// address the trusted proxies report.
 	handler = clientip.Middleware(clientip.NewResolver(w.cfg.TrustedProxies))(handler)

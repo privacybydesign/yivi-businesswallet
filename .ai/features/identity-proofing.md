@@ -50,7 +50,8 @@ then creates the request (so the session's minutes start there). Idem shows the
 vcmrtd QR and link; Yivi starts an **OpenID4VP** disclosure of the passport,
 ID card or residence permit at the hosted EUDI verifier, `EUDI_VERIFIER_URL` (`yivi/start`:
 `ScopeProofing`, the `openid4vp://` request shown as an `open.yivi.app` universal
-link and QR; the transaction id stays in `yivi_transaction_id`), and polls
+link and QR; the transaction id stays in `yivi_transaction_id`, tied to the browser by
+the key it sends in `X-Yivi-Browser`, and another browser is refused while it runs), and polls
 `yivi/disclosure`, which on DONE hands the claims to the engine
 (`SubmitReference`).
 - The disclosure decides the session: approved, or rejected
@@ -545,6 +546,9 @@ documented under the `idem-app` tag, though only the app calls them), and the de
     - "Black out the BSN on document photos" is `blurBsn` (on in a new flow),
       which fills the printed BSN region solid on a Dutch document's photos;
       another country's are released as taken.
+    - "Blur the face" is `blurPortrait` (on in a new flow), which covers the
+      printed portrait on the document photos. A stored flow without it covers
+      the portrait unless it has `keepFacePhotos`.
     - "Keep face photos after the match" is `keepFacePhotos` (off in a new
       flow): off pixelates the chip portrait and the selfie once the match
       ran.
@@ -557,6 +561,10 @@ documented under the `idem-app` tag, though only the app calls them), and the de
     face check: 0 to 1.00 in steps of 0.01, the value beside it, a scale at 0,
     0.50, 0.75 and 1.00. A flow with none starts the slider at 0.75, Regula's
     default (`FACE_MATCH_RECOMMENDED`), and saves one only once it is moved.
+    A selfie in the browser has no slider: ID Scan offers no threshold, so the
+    wizard saves none and the wallet holds its score to 0.90
+    (`FACE_MATCH_ID_SCAN`). One stored before is dropped on the next save,
+    listed as a change; the API still takes one.
     The flow's threshold replaces the deployment's
     (`REGULA_FACE_MATCH_THRESHOLD`) for that flow's face match, lower or
     higher, at the Idem app's face step (`faceMatchThreshold`; the Yivi app
@@ -1501,7 +1509,11 @@ SPA handler asks it for headers on each index fallback; on `/p/<token>` it sets
 `Content-Security-Policy: frame-ancestors <allowed origins>`, or `'none'` for no
 origins, an unknown or throttled link, or a failed read (counted against the
 link's org's `hostedCallLimit`). Only where the API serves the SPA (`STATIC_DIR`); in
-dev Vite serves it without the header. The rest of the SPA still sends no CSP.
+dev Vite serves it without the header. Every other page is `'self'`, except the
+own scan page `/document-scan/<id>` and an external signee's `/sign/<token>` and
+`/signing/authorize/<id>` (`*`: customers embed them). All pages also get
+a second CSP for what they may load and `Referrer-Policy: no-referrer`
+(`server/page_policy.go`), so the scan frame sets its own `referrerPolicy`.
 The page's outcomes, failures and errors are live regions (`role="alert"`
 for a failure, `status` otherwise); the diploma step keeps one mounted for
 each upload's verdicts, and `StepRegion` moves focus to the new step's
@@ -1680,8 +1692,47 @@ decides, of a `kind` (`identity`, `address`, `employment`, `data_request`) in a
 - The whole session is reviewed as one. The extra steps open while it waits (`stepsUntil`).
 - Request reads carry `flowAlwaysReview` for a row in review whose pinned version
   sets it (`Service.AlwaysReviewed`, one `ListFlowVersions` per flow). The list's
-  and the review page's "why" read it (`checkReviewReason`). A wallet reason
+  and the review page's "why" read it (`checkReviewReasons`). A wallet reason
   (`reviewReason`) goes first.
+- **Why the engine sent a check to review** is kept too: `session.ReviewReasons`,
+  copied to `check_review_reasons` (JSONB) with the outcome and served as
+  `checkReviewReasons` while it waits. `ReconcileDue` fills them in for a check
+  from before they were kept, off its stored scan. A step's reasons (its own, a
+  seal unchecked at upload, its flow's `always_review`) are read off the request
+  by the page (`addressReviewWhys` and the like). Every reason is kept, doubts before the
+  flow's rule, each with what it is about (`fields`, `comparedWith`, `score`;
+  never the values read), so its text (`checkReviewText`) follows from what the
+  session's flow checked:
+  - `document_doubtful`: ID Scan's score, between fake and authentic.
+  - `document_unchecked`: no score (ID Scan could not tell, Regula ran no
+    authenticity check) or no verdict.
+  - `document_fields_invalid`: the scan found `fields` of the document
+    invalid, such as a date misread through glare.
+  - `document_zones_mismatch`: the MRZ and the printed text differ in `fields`.
+  - `document_holder_unread`: `fields` could not be compared with the BRP data
+    (`personal_data`) or the document from the Yivi app (`document`): not read,
+    or different where the scan doubts its own reading (`scanDoubts`).
+  - `personal_data_mismatch`: another surname than the BRP's; only on a flow with
+    both the BRP data and a document photo.
+  - `flow_always_review`: the flow's rule.
+  Until `ReconcileDue` filled them in, a check from before the column shows a
+  general text.
+- **What a reviewer compares** (`FindingsSection`), above the photos: what the
+  MRZ and the printed text read of each field (`zoneDiffs`) and the document's
+  value next to the BRP's or the Yivi app's (`holderDiffs`, kept in the sealed
+  session whatever the flow releases). Either decision drops `holderDiffs`,
+  and what the scan read and the photo where the flow does not request them
+  (`dropReviewEvidence`); what it requests stays. The photos have
+  their own section; a click on a revealed one shows it large.
+  - While the engine's check waits they are there whatever the flow requests
+    (`addReviewEvidence`, from the stored step); the decision ends that. In the
+    wallet only: the review API gets the photos the flow requests. One whose
+    BSN the scan service did not black out is not shown.
+  - Where the document's data comes off its photo (`readOffPhoto`: no chip or
+    Yivi document, the BRP's data included), each value names what an approval
+    uses (`valueOnceApproved`), for an age check the answer.
+  - A flow that does not request `document_image` always has the BSN blacked
+    out on the photo (`redactsDocumentBSN`).
 
 **Live updates, no polling.**
 - The wallet's Observer is `internal/events`. Triggers call
@@ -1831,7 +1882,7 @@ under `IDENTITY_PROOFING_ENCRYPTION_KEY` in `proofed_name_ciphertext`, shown as
 `proofedName`, never audited. A member's request, a rejected one, or an
 identity check in review keeps no name.
 
-Only a flow's "Black out the BSN" (BlurBSN) covers the BSN on a document
+A flow's "Black out the BSN" (BlurBSN) covers the BSN on a requested document
 photo. The BSN policy (retrieve, mask, omit) is about the BSN as data and
 leaves the photo as taken. Under BlurBSN a document photo is released and
 stored only with its BSN covered:
@@ -2802,8 +2853,8 @@ hosts (see "Regula DocReader" at the end of this section).
   | Camera only | `captureSources` |
   | Both sides of a card, a passport's front only. `requireBothSides` is never sent: it counts for the whole scan, whatever the document. A back ID Scan still sends of a passport is dropped when the flow keeps no BSN | ID Scan's default |
   | The page with the BSN (a Dutch passport's back) | `desiredFields: ["personal_number"]` |
-  | BSN blacked out, only under BlurBSN | `redactFields: ["personal_number", "mrz_strings", "signature"]` |
-  | Printed portrait blacked out, unless the flow keeps face photos | `redactFields: ["portrait", "ghost_portrait"]` |
+  | BSN blacked out, under BlurBSN or when the flow does not request the photo | `redactFields: ["personal_number", "mrz_strings", "signature"]` |
+  | Printed portrait blacked out, under BlurPortrait (left out: unless the flow keeps face photos) | `redactFields: ["portrait", "ghost_portrait"]` |
   | Image quality (screen, copy, glare, focus, bounds) | the CM account's `PUT /config` |
 
   - `allowedExpiration` and `validateFields` are left out: with them CM stopped
@@ -2821,7 +2872,7 @@ hosts (see "Regula DocReader" at the end of this section).
   | CM gives | Engine | Session log (All people) |
   |---|---|---|
   | `document_scan` score, by CM's ranges: below 0.40 fake, 0.90 and up authentic, between (or -1) doubtful | fake rejects (`DOC_NOT_AUTHENTIC`); doubtful goes to review | "Document check: Genuine (97%)" |
-  | field `validity` | any `invalid` rejects (`DOC_FIELDS_INVALID`) | "Printed data" |
+  | field `validity` | any `invalid` goes to review, also on a doubtful document, with the fields' names and what was read (never the BSN or the raw MRZ); a fake document rejects first | "Printed data" |
   | field `comparison` (MRZ, printed text, barcode) | any `no_match` goes to review | "MRZ matches printed text" |
   | the read fields (MRZ value first) | with no MRZ or chip read, they are the session's document: expiry, accepted document kinds and countries apply, and the name and date of birth are the identity; the BSN only under a retrieve policy, or masked before storage under a mask policy | name, date of birth, document |
   | document number | must equal the MRZ's, when the app read one (`DOCUMENT_MISMATCH`) | |
@@ -2900,14 +2951,15 @@ hosts (see "Regula DocReader" at the end of this section).
       at the photo can be tried again.
   - A hosted page framed by a customer's own page reaches the camera only
     when the customer's iframe has `allow="camera"` too.
-- **BSN**: only under the flow's BlurBSN the transaction asks CM to black
+- **BSN**: under the flow's BlurBSN, or when it does not request the photo, the transaction asks CM to black
   out the BSN on the images itself, so the engine needs no BSN region to cover.
   - `personal_number`: the printed BSN.
   - `mrz_strings`: the whole MRZ, as an older Dutch document carries the BSN
     in its optional data (`mrz` is refused).
   - `signature`: the holder's signature, under the same setting.
-- **Portrait**: unless the flow keeps face photos (`keepFacePhotos`), the
-  transaction asks CM to black out the printed portrait as well.
+- **Portrait**: under the flow's `blurPortrait` the transaction asks CM to
+  black out the printed portrait as well. A flow without it does so unless it
+  keeps face photos (`redactsDocumentPortrait`).
   - `portrait`: the main printed face.
   - `ghost_portrait`: its smaller, lighter copy. Not in CM's public docs;
     CM accepts it and blurs the ghost image.
@@ -2932,10 +2984,13 @@ hosts (see "Regula DocReader" at the end of this section).
   - The face result goes to the engine with the document photo
     (`DocumentPhoto.Face`), which records it as the face step. The selfie
     endpoint refuses such a flow (409).
-  - Every result carries `faceCheck` (match score, matched, liveness result,
-    provider: no face), like `documentCheck`, whatever the flow requests. The
-    identity read falls back to it for `evidence[].faceMatch` and `liveness`
-    when `biometrics` is not requested, so All people shows them.
+  - Every result carries `faceCheck` (matched, liveness result, provider: no
+    face), like `documentCheck`, whatever the flow requests, with the match
+    score only when it requests `biometrics`. The identity read falls back to
+    it for `evidence[].faceMatched` and `liveness`, so All people and a
+    review show "Passed" or "Failed" in place of the score
+    (`evidence[].faceMatch`, `Asked.FaceScore`), also for a session finished
+    before the score was held back.
   - The match is against the photographed document, not the chip, so it
     reaches no assurance level (`matchedDocumentPhoto`).
   - A scan out of CM's face attempts rejects the session (see the embed), so
@@ -2995,7 +3050,7 @@ hosts (see "Regula DocReader" at the end of this section).
     | `Status.detailsOptical.security` failed | verdict `fake` (rejected) |
     | `security` and `docType` passed | verdict `authentic` |
     | anything else (not checked, unknown type) | verdict `doubtful` (review) |
-    | a text field's `validityStatus` failed | `FieldsValid` false (rejected, `DOC_FIELDS_INVALID`) |
+    | a text field's `validityStatus` failed | `FieldsValid` false (review; without a field's name rejected, `DOC_FIELDS_INVALID`) |
     | a field's MRZ-against-visual `comparisonList` failed | a zone mismatch, named without its values (review) |
     | `OneCandidate.FDSIDList.dType` | passport, identity card, residence permit, driving licence |
 
@@ -3006,10 +3061,11 @@ hosts (see "Regula DocReader" at the end of this section).
   - **Blurring**: DocReader reports where each field sits on the cropped
     page (`fieldRect`), so the wallet covers the regions itself
     (`redact.Region`): personal number, MRZ and signature under BlurBSN, the
-    portrait and ghost portrait when the flow asks no photos. Regions get a
+    portrait and ghost portrait under BlurPortrait. Regions get a
     2% margin, as DocReader boxes text tightly.
   - **A specimen is rejected**: DocReader marks a specimen's "document
-    status" field invalid, so Regula's public samples end `DOC_FIELDS_INVALID`.
+    status" field invalid, so Regula's public samples end `DOC_FIELDS_INVALID`:
+    a failed field without a name here (`fieldsInvalid`) always rejects.
     That is the expected outcome of a test with one.
   - **Configuration**: `REGULA_DOCREADER_URL` (empty leaves it off) and
     `REGULA_DOCREADER_SCENARIO` (default `FullAuth`). Compose runs the service
@@ -3063,11 +3119,24 @@ other choice offered.
   nationality (`askedOf`).
 - **One setting per item in the wizard** (`wizardDraft`): asking for the
   selfie or the chip photo keeps the face photos (`keepFacePhotos`), asking
-  for the BSN keeps it (`askedBsnPolicy`: last 3 digits, or in full), and a
-  document photo has its BSN blurred unless the flow keeps it in full
-  (`blurBsn`). The wizard has no separate switch for these. A stored flow
+  for the BSN keeps it (`askedBsnPolicy`: last 3 digits, or in full). What
+  the document photos show has its own switches under Privacy and sending,
+  shown only with a document photo step: `blurBsn` and `blurPortrait`, with a
+  line under them saying what stays visible (`photoShowsText`). A stored flow
   that asked for an item its second switch withheld opens without that item
   (`wizardStateFromDraft`), which shows as a change.
+- **A flow stores what its maker picked** (`chosen` on the flow version:
+  `details`, `holder`, `documentMethod`, `chipAuthentication`), because its
+  steps do not tell a picked check from one the level or an item brought.
+  Unticking an item or lowering the level then removes only what that brought,
+  saved before or not. The engine never reads it. A version without it, or one
+  whose steps it does not give (changed through the API), opens with every
+  step as picked, so no check goes silently.
+- **Raising the level keeps the checks a flow has** (`withLevel`): a flow that
+  only compares a selfie with the sender's photo gets the face check ticked.
+- **A retry of a failed save** compares the address, diploma and employment
+  settings with what this wizard already saved (`saveModes`), not with the flow
+  as opened.
 - **Opening a stored flow in the wizard keeps its steps**
   (`wizardStateFromDraft`): a BSN forces no chip read where the flow
   photographs the document, and the document image counts as asked only with
@@ -3112,9 +3181,12 @@ other choice offered.
     a disclosed document (§18):
     - another date of birth, or none disclosed: rejected
       `DOCUMENT_MISMATCH`;
-    - a date the scan did not read, or the same date with another surname
-      (case, accents, spaces and punctuation aside, `sameSurname`): review,
-      reason `personal_data_mismatch` (a partner's name, a cut-off MRZ).
+    - a date or surname the scan did not read, or another date where the scan
+      finds it invalid or its zones differ (`scanDoubts`): review, reason
+      `document_holder_unread`;
+    - the same date with another surname (case, accents, spaces and
+      punctuation aside, `sameSurname`): review, reason
+      `personal_data_mismatch` (a partner's name, a cut-off MRZ).
     - So it cannot go with `document_photo` and an age check, which keeps no
       date of birth (`personalDataAge`).
   - The result's `document` is the photographed one (`disclosedDocument`,

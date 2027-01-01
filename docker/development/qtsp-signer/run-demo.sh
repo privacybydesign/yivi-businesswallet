@@ -15,7 +15,7 @@ echo "== 1) seed a signing credential (SoftHSM key-gen + wrap + self-sign, no EJ
 SEED=$(curl -fsS -X POST "$BASE/spike/seed-credential?sub=$SUB")
 echo "$SEED"
 CRED=$(echo "$SEED" | sed -n 's/.*"credentialID"[: ]*"\([^"]*\)".*/\1/p')
-[ -n "$CRED" ] || { echo "FAILED to obtain credentialID" >&2; exit 1; }
+[[ -n "$CRED" ]] || { echo "FAILED to obtain credentialID" >&2; exit 1; }
 
 HASH=$(printf '%s' "$MSG" | openssl dgst -sha256 -binary | base64)
 echo "credentialID=$CRED"
@@ -28,7 +28,7 @@ HTTP=$(curl -sS -o /tmp/qtsp-signhash.json -w '%{http_code}' -X POST "$BASE/csc/
   -H 'X-Stub-Hash-Alg: 2.16.840.1.101.3.4.2.1' -H "X-Stub-Hashes: $HASH" \
   -d "{\"credentialID\":\"$CRED\",\"hashes\":[\"$HASH\"],\"hashAlgorithmOID\":\"2.16.840.1.101.3.4.2.1\",\"signAlgo\":\"1.2.840.10045.4.3.2\",\"operationMode\":\"S\"}")
 echo "HTTP $HTTP"; cat /tmp/qtsp-signhash.json; echo
-[ "$HTTP" = "200" ] || { echo "signHash did not return 200" >&2; exit 1; }
+[[ "$HTTP" == "200" ]] || { echo "signHash did not return 200" >&2; exit 1; }
 SIG=$(sed -n 's/.*"signatures":\["\([^"]*\)".*/\1/p' /tmp/qtsp-signhash.json)
 
 echo "== 3) verify the signature against the credential's certificate =="

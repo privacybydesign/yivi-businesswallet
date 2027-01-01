@@ -66,6 +66,21 @@ func makeUser(t *testing.T, pool *pgxpool.Pool, email string) uuid.UUID {
 	return id
 }
 
+// acmeWithWebhook is an org with a member and an endpoint for every event.
+func acmeWithWebhook(t *testing.T) (pool *pgxpool.Pool, requests *RequestStore, webhooks *WebhookStore, orgID, sam uuid.UUID) {
+	t.Helper()
+	pool, _ = testdb.Fresh(t)
+	cipher := newTestCipher(t)
+	requests = NewRequestStore(pool, audit.NopRecorder{}, cipher)
+	webhooks = NewWebhookStore(pool, audit.NopRecorder{}, cipher)
+	orgID = makeOrg(t, pool, "acme")
+	sam = makeUser(t, pool, "sam@example.org")
+	if _, _, err := webhooks.Save(context.Background(), orgID, "https://hooks.example.org/x", WebhookEvents); err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+	return pool, requests, webhooks, orgID, sam
+}
+
 func auditCount(t *testing.T, pool *pgxpool.Pool, action string) int {
 	t.Helper()
 	var n int
@@ -1327,16 +1342,8 @@ func TestPurgeSendsPurgedEvent(t *testing.T) {
 // A session going to manual review sends session.review_opened, and its
 // decision then sends the outcome.
 func TestNeedsReviewSendsEvent(t *testing.T) {
-	pool, _ := testdb.Fresh(t)
-	cipher := newTestCipher(t)
-	requests := NewRequestStore(pool, audit.NopRecorder{}, cipher)
-	webhooks := NewWebhookStore(pool, audit.NopRecorder{}, cipher)
-	orgID := makeOrg(t, pool, "acme")
-	sam := makeUser(t, pool, "sam@example.org")
+	_, requests, webhooks, orgID, sam := acmeWithWebhook(t)
 	ctx := context.Background()
-	if _, _, err := webhooks.Save(ctx, orgID, "https://hooks.example.org/x", WebhookEvents); err != nil {
-		t.Fatalf("Save: %v", err)
-	}
 	req := createStarted(t, requests, newStoredRequest(orgID, sam, externalSubject("a@example.org")), "s1")
 	if err := requests.RecordOutcome(ctx, req, "s1", StatusNeedsReview,
 		proofingprovider.Result{Status: proofingprovider.StatusNeedsReview}); err != nil {
@@ -1353,16 +1360,8 @@ func TestNeedsReviewSendsEvent(t *testing.T) {
 // A session's states before its outcome reach the org's endpoint too: created,
 // the app joining, a new code handed over, and a cancel.
 func TestSessionStatesSendWebhooks(t *testing.T) {
-	pool, _ := testdb.Fresh(t)
-	cipher := newTestCipher(t)
-	requests := NewRequestStore(pool, audit.NopRecorder{}, cipher)
-	webhooks := NewWebhookStore(pool, audit.NopRecorder{}, cipher)
-	orgID := makeOrg(t, pool, "acme")
-	sam := makeUser(t, pool, "sam@example.org")
+	_, requests, webhooks, orgID, sam := acmeWithWebhook(t)
 	ctx := context.Background()
-	if _, _, err := webhooks.Save(ctx, orgID, "https://hooks.example.org/x", WebhookEvents); err != nil {
-		t.Fatalf("Save: %v", err)
-	}
 	req := createStarted(t, requests, newStoredRequest(orgID, sam, externalSubject("a@example.org")), "s1")
 	if err := requests.MarkStarted(ctx, req, "s1", proofingprovider.MethodIdem); err != nil {
 		t.Fatalf("MarkStarted: %v", err)
@@ -1743,16 +1742,8 @@ func assertWebhookRemovedPerOrg(t *testing.T, webhooks *WebhookStore, orgID, oth
 // Only external requests are reported: one to a member sends no webhook, though
 // the endpoint subscribes to every event.
 func TestMemberRequestNoWebhook(t *testing.T) {
-	pool, _ := testdb.Fresh(t)
-	cipher := newTestCipher(t)
-	requests := NewRequestStore(pool, audit.NopRecorder{}, cipher)
-	webhooks := NewWebhookStore(pool, audit.NopRecorder{}, cipher)
-	orgID := makeOrg(t, pool, "acme")
-	sam := makeUser(t, pool, "sam@example.org")
+	_, requests, webhooks, orgID, sam := acmeWithWebhook(t)
 	ctx := context.Background()
-	if _, _, err := webhooks.Save(ctx, orgID, "https://hooks.example.org/x", WebhookEvents); err != nil {
-		t.Fatalf("Save: %v", err)
-	}
 
 	member := createStarted(t, requests, newStoredRequest(orgID, sam,
 		memberSubject(Member{UserID: sam, Name: "Sam", Email: "sam@example.org"})), "s1")
@@ -2041,16 +2032,8 @@ func createUnstartedLink(t *testing.T, store *RequestStore, orgID, by uuid.UUID,
 // Delivered and failed deliveries are pruned past DeliveryRetention; a
 // pending one stays whatever its age.
 func TestPruneDeliveries(t *testing.T) {
-	pool, _ := testdb.Fresh(t)
-	cipher := newTestCipher(t)
-	requests := NewRequestStore(pool, audit.NopRecorder{}, cipher)
-	webhooks := NewWebhookStore(pool, audit.NopRecorder{}, cipher)
-	orgID := makeOrg(t, pool, "acme")
-	sam := makeUser(t, pool, "sam@example.org")
+	pool, requests, webhooks, orgID, sam := acmeWithWebhook(t)
 	ctx := context.Background()
-	if _, _, err := webhooks.Save(ctx, orgID, "https://hooks.example.org/x", WebhookEvents); err != nil {
-		t.Fatalf("Save: %v", err)
-	}
 	createStarted(t, requests, newStoredRequest(orgID, sam, externalSubject("a@example.org")), "s1")
 	if _, err := pool.Exec(ctx, `UPDATE identity_proofing_webhook_deliveries
 		SET created_at = now() - $1::interval - interval '1 day'`, DeliveryRetention.String()); err != nil {
@@ -2593,6 +2576,96 @@ func countAction(t *testing.T, pool *pgxpool.Pool, action string) int {
 	return n
 }
 
+// A request keeps its latest Yivi transactions, newest first, until it is decided.
+func TestYiviTransactions(t *testing.T) {
+	pool, _ := testdb.Fresh(t)
+	requests := NewRequestStore(pool, audit.NopRecorder{}, newTestCipher(t))
+	orgID := makeOrg(t, pool, "acme")
+	sam := makeUser(t, pool, "sam@example.org")
+	ctx := context.Background()
+	req := createStarted(t, requests, newStoredRequest(orgID, sam, externalSubject("a@example.org")), "s1")
+	start := func(from, to int) Request {
+		t.Helper()
+		for i := from; i <= to; i++ {
+			if err := requests.SetYiviTransaction(ctx, req, "s1", "tx-"+strconv.Itoa(i), []byte("browser")); err != nil {
+				t.Fatalf("SetYiviTransaction: %v", err)
+			}
+		}
+		got, err := requests.Get(ctx, orgID, req.ID)
+		if err != nil {
+			t.Fatalf("Get: %v", err)
+		}
+		return got
+	}
+
+	got := start(1, maxYiviTransactions+1)
+	if n := len(got.yiviTransactions); n != maxYiviTransactions || got.yiviTransactions[0] != "tx-"+strconv.Itoa(n+1) || got.yiviTransactions[n-1] != "tx-2" {
+		t.Fatalf("transactions = %q, want the latest %d, newest first", got.yiviTransactions, maxYiviTransactions)
+	}
+
+	// One started since the caller read the request is not cleared with the rest.
+	latest := start(20, 20)
+	if err := requests.ClearYiviTransactions(ctx, got); err != nil {
+		t.Fatalf("ClearYiviTransactions: %v", err)
+	}
+	if now := start(0, -1); len(now.yiviTransactions) == 0 {
+		t.Error("a stale clear dropped a new transaction")
+	}
+	if err := requests.ClearYiviTransactions(ctx, latest); err != nil {
+		t.Fatalf("ClearYiviTransactions: %v", err)
+	}
+	if now := start(0, -1); len(now.yiviTransactions) != 0 {
+		t.Errorf("transactions = %q, want none", now.yiviTransactions)
+	}
+
+	start(21, 21)
+	if err := requests.RecordOutcome(ctx, req, "s1", StatusApproved, proofingprovider.Result{Status: proofingprovider.StatusApproved}); err != nil {
+		t.Fatalf("RecordOutcome: %v", err)
+	}
+	if now := start(0, -1); len(now.yiviTransactions) != 0 {
+		t.Errorf("decided request keeps %q, want none", now.yiviTransactions)
+	}
+}
+
+// The browser that starts a disclosure keeps it, however long it is quiet, until
+// it is handed on: no other browser can start one in the meantime.
+func TestYiviTransactionBelongsToOneBrowser(t *testing.T) {
+	pool, _ := testdb.Fresh(t)
+	requests := NewRequestStore(pool, audit.NopRecorder{}, newTestCipher(t))
+	orgID := makeOrg(t, pool, "acme")
+	sam := makeUser(t, pool, "sam@example.org")
+	ctx := context.Background()
+	req := createStarted(t, requests, newStoredRequest(orgID, sam, externalSubject("a@example.org")), "s1")
+	laptop, phone := []byte("laptop"), []byte("phone")
+
+	if err := requests.SetYiviTransaction(ctx, req, "s1", "tx-1", laptop); err != nil {
+		t.Fatalf("laptop starts: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE identity_proofing_requests SET updated_at = now() - interval '1 hour'`); err != nil {
+		t.Fatal(err)
+	}
+	if err := requests.SetYiviTransaction(ctx, req, "s1", "tx-2", phone); !errors.Is(err, ErrYiviElsewhere) {
+		t.Errorf("phone starts while the laptop's runs: %v, want ErrYiviElsewhere", err)
+	}
+
+	running, err := requests.Get(ctx, orgID, req.ID)
+	if err != nil {
+		t.Fatalf("Get: %v", err)
+	}
+	if !slices.Equal(running.yiviTransactions, []string{"tx-1"}) || string(running.yiviBrowser) != "laptop" {
+		t.Errorf("transactions = %q of %q, want only the laptop's", running.yiviTransactions, running.yiviBrowser)
+	}
+	if err := requests.ClearYiviTransactions(ctx, running); err != nil {
+		t.Fatalf("ClearYiviTransactions: %v", err)
+	}
+	if err := requests.SetYiviTransaction(ctx, req, "s1", "tx-2", phone); err != nil {
+		t.Errorf("phone starts once the laptop's is handed on: %v", err)
+	}
+	if err := requests.SetYiviTransaction(ctx, req, "s2", "tx-3", phone); !errors.Is(err, ErrSessionOver) {
+		t.Errorf("another session: %v, want ErrSessionOver", err)
+	}
+}
+
 // Purging a request clears the redirect and the Yivi transaction, which point
 // at its subject, as well as the subject's own details.
 func TestPurgeClearsPointers(t *testing.T) {
@@ -2604,7 +2677,7 @@ func TestPurgeClearsPointers(t *testing.T) {
 	ctx := context.Background()
 	req := createStarted(t, requests, newStoredRequest(orgID, sam, externalSubject("a@example.org")), "s1")
 	if _, err := pool.Exec(ctx, `UPDATE identity_proofing_requests
-		SET redirect_url = 'https://shop.example.org/back?user=anna', yivi_transaction_id = 'tx-1' WHERE id = $1`, req.ID); err != nil {
+		SET redirect_url = 'https://shop.example.org/back?user=anna', yivi_transaction_id = 'tx-1', yivi_browser_hash = 'browser' WHERE id = $1`, req.ID); err != nil {
 		t.Fatal(err)
 	}
 	if err := requests.Purge(ctx, req, nil); err != nil {
@@ -2612,11 +2685,54 @@ func TestPurgeClearsPointers(t *testing.T) {
 	}
 
 	var redirect, transaction *string
-	if err := pool.QueryRow(ctx, `SELECT redirect_url, yivi_transaction_id FROM identity_proofing_requests WHERE id = $1`,
-		req.ID).Scan(&redirect, &transaction); err != nil {
+	var browser []byte
+	if err := pool.QueryRow(ctx, `SELECT redirect_url, yivi_transaction_id, yivi_browser_hash FROM identity_proofing_requests WHERE id = $1`,
+		req.ID).Scan(&redirect, &transaction, &browser); err != nil {
 		t.Fatal(err)
 	}
-	if redirect != nil || transaction != nil {
-		t.Errorf("after purge: redirect %v, yivi transaction %v; want both cleared", redirect, transaction)
+	if redirect != nil || transaction != nil || browser != nil {
+		t.Errorf("after purge: redirect %v, yivi transaction %v, browser %q; want all cleared", redirect, transaction, browser)
+	}
+}
+
+// Only a check that waits without its reasons is listed for them, until they
+// are filled in, be it with none.
+func TestFillReviewReasons(t *testing.T) {
+	pool, _ := testdb.Fresh(t)
+	store := NewRequestStore(pool, audit.NopRecorder{}, newTestCipher(t))
+	sam := makeUser(t, pool, "sam@example.org")
+	ctx := context.Background()
+	reasons := []proofingprovider.ReviewReason{{Code: "document_zones_mismatch", Fields: []string{"surname"}}}
+	review := func(session string, kept []proofingprovider.ReviewReason) Request {
+		t.Helper()
+		req := createStarted(t, store, newStoredRequest(makeOrg(t, pool, session), sam, externalSubject(session+"@example.org")), session)
+		if err := store.RecordOutcome(ctx, req, session, StatusNeedsReview,
+			proofingprovider.Result{Status: proofingprovider.StatusNeedsReview, ReviewReasons: kept}); err != nil {
+			t.Fatalf("RecordOutcome: %v", err)
+		}
+		return req
+	}
+	old, none, known := review("s1", nil), review("s2", nil), review("s3", reasons)
+	createStarted(t, store, newStoredRequest(makeOrg(t, pool, "s4"), sam, externalSubject("open@example.org")), "s4")
+
+	if got, err := store.ListWithoutReviewReasons(ctx, 10); err != nil || len(got) != 2 {
+		t.Fatalf("listed %d, %v; want the 2 without reasons", len(got), err)
+	}
+	for _, fill := range []struct {
+		req     Request
+		reasons []proofingprovider.ReviewReason
+	}{{old, reasons}, {none, nil}, {known, nil}} {
+		if err := store.FillReviewReasons(ctx, fill.req, fill.reasons); err != nil {
+			t.Fatalf("FillReviewReasons: %v", err)
+		}
+	}
+	if got, err := store.ListWithoutReviewReasons(ctx, 10); err != nil || len(got) != 0 {
+		t.Errorf("listed %d after filling, %v; want none", len(got), err)
+	}
+	for _, req := range []Request{old, known} {
+		got, err := store.Get(ctx, req.OrganizationID, req.ID)
+		if err != nil || len(got.CheckReviewReasons) != 1 || got.CheckReviewReasons[0].Code != reasons[0].Code {
+			t.Errorf("reasons = %+v, %v; want %+v", got.CheckReviewReasons, err, reasons)
+		}
 	}
 }

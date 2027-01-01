@@ -14,6 +14,8 @@ v2 works — the same way `--profile domibus` shows how QERDS/AS4 works.
 
 ## Run
 
+Set `QTSP_SYMMETRIC_SECRET_KEY` in `.env` once (`openssl rand -base64 32`), then:
+
 ```bash
 docker compose --profile signer up --build
 ```

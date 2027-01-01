@@ -96,11 +96,9 @@ export function PostguardNotificationsCard({
                 checked={selected === option.value}
                 onChange={() => setChoice(option.value)}
               />
-              <span>
-                <span className="text-ink block text-[13.5px] font-semibold">
-                  {t(option.titleKey)}
-                </span>
-                <span className="text-ink-soft block text-[12.5px]">
+              <span className="text-ink text-[13.5px] font-semibold">
+                {t(option.titleKey)}
+                <span className="text-ink-soft block text-[12.5px] font-normal">
                   {t(option.bodyKey)}
                 </span>
               </span>

@@ -250,8 +250,7 @@ func (s *Service) completedScan(ctx context.Context, req Request, transactionID,
 	if errors.Is(err, idscan.ErrNoDocumentImage) {
 		return idscan.Result{}, fmt.Errorf("%w: %w", ErrDocumentScanFailed, err)
 	}
-	var cmErr *idscan.APIError
-	if errors.As(err, &cmErr) {
+	if cmErr, ok := errors.AsType[*idscan.APIError](err); ok {
 		slog.ErrorContext(ctx, "identity proofing: the scan service refused a scan's result",
 			slog.String("request_id", req.ID.String()), slog.String("transaction_id", transactionID),
 			slog.String("result_id", resultID), slog.Int("idscan_status", cmErr.Status), slog.String("idscan_message", cmErr.Message))
@@ -326,7 +325,7 @@ func (s *Service) finishDocumentScan(ctx context.Context, req Request, transacti
 // after the app's part: a Yivi disclosure that waited for it decides the
 // session now; the engine decides any other itself.
 func (s *Service) decideAfterDocumentScan(ctx context.Context, req Request, sess *ipsSession) error {
-	if req.Method == proofingprovider.MethodYivi && req.yiviTransactionID != "" {
+	if req.Method == proofingprovider.MethodYivi && len(req.yiviTransactions) > 0 {
 		if _, err := s.yiviDisclosure(ctx, req, sess); err != nil && !errors.Is(err, ErrDisclosurePending) {
 			return err
 		}
@@ -405,11 +404,11 @@ func isPassport(documentType string) bool {
 }
 
 // documentScanOptions are the rules of flow f the scan service enforces: the
-// BSN blacked out when f says so, the portrait unless f keeps face photos, the
-// passport's BSN page only when f keeps the BSN, and f's age check.
+// BSN and the portrait blacked out when f says so, the passport's BSN page only
+// when f keeps the BSN, and f's age check.
 func documentScanOptions(f proofingprovider.Flow) idscan.ScanOptions {
 	opts := idscan.ScanOptions{
-		RedactBSN: redactsDocumentBSN(f), RedactPortrait: !keepsFacePhotos(f), Face: scansFace(f),
+		RedactBSN: redactsDocumentBSN(f), RedactPortrait: redactsDocumentPortrait(f), Face: scansFace(f),
 		PersonalNumber: keepsBSN(f),
 	}
 	if slices.Contains(f.RequestedAttributes, attributeAgeOver) {
@@ -437,7 +436,8 @@ func documentCheck(res idscan.Result, f proofingprovider.Flow) proofingprovider.
 	}
 	return proofingprovider.DocumentCheck{
 		Verdict: documentVerdicts[res.Authenticity], Score: res.Score,
-		FieldsValid: res.FieldsValid, ZonesMatch: res.ZonesMatch, ZonesMismatch: res.ZonesMismatch,
+		FieldsValid: res.FieldsValid, ZonesMatch: res.ZonesMatch,
+		FieldsInvalid: res.FieldsInvalid, ZonesMismatch: res.ZonesMismatch,
 		ZoneDiffs: zoneDiffs(res.ZoneDiffs, f), Document: scanned,
 	}
 }
@@ -500,8 +500,7 @@ func providerImage(img idscan.Image) proofingprovider.Image {
 // failing, and it no longer knowing the session, or answering it gone or
 // decided, as the session being over.
 func documentScanStepError(err error) error {
-	var rejected *proofingprovider.RejectedError
-	if errors.As(err, &rejected) {
+	if rejected, ok := errors.AsType[*proofingprovider.RejectedError](err); ok {
 		switch rejected.Status {
 		case http.StatusBadRequest:
 			return fmt.Errorf("%w: %w", ErrDocumentScanFailed, err)

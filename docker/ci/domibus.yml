@@ -15,12 +15,12 @@ services:
   mysql:
     image: fiware/domibus-mysql:latest
     environment:
-      MYSQL_ROOT_PASSWORD: "123456"
+      MYSQL_RANDOM_ROOT_PASSWORD: "yes"
       MYSQL_DATABASE: domibus
       MYSQL_USER: edelivery
-      MYSQL_PASSWORD: edelivery
+      MYSQL_PASSWORD: ${DOMIBUS_DB_PASSWORD:?}
     healthcheck:
-      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p123456 --silent"]
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 --silent"]
       interval: 5s
       timeout: 5s
       retries: 30
@@ -35,7 +35,7 @@ services:
       DB_PORT: "3306"
       DB_NAME: domibus
       DB_USER: edelivery
-      DB_PASS: edelivery
+      DB_PASS: ${DOMIBUS_DB_PASSWORD:?}
       # Belt-and-suspenders cert-validation disables; harmless alongside the
       # non-expired keystores below (WSS4J's expiry check ignores these flags).
       JAVA_OPTS: >-

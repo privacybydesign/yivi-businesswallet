@@ -15,7 +15,7 @@ compose.yaml + compose.override.yaml   Docker Compose dev/prod orchestration
 
 ## Prerequisites
 
-- [Go](https://go.dev/dl/) 1.26+
+- [Go](https://go.dev/dl/) 1.27+
 - [Node.js](https://nodejs.org/) 26+
 - [Docker](https://docs.docker.com/get-docker/) with Docker Compose
 
@@ -37,7 +37,8 @@ hosted partner (`COMPOSE_PROFILES=<name>` in `.env`, or `docker compose --profil
 that invokes the business wallet as a holder (see
 `.ai/features/openid4vp-inbound.md` §8; the same verifier runs on staging from the
 `devverifier` image the Delivery workflow publishes); `signer`, `domibus` and `verid` are
-the signing and QERDS benches.
+the signing and QERDS benches. Their passwords and keys come from
+`.env`; `verifier` also needs certificates, see `dev-setup/devverifier/README.md`.
 
 Identity proofing runs in the backend itself (`internal/proofingengine`): the Idem app
 claims a session and submits its steps to `/api/v1/app/...` on this backend. To test with
@@ -144,7 +145,8 @@ Override the verifier with `EUDI_VERIFIER_URL`, and pin the trusted issuer CA wi
 
 Point `EUDI_VERIFIER_URL` at the production EUDI verifier, set `EUDI_ISSUER_CHAIN`, and
 set `EUDI_CREDENTIAL_SCHEME=pbdf` so it requests the production `pbdf.*` credentials
-instead of `pbdf-staging.*`.
+instead of `pbdf-staging.*`. Outside `DEV_MODE` the backend refuses to start without the
+last two.
 The backend runs a one-shot readiness probe at boot (it creates a presentation request of
 the shape it will use) and **exits non-zero** if the verifier won't accept it — so a
 misconfigured verifier fails the deploy, not the first user.

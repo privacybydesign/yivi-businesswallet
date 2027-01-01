@@ -42,7 +42,7 @@ import {
 import { legalPeriodLabel } from "../lib/legal-retention";
 import {
   isDocumentVerdict,
-  isZoneField,
+  zoneFieldName,
   documentKindOf,
   addressVerificationNote,
   assuranceLevelLabel,
@@ -82,7 +82,16 @@ import {
   pageOfIndex,
   pageSlice,
 } from "../lib/paging";
-import { Card, Icon, Pager, Select, StatusText, Table, TopBar } from "../ui";
+import {
+  Card,
+  Icon,
+  Modal,
+  Pager,
+  Select,
+  StatusText,
+  Table,
+  TopBar,
+} from "../ui";
 import { PostalAddress, ResultText, SessionSummaryLine } from "./proofing-ui";
 import { DataRequestNote } from "./data-request-review";
 import { PRIMARY_LINK, SECONDARY_LINK } from "./proofing-review-parts";
@@ -1034,7 +1043,7 @@ function DocumentCheckRows({
   outcome,
 }: Readonly<{
   check: NonNullable<ProofingResult["evidence"][number]["documentCheck"]>;
-  // What each zone read of the fields that differ.
+  // What each zone read of the fields that differ or are invalid.
   diffs?: ProofingResult["zoneDiffs"];
   // A check's outcome in words (IdentityRows).
   outcome: (value: string | undefined) => string;
@@ -1047,11 +1056,12 @@ function DocumentCheckRows({
     check.score === undefined || check.score < 0
       ? ""
       : ` (${Math.round(check.score * PERCENT)}%)`;
-  const fieldName = (field: string): string =>
-    isZoneField(field)
-      ? t(`identityProofing.sessions.identity.zoneFields.${field}`)
-      : field;
-  const mismatch = (check.zonesMismatch ?? []).map(fieldName);
+  const invalid = (check.fieldsInvalid ?? []).map((field) =>
+    zoneFieldName(field, t),
+  );
+  const mismatch = (check.zonesMismatch ?? []).map((field) =>
+    zoneFieldName(field, t),
+  );
   return (
     <>
       <dt className="text-muted">
@@ -1061,7 +1071,10 @@ function DocumentCheckRows({
       <dt className="text-muted">
         {t("identityProofing.sessions.identity.documentFields")}
       </dt>
-      <dd>{outcome(check.fields)}</dd>
+      <dd>
+        {outcome(check.fields)}
+        {invalid.length > 0 && ` (${invalid.join(", ")})`}
+      </dd>
       <dt className="text-muted">
         {t("identityProofing.sessions.identity.documentZones")}
       </dt>
@@ -1075,7 +1088,7 @@ function DocumentCheckRows({
       {diffs.map((diff) => (
         <React.Fragment key={diff.field}>
           <dt className="text-muted first-letter:uppercase">
-            {fieldName(diff.field)}
+            {zoneFieldName(diff.field, t)}
           </dt>
           <dd>
             {t("identityProofing.sessions.identity.zoneValues", {
@@ -1127,6 +1140,10 @@ function IdentityRows({
   const { identity } = result.data;
   const ageOver = ageOverFact(identity, t);
   const evidence = result.data.evidence.at(0);
+  let matched: string | undefined;
+  if (evidence?.faceMatched != null) {
+    matched = evidence.faceMatched ? "passed" : "failed";
+  }
   // A flow that did not ask the name or the date of birth releases neither.
   const name = [identity?.givenName, identity?.familyName]
     .filter(Boolean)
@@ -1232,14 +1249,15 @@ function IdentityRows({
               <dd>{check(evidence.activeAuth ?? undefined)}</dd>
             </>
           )}
-          {evidence.faceMatch !== undefined && (
+          {(evidence.faceMatch !== undefined ||
+            evidence.faceMatched !== undefined) && (
             <>
               <dt className="text-muted">
                 {t("identityProofing.sessions.identity.faceMatch")}
               </dt>
               <dd>
-                {evidence.faceMatch === null
-                  ? "—"
+                {evidence.faceMatch == null
+                  ? check(matched)
                   : `${Math.round(evidence.faceMatch * PERCENT)}%`}
               </dd>
             </>
@@ -1298,7 +1316,8 @@ const REVEAL_ICON_SIZE = 16;
 
 // A photo blurred until a member reveals it. It is in the page already (and
 // opening the session is audited); the blur keeps a face or a document from
-// being seen in passing, on a shared screen or over a shoulder.
+// being seen in passing, on a shared screen or over a shoulder. Once revealed,
+// a click shows it large.
 function RevealablePhoto({
   image,
   label,
@@ -1308,6 +1327,7 @@ function RevealablePhoto({
 }>): React.JSX.Element {
   const { t } = useTranslation();
   const [revealed, setRevealed] = useState(false);
+  const [enlarged, setEnlarged] = useState(false);
   return (
     <figure className="flex flex-col gap-1.5">
       <div className="border-line relative h-40 overflow-hidden rounded-md border">
@@ -1316,6 +1336,16 @@ function RevealablePhoto({
           alt={label}
           className={`h-full w-auto object-cover transition-[filter] motion-reduce:transition-none ${revealed ? "" : "scale-110 blur-xl"}`}
         />
+        {revealed && (
+          <button
+            type="button"
+            onClick={() => setEnlarged(true)}
+            aria-label={t("identityProofing.sessions.identity.enlargePhoto", {
+              name: label,
+            })}
+            className="focus-visible:ring-ink/30 absolute inset-0 cursor-zoom-in outline-none focus-visible:ring-3 focus-visible:ring-inset"
+          />
+        )}
         {!revealed && (
           <button
             type="button"
@@ -1344,6 +1374,20 @@ function RevealablePhoto({
           </button>
         )}
       </figcaption>
+      {enlarged && (
+        <Modal
+          title={label}
+          closeLabel={t("common.close")}
+          onClose={() => setEnlarged(false)}
+          photo
+        >
+          <img
+            src={imageSource(image)}
+            alt={label}
+            className="max-h-[75vh] w-full object-contain"
+          />
+        </Modal>
+      )}
     </figure>
   );
 }

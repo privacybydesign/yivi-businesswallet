@@ -20,7 +20,11 @@ import (
 )
 
 // photoFlow photographs the document next to the chip read.
-var photoFlow = testFlow("f-photo", "Passport + photo", []string{"document_capture", "nfc_read", stepDocumentPhoto}, "native")
+var photoFlow = func() proofingprovider.Flow {
+	f := testFlow("f-photo", "Passport + photo", []string{"document_capture", "nfc_read", stepDocumentPhoto}, "native")
+	f.RequestedAttributes = append(slices.Clone(f.RequestedAttributes), attributeDocumentImage)
+	return f
+}()
 
 // fakeScanner is the document scan service: a transaction per start, and
 // result for every read.
@@ -56,6 +60,7 @@ var scannedResult = idscan.Result{
 	Score:         new(0.62),
 	FieldsValid:   new(true),
 	ZonesMatch:    new(false),
+	FieldsInvalid: []string{"sex"},
 	ZonesMismatch: []string{"surname"},
 	ZoneDiffs:     []idscan.ZoneDiff{{Field: "surname", MRZ: "JANSEN", Printed: "Janssen"}},
 	Document: idscan.Document{
@@ -176,6 +181,7 @@ func checkScannedPhoto(t *testing.T, photo proofingprovider.DocumentPhoto) {
 	}
 	want := proofingprovider.DocumentCheck{
 		Verdict: proofingprovider.DocumentDoubtful, Score: scannedResult.Score, FieldsValid: scannedResult.FieldsValid, ZonesMatch: scannedResult.ZonesMatch,
+		FieldsInvalid: scannedResult.FieldsInvalid,
 		ZonesMismatch: scannedResult.ZonesMismatch,
 		ZoneDiffs:     []proofingprovider.ZoneDiff{{Field: "surname", MRZ: "JANSEN", Printed: "Janssen"}},
 		Document: proofingprovider.ScannedDocument{
@@ -306,7 +312,11 @@ func TestDocumentScanFollowsTheFlow(t *testing.T) {
 		"BSN left out":        {func(f *proofingprovider.Flow) { f.BSNPolicy = "omit" }, idscan.ScanOptions{RedactPortrait: true}},
 		"face photos kept":    {func(f *proofingprovider.Flow) { f.KeepFacePhotos = new(true) }, idscan.ScanOptions{}},
 		"face photos dropped": {func(f *proofingprovider.Flow) { f.KeepFacePhotos = new(false) }, idscan.ScanOptions{RedactPortrait: true}},
-		"age check, 18":       {func(f *proofingprovider.Flow) { f.RequestedAttributes, f.AgeOver = []string{attributeAgeOver}, 18 }, idscan.ScanOptions{RedactPortrait: true, MinimumAge: 18}},
+		"portrait shown":      {func(f *proofingprovider.Flow) { f.BlurPortrait = new(false) }, idscan.ScanOptions{}},
+		"portrait blacked, face photos kept": {func(f *proofingprovider.Flow) {
+			f.KeepFacePhotos, f.BlurPortrait = new(true), new(true)
+		}, idscan.ScanOptions{RedactPortrait: true}},
+		"age check, 18": {func(f *proofingprovider.Flow) { f.RequestedAttributes, f.AgeOver = []string{attributeAgeOver}, 18 }, idscan.ScanOptions{RedactBSN: true, RedactPortrait: true, MinimumAge: 18}},
 		"face in the scan": {func(f *proofingprovider.Flow) {
 			f.Steps, f.FaceProvider = append(slices.Clone(f.Steps), "face_verification"), faceProviderIDScan
 		}, idscan.ScanOptions{RedactPortrait: true, Face: true}},
@@ -438,14 +448,14 @@ func TestYiviRunsDocumentPhotoFlow(t *testing.T) {
 	}
 	f, _ := newScanFixture(t)
 	sent := f.sendOnScreen(t, photoFlow.ID, proofingprovider.MethodYivi)
-	if _, err := f.svc.StartYivi(context.Background(), testOrg.ID, sent.Request.ID, nil); err != nil {
+	if _, err := f.svc.StartYivi(context.Background(), testOrg.ID, sent.Request.ID, nil, testBrowser); err != nil {
 		t.Fatal(err)
 	}
 	f.verifier.presentation = &openid4vpverifier.Presentation{ByCredential: map[string]map[string]string{
 		"idcard": {openid4vpverifier.ClaimGivenNames: "Anna"},
 	}}
 	f.ips.referenceErr = &proofingprovider.RejectedError{Status: http.StatusConflict, Code: proofingprovider.CodeDocumentPhotoMissing}
-	if _, err := f.svc.YiviDisclosure(context.Background(), testOrg.ID, sent.Request.ID, nil); !errors.Is(err, ErrDocumentScanPending) {
+	if _, err := f.svc.YiviDisclosure(context.Background(), testOrg.ID, sent.Request.ID, nil, testBrowser); !errors.Is(err, ErrDocumentScanPending) {
 		t.Errorf("YiviDisclosure: %v, want ErrDocumentScanPending", err)
 	}
 
@@ -691,5 +701,44 @@ func TestNormalizeFlowDocumentProvider(t *testing.T) {
 		if _, err := normalizeFlow(spec); !errors.Is(err, ErrInvalidInput) {
 			t.Errorf("%s: %v, want ErrInvalidInput", name, err)
 		}
+	}
+}
+
+// A photo the flow does not ask for is only for a reviewer: its BSN is always
+// blacked out.
+func TestRedactsDocumentBSN(t *testing.T) {
+	for name, tc := range map[string]struct {
+		blur  *bool
+		items []string
+		want  bool
+	}{
+		"asks the photo":             {nil, []string{attributeDocumentImage}, false},
+		"asks the photo, BSN off it": {new(true), []string{attributeDocumentImage}, true},
+		"does not ask the photo":     {new(false), []string{"document"}, true},
+		"asks everything":            {nil, nil, false},
+	} {
+		if got := redactsDocumentBSN(proofingprovider.Flow{BlurBSN: tc.blur, RequestedAttributes: tc.items}); got != tc.want {
+			t.Errorf("%s: %v, want %v", name, got, tc.want)
+		}
+	}
+}
+
+// What the maker picked is stored as sent; a document method the editor does
+// not offer is refused.
+func TestNormalizeFlowChosen(t *testing.T) {
+	spec := func(method string) proofingprovider.FlowSpec {
+		return proofingprovider.FlowSpec{
+			Name: "Chip", Steps: []string{stepDocumentCapture, stepNFCRead},
+			Chosen: &proofingprovider.FlowChosen{Holder: true, DocumentMethod: method},
+		}
+	}
+	for _, method := range []string{"", "chip", "photo", "both", "none"} {
+		out, err := normalizeFlow(spec(method))
+		if err != nil || out.Chosen == nil || out.Chosen.DocumentMethod != method {
+			t.Errorf("method %q: chosen = %+v, err = %v, want it kept", method, out.Chosen, err)
+		}
+	}
+	if _, err := normalizeFlow(spec("fax")); !errors.Is(err, ErrInvalidInput) {
+		t.Errorf("unknown method: err = %v, want ErrInvalidInput", err)
 	}
 }

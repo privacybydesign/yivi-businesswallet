@@ -16,6 +16,7 @@ import type { MemberType } from "../api/organization";
 import { ApiError } from "../api/http";
 import { Button, Card, Icon, Select, Tag, TopBar } from "../ui";
 import * as React from "react";
+import { isPlausibleEmail } from "../lib/plausible-email";
 
 const INVITE_MODES = [
   {
@@ -40,8 +41,6 @@ const INVITE_MODES = [
 
 const FORM_ID = "member-invite-form";
 const CONFLICT_STATUS = 409;
-// Plausible-format check only; the backend is the authority (it just requires "@").
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 const EYEBROW =
   "text-muted font-label text-[11px] font-medium tracking-[0.06em] uppercase";
@@ -85,7 +84,7 @@ function validate(values: Values): FieldErrors {
   const email = values.email.trim();
   if (email === "") {
     errors.email = "memberInvite.emailRequired";
-  } else if (!EMAIL_PATTERN.test(email)) {
+  } else if (!isPlausibleEmail(email)) {
     errors.email = "memberInvite.emailInvalid";
   }
   return errors;
@@ -400,7 +399,6 @@ export default function MemberInvite(): React.JSX.Element | null {
                           ? "invite-given-names-error"
                           : undefined
                       }
-                      autoFocus
                     />
                   </Field>
                   <Field

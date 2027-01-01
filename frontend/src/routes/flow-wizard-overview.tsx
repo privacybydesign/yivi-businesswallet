@@ -19,6 +19,7 @@ import type { Need, ResolvedFlow, WizardState } from "../lib/flow-wizard";
 import {
   countriesText,
   lifetimeText,
+  photoShowsText,
   privacyLines,
   thresholdWords,
   worksInText,
@@ -39,6 +40,99 @@ const JOURNEY_LABEL_WIDTH = 128;
 const JOURNEY_COLUMN_MIN = 190;
 const JOURNEY_GAP = 8;
 const LOCK_SIZE = 13;
+
+// What the person does in a step.
+function PersonCard({
+  step,
+}: Readonly<{ step: JourneyView }>): React.JSX.Element {
+  return (
+    <div className="border-ink bg-surface flex flex-col gap-1 rounded-lg border-[1.5px] px-3 py-2.5">
+      <span className="flex items-center gap-1.5">
+        <span
+          aria-hidden="true"
+          className="bg-ink text-surface inline-flex h-5 w-5 flex-none items-center justify-center rounded-full text-[11px] font-bold"
+        >
+          {step.n}
+        </span>
+        <span className="text-ink-soft text-[11.5px] font-semibold">
+          {step.actor}
+        </span>
+      </span>
+      <span className="text-[13px] font-semibold">{step.action}</span>
+      {step.why && <span className="text-ink-soft">{step.why}</span>}
+    </div>
+  );
+}
+
+// The outside service a step uses, or that it uses none.
+function ServiceCard({
+  service,
+}: Readonly<{ service: JourneyView["service"] }>): React.JSX.Element {
+  const { t } = useTranslation();
+  const key = "identityProofingFlows.wizard.journey" as const;
+  if (!service) {
+    return (
+      <div className="border-line-strong text-muted flex items-center rounded-lg border border-dashed px-3 py-2.5">
+        ↓ {t(`${key}.noService`)}
+      </div>
+    );
+  }
+  return (
+    <div className="border-highlight-border bg-highlight text-link flex flex-col gap-1 rounded-lg border px-3 py-2.5">
+      <span className="flex items-center gap-1.5 text-[13px] font-bold">
+        ↓ {service.name}
+        {service.info && (
+          <InfoTip
+            label={t("identityProofingFlows.wizard.info", {
+              item: service.name,
+            })}
+          >
+            {service.info}
+          </InfoTip>
+        )}
+      </span>
+      {service.only && (
+        <span className="text-[11.5px] font-semibold">{service.only}</span>
+      )}
+      <span>
+        <span className="font-semibold">{t(`${key}.gets`)}</span> {service.gets}
+      </span>
+      <span>
+        <span className="font-semibold">{t(`${key}.returns`)}</span>{" "}
+        {service.returns}
+      </span>
+      {service.keeps && (
+        <span>
+          <span className="font-semibold">{t(`${key}.keeps`)}</span>{" "}
+          {service.keeps}
+        </span>
+      )}
+    </div>
+  );
+}
+
+// What the business wallet does in a step.
+function ServerCard({
+  step,
+}: Readonly<{ step: JourneyView }>): React.JSX.Element {
+  const { t } = useTranslation();
+  const key = "identityProofingFlows.wizard.journey" as const;
+  return (
+    <div className="border-line-strong bg-surface-3 flex flex-col gap-1 rounded-lg border px-3 py-2.5">
+      <span className="text-[13px] font-bold">↓ {t(`${key}.serverName`)}</span>
+      {step.serverApps &&
+        (["idem", "yivi"] as const).map((app) => (
+          <span key={app}>
+            <span className="font-semibold">
+              {t(`${RECEIVE_KEY}.apps.${app}`)}
+            </span>{" "}
+            {step.serverApps?.[app]}
+          </span>
+        ))}
+      {step.server && <span>{step.server}</span>}
+    </div>
+  );
+}
 
 // The flow as a table: a column per step, a row for the person, the outside
 // service and the business wallet, and what reaches the organisation below.
@@ -65,75 +159,9 @@ export function JourneyTable({
             key={step.n}
             className="border-line flex flex-col gap-2 rounded-lg border p-3 text-[12.5px] leading-[18px]"
           >
-            <div className="border-ink bg-surface flex flex-col gap-1 rounded-lg border-[1.5px] px-3 py-2.5">
-              <span className="flex items-center gap-1.5">
-                <span
-                  aria-hidden="true"
-                  className="bg-ink text-surface inline-flex h-5 w-5 flex-none items-center justify-center rounded-full text-[11px] font-bold"
-                >
-                  {step.n}
-                </span>
-                <span className="text-ink-soft text-[11.5px] font-semibold">
-                  {step.actor}
-                </span>
-              </span>
-              <span className="text-[13px] font-semibold">{step.action}</span>
-              {step.why && <span className="text-ink-soft">{step.why}</span>}
-            </div>
-            {step.service ? (
-              <div className="border-highlight-border bg-highlight text-link flex flex-col gap-1 rounded-lg border px-3 py-2.5">
-                <span className="flex items-center gap-1.5 text-[13px] font-bold">
-                  ↓ {step.service.name}
-                  {step.service.info && (
-                    <InfoTip
-                      label={t("identityProofingFlows.wizard.info", {
-                        item: step.service.name,
-                      })}
-                    >
-                      {step.service.info}
-                    </InfoTip>
-                  )}
-                </span>
-                {step.service.only && (
-                  <span className="text-[11.5px] font-semibold">
-                    {step.service.only}
-                  </span>
-                )}
-                <span>
-                  <span className="font-semibold">{t(`${key}.gets`)}</span>{" "}
-                  {step.service.gets}
-                </span>
-                <span>
-                  <span className="font-semibold">{t(`${key}.returns`)}</span>{" "}
-                  {step.service.returns}
-                </span>
-                {step.service.keeps && (
-                  <span>
-                    <span className="font-semibold">{t(`${key}.keeps`)}</span>{" "}
-                    {step.service.keeps}
-                  </span>
-                )}
-              </div>
-            ) : (
-              <div className="border-line-strong text-muted flex items-center rounded-lg border border-dashed px-3 py-2.5">
-                ↓ {t(`${key}.noService`)}
-              </div>
-            )}
-            <div className="border-line-strong bg-surface-3 flex flex-col gap-1 rounded-lg border px-3 py-2.5">
-              <span className="text-[13px] font-bold">
-                ↓ {t(`${key}.serverName`)}
-              </span>
-              {step.serverApps &&
-                (["idem", "yivi"] as const).map((app) => (
-                  <span key={app}>
-                    <span className="font-semibold">
-                      {t(`${RECEIVE_KEY}.apps.${app}`)}
-                    </span>{" "}
-                    {step.serverApps?.[app]}
-                  </span>
-                ))}
-              {step.server && <span>{step.server}</span>}
-            </div>
+            <PersonCard step={step} />
+            <ServiceCard service={step.service} />
+            <ServerCard step={step} />
           </div>
         ))}
       </div>
@@ -146,97 +174,19 @@ export function JourneyTable({
             {t(`${key}.rows.person`)}
           </span>
           {journey.map((step) => (
-            <div
-              key={`person-${step.n}`}
-              className="border-ink bg-surface flex flex-col gap-1 rounded-lg border-[1.5px] px-3 py-2.5"
-            >
-              <span className="flex items-center gap-1.5">
-                <span
-                  aria-hidden="true"
-                  className="bg-ink text-surface inline-flex h-5 w-5 flex-none items-center justify-center rounded-full text-[11px] font-bold"
-                >
-                  {step.n}
-                </span>
-                <span className="text-ink-soft text-[11.5px] font-semibold">
-                  {step.actor}
-                </span>
-              </span>
-              <span className="text-[13px] font-semibold">{step.action}</span>
-              {step.why && <span className="text-ink-soft">{step.why}</span>}
-            </div>
+            <PersonCard key={`person-${step.n}`} step={step} />
           ))}
           <span className={`${OVERLINE} self-center`}>
             {t(`${key}.rows.service`)}
           </span>
-          {journey.map((step) =>
-            step.service ? (
-              <div
-                key={`service-${step.n}`}
-                className="border-highlight-border bg-highlight text-link flex flex-col gap-1 rounded-lg border px-3 py-2.5"
-              >
-                <span className="flex items-center gap-1.5 text-[13px] font-bold">
-                  ↓ {step.service.name}
-                  {step.service.info && (
-                    <InfoTip
-                      label={t("identityProofingFlows.wizard.info", {
-                        item: step.service.name,
-                      })}
-                    >
-                      {step.service.info}
-                    </InfoTip>
-                  )}
-                </span>
-                {step.service.only && (
-                  <span className="text-[11.5px] font-semibold">
-                    {step.service.only}
-                  </span>
-                )}
-                <span>
-                  <span className="font-semibold">{t(`${key}.gets`)}</span>{" "}
-                  {step.service.gets}
-                </span>
-                <span>
-                  <span className="font-semibold">{t(`${key}.returns`)}</span>{" "}
-                  {step.service.returns}
-                </span>
-                {step.service.keeps && (
-                  <span>
-                    <span className="font-semibold">{t(`${key}.keeps`)}</span>{" "}
-                    {step.service.keeps}
-                  </span>
-                )}
-              </div>
-            ) : (
-              <div
-                key={`service-${step.n}`}
-                className="border-line-strong text-muted flex items-center rounded-lg border border-dashed px-3 py-2.5"
-              >
-                ↓ {t(`${key}.noService`)}
-              </div>
-            ),
-          )}
+          {journey.map((step) => (
+            <ServiceCard key={`service-${step.n}`} service={step.service} />
+          ))}
           <span className={`${OVERLINE} self-center`}>
             {t(`${key}.rows.server`)}
           </span>
           {journey.map((step) => (
-            <div
-              key={`server-${step.n}`}
-              className="border-line-strong bg-surface-3 flex flex-col gap-1 rounded-lg border px-3 py-2.5"
-            >
-              <span className="text-[13px] font-bold">
-                ↓ {t(`${key}.serverName`)}
-              </span>
-              {step.serverApps &&
-                (["idem", "yivi"] as const).map((app) => (
-                  <span key={app}>
-                    <span className="font-semibold">
-                      {t(`${RECEIVE_KEY}.apps.${app}`)}
-                    </span>{" "}
-                    {step.serverApps?.[app]}
-                  </span>
-                ))}
-              {step.server && <span>{step.server}</span>}
-            </div>
+            <ServerCard key={`server-${step.n}`} step={step} />
           ))}
         </div>
       </div>
@@ -284,6 +234,9 @@ function receiveDetail(
   }
   if (need === "chipChecks" && draft.chipAuthentication) {
     return t(`${key}.chipChecksCopy`);
+  }
+  if (need === "docImages") {
+    return [t(`${key}.docImages`), photoShowsText(draft, t)].join(" ");
   }
   return t(`${key}.${need}`);
 }

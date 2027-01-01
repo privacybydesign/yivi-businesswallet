@@ -40,11 +40,11 @@ func toDefinition(tenantID, flowID string, in pp.FlowSpec) flow.FlowDefinition {
 		DocumentProvider:      flow.DocumentProvider(in.DocumentProvider),
 		AcceptedDocumentTypes: in.AcceptedDocumentTypes, AcceptedIssuingCountries: in.AcceptedIssuingCountries,
 		RequiredAssuranceLevel: flow.AssuranceLevel(in.RequiredAssuranceLevel),
-		BSNPolicy:              privacyBSN(in.BSNPolicy), KeepFacePhotos: in.KeepFacePhotos, BlurBSN: in.BlurBSN,
+		BSNPolicy:              privacyBSN(in.BSNPolicy), KeepFacePhotos: in.KeepFacePhotos, BlurBSN: in.BlurBSN, BlurPortrait: in.BlurPortrait,
 		RetentionOverride: time.Duration(in.RetentionOverrideSeconds) * time.Second,
 		SessionTTL:        time.Duration(in.SessionTTLSeconds) * time.Second,
 		LegalBasis:        privacyBasis(in.LegalBasis), ProcessingPurpose: in.ProcessingPurpose,
-		AgeOver: in.AgeOver, AlwaysReview: in.AlwaysReview,
+		AgeOver: in.AgeOver, AlwaysReview: in.AlwaysReview, Chosen: (*flow.Chosen)(in.Chosen),
 	}
 	for _, app := range in.Apps {
 		fd.Apps = append(fd.Apps, flow.App(app))
@@ -81,9 +81,9 @@ func toFlow(fd flow.FlowDefinition) pp.Flow {
 		DocumentProvider:      string(fd.DocumentProvider),
 		AcceptedDocumentTypes: fd.AcceptedDocumentTypes, AcceptedIssuingCountries: fd.AcceptedIssuingCountries,
 		RequiredAssuranceLevel: string(fd.RequiredAssuranceLevel), BSNPolicy: string(fd.BSNPolicy),
-		KeepFacePhotos: fd.KeepFacePhotos, BlurBSN: fd.BlurBSN, RetentionOverrideSeconds: int(fd.RetentionOverride / time.Second),
+		KeepFacePhotos: fd.KeepFacePhotos, BlurBSN: fd.BlurBSN, BlurPortrait: fd.BlurPortrait, RetentionOverrideSeconds: int(fd.RetentionOverride / time.Second),
 		SessionTTLSeconds: int(fd.SessionTTL / time.Second), LegalBasis: string(fd.LegalBasis), ProcessingPurpose: fd.ProcessingPurpose,
-		AgeOver: fd.AgeOver, AlwaysReview: fd.AlwaysReview,
+		AgeOver: fd.AgeOver, AlwaysReview: fd.AlwaysReview, Chosen: (*pp.FlowChosen)(fd.Chosen),
 	}
 	for _, app := range fd.Apps {
 		spec.Apps = append(spec.Apps, string(app))
@@ -434,6 +434,7 @@ func (s *Server) SessionStatus(ctx context.Context, t pp.Tenant, id, token strin
 		return pp.Result{}, err
 	}
 	res := pp.Result{Status: out.Status, ErrorCode: out.ErrorCode, CompletedAt: out.CompletedAt, ExpiresAt: sess.ExpiresAt}
+	res.ReviewReasons = reviewReasonsOf(sess)
 	fd, err := s.idemFlow(ctx, sess)
 	if err != nil {
 		return pp.Result{}, fmt.Errorf("proofingengine: session status: %w", err)
@@ -466,6 +467,23 @@ func (s *Server) SessionStatus(ctx context.Context, t pp.Tenant, id, token strin
 		res.AssuranceLevel, res.EIDASLevel = out.Assurance.Level, out.Assurance.EIDASLevel
 	}
 	return res, nil
+}
+
+// reviewReasonsOf is why sess waits for review, nil when it does not. For one
+// sent there before its reasons were kept, those of its stored scan.
+func reviewReasonsOf(sess session.Session) []pp.ReviewReason {
+	if sess.Status != session.StatusNeedsReview {
+		return nil
+	}
+	reasons := sess.ReviewReasons
+	if len(reasons) == 0 {
+		_, reasons = documentPhotoOutcome(sess, "")
+	}
+	var out []pp.ReviewReason
+	for _, r := range reasons {
+		out = append(out, pp.ReviewReason(r))
+	}
+	return out
 }
 
 // idemFlow is the flow of a running Idem session, nil for any other session.
@@ -535,6 +553,7 @@ type resultView struct {
 		} `json:"chipChecks"`
 		Biometrics *struct {
 			FaceMatchScore *float64 `json:"faceMatchScore"`
+			FaceVerified   *bool    `json:"faceVerified"`
 			LivenessResult string   `json:"livenessResult"`
 		} `json:"biometrics"`
 		FaceCheck  *faceCheckInfo `json:"faceCheck"`
@@ -722,9 +741,9 @@ func (s *Server) SessionIdentity(ctx context.Context, t pp.Tenant, id, token str
 	}
 	addChipEvidence(ev, v)
 	if b := res.Biometrics; b != nil {
-		ev.FaceMatch, ev.Liveness = b.FaceMatchScore, b.LivenessResult
+		ev.FaceMatch, ev.FaceMatched, ev.Liveness = b.FaceMatchScore, b.FaceVerified, b.LivenessResult
 	} else if f := res.FaceCheck; f != nil {
-		ev.FaceMatch, ev.Liveness = f.FaceMatchScore, f.LivenessResult
+		ev.FaceMatch, ev.FaceMatched, ev.Liveness = f.FaceMatchScore, f.FaceVerified, f.LivenessResult
 	}
 	addDocumentCheckEvidence(ev, res.DocumentCheck)
 	out.Evidence = ev
@@ -735,6 +754,9 @@ func (s *Server) SessionIdentity(ctx context.Context, t pp.Tenant, id, token str
 	out.Photo, out.Selfie, out.ReferencePhoto = res.Photo.image(), res.Selfie.image(), res.ReferencePhoto.image()
 	out.DocumentImage, out.DocumentImageBack = res.DocumentImage.image(), res.DocumentImageBack.image()
 	out.ZoneDiffs = res.ZoneDiffs
+	addReviewEvidence(&out, sess)
+	sharedDocument := res.Disclosure != nil && shared != flow.DocumentKindPersonalData
+	out.ReadOffPhoto = sess.Status == session.StatusNeedsReview && readOffPhoto(sess, sharedDocument)
 	return out, nil
 }
 
@@ -770,7 +792,7 @@ func addDocumentCheckEvidence(ev *pp.Evidence, c *documentCheckInfo) {
 	}
 	ev.DocumentVerdict, ev.DocumentScore = c.Verdict, c.Score
 	ev.DocumentFields, ev.DocumentZones = checkOf(c.FieldsValid), checkOf(c.ZonesMatch)
-	ev.DocumentZonesMismatch = c.ZonesMismatch
+	ev.DocumentFieldsInvalid, ev.DocumentZonesMismatch = c.FieldsInvalid, c.ZonesMismatch
 	if ev.DocumentKind == "" {
 		ev.DocumentKind = c.DocumentKind
 	}
@@ -884,6 +906,7 @@ func (s *Server) DecideReview(ctx context.Context, t pp.Tenant, id, token string
 		sess.ErrorCode = errorCode
 		sess.Review = &session.ReviewDecision{Reviewer: reviewer, Reason: reason, DecidedAt: now}
 		dropFacePhotos(sess, bsnPolicy, redaction)
+		dropReviewEvidence(sess)
 		return nil
 	})
 	switch {
@@ -1342,7 +1365,7 @@ func documentCheckEvidence(c pp.DocumentCheck) *session.DocumentCheck {
 	d := c.Document
 	return &session.DocumentCheck{
 		Verdict: string(c.Verdict), Score: c.Score, FieldsValid: c.FieldsValid, ZonesMatch: c.ZonesMatch,
-		ZonesMismatch: c.ZonesMismatch, ZoneDiffs: sessionZoneDiffs(c.ZoneDiffs),
+		FieldsInvalid: c.FieldsInvalid, ZonesMismatch: c.ZonesMismatch, ZoneDiffs: sessionZoneDiffs(c.ZoneDiffs),
 		Document: session.ScannedDocument{
 			Kind: d.Kind, IssuingState: flow.IssuingStateCode(d.IssuingState), Nationality: d.Nationality, Number: d.Number,
 			Surname: d.Surname, GivenNames: d.GivenNames, DateOfBirth: d.DateOfBirth, DateOfExpiry: d.DateOfExpiry,

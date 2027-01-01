@@ -8,6 +8,7 @@ import type {
   ProofingDataMatch,
   ProofingFlow,
   ProofingFlowHosted,
+  ProofingFlowSpec,
   WebhookDelivery,
 } from "../api/identity-proofing";
 import {
@@ -97,6 +98,7 @@ import {
   editedFlowSelection,
   emptyFlowDraft,
   keepsSelfieUnreleased,
+  FACE_MATCH_ID_SCAN,
   FACE_MATCH_RECOMMENDED,
   faceMatchFloor,
   faceMatchValue,
@@ -404,6 +406,7 @@ describe("flowSpecFromDraft", () => {
         assuranceLevel: "substantial",
         bsnPolicy: "mask",
         blackOutBsn: false,
+        blackOutPortrait: true,
         keepFacePhotos: true,
         alwaysReview: true,
         retentionSeconds: 3600,
@@ -416,6 +419,7 @@ describe("flowSpecFromDraft", () => {
       requiredAssuranceLevel: "substantial",
       bsnPolicy: "mask",
       blurBsn: false,
+      blurPortrait: true,
       keepFacePhotos: true,
       alwaysReview: true,
       retentionOverrideSeconds: 3600,
@@ -642,6 +646,15 @@ describe("what a stored flow without a setting shows", () => {
       retentionSeconds: 0,
       sessionTtlSeconds: 0,
     });
+  });
+
+  it("shows the portrait on its photos as it is now, whether or not it sets that", () => {
+    const portrait = (set: Partial<ProofingFlowSpec>): boolean =>
+      draftFromFlow({ ...flow, ...set }).blackOutPortrait;
+    expect(portrait({})).toBe(true);
+    expect(portrait({ keepFacePhotos: true })).toBe(false);
+    expect(portrait({ keepFacePhotos: true, blurPortrait: true })).toBe(true);
+    expect(portrait({ blurPortrait: false })).toBe(false);
   });
 
   it("shows what it sets", () => {
@@ -1300,6 +1313,16 @@ describe("face match threshold", () => {
     expect(faceMatchValue(draft())).toBe(FACE_MATCH_RECOMMENDED);
     expect(faceMatchValue(draft({ faceMatchThreshold: 0.4 }))).toBe(0.4);
     expect(faceMatchValue(draft({ faceMatchThreshold: 0 }))).toBe(0);
+  });
+
+  it("shows ID Scan's own minimum for a selfie in the browser", () => {
+    const browser = draft({
+      documentPhoto: true,
+      faceVerification: true,
+      faceProvider: "idscan",
+    });
+    expect(faceMatchValue(browser)).toBe(FACE_MATCH_ID_SCAN);
+    expect(faceMatchValue({ ...browser, faceMatchThreshold: 0.4 })).toBe(0.4);
   });
 
   it("lifts a threshold under the floor when Substantial is picked", () => {
@@ -1989,6 +2012,15 @@ describe("face match threshold mirrors the backend", () => {
     );
     expect(FACE_MATCH_RECOMMENDED).toBe(
       constant(regulaGo, "DefaultMatchThreshold"),
+    );
+  });
+
+  it("shows ID Scan's default for a selfie in the browser", () => {
+    const verifierGo = read(
+      "../../../backend/internal/proofingengine/face_verifier.go",
+    );
+    expect(FACE_MATCH_ID_SCAN).toBe(
+      constant(verifierGo, "idScanFaceMatchThreshold"),
     );
   });
 });

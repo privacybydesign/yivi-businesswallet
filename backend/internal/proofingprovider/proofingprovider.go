@@ -64,8 +64,11 @@ type FlowSpec struct {
 	// KeepFacePhotos keeps the face photos (portrait, selfie, the customer's
 	// photo) in the result and the evidence; nil is off, so none are kept.
 	// BlurBSN covers the BSN region of a document photo; nil is off.
+	// BlurPortrait covers the printed portrait on one; nil covers it unless
+	// KeepFacePhotos is on.
 	KeepFacePhotos           *bool           `json:"keepFacePhotos,omitempty"`
 	BlurBSN                  *bool           `json:"blurBsn,omitempty"`
+	BlurPortrait             *bool           `json:"blurPortrait,omitempty"`
 	RetentionOverrideSeconds int             `json:"retentionOverrideSeconds,omitempty"`
 	AssuranceTiers           []AssuranceTier `json:"assuranceTiers,omitempty"`
 	LegalBasis               string          `json:"legalBasis,omitempty"`
@@ -75,6 +78,20 @@ type FlowSpec struct {
 	SessionTTLSeconds int `json:"sessionTtlSeconds,omitempty"`
 	// AlwaysReview sends a session that would be approved to review instead.
 	AlwaysReview bool `json:"alwaysReview,omitempty"`
+	// Chosen is what the flow's maker picked themselves, so the editor tells it
+	// from what the level or an item brought. It changes no check; nil is a
+	// flow saved without.
+	Chosen *FlowChosen `json:"chosen,omitempty"`
+}
+
+// FlowChosen is what a flow's maker picked in the editor: the name and document
+// details, whether the holder's face is checked, how the document is shown (chip, photo, both, none, or
+// empty when nobody picked) and the chip's copy check.
+type FlowChosen struct {
+	Details            bool   `json:"details"`
+	Holder             bool   `json:"holder"`
+	DocumentMethod     string `json:"documentMethod"`
+	ChipAuthentication bool   `json:"chipAuthentication"`
 }
 
 // AssuranceTier maps a minimum score percentage to an assurance tier name.
@@ -164,9 +181,12 @@ const (
 type Result struct {
 	// Method is how the subject took part: MethodIdem, MethodYivi or
 	// MethodBrowser; "" while no device has claimed the session.
-	Method         Method
-	Status         Status
-	ErrorCode      string
+	Method    Method
+	Status    Status
+	ErrorCode string
+	// ReviewReasons is every reason a session in review waits; nil otherwise.
+	// SessionStatus only.
+	ReviewReasons  []ReviewReason
 	AssuranceLevel string
 	EIDASLevel     string
 	CompletedAt    *time.Time
@@ -234,13 +254,35 @@ type Identity struct {
 	// matched against, for a flow without the chip read; nil otherwise.
 	ReferencePhoto *Image
 	// ZoneDiffs is what the document scan's zones read of the fields that
-	// differ, for a reviewer: released with the document data only.
+	// differ or are invalid, for a reviewer: while the session waits for one,
+	// or released with the document data.
 	ZoneDiffs []ZoneDiff
+	// HolderDiffs are the fields of the photographed document a session waiting
+	// for a reviewer could not match to what was shared from the Yivi app.
+	HolderDiffs []HolderDiff
+	// ReadOffPhoto is whether approving a session that waits for a reviewer
+	// takes the document's data from its photo, not the chip or the Yivi app.
+	ReadOffPhoto bool
+	// ReviewImage and ReviewImageBack are the document's photos while the
+	// session waits for a reviewer, whether or not its flow releases them:
+	// for the wallet only, never the API.
+	ReviewImage     *Image
+	ReviewImageBack *Image
 	// DocumentImage and DocumentImageBack are the photos of the document's
 	// front and back (the document_photo step; a passport's back is its
 	// personal number page), the printed BSN blurred under the tenant's policy.
 	DocumentImage     *Image
 	DocumentImageBack *Image
+}
+
+// HolderDiff is Field as the document scan read it (Document) and as it was
+// shared (Compared), from the registered personal data or a document
+// (ComparedWith, as in ReviewReason). A value nobody read or shared is empty.
+type HolderDiff struct {
+	Field        string
+	Document     string
+	Compared     string
+	ComparedWith string
 }
 
 // Asked is which parts of a result its flow asks for, so a part it asked for
@@ -251,6 +293,7 @@ type Asked struct {
 	BSN              bool
 	ChipChecks       bool
 	Face             bool
+	FaceScore        bool
 	DocumentCheck    bool
 }
 
@@ -318,6 +361,19 @@ type FaceCheck struct {
 	Selfie         *Image
 }
 
+// ReviewReason is one reason a session waits for review: the engine's code
+// and what it is about, never the values read.
+type ReviewReason struct {
+	Code string `json:"code"`
+	// Fields are the fields it is about, as the document scan names them.
+	Fields []string `json:"fields,omitempty"`
+	// ComparedWith is what they were compared with: "personal_data" (BRP) or
+	// "document" (the one shared from the Yivi app).
+	ComparedWith string `json:"comparedWith,omitempty"`
+	// Score is the document scan's, 0 to 1.
+	Score *float64 `json:"score,omitempty"`
+}
+
 // DocumentCheck is a document scan service's result, in the engine's terms
 // rather than the service's.
 type DocumentCheck struct {
@@ -330,8 +386,11 @@ type DocumentCheck struct {
 	// barcode) read the same; nil when it validated or compared none.
 	FieldsValid *bool
 	ZonesMatch  *bool
+	// FieldsInvalid names the fields that were not valid.
+	FieldsInvalid []string
 	// ZonesMismatch names the fields whose zones read differently, and
-	// ZoneDiffs what each zone read of them (never the BSN).
+	// ZoneDiffs what each zone read of them and of the invalid fields (never
+	// the BSN).
 	ZonesMismatch []string
 	ZoneDiffs     []ZoneDiff
 	// Document is what it read off the document.
@@ -392,7 +451,10 @@ type Evidence struct {
 	ExpiryDate   string
 	PassiveAuth  string
 	ActiveAuth   string
-	FaceMatch    *float64
+	// FaceMatch is the score, only of a flow that asks for it; FaceMatched is
+	// whether the face matched.
+	FaceMatch   *float64
+	FaceMatched *bool
 	// Liveness is passed, failed or not_performed.
 	Liveness string
 	// DocumentVerdict is the document scan service's judgement of the
@@ -403,6 +465,8 @@ type Evidence struct {
 	DocumentScore   *float64
 	DocumentFields  string
 	DocumentZones   string
+	// DocumentFieldsInvalid names the fields that were not valid.
+	DocumentFieldsInvalid []string
 	// DocumentZonesMismatch names the fields whose zones read differently.
 	DocumentZonesMismatch []string
 }

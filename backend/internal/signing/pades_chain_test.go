@@ -98,14 +98,25 @@ func TestPAdESSignsWithAnAuthorityIssuedCredential(t *testing.T) {
 		t.Fatalf("finish PAdES: %v", err)
 	}
 
+	if got := validSigners(t, signed, 1)[0].Name; got != "Petra van der Berg" {
+		t.Errorf("signature names %q, want the certificate's common name", got)
+	}
+}
+
+// validSigners fails t unless the PDF has want signatures, all valid.
+func validSigners(t *testing.T, signed []byte, want int) []verify.Signer {
+	t.Helper()
 	result, err := verify.Verify(bytes.NewReader(signed), int64(len(signed)))
 	if err != nil {
 		t.Fatalf("verify signed PDF: %v", err)
 	}
-	if len(result.Signers) != 1 || !result.Signers[0].ValidSignature {
-		t.Fatalf("signers = %+v, want one valid signature", result.Signers)
+	if len(result.Signers) != want {
+		t.Fatalf("signers = %+v, want %d", result.Signers, want)
 	}
-	if got := result.Signers[0].Name; got != "Petra van der Berg" {
-		t.Errorf("signature names %q, want the certificate's common name", got)
+	for _, s := range result.Signers {
+		if !s.ValidSignature {
+			t.Fatalf("signature of %q is not valid", s.Name)
+		}
 	}
+	return result.Signers
 }

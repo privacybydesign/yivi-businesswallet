@@ -11,6 +11,7 @@ import (
 	"image/jpeg"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -178,6 +179,33 @@ func TestResultReportsInvalidFieldsAndDifferingZones(t *testing.T) {
 	}
 }
 
+// A failed field is named with what its zones read. One the scan has no name
+// for (a specimen's document status) leaves none named, so it rejects.
+func TestResultNamesInvalidFields(t *testing.T) {
+	r := passport(t).reading()
+	for i := range r.fields {
+		if r.fields[i].FieldType == fieldDateOfBirth {
+			r.fields[i].ValidityStatus = new(checkFailed)
+			r.fields[i].ValueList = []textValue{{Source: sourceMRZ, Value: "2001-10-24"}, {Source: sourceVisual, Value: "?201-10-24"}}
+		}
+	}
+	res, err := r.result(1, idscan.ScanOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(res.FieldsInvalid, []string{"date_of_birth"}) {
+		t.Errorf("fields invalid = %v, want the date of birth", res.FieldsInvalid)
+	}
+	if want := []idscan.ZoneDiff{{Field: "date_of_birth", MRZ: "2001-10-24", Printed: "?201-10-24"}}; !slices.Equal(res.ZoneDiffs, want) {
+		t.Errorf("zone diffs = %+v, want %+v", res.ZoneDiffs, want)
+	}
+
+	r.fields = append(r.fields, textField{FieldType: 9999, Value: "SPECIMEN", ValidityStatus: new(checkFailed)})
+	if res, err = r.result(1, idscan.ScanOptions{}); err != nil || res.FieldsInvalid != nil || res.FieldsValid == nil || *res.FieldsValid {
+		t.Errorf("a specimen: %v, invalid %v, valid %v; want none named and not valid", err, res.FieldsInvalid, res.FieldsValid)
+	}
+}
+
 func TestNeedsOtherSide(t *testing.T) {
 	card := passport(t).reading()
 	card.documentType = 12
@@ -319,11 +347,20 @@ func TestScanCompletesAndHandsItsResultOver(t *testing.T) {
 	if err != nil || !res.Completed || res.Document.Surname != "MUSTERMANN" || pixel(t, res.Front, 10, 10).Y > 60 {
 		t.Fatalf("result = %+v, %v; want the passport with its portrait covered", res.Document, err)
 	}
-	if _, err := s.Result(ctx, trx.ID, "another"); !errors.Is(err, idscan.ErrNoDocumentImage) {
-		t.Fatalf("result under another id: %v, want ErrNoDocumentImage", err)
-	}
 	if status, err := s.TransactionStatus(ctx, trx.ID); err != nil || status.State != idscan.StateCompleted || status.Failure != nil {
 		t.Fatalf("status = %+v, %v", status, err)
+	}
+}
+
+func TestScanKeepsItsResultFromAnotherId(t *testing.T) {
+	s, _, _ := scanner(passport(t).reading())
+	ctx := context.Background()
+	trx, _ := s.CreateTransaction(ctx, idscan.LocaleDutch, idscan.ScanOptions{})
+	if out, err := s.Submit(ctx, trx.ID, [][]byte{page(t, 10, 10)}); err != nil || out.ResultID == "" {
+		t.Fatalf("submit = %+v, %v; want a result", out, err)
+	}
+	if _, err := s.Result(ctx, trx.ID, "another"); !errors.Is(err, idscan.ErrNoDocumentImage) {
+		t.Fatalf("result under another id: %v, want ErrNoDocumentImage", err)
 	}
 }
 
@@ -470,5 +507,25 @@ func TestHandlerTakesAScansPhotos(t *testing.T) {
 	}
 	if code, out := call(http.MethodGet, "/document-scans/"+trx.ID, ""); code != http.StatusOK || out.ResultID == "" {
 		t.Fatalf("view of a completed scan = %d %+v", code, out)
+	}
+}
+
+// A customer's own page, or a hosted page inside it, frames the scan page.
+func TestOnlyTheScanPageMayBeFramedAnywhere(t *testing.T) {
+	h := NewHandler(nil)
+	for path, want := range map[string]string{
+		PagePath + "rds_1": "frame-ancestors *",
+		"/acme":            "",
+		// Pages of an organization whose slug is "document-scan".
+		PagePath:                   "",
+		PagePath + "members":       "",
+		PagePath + "x/y":           "",
+		PagePath + "rds_1/members": "",
+	} {
+		header := http.Header{}
+		h.PageHeaders(httptest.NewRequest(http.MethodGet, path, nil), header)
+		if got := header.Get("Content-Security-Policy"); got != want {
+			t.Errorf("%s: CSP = %q, want %q", path, got, want)
+		}
 	}
 }

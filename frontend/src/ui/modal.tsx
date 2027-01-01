@@ -16,6 +16,8 @@ interface ModalProps {
   footer?: ReactNode;
   // Widens the dialog for multi-column content such as the issue wizard.
   wide?: boolean;
+  // Widens the dialog to show a photo large.
+  photo?: boolean;
   // False keeps the dialog open on a click outside it and on Escape: only its
   // own controls close it (a one-time secret must not vanish by a stray click).
   dismissible?: boolean;
@@ -28,8 +30,10 @@ export function Modal({
   children,
   footer,
   wide = false,
+  photo = false,
   dismissible = true,
 }: Readonly<ModalProps>): React.JSX.Element {
+  const overlayRef = useRef<HTMLDivElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   const dismiss = modalDismissal({ dismissible, onClose });
 
@@ -41,6 +45,17 @@ export function Modal({
     (first ?? dialog)?.focus();
     return () => previouslyFocused?.focus?.();
   }, []);
+
+  // A click on the overlay itself, not on the dialog inside it, closes.
+  useEffect(() => {
+    const onClick = (event: MouseEvent): void => {
+      if (event.target === overlayRef.current) {
+        dismiss?.();
+      }
+    };
+    document.addEventListener("click", onClick);
+    return () => document.removeEventListener("click", onClick);
+  }, [dismiss]);
 
   // Escape closes; Tab is trapped inside the dialog.
   useEffect(() => {
@@ -76,8 +91,8 @@ export function Modal({
 
   return (
     <div
+      ref={overlayRef}
       className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/40 p-6"
-      onClick={dismiss}
     >
       <div
         ref={dialogRef}
@@ -85,13 +100,15 @@ export function Modal({
         aria-modal="true"
         aria-label={title}
         tabIndex={-1}
-        onClick={(event) => event.stopPropagation()}
         className={[
           // text-ink: a modal opened from the top bar would take its light text.
           "rounded-card bg-surface text-ink shadow-card my-8 flex w-full flex-col border",
           "border-line",
-          wide ? "max-w-2xl" : "max-w-lg",
-        ].join(" ")}
+          photo && "max-w-5xl",
+          !photo && (wide ? "max-w-2xl" : "max-w-lg"),
+        ]
+          .filter(Boolean)
+          .join(" ")}
       >
         <div className="border-line flex items-center justify-between gap-4 border-b px-5 py-3.5">
           <h2 className="text-ink min-w-0 text-[16px] font-bold wrap-anywhere">

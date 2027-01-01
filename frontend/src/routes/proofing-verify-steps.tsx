@@ -1140,6 +1140,9 @@ function DocumentScanStep({
               src={scanUrl}
               title={t("identityProofing.onScreen.documentScan.frameTitle")}
               allow="camera"
+              // The scan page posts its outcome to this origin, which Firefox
+              // tells it by the referrer only.
+              referrerPolicy="strict-origin"
               data-document-scan=""
               onLoad={() => setLoaded(true)}
               className="rounded-yivi border-line h-full w-full border"
